@@ -1,0 +1,95 @@
+"""The admin panel's home: a dashboard. Each module may give it a panel (it answers
+``admin.dashboard`` with the request): what is worth seeing at a glance, as
+
+    {"title": "...", "role": "editor", "order": 10,
+     "facts": [{"label": "...", "value": 12, "href": "...", "note": "..."}],
+     "head": ["...", ...], "rows": [{"cells": [...], "href": "..."}],
+     "links": [{"label": "...", "href": "..."}], "empty": "...", "wide": False}
+
+(every key but the title may be left out; a list of such panels is taken too). Small panels
+stand three to a row; a ``wide`` one (a table) takes the whole width, after them. A panel is
+shown to whoever has its role (an administrator sees every panel). The application's own
+panel (its version, Nest's, its modules, its data) is the administrators'.
+"""
+
+from __future__ import annotations
+
+import platform
+import time
+from pathlib import Path
+from typing import Any
+
+from fastapi import Request
+
+STARTED = time.time()
+
+
+def panels(request: Request, user: Any) -> list[dict[str, Any]]:
+    """The panels this user sees, in their order."""
+    nest = request.app.state.nest
+    found: list[dict[str, Any]] = []
+    for answer in nest.gather("admin.dashboard", request):
+        for p in answer if isinstance(answer, list) else [answer]:
+            if isinstance(p, dict) and p.get("title"):
+                role = p.get("role")
+                if not role or user.has("admin") or user.has(role):
+                    found.append(p)
+    if user.has("admin"):
+        found.append(application(request))
+    return sorted(
+        found, key=lambda p: (bool(p.get("wide")), int(p.get("order", 50)), str(p["title"]))
+    )
+
+
+def _size(path: Path) -> int:
+    total = 0
+    for f in path.rglob("*"):
+        try:
+            if f.is_file():
+                total += f.stat().st_size
+        except OSError:
+            continue
+    return total
+
+
+def _human(n: float) -> str:
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}"
+        n /= 1024
+    return f"{n:.1f} GB"
+
+
+def _since(seconds: float) -> str:
+    m = int(seconds // 60)
+    d, m = divmod(m, 1440)
+    h, m = divmod(m, 60)
+    return f"{d}d {h}h" if d else f"{h}h {m}m"
+
+
+def application(request: Request) -> dict[str, Any]:
+    """The application itself: its version and Nest's, its modules, its data, how long up."""
+    from importlib import metadata  # noqa: PLC0415
+
+    from nest.i18n import translator  # noqa: PLC0415
+
+    _ = translator(request).scoped("admin")[0]
+    nest = request.app.state.nest
+    app_manifest = nest.manifest.module
+    try:
+        nest_version = metadata.version("nest-core")
+    except metadata.PackageNotFoundError:
+        nest_version = "?"
+    data = Path(nest.workspace) / "data"
+    return {
+        "title": _("This application"),
+        "order": 90,
+        "facts": [
+            {"label": app_manifest.title or app_manifest.name, "value": app_manifest.version},
+            {"label": "Nest", "value": nest_version},
+            {"label": _("Modules"), "value": len(nest.plan.units), "href": f"{nest.admin_root}/modules"},
+            {"label": _("Its data"), "value": _human(_size(data)) if data.exists() else "—"},
+            {"label": _("Up for"), "value": _since(time.time() - STARTED)},
+        ],
+        "note": f"Python {platform.python_version()}",
+    }

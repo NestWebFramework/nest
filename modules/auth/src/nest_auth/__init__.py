@@ -13,6 +13,8 @@ Other modules protect a route with a dependency and never touch a password::
 
 from __future__ import annotations
 
+from typing import Any
+
 from nest import ModuleHost
 from nest_auth.passwords import hash_password, verify_password
 from nest_auth.sessions import (
@@ -110,6 +112,40 @@ def setup(host: ModuleHost) -> None:
         ),
         login_url=host.url("login"),
     )
+    db = host.bound("nest.db")
+
+    def dashboard(request: Any) -> dict[str, Any] | None:
+        """The accounts at a glance, for the admin panel's home (administrators)."""
+        from datetime import timedelta  # noqa: PLC0415
+
+        from sqlalchemy import func, select  # noqa: PLC0415
+
+        from nest.i18n import translator  # noqa: PLC0415
+        from nest_auth.models import User, utcnow  # noqa: PLC0415
+
+        _ = translator(request).scoped("auth")[0]
+        now = utcnow()
+        with db.session() as s:
+            total = s.scalar(select(func.count(User.id))) or 0
+            week = s.scalar(select(func.count(User.id)).where(User.created_at >= now - timedelta(days=7))) or 0
+            today = s.scalar(
+                select(func.count(User.id)).where(User.last_login_at >= now - timedelta(days=1))
+            ) or 0
+            staff = s.scalar(select(func.count(User.id)).where(User.roles != "")) or 0
+        root = request.app.state.nest.admin_root or ""
+        return {
+            "title": _("Accounts"),
+            "role": "admin",
+            "order": 60,
+            "facts": [
+                {"label": _("Accounts"), "value": total, "href": f"{root}/auth/"},
+                {"label": _("New this week"), "value": week},
+                {"label": _("Signed in today"), "value": today},
+                {"label": _("With a role"), "value": staff},
+            ],
+        }
+
+    host.answer("admin.dashboard", dashboard)
     urls = {
         "login": host.url("login"),
         "logout": host.url("logout"),

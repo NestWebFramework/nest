@@ -137,3 +137,26 @@ def test_a_module_puts_a_bar_above_the_admin_pages(tmp_path):
         nest._lookups.setdefault("admin.bar", []).append(("test", bar))  # as a module's answer
         assert '<p class="test-bar">Lumea</p>' in c.get("/admin/redirects/").text
         assert "test-bar" not in c.get("/admin/content/").text and seen
+
+
+def test_the_home_is_a_dashboard_of_the_modules_panels(tmp_path):
+    app = make(tmp_path)
+    nest = app.state.nest
+
+    def panel(request):
+        return {"title": "Lumea", "role": "editor", "facts": [{"label": "Oameni", "value": 42}],
+                "head": ["Sat"], "rows": [{"cells": ["Rucăr"], "href": "/x"}], "wide": True}
+
+    nest._lookups.setdefault("admin.dashboard", []).append(("test", panel))
+    with TestClient(app) as c:
+        sign_in(c, app, "ed@example.ro", ("editor",))
+        home = c.get("/admin/").text
+        assert "Lumea" in home and ">42<" in home and "Rucăr" in home
+        assert 'dashboard-panel wide' in home and "table-wrap" not in home  # across, no scroll
+        assert "This application" not in home  # the administrators' panel
+        assert 'class="dashboard-group"' not in home  # the pages are in the menu alone
+        sign_in(c, app, "reader2@example.ro", ("translator",))
+        assert "Lumea" not in c.get("/admin/").text  # not its role
+        sign_in(c, app, "root@example.ro", ("admin",))
+        home = c.get("/admin/").text
+        assert "Lumea" in home and "This application" in home and "Accounts" in home

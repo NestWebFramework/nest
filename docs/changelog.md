@@ -11,6 +11,15 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- admin 0.3.0: the panel's home is a dashboard. Each module may give it a panel (it answers
+  `admin.dashboard` with the request: a title, a role, facts with their values and links, a
+  table, links), shown to whoever has its role; the application's own panel (its version and
+  Nest's, its modules, the size of its data, how long it has been up) is the administrators';
+  under them, the pages by the menu's groups.
+- auth 0.6.0: the accounts at a glance on the admin panel's dashboard (how many, new this
+  week, signed in today, with a role).
+- rating 0.1.2: its README states its version.
+
 - admin 0.2.4: a module may put a bar above the admin pages (it answers `admin.bar` with the
   request: its markup, or None), what a page is about when that is not the page's alone (a
   game's masters: the world they look at).

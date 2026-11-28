@@ -1,15 +1,27 @@
 {% extends "admin/layout.html" %}
+{#- The panel's home: a dashboard, each module's panel (admin.dashboard): the small ones in a
+    row, a wide one (a table of every world, say) across the whole width. -#}
 {% block title %}{{ _("Admin panel") }} · {{ app.title }}{% endblock %}
 {% block admin_content %}
 <h1>{{ _("Admin panel") }} <span class="muted">· {{ app.title }}</span></h1>
 {% if not request.app.state.nest.admin_pages %}<p class="muted">{{ _("No module of this application has admin pages.") }}</p>
 {% elif not pages %}<p class="muted">{{ _("Nothing here is open to you.") }}</p>
-{% else %}
-<div class="grid">
-  {% if user and user.has("admin") %}<a class="card tile" href="{{ admin_root }}/settings"><strong>{{ _("Settings") }}</strong><span class="muted">{{ _("Every module's settings, for this application.") }}</span></a>
-  <a class="card tile" href="{{ admin_root }}/themes"><strong>{{ _("Themes") }}</strong><span class="muted">{{ _("The site's look: preview and choose among the installed themes.") }}</span></a>
-  <a class="card tile" href="{{ admin_root }}/modules"><strong>{{ _("Modules") }}</strong><span class="muted">{{ _("What this application is made of: enable, disable, add or uninstall modules.") }}</span></a>{% endif %}
-  {% for p in pages %}<a class="card tile" href="{{ p.base }}/"><strong>{{ about(p.module, "admin.title", p.title) }}{% if waiting and waiting.get(p.module) %} <span class="badge" title="{{ _('waiting') }}">{{ waiting[p.module] }}</span>{% endif %}</strong>{% if p.description %}<span class="muted">{{ about(p.module, "admin.description", p.description) }}</span>{% endif %}</a>{% endfor %}
+{% elif panels %}
+<div class="dashboard">
+  {% for p in panels %}
+  <section class="card dashboard-panel{% if p.get('wide') %} wide{% endif %}">
+    <h2>{{ p.title }}</h2>
+    {% if p.get("facts") %}<div class="facts">{% for f in p.facts %}
+      <div class="fact">{% if f.get("href") %}<a href="{{ f.href }}">{% endif %}<strong>{{ f.value }}</strong><span class="muted">{{ f.label }}</span>{% if f.get("href") %}</a>{% endif %}</div>
+    {% endfor %}</div>{% endif %}
+    {% if p.get("rows") %}<table class="dashboard-table">
+      {% if p.get("head") %}<thead><tr>{% for h in p.head %}<th>{{ h }}</th>{% endfor %}</tr></thead>{% endif %}
+      <tbody>{% for r in p.rows %}<tr>{% for cell in r.cells %}<td>{% if loop.first and r.get("href") %}<a href="{{ r.href }}">{{ cell }}</a>{% else %}{{ cell }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
+    </table>{% elif p.get("empty") %}<p class="muted">{{ p.empty }}</p>{% endif %}
+    {% if p.get("links") %}<p class="row">{% for l in p.links %}<a href="{{ l.href }}">{{ l.label }} →</a>{% endfor %}</p>{% endif %}
+    {% if p.get("note") %}<p class="muted"><small>{{ p.note }}</small></p>{% endif %}
+  </section>
+  {% endfor %}
 </div>
 {% endif %}
 {% endblock %}

@@ -51,5 +51,8 @@
  "Your password is changed; you are signed out everywhere else.": "Your password is changed; you are signed out everywhere else.",
  "That password is among the first a guesser tries: choose another.": "That password is among the first a guesser tries: choose another.",
  "That password is too simple: a mix of words, numbers or signs is harder to guess.": "That password is too simple: a mix of words, numbers or signs is harder to guess.",
- "Do not build your password from your email.": "Do not build your password from your email."
+ "Do not build your password from your email.": "Do not build your password from your email.",
+ "New this week": "New this week",
+ "Signed in today": "Signed in today",
+ "With a role": "With a role"
 }

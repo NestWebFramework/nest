@@ -156,7 +156,15 @@ def home(request: Request, user: CurrentUser = Depends(require_user)):
     for answer in request.app.state.nest.gather("admin.waiting"):
         if isinstance(answer, dict):
             waiting.update({k: int(v) for k, v in answer.items() if v})
-    return render(request, "admin/home.html", pages=visible_pages(request, user), waiting=waiting)
+    from nest_admin.dashboard import panels  # noqa: PLC0415
+
+    return render(
+        request,
+        "admin/home.html",
+        pages=visible_pages(request, user),
+        waiting=waiting,
+        panels=panels(request, user),
+    )
 
 
 def setup(host: ModuleHost) -> None:

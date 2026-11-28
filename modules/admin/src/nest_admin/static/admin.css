@@ -121,3 +121,16 @@
 .spinner { display: inline-block; width: .9em; height: .9em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; vertical-align: -.1em; animation: nest-spin .8s linear infinite; }
 @keyframes nest-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+/* the home's dashboard: small panels three to a row, a wide one across the whole width */
+.dashboard { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; margin-bottom: 1rem; }
+.dashboard-panel { margin: 0; min-width: 0; padding: .75rem 1rem; }
+.dashboard-panel.wide { grid-column: 1 / -1; }
+.dashboard-panel h2 { margin: 0 0 .5rem; font-size: 1rem; }
+.dashboard-panel .facts { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
+.dashboard-panel .fact strong { display: block; font-size: 1.15rem; line-height: 1.2; overflow-wrap: anywhere; }
+.dashboard-panel .fact a { text-decoration: none; color: inherit; }
+.dashboard-panel .fact span { display: block; font-size: .8rem; }
+.dashboard-panel p { margin: .5rem 0 0; font-size: .9rem; }
+.dashboard-table { width: 100%; table-layout: fixed; font-size: .9rem; margin: 0; }
+.dashboard-table th, .dashboard-table td { overflow-wrap: anywhere; white-space: normal; }
+@media (max-width: 52rem) { .dashboard { grid-template-columns: minmax(0, 1fr); } }
