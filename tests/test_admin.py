@@ -118,3 +118,22 @@ def test_accounts_in_the_panel(tmp_path):
         with pytest.raises(AccountError, match="last administrator"):
             update_account(db, root.id, roles=[], active=True, by=999)
         assert c.get("/admin/auth/999").status_code == 404
+
+
+def test_a_module_puts_a_bar_above_the_admin_pages(tmp_path):
+    from markupsafe import Markup
+
+    app = make(tmp_path)
+    nest = app.state.nest
+    with TestClient(app) as c:
+        sign_in(c, app, "ed@example.ro", ("editor",))
+        assert "test-bar" not in c.get("/admin/redirects/").text  # no module answers it
+        seen = []
+
+        def bar(request):
+            seen.append(request.url.path)
+            return Markup('<p class="test-bar">Lumea</p>') if "redirects" in request.url.path else None
+
+        nest._lookups.setdefault("admin.bar", []).append(("test", bar))  # as a module's answer
+        assert '<p class="test-bar">Lumea</p>' in c.get("/admin/redirects/").text
+        assert "test-bar" not in c.get("/admin/content/").text and seen

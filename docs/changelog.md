@@ -11,6 +11,10 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- admin 0.2.4: a module may put a bar above the admin pages (it answers `admin.bar` with the
+  request: its markup, or None), what a page is about when that is not the page's alone (a
+  game's masters: the world they look at).
+
 - gallery 0.3.4: some photos of the published albums for a home page, others each day, one
   from each album first, each with its album's title (in the page's language) and address:
   `gallery_photos(8)` in a template, `lookup("gallery.photos", {"n": 8})` for a module.

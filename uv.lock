@@ -624,7 +624,7 @@ wheels = [
 
 [[package]]
 name = "nest-admin"
-version = "0.2.3"
+version = "0.2.4"
 source = { editable = "modules/admin" }
 dependencies = [
     { name = "nest-auth" },
@@ -1050,7 +1050,7 @@ requires-dist = [{ name = "nest-core", editable = "packages/nest-core" }]
 
 [[package]]
 name = "nest-rating"
-version = "0.1.1"
+version = "0.1.2"
 source = { editable = "modules/rating" }
 dependencies = [
     { name = "nest-core" },

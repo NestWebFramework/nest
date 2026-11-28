@@ -140,6 +140,16 @@ def tabs(request: Request, user: Any) -> list[dict[str, Any]]:
     return []
 
 
+def bar(request: Request) -> Any:
+    """A bar a module puts above an admin page (its markup, or None): what the page is
+    about, when that is not the page's alone (a game's masters: the world they look at).
+    One module answers ``admin.bar`` (the request) with it."""
+    nest = request.app.state.nest
+    if not nest.answered("admin.bar"):
+        return None
+    return nest.lookup("admin.bar", request)
+
+
 @router.get("/")
 def home(request: Request, user: CurrentUser = Depends(require_user)):
     waiting: dict[str, int] = {}  # what waits for someone, by module ("admin.waiting")
@@ -161,6 +171,7 @@ def setup(host: ModuleHost) -> None:
             "admin_nav": visible_pages(request, user) if user else [],
             "admin_menu": menu(request, user) if user else [],
             "admin_tabs": tabs(request, user) if user else [],
+            "admin_bar": bar(request) if user else None,
         }
 
     from nest_admin.languages import router as languages
