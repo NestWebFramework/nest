@@ -25,7 +25,11 @@
 # An instance of an application on a release (a game's world, say) is a site too:
 #
 #   nest-site create SITE --image REPO --tag TAG --port PORT [--data DIR] [--kind world]
-#                    [--run docker] [--local] [--start]
+#                    [--run docker] [--local] [--start] [--db postgres]
+#                                    --db postgres: its own role and database on the Postgres
+#                                    server ETC/db.conf names (DB_ADMIN_URL: made through it;
+#                                    DB_SITE_HOST: host:port the sites reach it at; NETWORK: a
+#                                    docker network they join), its URL in its .env
 #                                    its .conf and .env written, its data folder made
 #   nest-site retag SITE TAG         onto another release: backed up, the image changed, the
 #                                    migrations run, healthy or rolled back (as upgrade)
@@ -84,6 +88,7 @@ fi
 : "${LOCAL:=}"                       # 1: PULL:TAG is an image built here, never pulled
 : "${KIND:=site}"                    # site or world: what the keeper shows it as
 : "${MEMORY:=768m}"
+: "${NETWORK:=}"                     # a docker network it joins (where its database server is)
 NAME=nest-$SITE
 UNIT=nest-site@$SITE.service
 UID_NEST=10001                       # the user the image runs as
@@ -103,6 +108,7 @@ service() {  # start, stop, restart, status: the unit, or the plain container
       running && return 0
       docker rm -f "$NAME" >/dev/null 2>&1 || true
       docker run -d --name "$NAME" --restart unless-stopped --env-file "$ENVF" -v "$DATA:/data" \
+        ${NETWORK:+--network "$NETWORK"} \
         -p "127.0.0.1:$PORT:8000" --memory "$MEMORY" \
         --log-driver json-file --log-opt max-size=10m --log-opt max-file=3 \
         --label "nest.site=$SITE" --label "nest.kind=$KIND" "$IMAGE:current" >/dev/null ;;
@@ -125,7 +131,7 @@ in_site() {  # a nest command against the site: in the running container, else i
   if running; then
     docker exec -i "$NAME" nest "$@"
   else
-    docker run --rm -i --env-file "$ENVF" -v "$DATA:/data" "$IMAGE:current" nest "$@"
+    docker run --rm -i --env-file "$ENVF" -v "$DATA:/data" ${NETWORK:+--network "$NETWORK"} "$IMAGE:current" nest "$@"
   fi
 }
 
@@ -157,7 +163,7 @@ case $CMD in
     ;;
   create)
     [[ ! -f $CONF ]] || die "$SITE exists already ($CONF)"
-    image="" tag=latest port="" data="" kind=site run=systemd local="" start=""
+    image="" tag=latest port="" data="" kind=site run=systemd local="" start="" db=sqlite
     while [[ $# -gt 0 ]]; do
       case $1 in
         --image) image=$2; shift 2 ;;
@@ -168,19 +174,48 @@ case $CMD in
         --run) run=$2; shift 2 ;;
         --local) local=1; shift ;;
         --start) start=1; shift ;;
+        --db) db=$2; shift 2 ;;
         *) die "create: what is '$1'?" ;;
       esac
     done
     [[ -n $image && $port =~ ^[0-9]+$ ]] || die "create: --image REPO and --port PORT are needed"
     [[ $kind =~ ^(site|world)$ && $run =~ ^(systemd|docker)$ ]] || die "create: --kind site|world, --run systemd|docker"
+    [[ $db =~ ^(sqlite|postgres)$ ]] || die "create: --db sqlite|postgres"
+    if [[ $db == postgres ]]; then
+      [[ -f $ETC/db.conf ]] || die "create: --db postgres needs $ETC/db.conf (DB_ADMIN_URL, DB_SITE_HOST)"
+      # shellcheck source=/dev/null
+      source "$ETC/db.conf"
+      [[ -n ${DB_ADMIN_URL:-} && -n ${DB_SITE_HOST:-} ]] || die "create: set DB_ADMIN_URL and DB_SITE_HOST in $ETC/db.conf"
+    fi
     install -d -m 0755 "$ETC"
     { echo "# $SITE: a $kind, made by nest-site create"
       echo "KIND=$kind"; echo "PULL=$image"; echo "TAG=$tag"; echo "PORT=$port"; echo "RUN=$run"
       [[ -n $data ]] && echo "DATA=$data"
       [[ -n $local ]] && echo "LOCAL=1"
+      [[ $db == postgres && -n ${NETWORK:-} ]] && echo "NETWORK=$NETWORK"
+      [[ $db == postgres ]] && echo "DB=postgres"
     } >"$CONF"
     say "$CONF written"
     "$0" init "$SITE"
+    if [[ $db == postgres ]]; then  # its own role and database, its URL in its .env
+      "$0" build "$SITE" >/dev/null
+      app_name=$(docker run --rm --entrypoint cat "nest-$SITE:current" /src/release.json 2>/dev/null \
+        | python3 -c 'import json,sys; print(json.load(sys.stdin).get("application",""))')
+      [[ -n $app_name ]] || die "create: cannot tell the application of nest-$SITE:current (no /src/release.json)"
+      role="w_${SITE//-/_}"
+      password=$(openssl rand -hex 24)
+      psql_admin() { docker run --rm -i --network host "${PG_IMAGE:-postgres:17}" psql "$DB_ADMIN_URL" -v ON_ERROR_STOP=1 -qtA "$@"; }
+      if [[ $(psql_admin -c "select 1 from pg_roles where rolname='$role'") == 1 ]]; then
+        die "create: the role $role exists already on the database server"
+      fi
+      psql_admin -c "create role $role login password '$password'" >/dev/null
+      psql_admin -c "create database $role owner $role" >/dev/null
+      env_app=$(echo "$app_name" | tr -c 'A-Za-z0-9\n' '_' | tr 'a-z' 'A-Z')
+      { echo "NEST_BIND__NEST_DB=db-postgres"
+        echo "NEST_${env_app}__DB_POSTGRES__URL=postgresql://$role:$password@$DB_SITE_HOST/$role"
+      } >>"$ENVF"
+      say "its database: $role on $DB_SITE_HOST (its URL in $ENVF)"
+    fi
     if [[ -n $start ]]; then
       "$0" start "$SITE"
       ( source "$CONF"; HEALTH_WAIT=${HEALTH_WAIT:-180}; PORT=$PORT; healthy ) \
@@ -313,7 +348,7 @@ case $CMD in
       say "$SITE has no data yet: nothing to keep before the restore"
     fi
     service stop || true
-    docker run --rm --env-file "$ENVF" -v "$DATA:/data" "$IMAGE:current" nest restore "$(app_dir)" "$inside" --force
+    docker run --rm --env-file "$ENVF" -v "$DATA:/data" ${NETWORK:+--network "$NETWORK"} "$IMAGE:current" nest restore "$(app_dir)" "$inside" --force
     service start
     healthy && say "restored from $(basename "$archive"), and serving" || die "restored, but it is not healthy: nest-site logs $SITE"
     ;;
@@ -324,7 +359,7 @@ case $CMD in
     docker tag "$IMAGE:current" "$IMAGE:failed" 2>/dev/null || true
     docker tag "$IMAGE:previous" "$IMAGE:current"
     if [[ -n $archive && -f $archive ]]; then  # the data as they were before its migrations
-      docker run --rm --env-file "$ENVF" -v "$DATA:/data" "$IMAGE:current" \
+      docker run --rm --env-file "$ENVF" -v "$DATA:/data" ${NETWORK:+--network "$NETWORK"} "$IMAGE:current" \
         nest restore "$(app_dir)" "/data/${archive#"$DATA"/}" --force
       say "data back from $(basename "$archive")"
     fi

@@ -63,6 +63,13 @@ PY
 FROM python:${PYTHON}-slim
 ARG APP_HOME=app
 ARG APP_DIR=.
+# PG_CLIENT=1: the Postgres client (pg_dump, pg_restore), so nest backup and nest restore carry
+# a Postgres database too (nest-images gives it to an application that may bind db-postgres)
+ARG PG_CLIENT=""
+RUN if [ -n "$PG_CLIENT" ]; then \
+      apt-get update && apt-get install -y --no-install-recommends postgresql-client \
+      && rm -rf /var/lib/apt/lists/*; \
+    fi
 # the commits this image is built from (nest-images gives them): shown in every footer
 ARG NEST_REVISION=""
 ENV NEST_REVISION=${NEST_REVISION}

@@ -300,6 +300,11 @@ def test_a_world_is_made_given_its_game_master_and_retired_when_allowed(helper, 
     assert post(f"{base}/v1/sites", token, {**world, "site": "Bad Name"})[0] == 400
     assert post(f"{base}/v1/sites", token, {**world, "site": "beta", "port": 80})[0] == 400
     assert post(f"{base}/v1/sites", token, {**world, "site": "beta", "tag": "x; rm -rf"})[0] == 400
+    assert post(f"{base}/v1/sites", token, {**world, "site": "beta", "db": "postgres"})[0] == 409  # no db.conf
+    (etc / "db.conf").write_text("DB_ADMIN_URL=postgresql://postgres:x@127.0.0.1/postgres\nDB_SITE_HOST=pg:5432\n")
+    code, job = post(f"{base}/v1/sites", token, {**world, "site": "beta", "db": "postgres"})
+    assert code == 202 and "--db postgres" in wait(base, token, job["id"])["output"]
+    assert post(f"{base}/v1/sites", token, {**world, "site": "gama", "db": "oracle"})[0] == 400
     (etc / "alfa.conf").write_text("KIND=world\nPULL=miraur/nest-sites\nTAG=voievodate-0.78.1\nPORT=8601\n")
     code, job = post(f"{base}/v1/sites/alfa/account", token, {"email": "gm@voievodate.ro", "role": "gamemaster"})
     assert code == 202 and "nest-site account alfa gm@voievodate.ro gamemaster" in wait(base, token, job["id"])["output"]

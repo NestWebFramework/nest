@@ -11,6 +11,16 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **A Postgres database in backups.** `nest backup` carries a bound Postgres
+  database as a pg_dump (custom format) when the Postgres client is at hand, and `nest restore`
+  puts it back with pg_restore (cleaned first, in one transaction) into the database the
+  application is bound to then; `backup.json` says which (`server_databases`). An image of an
+  application that may bind db-postgres has the client (deploy/Dockerfile `PG_CLIENT`, given by
+  nest-images). nest-site `create --db postgres` makes an instance's own role and database on the
+  Postgres server `db.conf` names (`DB_ADMIN_URL`, `DB_SITE_HOST`, `NETWORK`: the docker network
+  its containers join), its binding (`NEST_BIND__NEST_DB=db-postgres`) and URL in its `.env`;
+  nest-host's `POST /v1/sites` takes `"db": "postgres"` (where the server has a db.conf).
+
 - **nest-host makes and ends instances**: `POST /v1/sites` makes one on a release and starts it
   (`create`; `CREATE_RUN`, `CREATE_LOCAL`, `DATA_ROOT` in host.conf), `account` makes an account
   in it (its password said once in the job's output), `retire` stops one for good (its conf put

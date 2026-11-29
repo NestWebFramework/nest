@@ -174,6 +174,13 @@ policy instead of a systemd unit, and `LOCAL=1` (`--local`) takes an image built
 machine (`nest-images build`) without pulling it: how a developer runs worlds on their own
 machine (`NEST_ETC` and `NEST_STATE` point the tool at a folder of its own).
 
+An instance may have its own database on a Postgres server instead of SQLite in its folder:
+`/etc/nest/db.conf` names the server (`DB_ADMIN_URL=postgresql://postgres:...@127.0.0.1:5432/postgres`,
+through which roles and databases are made; `DB_SITE_HOST=pg:5432`, how the containers reach
+it; `NETWORK=nest`, a docker network they join, where the server is), and
+`nest-site create ... --db postgres` makes the instance's role and database and puts its URL in
+its `.env`. Its backups carry the database (pg_dump), and a restore or a clone puts it back.
+
 ### Restarts, upgrades and restores from the keeper
 
 The [keeper](operate/keeper.md) can restart, back up, upgrade, roll back and restore the

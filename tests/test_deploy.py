@@ -208,3 +208,42 @@ def test_nest_site_makes_an_instance_on_a_release_and_lists_it(tmp_path):
     assert again.returncode != 0 and "exists already" in again.stderr
     listed = subprocess.run([str(script), "list"], env=env, capture_output=True, text=True, check=True)
     assert "alfa" in listed.stdout and "world" in listed.stdout and "voievodate-0.78.0" in listed.stdout
+
+
+def test_a_postgres_database_is_backed_up_and_put_back(tmp_path):
+    """With the Postgres client at hand and a database to try (NEST_TEST_POSTGRES_URL), a backup
+    carries the bound Postgres database (pg_dump) and a restore puts it back (pg_restore)."""
+    import os  # noqa: PLC0415
+    import shutil  # noqa: PLC0415
+
+    url = os.environ.get("NEST_TEST_POSTGRES_URL", "")
+    if not url or not shutil.which("pg_dump"):
+        pytest.skip("no Postgres to try (NEST_TEST_POSTGRES_URL) or no pg_dump here")
+    import textwrap  # noqa: PLC0415
+
+    from sqlalchemy import text  # noqa: PLC0415
+
+    from nest import create_app  # noqa: PLC0415
+    from nest.ops import backup, restore, server_urls  # noqa: PLC0415
+
+    root = tmp_path / "app"
+    root.mkdir()
+    (root / "module.yml").write_text(textwrap.dedent("""
+        module: {name: pgapp, id: test.app.pgapp, type: application, version: 0.1.0}
+        application: {title: Pg, port: 8000, theme: base}
+        modules: []
+        bind:
+          nest.db: {providers: [db-postgres]}
+    """))
+    env = {"NEST_APP_WORKSPACE": str(tmp_path / "ws"), "NEST_PGAPP__DB_POSTGRES__URL": url}
+    app = create_app(root, environ=env)
+    db = app.state.nest.bindings.get("nest.db")
+    with db.engine().begin() as conn:
+        conn.execute(text("drop table if exists kept; create table kept (n int); insert into kept values (7)"))
+    archive = backup(app.state.nest)
+    with db.engine().begin() as conn:
+        conn.execute(text("update kept set n = 0"))
+    meta = restore("pgapp", archive, tmp_path / "ws", force=True, urls=server_urls(app.state.nest))
+    assert meta["restored_databases"] == ["db-postgres"]
+    with db.engine().connect() as conn:
+        assert conn.execute(text("select n from kept")).scalar() == 7

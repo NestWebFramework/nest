@@ -31,7 +31,8 @@ nest-site runs, when the keeper asks with its token:
                                        (only if ALLOW names retire) -> 202
     POST /v1/sites                     a new instance on a release, started (only if ALLOW
                                        names create): {"site", "image", "tag", "port",
-                                       "kind"} -> 202 (CREATE_RUN, CREATE_LOCAL, DATA_ROOT in
+                                       "kind", "db": sqlite|postgres} -> 202 (postgres: its own
+                                       database on the server db.conf names) (CREATE_RUN, CREATE_LOCAL, DATA_ROOT in
                                        host.conf say how it runs and where its data go)
     GET  /v1/releases?repo=REPO        the tags of REPO's images on this server
     GET  /v1/jobs/ID                   a job: running or done, its exit code, its output
@@ -636,7 +637,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.reply(403, {"error": f"'create' is not allowed here (ALLOW: {' '.join(self.config.allow)})"})
         data = self.body()
         site, image, tag = data.get("site"), data.get("image"), data.get("tag")
-        port, kind = data.get("port"), data.get("kind", "world")
+        port, kind, db = data.get("port"), data.get("kind", "world"), data.get("db", "sqlite")
         if not (isinstance(site, str) and SITE_NAME.match(site)) or site == "host":
             return self.reply(400, {"error": "a site's name is lowercase letters, digits and dashes"})
         if site in self.config.sites() or os.path.exists(os.path.join(self.config.etc, f"{site}.conf")):
@@ -647,10 +648,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.reply(400, {"error": "a port above 1024"})
         if kind not in ("site", "world"):
             return self.reply(400, {"error": "a kind is site or world"})
+        if db not in ("sqlite", "postgres"):
+            return self.reply(400, {"error": "a database is sqlite or postgres"})
+        if db == "postgres" and not os.path.isfile(os.path.join(self.config.etc, "db.conf")):
+            return self.reply(409, {"error": "this server has no database server (db.conf)"})
         args = ["--image", image, "--tag", tag, "--port", str(port), "--kind", kind,
                 "--run", self.config.create_run, "--start"]
         if self.config.create_local:
             args.append("--local")
+        if db == "postgres":
+            args += ["--db", "postgres"]
         if self.config.data_root:
             args += ["--data", f"{self.config.data_root}/{site}"]
         who = (self.headers.get("X-Nest-Who") or "keeper")[:200]

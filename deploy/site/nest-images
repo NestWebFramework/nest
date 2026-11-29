@@ -113,6 +113,7 @@ build() {
         --label "org.opencontainers.image.version=$version" \
         --label "org.opencontainers.image.revision=$revision" --build-arg "NEST_REVISION=$revision" \
         --build-arg "APP_HOME=$app_home" --build-arg "APP_DIR=$app_dir" \
+        --build-arg "PG_CLIENT=$(grep -q 'db-postgres' "$(root_of "$app")/module.yml" && echo 1 || true)" \
         --build-arg "NEST_REVISIONS=$(revisions_of "$app")" \
         -t "$image:$pre$version" -t "$image:$pre$revision" -t "$image:${pre}edge" "$(home_of "$app")" >/dev/null ;;
   esac

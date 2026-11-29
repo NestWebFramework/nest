@@ -9,8 +9,10 @@
 ``nest restore APP ARCHIVE``  back into an empty workspace (or --force over one), with
                       the application stopped.
 
-A database on a server (Postgres, MariaDB) is not in the archive: its own tools back it
-up (pg_dump, mariadb-dump), and the archive says so.
+A database on a server is in the archive when its tools are at hand: Postgres's as a
+pg_dump (custom format), put back by restore with pg_restore (cleaned first, in one
+transaction) into the database the application is bound to then. One whose tools are missing
+(MariaDB's, or a machine without the Postgres client) is not, and the archive says so.
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import subprocess
 import sqlite3
 import tarfile
 import tempfile
@@ -71,6 +74,35 @@ def _server_databases(nest: Any) -> list[str]:
         if callable(engine) and engine().url.get_backend_name() != "sqlite":
             out.append(provider.name)
     return out
+
+
+def server_urls(nest: Any) -> dict[str, tuple[str, str]]:
+    """Each database on a server the application is bound to: provider -> (backend, its URL
+    with its password, as pg_dump and pg_restore are given it)."""
+    out = {}
+    for provider in nest.bindings.providers():
+        engine = getattr(provider.impl, "engine", None)
+        if not callable(engine):
+            continue
+        url = engine().url
+        backend = url.get_backend_name()
+        if backend != "sqlite":
+            plain = url.set(drivername=backend)  # postgresql+psycopg -> postgresql
+            out[provider.name] = (backend, plain.render_as_string(hide_password=False))
+    return out
+
+
+def _dump(backend: str, url: str, into: Path) -> bool:
+    """A server database dumped into ``into``; False when its tool is not at hand."""
+    if backend != "postgresql" or shutil.which("pg_dump") is None:
+        return False
+    done = subprocess.run(  # noqa: S603 - a fixed tool, the application's own database
+        ["pg_dump", "--format=custom", "--no-owner", "--no-acl", "--dbname", url, "--file", str(into)],
+        capture_output=True, text=True, check=False,
+    )
+    if done.returncode != 0:
+        raise RuntimeError(f"pg_dump failed: {done.stderr.strip()[-300:]}")
+    return True
 
 
 def _storage_roots(nest: Any) -> list[Path]:
@@ -196,7 +228,8 @@ def backup(nest: Any, target: Path | None = None, keep: int = 0) -> Path:
             str(d.relative_to(workspace)) for d in databases if d.is_relative_to(workspace)
         ],
         "storage_outside": [str(r) for r in outside],
-        "not_included": [".env", "media/_sized"] + _server_databases(nest),
+        "not_included": [".env", "media/_sized"],
+        "server_databases": [],
     }
     partial = archive.with_suffix(".partial")
     with tempfile.TemporaryDirectory() as tmp, tarfile.open(partial, "w:gz") as tar:
@@ -218,6 +251,13 @@ def backup(nest: Any, target: Path | None = None, keep: int = 0) -> Path:
                     if path.resolve().is_relative_to(folder):
                         continue  # the backups themselves
                     tar.add(path, arcname=f"{prefix}/{rel}")
+        for name, (backend, url) in server_urls(nest).items():  # Postgres: its dump
+            dump = Path(tmp) / f"{name}.dump"
+            if _dump(backend, url, dump):
+                tar.add(dump, arcname=f"_databases/{name}.dump")
+                meta["server_databases"].append({"provider": name, "backend": backend, "file": f"_databases/{name}.dump"})
+            else:
+                meta["not_included"].append(f"{name} (its tools are not here)")
         info = Path(tmp) / "backup.json"
         info.write_text(json.dumps(meta, indent=2), encoding="utf-8")
         tar.add(info, arcname="backup.json")
@@ -236,8 +276,17 @@ class RestoreError(Exception):
     pass
 
 
-def restore(app: str, archive: Path, workspace: Path, *, force: bool = False) -> dict[str, Any]:
-    """An archive back into ``workspace`` (the application stopped). Returns its backup.json."""
+def restore(
+    app: str,
+    archive: Path,
+    workspace: Path,
+    *,
+    force: bool = False,
+    urls: dict[str, tuple[str, str]] | None = None,
+) -> dict[str, Any]:
+    """An archive back into ``workspace`` (the application stopped), and its server databases
+    into those the application is bound to now (``urls``: server_urls). Returns its
+    backup.json, with what was put back where (``restored_databases``)."""
     with tarfile.open(archive, "r:gz") as tar:
         try:
             meta = json.load(tar.extractfile("backup.json"))  # type: ignore[arg-type]
@@ -263,4 +312,24 @@ def restore(app: str, archive: Path, workspace: Path, *, force: bool = False) ->
             for suffix in ("-wal", "-shm"):
                 (workspace / (db + suffix)).unlink(missing_ok=True)
         tar.extractall(workspace, members=members, filter="data")
+        meta["restored_databases"] = []
+        for db in meta.get("server_databases", []):
+            target = (urls or {}).get(db["provider"])
+            if target is None or target[0] != db.get("backend"):
+                meta["not_included"] = [*meta.get("not_included", []), f"{db['provider']} (not bound here)"]
+                continue
+            if shutil.which("pg_restore") is None:
+                raise RestoreError("the backup holds a Postgres database, and pg_restore is not here")
+            with tempfile.TemporaryDirectory() as tmp:
+                member = tar.getmember(db["file"])
+                member.name = Path(db["file"]).name
+                tar.extract(member, tmp, filter="data")
+                done = subprocess.run(  # noqa: S603 - a fixed tool, the application's own database
+                    ["pg_restore", "--clean", "--if-exists", "--no-owner", "--no-acl",
+                     "--single-transaction", "--dbname", target[1], str(Path(tmp) / member.name)],
+                    capture_output=True, text=True, check=False,
+                )
+            if done.returncode != 0:
+                raise RestoreError(f"pg_restore failed: {done.stderr.strip()[-300:]}")
+            meta["restored_databases"].append(db["provider"])
     return meta

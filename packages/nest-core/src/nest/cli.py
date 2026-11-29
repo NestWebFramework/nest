@@ -621,6 +621,17 @@ def cmd_backup(args: argparse.Namespace) -> int:
     return 0
 
 
+def _holds_server_databases(archive: Path) -> bool:
+    import json  # noqa: PLC0415
+    import tarfile  # noqa: PLC0415
+
+    try:
+        with tarfile.open(archive, "r:gz") as tar:
+            return bool(json.load(tar.extractfile("backup.json")).get("server_databases"))  # type: ignore[arg-type]
+    except (OSError, KeyError, ValueError, tarfile.TarError):
+        return False
+
+
 def cmd_restore(args: argparse.Namespace) -> int:
     from nest.manifest import load_manifest as _load  # noqa: PLC0415
     from nest.ops import RestoreError, restore  # noqa: PLC0415
@@ -628,12 +639,19 @@ def cmd_restore(args: argparse.Namespace) -> int:
 
     name = _load(Path(args.app).resolve()).name
     workspace = resolve_workspace(name, os.environ)
+    urls = None
+    if _holds_server_databases(Path(args.archive)):  # where they go: the application's binding now
+        from nest.ops import server_urls  # noqa: PLC0415
+
+        urls = server_urls(_open(args.app))
     try:
-        meta = restore(name, Path(args.archive), workspace, force=args.force)
+        meta = restore(name, Path(args.archive), workspace, force=args.force, urls=urls)
     except RestoreError as e:
         print(f"✗ {e}")
         return 1
     print(f"✓ {name}: restored the backup of {meta['made']} into {workspace}")
+    for db in meta.get("restored_databases", []):
+        print(f"  {db}: its database put back")
     for missing in meta.get("not_included", []):
         print(f"  not in the backup: {missing}")
     return 0
