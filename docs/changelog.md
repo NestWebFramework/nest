@@ -11,6 +11,7 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **contact 0.2.1**: the topic "A photograph of a place" in the locales.
 - **contact 0.2.0: photos with a message.** A visitor may send a few photos (`photos`, 3 by
   default; `photo_max_mb`, 8) when the site binds nest.storage and has the media module. Each is
   read whole and written again without its metadata (no place, no camera), refused unless a JPEG,

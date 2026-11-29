@@ -21,7 +21,7 @@ module:
   id: nest.module.contact
   type: module
   title: Contact
-  version: 0.2.0
+  version: 0.2.1
   description: A contact form whose messages are kept for the site's admins, with spam defences and no captcha service.
   license: MIT
   created: "2026-11-29"
