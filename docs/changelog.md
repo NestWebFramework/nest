@@ -16,6 +16,11 @@ This documentation is for **Nest %NEST_VERSION%**.
   the site's admins (the admin panel: new, read, archived, spam) and deleted after a year; the
   keeper is told how many are new. Plain text only; robots meet a honeypot, a minimum time,
   a limit per address (kept only as a keyed hash) and a limit on links; no captcha service.
+- contact 0.1.0 (new): a contact form. A visitor writes (a name, an email if an answer is
+  wanted, what it is about, the message, the page that sent them); the messages are kept for
+  the site's admins (the admin panel: new, read, archived, spam) and deleted after a year; the
+  keeper is told how many are new. Plain text only; robots meet a honeypot, a minimum time,
+  a limit per address (kept only as a keyed hash) and a limit on links; no captcha service.
 - **Instances on a release** (deploy/site/nest-site, nest-host): an instance of an application
   pulled at a release (a game's world) is a site too. `nest-site create` writes its conf
   (image, tag, port, data, `KIND=world`), `retag` moves it onto another release (backed up,
