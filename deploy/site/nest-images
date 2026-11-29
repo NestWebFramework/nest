@@ -10,7 +10,7 @@
 # Every image carries /src/release.json: the application, its version, each package's version,
 # the repositories' commits, when it was built (a keeper compares two before an upgrade).
 #
-# APP: gari morlaca transilpedia clujul-online regionalisme transport-comun transportul aeroportul incotro valea-somesului voievodate voievodate-site docsite keeper atlas
+# APP: gari morlaca transilpedia clujul-online regionalisme transport-comun transportul aeroportul incotro valea-somesului voievodate voievodate-site docsite keeper atlas nest-lab
 # (voievodate: a world of the game; voievodate-site: the game's site, the voievodate repository's portal/). A site is built from its own
 # repository beside Nest (SRC/<site>) with Nest and the private packages' repositories (nest-saga,
 # nest-transport, nest-atlas, nest-site-modules, nest-site-themes) as further build contexts;
@@ -31,7 +31,7 @@ SITES_REPO=${SITES_REPO:-$NAMESPACE/nest-sites}
 SRC=${SRC:-$HOME/projects}
 NEST=$SRC/nest
 PRIVATE="nest-saga nest-transport nest-atlas nest-site-modules nest-site-themes"  # beside Nest, in SRC
-ALL=(gari morlaca transilpedia clujul-online regionalisme transport-comun transportul aeroportul incotro valea-somesului voievodate voievodate-site docsite keeper atlas)
+ALL=(gari morlaca transilpedia clujul-online regionalisme transport-comun transportul aeroportul incotro valea-somesului voievodate voievodate-site docsite keeper atlas nest-lab)
 
 die() { echo "nest-images: $*" >&2; exit 1; }
 say() { echo "· $*"; }
