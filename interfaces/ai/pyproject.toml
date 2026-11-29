@@ -1,6 +1,6 @@
 [project]
 name = "nest-ai"
-version = "0.1.0"
+version = "0.1.1"
 description = "The nest.ai interface: jobs for a model (text, a picture understood, embeddings, a picture made), sent and their results fetched later."
 requires-python = ">=3.12"
 license = "MIT"

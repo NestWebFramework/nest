@@ -13,7 +13,7 @@ module:
   id: nest.interface.ai
   type: interface
   title: AI
-  version: 0.1.0
+  version: 0.1.1
   description: Jobs for a model - text, a picture understood, embeddings, a picture made - sent, and their results fetched later.
   license: MIT
   created: "2026-11-29"
@@ -28,4 +28,4 @@ interface:
 
 provides:
   import: nest_ai
-  exports: [AI, Job, AIError, KINDS, chat, describe_image, embed, image]
+  exports: [AI, Job, AIError, KINDS, chat, describe_image, embed, image, wait]

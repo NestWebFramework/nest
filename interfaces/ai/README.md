@@ -3,7 +3,7 @@
 
 Jobs for a model - text, a picture understood, embeddings, a picture made - sent, and their results fetched later.
 
-**Version 0.1.0** · interface · works with Nest `>=0.4,<1` · licence MIT
+**Version 0.1.1** · interface · works with Nest `>=0.4,<1` · licence MIT
 
 | | |
 |---|---|

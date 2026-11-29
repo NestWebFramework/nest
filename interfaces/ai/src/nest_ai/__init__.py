@@ -22,7 +22,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Protocol, runtime_checkable
 
-__all__ = ["AI", "KINDS", "STATUSES", "AIError", "Job", "chat", "describe_image", "embed", "image"]
+__all__ = ["AI", "KINDS", "STATUSES", "AIError", "Job", "chat", "describe_image", "embed", "image", "wait"]
 
 KINDS = ("chat", "describe", "embed", "image", "train")
 STATUSES = ("queued", "running", "done", "failed", "cancelled")
