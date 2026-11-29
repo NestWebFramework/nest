@@ -374,3 +374,12 @@ def test_the_magic_packet_is_six_ff_and_the_mac_sixteen_times(monkeypatch):
     data, where = sent[0]
     assert len(sent) == 3 and where == ("192.168.100.255", 9)
     assert data == b"\xff" * 6 + bytes.fromhex("64006a690a9f") * 16
+
+
+def test_the_systemd_unit_joins_the_network_the_conf_names():
+    """nest-site@.service runs the container itself: NETWORK (the AI box's "ai", a database
+    server's) must reach docker run there too, Docker's default when the conf names none."""
+    unit = (REPO / "deploy/site/nest-site@.service").read_text()
+    assert "Environment=NETWORK=bridge" in unit
+    assert unit.index("Environment=NETWORK=bridge") < unit.index("EnvironmentFile=/etc/nest/%i.conf")
+    assert "--network ${NETWORK}" in unit

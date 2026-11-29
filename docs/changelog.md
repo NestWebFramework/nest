@@ -11,6 +11,8 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **nest-site@.service joins the conf's `NETWORK`.** Before, only nest-site's own way of running a container did, so a site under systemd stayed on Docker's default network: nest-lab could not reach its engines, nor a Postgres site its server. The default is unchanged (`bridge`).
+
 - **keeper 0.4.0: servers that sleep.** A server may be woken by another (*Woken by*, *Its name there*): an AI box beside server 2, whose nest-host sends the magic packet.
   - Its sites, when they do not answer, are **asleep**, not down.
   - An Upgrade, Restart or Restore wakes the server first and waits for it (up to 4 minutes).

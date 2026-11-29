@@ -22,12 +22,16 @@ ConditionPathExists=/etc/nest/%i.env
 Type=simple
 Environment=IMAGE=nest-%i
 Environment=MEMORY=768m
+# the docker network it joins: Docker's default unless the conf names one (NETWORK=ai, the AI
+# box's engines; a database server's network)
+Environment=NETWORK=bridge
 # the site's own settings override these defaults
 EnvironmentFile=/etc/nest/%i.conf
 ExecStartPre=-/usr/bin/docker rm -f nest-%i
 ExecStart=/usr/bin/docker run --rm --name nest-%i \
     --env-file /etc/nest/%i.env \
     -v ${DATA}:/data \
+    --network ${NETWORK} \
     -p 127.0.0.1:${PORT}:8000 \
     --memory ${MEMORY} \
     --log-driver json-file --log-opt max-size=10m --log-opt max-file=3 \
