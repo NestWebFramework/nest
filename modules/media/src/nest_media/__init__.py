@@ -18,7 +18,7 @@ from urllib.parse import quote, unquote
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
-from nest_storage import Storage, StorageError
+from nest_storage import Storage, StorageError, clean_key
 
 from nest import ModuleHost, bound
 from nest.host import module_state
@@ -41,6 +41,7 @@ ACTIVE = ("text/html", "image/svg", "application/xhtml", "text/xml", "applicatio
 SIZES = (320, 640, 960, 1280, 1920)
 RASTER = ("image/jpeg", "image/png", "image/webp")
 SIZED = "_sized"
+PRIVATE = "private/"  # kept in storage, never served here: a module serves them to whom it chooses
 MAX_PIXELS = 50_000_000  # a picture larger than this (a decompression bomb) is sent as it is
 WEEK = "public, max-age=604800"
 _locks: dict[str, threading.Lock] = {}
@@ -136,9 +137,18 @@ def _send(storage: Storage, key: str, content_type: str) -> Any:
     return StreamingResponse(storage.open(key), media_type=content_type, headers=headers)
 
 
+def _private(key: str) -> bool:
+    """A key under private/, or a sized copy of one."""
+    if key.startswith(f"{SIZED}/"):
+        key = key.split("/", 2)[2] if key.count("/") >= 2 else ""
+    return key.startswith(PRIVATE)
+
+
 @router.api_route("/{key:path}", methods=["GET", "HEAD"])  # crawlers and link checkers ask HEAD
 def serve(key: str, w: int | None = None, storage: Storage = bound(Storage)) -> Any:
     try:
+        if _private(clean_key(key)):  # not public (a visitor's photo awaiting approval, say)
+            raise HTTPException(404)
         stat = storage.stat(key)
     except StorageError:
         raise HTTPException(404) from None

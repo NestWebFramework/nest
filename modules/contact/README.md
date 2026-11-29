@@ -3,7 +3,7 @@
 
 A contact form whose messages are kept for the site's admins, with spam defences and no captcha service.
 
-**Version 0.1.0** · module · works with Nest `>=0.4,<1` · licence MIT
+**Version 0.2.0** · module · works with Nest `>=0.4,<1` · licence MIT
 
 | | |
 |---|---|
@@ -22,20 +22,23 @@ modules:
     route: /contact
 ```
 
-A page may send a visitor with the page in hand: `/contact/?despre=/localitati/feldru/`.
-
 ## Settings
 
 | setting | kind | default |
 |---|---|---|
 | `intro` | str | `Write to us: a correction, a proposal, a story, an old photograph. We read every message.` |
 | `topics` | str | `correction = A correction; proposal = A proposal; story = A story or a photograph; other = Something else` |
-| `privacy_url` | str | `` (the consent module's page) |
+| `privacy_url` | str |  |
 | `min_seconds` | float | `4` |
 | `per_hour` | int | `3` |
 | `max_links` | int | `3` |
 | `max_length` | int | `5000` |
+| `photos` | int | `3` |
+| `photo_max_mb` | int | `8` |
+| `photos_waiting_max` | int | `300` |
+| `album` | str | `fotografii-vizitatori` |
+| `album_title` | str | `Visitors' photos` |
 | `keep_days` | int | `365` |
 
-Messages are read in the admin panel (Contact); the keeper is told how many are new
-(`agent.attention`). An email relay may come later, as its own module.
+What each does: the reference page, or the admin panel's Settings.
+<!-- /nest:readme -->

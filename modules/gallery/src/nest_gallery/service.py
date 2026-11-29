@@ -467,10 +467,14 @@ def add_photo(
     data: bytes,
     limit: int,
     uploaded_by: int | None = None,
+    *,
+    caption: str = "",
+    alt: str = "",
+    credit: str = "",
 ) -> Photo:
     """An uploaded picture into a gallery, last: at most ``limit`` bytes, read whole and
     written again without its metadata (nest_media.clean_image: no camera, no place it
-    was taken), its uploader kept."""
+    was taken), its uploader kept; its words and whose it is, when given."""
     from nest_media import ImageError, clean_image  # noqa: PLC0415
 
     if len(data) > limit:
@@ -492,12 +496,52 @@ def add_photo(
             collection_id=collection_id,
             position=(last if last is not None else -1) + 1,
             key=key,
+            caption=caption[:2000],
+            alt=" ".join(alt.split())[:300],
+            credit=" ".join(credit.split())[:200],
             uploaded_by=uploaded_by,
             uploaded_at=datetime.now(UTC).replace(tzinfo=None),
         )
         s.add(p)
         s.flush()
+        _mirror(s, db, photos=[p])
         return p
+
+
+def for_page(db: Any, page: str, title: str, album: str, album_title: str) -> Collection:
+    """The gallery of a page of the site (its visitors' photos, say), made the first time,
+    in the album ``album`` (a slug; made with ``album_title`` when there is none)."""
+    page = str(page or "").strip()[:300]
+    if not page.startswith("/") or "//" in page or ".." in page:
+        raise GalleryError("Not a page of the site.")
+    with db.session() as s:
+        found = s.scalar(select(Collection).where(Collection.page == page))
+    if found is not None:
+        return found
+    parent = by_slug(db, album) if album else None
+    if album and parent is None:
+        with db.session() as s:
+            parent = s.scalar(select(Collection).where(Collection.slug == album))
+    if album and parent is None:
+        parent = create(db, album_title or album)
+        set_slug(db, parent.id, album)
+    c = create(db, title or page, parent.id if parent is not None else None)
+    with db.session() as s, s.begin():
+        row = s.get(Collection, c.id)
+        row.page = page
+        s.flush()
+        s.expunge(row)
+        return row
+
+
+def of_page(db: Any, page: str) -> tuple[Collection, list[Photo]] | None:
+    """A page's gallery and its photos, when it has a published one with photos."""
+    with db.session() as s:
+        c = s.scalar(select(Collection).where(Collection.page == page, Collection.published))
+    if c is None:
+        return None
+    shown = photos(db, c.id)
+    return (c, shown) if shown else None
 
 
 def arrange(db: Any, collection_id: int, order: list[int], remove: set[int]) -> int:

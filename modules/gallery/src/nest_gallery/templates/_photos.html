@@ -5,6 +5,7 @@
       pixels (a phone's sharp screen), the lightbox at 1920 #}
   {#- its words, never a file name or a camera's record; else its gallery's title and number #}
   {%- set said = p.caption | photo_caption %}
+  {%- if p.credit is defined and p.credit %}{% set said = (said ~ " · " if said else "") ~ _("Photo: {name}").format(name=p.credit) %}{% endif %}
   {%- set words = (p.alt | photo_alt) or (p.caption | photo_describes | striptags | truncate(120, end='…')) %}
   <a href="{{ media(p.key, 1920) }}" data-lightbox="g{{ collection.id }}"{% if said %} data-caption="{{ said }}"{% endif %}>
     <img src="{{ media(p.key, 320) }}" srcset="{{ media(p.key, 320) }} 320w, {{ media(p.key, 640) }} 640w" sizes="(max-width: 40rem) 50vw, 16rem" alt="{{ words or collection.title ~ ' (' ~ loop.index ~ ')' }}" loading="lazy" decoding="async">

@@ -10,6 +10,35 @@
   {% if m.about %}<div><dt>{{ _("About the page") }}</dt><dd><a href="{{ m.about }}" target="_blank" rel="noopener">{{ m.about }}</a></dd></div>{% endif %}
 </dl>
 <div class="card contact-body">{{ m.body }}</div>
+{% if photos %}<h2>{{ _("Photos") }}</h2>
+{% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
+<p class="muted">{% if m.consent %}{{ _("Its sender agreed that they may be published, with their name.") }}{% else %}{{ _("Its sender did not agree that they may be published: they are only for us to see.") }}{% endif %}</p>
+<div class="contact-photo-list">{% for p in photos %}
+  <div class="card contact-photo">
+  {% if p.status == "pending" %}
+    <a href="{{ action }}/{{ m.id }}/photos/{{ p.id }}" target="_blank" rel="noopener"><img src="{{ action }}/{{ m.id }}/photos/{{ p.id }}" alt="" width="{{ p.width }}" height="{{ p.height }}" loading="lazy"></a>
+    <p class="muted">{{ p.width }}×{{ p.height }} · {{ (p.size / 1048576) | round(1) }} MB</p>
+    <form method="post" action="{{ action }}/{{ m.id }}/photos/{{ p.id }}" class="stack">{{ csrf_field }}
+      {% if m.consent and can_publish %}
+      <label class="field">{{ _("Caption") }}<textarea name="caption" rows="2" maxlength="2000"></textarea></label>
+      <label class="field">{{ _("What it shows (for those who cannot see it)") }}<input name="alt" maxlength="300"></label>
+      <label class="field">{{ _("Photo by") }}<input name="credit" maxlength="200" value="{{ m.name }}"></label>
+      <label class="field">{{ _("Into the gallery") }}<select name="gallery">
+        {% if m.about %}<option value="page">{{ _("The page's own: {page}").format(page=m.about) }}</option>{% endif %}
+        {% for g in galleries %}<option value="{{ g.id }}">{{ "— " * g.depth }}{{ g.title }}</option>{% endfor %}
+      </select></label>
+      {% if m.about %}<label class="field">{{ _("The page's gallery title, when it is made") }}<input name="title" maxlength="300" value="{{ page_title }}"></label>{% endif %}
+      <p class="row"><button name="do" value="publish">{{ _("Publish") }}</button> <button class="danger" name="do" value="reject">{{ _("Reject") }}</button></p>
+      {% else %}
+      {% if m.consent and not can_publish %}<p class="muted">{{ _("The site has no gallery module to publish it in.") }}</p>{% endif %}
+      <p><button class="danger" name="do" value="reject">{{ _("Delete the photo") }}</button></p>
+      {% endif %}
+    </form>
+  {% elif p.status == "published" %}
+    <p>{{ _("Published") }}{% if p.published_url %}: <a href="{{ p.published_url }}" target="_blank" rel="noopener">{{ p.published_url }}</a>{% endif %}</p>
+  {% else %}<p class="muted">{{ _("Rejected; its file is deleted.") }}</p>{% endif %}
+  </div>{% endfor %}
+</div>{% endif %}
 <form method="post" action="{{ action }}/{{ m.id }}/status" class="row">{{ csrf_field }}
   {% if m.status != "archived" %}<button name="status" value="archived">{{ _("Archive") }}</button>{% endif %}
   {% if m.status != "new" %}<button class="secondary" name="status" value="new">{{ _("Mark as new") }}</button>{% endif %}

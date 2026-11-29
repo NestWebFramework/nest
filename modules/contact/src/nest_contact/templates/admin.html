@@ -3,7 +3,7 @@
 {% block admin_content %}
 <h1>{{ _("Contact") }}</h1>
 <p class="muted">{{ _("Visitors' messages from the contact form. Opening one marks it read; they are deleted after the time the module's settings say (personal data).") }}</p>
-<nav class="row" aria-label="{{ _('Contact') }}">{% for s, label in [("new", _("New")), ("read", _("Read")), ("archived", _("Archived")), ("spam", _("Spam"))] %}
+<nav class="row" aria-label="{{ _('Contact') }}">{% for s, label in [("new", _("New")), ("read", _("Read")), ("archived", _("Archived")), ("spam", _("Spam")), ("photos", _("Photos waiting"))] %}
   <a href="?status={{ s }}"{% if s == status %} aria-current="page"{% endif %}>{{ label }}{% if counts.get(s) %} ({{ counts[s] }}){% endif %}</a>{% endfor %}</nav>
 <div class="table-wrap"><table>
   <thead><tr><th>{{ _("When") }}</th><th>{{ _("From") }}</th><th>{{ _("About") }}</th><th>{{ _("Message") }}</th></tr></thead>

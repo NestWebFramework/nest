@@ -26,6 +26,9 @@ class Collection(Base):
     position: Mapped[int] = mapped_column(Integer, default=0)
     cover: Mapped[str] = mapped_column(String(500), default="")
     published: Mapped[bool] = mapped_column(Boolean, default=True)
+    # the site's page whose photos it holds (a visitor's photo of a village, published):
+    # a path on the site, "" for a gallery of its own
+    page: Mapped[str] = mapped_column(String(300), default="", index=True)
 
 
 class Photo(Base):
@@ -40,6 +43,8 @@ class Photo(Base):
     thumb: Mapped[str] = mapped_column(String(500), default="")
     caption: Mapped[str] = mapped_column(Text, default="")
     alt: Mapped[str] = mapped_column(String(300), default="")
+    # whose photo it is, said under it (a visitor who sent it: "Ana Pop"); "" when the site's
+    credit: Mapped[str] = mapped_column(String(200), default="")
     # who uploaded it in the admin panel, and when (an imported photo has neither)
     uploaded_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
     uploaded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

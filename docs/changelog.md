@@ -11,6 +11,21 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **contact 0.2.0: photos with a message.** A visitor may send a few photos (`photos`, 3 by
+  default; `photo_max_mb`, 8) when the site binds nest.storage and has the media module. Each is
+  read whole and written again without its metadata (no place, no camera), refused unless a JPEG,
+  PNG or WebP photo (not an animation, not an icon), made at most 2560 pixels on its longer side,
+  and kept under `private/` for the admins alone (their own route: no cache, no sniffing, a
+  sandbox). If its sender agreed, an admin publishes it into a gallery (the page's own, made the
+  first time in the album `album`, or one chosen) with their name as its credit; otherwise it is
+  only seen. Rejected, or its message deleted, its file goes. At most `photos_waiting_max` wait
+  at once; the keeper is told how many wait.
+- **gallery 0.4.0**: a gallery may belong to a page of the site (`page`), a photo has a `credit`
+  (shown in the lightbox, "Photo: …"); `gallery.publish` puts another module's picture into a
+  gallery (cleaned as an upload is), `gallery.of_page` gives a page's photos, `gallery.choices`
+  every gallery.
+- **media 0.1.2**: keys under `private/` (and their sized copies) are never served.
+
 - **One machine, many applications**: `NEST_COOKIE_SUFFIX` gives an application cookies of its
   own (`nest_session_keeper`, `nest_csrf_keeper`): a browser shares a host's cookies across its
   ports, so the applications of a developer's machine signed each other out. Unset (a server,

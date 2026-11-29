@@ -5,14 +5,14 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, Response
 from nest_auth import CurrentUser, require_role
 from nest_db import Database
 from starlette.concurrency import run_in_threadpool
 
 from nest import admin_url, bound, render, translator
 from nest.host import module_state
-from nest_contact import service
+from nest_contact import photos, service
 from nest_contact.models import STATUSES
 from nest_contact.service import ContactError
 
@@ -28,6 +28,23 @@ def _state(request: Request) -> dict[str, Any]:
 def _privacy(request: Request, state: dict[str, Any]) -> str:
     """The privacy page set; else the template links the consent module's, when there is one."""
     return str(state["settings"].get("privacy_url") or "")
+
+
+def _photos_on(state: dict[str, Any]) -> int:
+    """How many photos a message may bring: none when the site keeps no files, or the
+    media module (which cleans them) is not there."""
+    n = int(state["settings"].get("photos") or 0)
+    if n <= 0 or state.get("storage") is None:
+        return 0
+    try:
+        import nest_media  # noqa: F401, PLC0415
+    except ImportError:
+        return 0
+    return min(n, 10)
+
+
+def _said(t: Any, e: ContactError) -> str:
+    return t(e.message).format(**e.params) if e.params else t(e.message)
 
 
 def _form(request: Request, *, error: str = "", values: dict[str, str] | None = None, status_code: int = 200):
@@ -50,6 +67,8 @@ def _form(request: Request, *, error: str = "", values: dict[str, str] | None = 
         privacy=_privacy(request, state),
         action=state["base"] + "/",
         max_length=int(settings.get("max_length") or 5000),
+        photos=_photos_on(state),
+        photo_mb=int(settings.get("photo_max_mb") or 8),
     )
 
 
@@ -65,7 +84,7 @@ async def send(request: Request, db: Database = bound(Database)):
     settings = state["settings"]
     t = translator(request)
     form = await request.form()
-    values = {k: str(form.get(k, "")) for k in ("name", "email", "topic", "about", "body")}
+    values = {k: str(form.get(k, "")) for k in ("name", "email", "topic", "about", "body", "consent")}
     done = RedirectResponse(state["base"] + "/?trimis=1", status_code=303)
     if str(form.get("website", "")):  # the honeypot: people cannot see it, robots fill it
         return done
@@ -73,8 +92,21 @@ async def send(request: Request, db: Database = bound(Database)):
     if age is None or age < float(settings.get("min_seconds") or 0) or age > 86400:
         return _form(request, error=t("That was quick. Please send it again."), values=values, status_code=400)
     address = service.address_hash(nest.secret, request.client.host if request.client else "")
+    allowed = _photos_on(state)
+    sent = [f for f in form.getlist("photos") if getattr(f, "filename", "") and hasattr(f, "read")]
+    prepared: list[tuple[bytes, str, int, int]] = []
     try:
-        await run_in_threadpool(
+        if sent and not allowed:
+            raise ContactError("This form takes no photos.")
+        if len(sent) > allowed:
+            raise ContactError("At most {n} photos with a message.", n=allowed)
+        if sent and photos.pending_count(db) >= int(settings.get("photos_waiting_max") or 300):
+            raise ContactError("Too many photos are waiting to be seen; please try again in a few days.")
+        max_bytes = int(settings.get("photo_max_mb") or 8) * 2**20
+        for f in sent:
+            data = await f.read(max_bytes + 1)
+            prepared.append(await run_in_threadpool(photos.prepare, data, max_bytes))
+        message_id = await run_in_threadpool(
             lambda: service.add(
                 db,
                 name=values["name"],
@@ -87,11 +119,14 @@ async def send(request: Request, db: Database = bound(Database)):
                 max_length=int(settings.get("max_length") or 5000),
                 max_links=int(settings.get("max_links") or 3),
                 per_hour=int(settings.get("per_hour") or 3),
+                consent=bool(prepared) and str(form.get("consent", "")) == "1",
             )
         )
     except ContactError as e:
-        return _form(request, error=t(str(e)), values=values, status_code=400)
-    await run_in_threadpool(service.forget_old, db, int(settings.get("keep_days") or 0))
+        return _form(request, error=_said(t, e), values=values, status_code=400)
+    if prepared:
+        await run_in_threadpool(photos.store, db, state["storage"], message_id, prepared)
+    await run_in_threadpool(service.forget_old, db, int(settings.get("keep_days") or 0), state.get("storage"))
     return done
 
 
@@ -100,12 +135,14 @@ async def send(request: Request, db: Database = bound(Database)):
 
 @admin.get("/")
 def inbox(request: Request, status: str = "new", user: CurrentUser = Depends(reader), db: Database = bound(Database)):
-    status = status if status in STATUSES else "new"
+    status = status if status in (*STATUSES, "photos") else "new"
+    counts = service.counts(db)
+    counts["photos"] = photos.pending_count(db)
     return render(
         request,
         "contact/admin.html",
-        messages=service.listing(db, status),
-        counts=service.counts(db),
+        messages=service.with_photos(db) if status == "photos" else service.listing(db, status),
+        counts=counts,
         status=status,
         topics=dict(service.topics(_state(request)["settings"].get("topics"))),
         action=admin_url(request, "contact"),
@@ -117,13 +154,101 @@ def message(request: Request, message_id: int, user: CurrentUser = Depends(reade
     m = service.one(db, message_id, read=True)
     if m is None:
         raise HTTPException(404)
+    return _message_page(request, m, db)
+
+
+def _message_page(request: Request, m: Any, db: Any, *, error: str = "", status_code: int = 200):
+    state = _state(request)
+    settings = state["settings"]
+    choices = state["lookup"]("gallery.choices") if state["galleries"]() else None
     return render(
         request,
         "contact/message.html",
+        status_code=status_code,
         m=m,
-        topics=dict(service.topics(_state(request)["settings"].get("topics"))),
+        photos=photos.of_message(db, m.id),
+        galleries=choices or [],
+        can_publish=bool(state["galleries"]()),
+        page_title=service.title_of(m.about),
+        album=str(settings.get("album") or ""),
+        error=error,
+        topics=dict(service.topics(settings.get("topics"))),
         action=admin_url(request, "contact"),
     )
+
+
+# A photo awaiting approval, to the admins only: never cached, never sniffed, nothing in it
+# run (a picture is all it can be: it was read whole and written again when it came).
+PRIVATE_HEADERS = {
+    "Cache-Control": "private, no-store",
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "default-src 'none'; sandbox",
+    "Content-Disposition": "inline",
+    "Cross-Origin-Resource-Policy": "same-origin",
+}
+
+
+@admin.get("/{message_id:int}/photos/{photo_id:int}")
+def photo(
+    request: Request,
+    message_id: int,
+    photo_id: int,
+    user: CurrentUser = Depends(reader),
+    db: Database = bound(Database),
+):
+    p = photos.one(db, message_id, photo_id)
+    storage = _state(request).get("storage")
+    if p is None or not p.key or storage is None or p.kind not in photos.TYPES:
+        raise HTTPException(404)
+    try:
+        with storage.open(p.key) as f:
+            data = f.read()
+    except (OSError, ValueError):
+        raise HTTPException(404) from None
+    return Response(data, media_type=p.kind, headers=PRIVATE_HEADERS)
+
+
+@admin.post("/{message_id:int}/photos/{photo_id:int}")
+async def decide(
+    request: Request,
+    message_id: int,
+    photo_id: int,
+    user: CurrentUser = Depends(reader),
+    db: Database = bound(Database),
+):
+    state = _state(request)
+    settings = state["settings"]
+    form = await request.form()
+    back = RedirectResponse(f"{admin_url(request, 'contact')}/{message_id}", status_code=303)
+    if str(form.get("do", "")) == "reject":
+        await run_in_threadpool(photos.reject, db, state.get("storage"), message_id, photo_id)
+        return back
+    m = service.one(db, message_id)
+    if m is None:
+        raise HTTPException(404)
+    where = str(form.get("gallery", ""))
+    try:
+        await run_in_threadpool(
+            lambda: photos.publish(
+                db,
+                state.get("storage"),
+                state["lookup"],
+                message_id,
+                photo_id,
+                caption=service.clean(str(form.get("caption", "")))[:2000],
+                alt=service.clean(str(form.get("alt", ""))).replace("\n", " ")[:300],
+                credit=service.clean(str(form.get("credit", ""))).replace("\n", " ")[:200],
+                gallery=int(where) if where.isdigit() else None,
+                page=m.about if where == "page" else "",
+                title=" ".join(str(form.get("title", "")).split())[:300] or service.title_of(m.about),
+                album=str(settings.get("album") or ""),
+                album_title=str(settings.get("album_title") or ""),
+                user_id=getattr(user, "id", None),
+            )
+        )
+    except ContactError as e:
+        return _message_page(request, m, db, error=_said(translator(request), e), status_code=400)
+    return back
 
 
 @admin.post("/{message_id:int}/status")
@@ -131,7 +256,7 @@ async def change(request: Request, message_id: int, user: CurrentUser = Depends(
     form = await request.form()
     status = str(form.get("status", ""))
     if status == "delete":
-        await run_in_threadpool(service.remove, db, message_id)
+        await run_in_threadpool(service.remove, db, message_id, _state(request).get("storage"))
     else:
         await run_in_threadpool(service.set_status, db, message_id, status)
     return RedirectResponse(admin_url(request, "contact") + "/", status_code=303)

@@ -104,3 +104,167 @@ def test_old_messages_are_forgotten(site):
     with site.db.session() as s, s.begin():
         s.query(Message).update({Message.created_at: utcnow() - timedelta(days=400)})
     assert service.forget_old(site.db, 365) == 1 and service.listing(site.db, status="") == []
+
+
+# --- photos sent with a message ------------------------------------------------------------
+
+PHOTO_APP = """
+module: {name: site, id: test.app.site, type: application, version: 0.1.0}
+application: {title: Satul, port: 8000, theme: base, languages: [ro, en]}
+modules:
+  - {name: admin, route: /admin}
+  - {name: auth, route: /cont}
+  - {name: media, route: /media}
+  - {name: gallery, route: /galerii}
+  - name: contact
+    route: /contact
+    config: {min_seconds: 0, per_hour: 5, photos: 2, photo_max_mb: 1}
+bind:
+  nest.db: {providers: [db-sqlite]}
+  nest.storage: {providers: [storage-local]}
+"""
+
+
+def phone_photo(size=(3000, 400)) -> bytes:
+    """A JPEG as a phone writes it: the place it was taken and the camera in it."""
+    import io  # noqa: PLC0415
+
+    from PIL import Image  # noqa: PLC0415
+
+    img = Image.new("RGB", size, "blue")
+    exif = Image.Exif()
+    exif[0x0110] = "PhoneCam 12"
+    exif[0x8825] = {1: "N", 2: (47.0, 10.0, 27.0), 3: "E", 4: (24.0, 30.0, 4.5)}
+    out = io.BytesIO()
+    img.save(out, "JPEG", exif=exif.tobytes())
+    return out.getvalue()
+
+
+@pytest.fixture
+def photos_site(tmp_path):
+    root = tmp_path / "site"
+    root.mkdir()
+    (root / "module.yml").write_text(textwrap.dedent(PHOTO_APP), encoding="utf-8")
+    app = create_app(root, environ={"NEST_APP_WORKSPACE": str(tmp_path / "ws")})
+    with TestClient(app) as c:
+        c.nest, c.db = app.state.nest, app.state.nest.bindings.get("nest.db")
+        c.storage = app.state.nest.bindings.get("nest.storage")
+        yield c
+
+
+def send_photos(c, files, consent=True, about="/localitati/feldru/", body="Biserica veche din Feldru, iarna."):
+    page = c.get(f"/contact/?despre={about}").text
+    assert 'enctype="multipart/form-data"' in page and 'name="photos"' in page
+    data = {**fields(page), "name": "Ana Pop", "topic": "story", "about": about, "body": body}
+    if consent:
+        data["consent"] = "1"
+    return c.post("/contact/", data=data, files=[("photos", f) for f in files], follow_redirects=False)
+
+
+def admin_login(c):
+    create_user(c.db, "root@example.ro", PASSWORD, roles=("admin",))
+    c.get("/healthz")
+    c.post("/cont/login", data={"csrf_token": c.cookies["nest_csrf"], "email": "root@example.ro", "password": PASSWORD})
+
+
+def test_a_photo_is_cleaned_kept_privately_and_published_into_the_pages_gallery(photos_site):
+    import io  # noqa: PLC0415
+
+    from nest_contact import photos  # noqa: PLC0415
+    from PIL import Image  # noqa: PLC0415
+
+    c = photos_site
+    r = send_photos(c, [("iarna.jpg", phone_photo(), "image/jpeg")])
+    assert r.status_code == 303
+    (m,) = service.listing(c.db)
+    assert m.consent
+    (p,) = photos.of_message(c.db, m.id)
+    assert p.status == "pending" and p.key.startswith("private/contact/") and "iarna" not in p.key
+    with c.storage.open(p.key) as f, Image.open(f) as img:
+        assert dict(img.getexif()) == {} and img.size == (2560, 341)  # no place, no camera; made smaller
+    assert c.get(f"/media/{p.key}").status_code == 404  # never public while it waits
+    assert c.get(f"/media/{p.key}?w=320").status_code == 404
+    assert c.get(f"/media/%20{p.key}").status_code == 404
+    stranger = c.get(f"/admin/contact/{m.id}/photos/{p.id}", follow_redirects=False)
+    assert stranger.status_code in (401, 403, 303) and not stranger.content.startswith(b"\xff\xd8")  # not to visitors
+    told = [x for a in c.nest.gather("agent.attention") for x in (a or []) if x["key"] == "contact.photos"]
+    assert told and told[0]["count"] == 1
+    admin_login(c)
+    shown = c.get(f"/admin/contact/{m.id}/photos/{p.id}")
+    assert shown.status_code == 200 and shown.headers["content-type"] == "image/jpeg"
+    assert "no-store" in shown.headers["cache-control"] and shown.headers["x-content-type-options"] == "nosniff"
+    page = c.get(f"/admin/contact/{m.id}").text
+    assert "Publică" in page and 'value="Ana Pop"' in page and 'value="Feldru"' in page
+    r = c.post(
+        f"/admin/contact/{m.id}/photos/{p.id}",
+        data={"csrf_token": c.cookies["nest_csrf"], "do": "publish", "gallery": "page", "title": "Feldru",
+              "caption": "Biserica, iarna", "alt": "O biserică de lemn în zăpadă", "credit": "Ana Pop"},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    (p,) = photos.of_message(c.db, m.id)
+    assert p.status == "published" and p.key == "" and p.published_key.startswith("uploads/")
+    assert c.storage.stat(p.published_key) is not None and not list(c.storage.keys("private/"))
+    found = c.nest.lookup("gallery.of_page", "/localitati/feldru/")
+    assert found["title"] == "Feldru" and found["url"] == "/galerii/feldru/"
+    assert found["photos"][0]["credit"] == "Ana Pop" and found["photos"][0]["alt"] == "O biserică de lemn în zăpadă"
+    gallery = c.get("/galerii/feldru/").text
+    assert "Foto: Ana Pop" in gallery and "w=320" in gallery
+    assert c.get(f"/media/{p.published_key}?w=640").headers["content-type"] == "image/webp"
+    assert "Feldru" in c.get("/galerii/fotografii-vizitatori/").text  # the album, made the first time
+    with c.storage.open(p.published_key) as f, Image.open(io.BytesIO(f.read())) as img:
+        assert dict(img.getexif()) == {}
+
+
+def test_photos_that_are_not_photos_or_too_many_are_refused(photos_site):
+    from nest_contact import photos  # noqa: PLC0415
+
+    c = photos_site
+    html = b"\xff\xd8\xff<html><script>alert(1)</script></html>"
+    assert send_photos(c, [("x.jpg", html, "image/jpeg")]).status_code == 400
+    assert send_photos(c, [("x.svg", b"<svg xmlns='http://www.w3.org/2000/svg'/>", "image/svg+xml")]).status_code == 400
+    big = b"\xff\xd8\xff" + b"0" * (2 * 2**20)
+    assert "cel mult 1 MB" in send_photos(c, [("big.jpg", big, "image/jpeg")]).text
+    tiny = phone_photo((50, 50))
+    assert "prea mică" in send_photos(c, [("t.jpg", tiny, "image/jpeg")]).text
+    three = [(f"{i}.jpg", phone_photo((400, 300)), "image/jpeg") for i in range(3)]
+    assert "Cel mult 2 fotografii" in send_photos(c, three).text
+    assert service.listing(c.db, status="") == [] and not list(c.storage.keys("private/"))
+    assert photos.pending_count(c.db) == 0
+
+
+def test_without_consent_a_photo_is_only_seen_and_goes_with_its_message(photos_site):
+    from nest_contact import photos  # noqa: PLC0415
+
+    c = photos_site
+    send_photos(c, [("a.jpg", phone_photo((400, 300)), "image/jpeg")], consent=False)
+    (m,) = service.listing(c.db)
+    (p,) = photos.of_message(c.db, m.id)
+    assert not m.consent
+    admin_login(c)
+    page = c.get(f"/admin/contact/{m.id}").text
+    assert "Publică" not in page and "doar pentru noi" in page
+    r = c.post(f"/admin/contact/{m.id}/photos/{p.id}",
+               data={"csrf_token": c.cookies["nest_csrf"], "do": "publish", "gallery": "page"})
+    assert r.status_code == 400 and photos.of_message(c.db, m.id)[0].status == "pending"
+    key = p.key
+    c.post(f"/admin/contact/{m.id}/status", data={"csrf_token": c.cookies["nest_csrf"], "status": "delete"})
+    assert c.storage.stat(key) is None and photos.of_message(c.db, m.id) == []
+
+
+def test_a_rejected_photo_is_deleted(photos_site):
+    from nest_contact import photos  # noqa: PLC0415
+
+    c = photos_site
+    send_photos(c, [("a.jpg", phone_photo((400, 300)), "image/jpeg")])
+    (m,) = service.listing(c.db)
+    (p,) = photos.of_message(c.db, m.id)
+    admin_login(c)
+    assert "Fotografii în așteptare (1)" in c.get("/admin/contact/?status=photos").text
+    c.post(f"/admin/contact/{m.id}/photos/{p.id}", data={"csrf_token": c.cookies["nest_csrf"], "do": "reject"})
+    assert c.storage.stat(p.key) is None and photos.of_message(c.db, m.id)[0].status == "rejected"
+
+
+def test_a_form_without_storage_takes_no_photos(site):
+    page = site.get("/contact/").text
+    assert 'name="photos"' not in page and "multipart" not in page

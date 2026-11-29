@@ -3,3 +3,7 @@
 .contact-trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
 .contact-privacy { font-size: .9rem; }
 .contact-body { white-space: pre-wrap; padding: 1rem; margin: 1rem 0; }
+.contact-photos { border: 1px solid var(--border, #ddd); border-radius: .5rem; padding: .8rem 1rem; }
+.contact-consent { display: flex; gap: .5rem; align-items: flex-start; }
+.contact-photo-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: 1rem; }
+.contact-photo img { width: 100%; height: auto; max-height: 22rem; object-fit: contain; background: #0001; }

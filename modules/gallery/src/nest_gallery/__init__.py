@@ -105,7 +105,90 @@ def setup(host: ModuleHost) -> None:
     @host.context
     def _gallery_photos(request) -> dict:
         locale = str(getattr(request.state, "locale", "") or "")
-        return {"gallery_photos": lambda n=8: photos_of_the_day(n, locale)}
+        return {
+            "gallery_photos": lambda n=8: photos_of_the_day(n, locale),
+            # gallery_of_page(request.url.path): a page's own gallery (its visitors' photos)
+            "gallery_of_page": page_photos,
+        }
+
+    def publish(q: object) -> dict | None:
+        """lookup("gallery.publish", {...}): a picture another module received (a visitor's
+        photo, approved) put into a gallery: {"data": bytes, "filename", "caption", "alt",
+        "credit", "uploaded_by", and "gallery": an id, or "page" (a path), "title" (its
+        gallery's, made the first time), "album" (a slug), "album_title"} -> {"id", "key",
+        "gallery", "url"}, or {"error": an English phrase, "params"}. Cleaned as an editor's
+        upload is (no metadata), at most upload_max_mb."""
+        from nest_gallery import service  # noqa: PLC0415
+        from nest_gallery.service import GalleryError  # noqa: PLC0415
+
+        if not isinstance(q, dict) or not isinstance(q.get("data"), bytes | bytearray):
+            return None
+        db = host.bound("nest.db")
+        storage = host.bound("nest.storage")
+        limit = int(host.settings.get("upload_max_mb") or 15) * 2**20
+        try:
+            if q.get("gallery"):
+                c = service.by_id(db, int(q["gallery"]))
+                if c is None:
+                    raise GalleryError("That gallery no longer exists.")
+            else:
+                c = service.for_page(
+                    db,
+                    str(q.get("page") or ""),
+                    str(q.get("title") or ""),
+                    str(q.get("album") or ""),
+                    str(q.get("album_title") or ""),
+                )
+            p = service.add_photo(
+                db,
+                storage,
+                c.id,
+                str(q.get("filename") or "fotografie"),
+                bytes(q["data"]),
+                limit,
+                q.get("uploaded_by"),
+                caption=str(q.get("caption") or ""),
+                alt=str(q.get("alt") or ""),
+                credit=str(q.get("credit") or ""),
+            )
+        except GalleryError as e:
+            return {"error": e.message, "params": e.params}
+        return {"id": p.id, "key": p.key, "gallery": c.slug, "url": f"{host.state['base']}/{c.slug}/"}
+
+    host.answer("gallery.publish", publish)
+
+    def page_photos(page: object) -> dict | None:
+        """lookup("gallery.of_page", "/localitati/feldru/"): that page's gallery and its
+        photos ({"title", "url", "photos": [{"key", "caption", "alt", "credit"}]}), None
+        when it has none."""
+        from nest_gallery import service  # noqa: PLC0415
+
+        found = service.of_page(host.bound("nest.db"), str(page or ""))
+        if found is None:
+            return None
+        c, shown = found
+        return {
+            "id": c.id,
+            "title": c.title,
+            "url": f"{host.state['base']}/{c.slug}/",
+            "photos": [
+                {"key": p.key, "caption": texts.caption(p.caption), "alt": texts.alt(p.alt), "credit": p.credit}
+                for p in shown
+            ],
+        }
+
+    host.answer("gallery.of_page", page_photos)
+
+    def choices(_key: object = None) -> list[dict]:
+        """lookup("gallery.choices"): every gallery, in order, for a module's select."""
+        from nest_gallery import service  # noqa: PLC0415
+
+        return [
+            {"id": c.id, "title": c.title, "depth": depth, "page": c.page}
+            for c, depth, _n, _k in service.tree(host.bound("nest.db"))
+        ]
+
+    host.answer("gallery.choices", choices)
 
     def seo_pages(_key: object = None) -> list[dict]:
         """The galleries (and their page of albums), each with its photos, for the sitemap."""
@@ -115,7 +198,7 @@ def setup(host: ModuleHost) -> None:
         base = host.state["base"]
         root = host.admin_root
         out = []
-        if host.settings.get("index"):
+        if host.settings.get("index") and service.published(db):
             out.append(
                 {
                     "path": f"{base}/",

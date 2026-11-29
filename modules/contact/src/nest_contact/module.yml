@@ -9,12 +9,19 @@
 # per address (kept only as a keyed hash) and a limit on links; no captcha service, no
 # third party. An email relay may come later, as its own module; this one keeps them.
 #
+# With nest.storage bound and the media module there, a visitor may send a few photos
+# with a message (photos): each read whole and written again without its metadata (no
+# place, no camera), refused unless a JPEG, PNG or WebP photo, kept under private/ (which
+# media never serves) for the admins alone, until one publishes it into a gallery (the
+# gallery module; the page's own, made the first time, in the album the settings name)
+# with its sender's name, if they agreed, or rejects it. Its file goes with its message.
+#
 module:
   name: contact
   id: nest.module.contact
   type: module
   title: Contact
-  version: 0.1.0
+  version: 0.2.0
   description: A contact form whose messages are kept for the site's admins, with spam defences and no captcha service.
   license: MIT
   created: "2026-11-29"
@@ -70,6 +77,26 @@ settings:
     type: int
     default: 5000
     description: Characters a message may hold.
+  photos:
+    type: int
+    default: 3
+    description: Photos a visitor may send with a message (0, none). Only when the site keeps files (nest.storage) and has the media module.
+  photo_max_mb:
+    type: int
+    default: 8
+    description: The largest photo a visitor may send, in MB.
+  photos_waiting_max:
+    type: int
+    default: 300
+    description: Photos that may wait to be seen at once; past this, the form takes no more until some are published or rejected (a flood cannot fill the disk).
+  album:
+    type: str
+    default: "fotografii-vizitatori"
+    description: The address (slug) of the album the pages' galleries of visitors' photos go into, made the first time.
+  album_title:
+    type: str
+    default: "Visitors' photos"
+    description: That album's title, when it is made.
   keep_days:
     type: int
     default: 365

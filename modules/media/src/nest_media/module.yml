@@ -5,14 +5,15 @@
 # this module, mounted where the application says (/media by convention, which
 # imported pages assume). A stored file is never a page of the site: HTML and
 # SVG are sent as sandboxed attachments; everything is cacheable for a week.
-# A picture asked for with ?w=640 is made that wide (WebP) once and kept.
+# A picture asked for with ?w=640 is made that wide (WebP) once and kept. Keys under
+# private/ are never served (what a module keeps for its admins only).
 #
 module:
   name: media
   id: nest.module.media
   type: module
   title: Media
-  version: 0.1.1
+  version: 0.1.2
   description: >
     Serves stored files with safe headers, pictures at the widths pages need, and gives
     templates media_url(key, width) and media_srcset(key).

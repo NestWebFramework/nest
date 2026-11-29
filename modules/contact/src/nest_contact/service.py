@@ -26,7 +26,12 @@ ABOUT = re.compile(r"^/[\w\-./%]{0,290}$")
 
 
 class ContactError(ValueError):
-    """A message refused, with what to tell its writer (an English phrase, translated)."""
+    """A message refused, with what to tell its writer (an English phrase, translated, and
+    its params)."""
+
+    def __init__(self, message: str, **params: Any):
+        self.message, self.params = message, params
+        super().__init__(message)
 
 
 def stamp(secret: str, now: float | None = None) -> str:
@@ -82,6 +87,7 @@ def add(
     max_length: int,
     max_links: int,
     per_hour: int,
+    consent: bool = False,
 ) -> int:
     """A message kept; ContactError when it is refused."""
     body = clean(body)
@@ -114,7 +120,15 @@ def add(
         )
         if same is not None:  # sent twice (a double click, a page sent again): kept once
             return same
-        row = Message(name=name, email=email, topic=topic[:40], about=about_path(about), body=body, address=address)
+        row = Message(
+            name=name,
+            email=email,
+            topic=topic[:40],
+            about=about_path(about),
+            body=body,
+            address=address,
+            consent=bool(consent),
+        )
         s.add(row)
         s.flush()
         return row.id
@@ -126,6 +140,22 @@ def listing(db: Any, status: str = "new", limit: int = 200) -> list[Message]:
         if status in STATUSES:
             q = q.where(Message.status == status)
         return list(s.scalars(q))
+
+
+def with_photos(db: Any, limit: int = 200) -> list[Message]:
+    """The messages with photos waiting to be published or rejected."""
+    from nest_contact.models import Photo  # noqa: PLC0415
+
+    with db.session() as s:
+        waiting = select(Photo.message_id).where(Photo.status == "pending")
+        q = select(Message).where(Message.id.in_(waiting)).order_by(Message.created_at.desc()).limit(limit)
+        return list(s.scalars(q))
+
+
+def title_of(path: str) -> str:
+    """A title for a page's gallery from its address: /localitati/feldru/ -> "Feldru"."""
+    last = [p for p in str(path or "").split("/") if p]
+    return last[-1].replace("-", " ").strip().capitalize() if last else ""
 
 
 def counts(db: Any) -> dict[str, int]:
@@ -152,17 +182,30 @@ def set_status(db: Any, message_id: int, status: str) -> None:
             row.status = status
 
 
-def remove(db: Any, message_id: int) -> None:
+def remove(db: Any, message_id: int, storage: Any = None) -> None:
+    """A message deleted, its photos' files with it."""
+    from nest_contact import photos  # noqa: PLC0415
+
+    photos.forget(db, storage, [message_id])
     with db.session() as s, s.begin():
         s.execute(delete(Message).where(Message.id == message_id))
 
 
-def forget_old(db: Any, keep_days: int) -> int:
-    """The messages older than ``keep_days`` deleted (they hold personal data); how many."""
+def forget_old(db: Any, keep_days: int, storage: Any = None) -> int:
+    """The messages older than ``keep_days`` deleted (they hold personal data), their
+    photos' files with them; how many."""
+    from nest_contact import photos  # noqa: PLC0415
+
     if keep_days <= 0:
         return 0
+    cutoff = utcnow() - timedelta(days=keep_days)
+    with db.session() as s:
+        old = list(s.scalars(select(Message.id).where(Message.created_at < cutoff)))
+    if not old:
+        return 0
+    photos.forget(db, storage, old)
     with db.session() as s, s.begin():
-        gone = s.execute(delete(Message).where(Message.created_at < utcnow() - timedelta(days=keep_days)))
+        gone = s.execute(delete(Message).where(Message.id.in_(old)))
         return gone.rowcount or 0
 
 

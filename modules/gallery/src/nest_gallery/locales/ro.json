@@ -94,5 +94,7 @@
  "@admin.title": "Galerii",
  "@admin.description": "Albume și galerii: creați-le, încărcați și ordonați fotografiile.",
  "@shortcode.1": "Fotografiile unui album, într-o pagină.",
- "@shortcode.2": "Albumele unei galerii, într-o pagină."
+ "@shortcode.2": "Albumele unei galerii, într-o pagină.",
+ "Photo: {name}": "Foto: {name}",
+ "Not a page of the site.": "Nu este o pagină a site-ului."
 }
