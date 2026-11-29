@@ -33,6 +33,7 @@ dependencies = [
     "nest-seo",
     "nest-translations",
     "nest-comments",
+    "nest-contact",
     "nest-redirects",
     "nest-geo",
     "nest-docs",
@@ -91,6 +92,7 @@ nest-notifications = { workspace = true }
 nest-seo = { workspace = true }
 nest-translations = { workspace = true }
 nest-comments = { workspace = true }
+nest-contact = { workspace = true }
 nest-redirects = { workspace = true }
 nest-geo = { workspace = true }
 nest-docs = { workspace = true }

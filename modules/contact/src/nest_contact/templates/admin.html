@@ -1,0 +1,17 @@
+{% extends "admin/layout.html" %}
+{% block title %}{{ _("Contact") }} · {{ app.title }}{% endblock %}
+{% block admin_content %}
+<h1>{{ _("Contact") }}</h1>
+<p class="muted">{{ _("Visitors' messages from the contact form. Opening one marks it read; they are deleted after the time the module's settings say (personal data).") }}</p>
+<nav class="row" aria-label="{{ _('Contact') }}">{% for s, label in [("new", _("New")), ("read", _("Read")), ("archived", _("Archived")), ("spam", _("Spam"))] %}
+  <a href="?status={{ s }}"{% if s == status %} aria-current="page"{% endif %}>{{ label }}{% if counts.get(s) %} ({{ counts[s] }}){% endif %}</a>{% endfor %}</nav>
+<div class="table-wrap"><table>
+  <thead><tr><th>{{ _("When") }}</th><th>{{ _("From") }}</th><th>{{ _("About") }}</th><th>{{ _("Message") }}</th></tr></thead>
+  <tbody>{% for m in messages %}<tr>
+    <td class="muted">{{ m.created_at.strftime("%d.%m.%Y %H:%M") }}</td>
+    <td>{{ m.name or "—" }}{% if m.email %}<br><span class="muted">{{ m.email }}</span>{% endif %}</td>
+    <td>{{ _(topics.get(m.topic, m.topic)) }}{% if m.about %}<br><span class="muted">{{ m.about }}</span>{% endif %}</td>
+    <td><a href="{{ action }}/{{ m.id }}">{{ m.body[:140] }}{% if m.body|length > 140 %}…{% endif %}</a></td>
+  </tr>{% else %}<tr><td colspan="4" class="muted">{{ _("No message.") }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endblock %}

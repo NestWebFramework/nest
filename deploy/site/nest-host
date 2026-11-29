@@ -20,6 +20,10 @@ nest-site runs, when the keeper asks with its token:
                                        {"archive": NAME, "ticket": T, "sha256": H}, one the
                                        keeper keeps, downloaded from KEEPER_URL first and
                                        checked against H -> 202 and the job
+    POST /v1/sites/SITE/retag          onto another release (an instance pulled from a
+                                       registry: a game's world): {"tag": TAG} -> 202
+    POST /v1/sites/SITE/clone          another site's data made from SITE's latest backup
+                                       (only if ALLOW names clone): {"to": SITE} -> 202
     GET  /v1/jobs/ID                   a job: running or done, its exit code, its output
 
 Nothing else runs: no shell, no arguments from the request but a site's name (a site
@@ -69,8 +73,10 @@ from datetime import datetime, timezone
 ETC = os.environ.get("NEST_ETC", "/etc/nest")
 STATE = os.environ.get("NEST_STATE", "/var/lib/nest-site")
 NEST_SITE = os.environ.get("NEST_SITE", "/usr/local/bin/nest-site")
-ACTIONS = ("restart", "start", "stop", "backup", "upgrade", "rollback", "restore")
-DEFAULT_ALLOW = ACTIONS[:-1]  # a restore replaces a site's data: only when ALLOW names it
+ACTIONS = ("restart", "start", "stop", "backup", "upgrade", "rollback", "retag", "restore", "clone")
+# a restore and a clone replace a site's data: only when ALLOW names them
+DEFAULT_ALLOW = tuple(a for a in ACTIONS if a not in ("restore", "clone"))
+TAG = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")  # a release's tag (voievodate-0.80.0)
 SITE_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 ARCHIVE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,100}-\d{8}-\d{6}\.tar\.gz$")
 TICKET = re.compile(r"^[A-Za-z0-9_-]{20,100}$")
@@ -231,18 +237,28 @@ class Jobs:
         self.running: dict[str, str] = {}  # site -> job id
 
     def start(
-        self, site: str, action: str, who: str, restore: dict | None = None
+        self,
+        site: str,
+        action: str,
+        who: str,
+        restore: dict | None = None,
+        extra: list[str] | None = None,
+        also: str | None = None,
     ) -> tuple[dict | None, str]:
         """A job; for a restore, ``restore`` has the archive's path, and the keeper's address
-        and SHA-256 when it is downloaded first."""
+        and SHA-256 when it is downloaded first; ``extra``, what nest-site is given after the
+        site (a retag's tag, a clone's target); ``also``, another site it holds meanwhile (a
+        clone's target)."""
         with self.lock:
-            if site in self.running:
-                return None, self.running[site]
+            for held in (site, also):
+                if held and held in self.running:
+                    return None, self.running[held]
             job = {
                 "id": secrets.token_hex(8),
                 "site": site,
                 "action": action,
                 "archive": os.path.basename(restore["path"]) if restore else None,
+                "args": list(extra or []),
                 "who": who,
                 "started_at": now(),
                 "finished_at": None,
@@ -255,6 +271,9 @@ class Jobs:
                 self.items.pop(self.order[0], None)
             self.order.append(job["id"])
             self.running[site] = job["id"]
+            if also:
+                self.running[also] = job["id"]
+                job["also"] = also
         threading.Thread(target=self._run, args=(job, restore), daemon=True).start()
         return job, job["id"]
 
@@ -264,7 +283,7 @@ class Jobs:
                 job["output"] += text + "\n"
 
     def _run(self, job: dict, restore: dict | None = None) -> None:
-        command = [NEST_SITE, job["action"], job["site"]]  # rollback: the image and backup before
+        command = [NEST_SITE, job["action"], job["site"], *job.get("args", [])]  # checked, fixed
         audit(
             {
                 "at": now(),
@@ -319,6 +338,8 @@ class Jobs:
         with self.lock:
             job.update(running=False, code=code, finished_at=now())
             self.running.pop(job["site"], None)
+            if job.get("also"):
+                self.running.pop(job["also"], None)
         audit(
             {
                 "at": now(),
@@ -371,7 +392,12 @@ def _out(command: list[str], timeout: float = 10) -> tuple[int, str]:
 def site_state(config: Config, jobs: Jobs, site: str) -> dict:
     conf = config.site_conf(site)
     unit = f"nest-site@{site}.service"
-    _code, active = _out(["systemctl", "is-active", unit])
+    run = conf.get("RUN", "systemd")
+    if run == "docker":  # a plain container (nest-site's RUN=docker): its state, not a unit's
+        _code, out = _out(["docker", "inspect", "-f", "{{.State.Status}}", f"nest-{site}"])
+        active = {"running": "active"}.get(out.strip(), "inactive")
+    else:
+        _code, active = _out(["systemctl", "is-active", unit])
     image = conf.get("IMAGE", f"nest-{site}")
     tags = {}
     for tag in ("current", "previous"):
@@ -389,6 +415,9 @@ def site_state(config: Config, jobs: Jobs, site: str) -> dict:
         running = jobs.running.get(site)
     return {
         "site": site,
+        "kind": conf.get("KIND", "site"),  # a site, or an instance of a game (a world)
+        "release": f"{conf['PULL']}:{conf.get('TAG', 'latest')}" if conf.get("PULL") else None,
+        "run": run,
         "unit": unit,
         "active": active.strip() or "unknown",
         "port": int(port) if port.isdigit() else None,
@@ -530,12 +559,26 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 {"error": f"'{action}' is not allowed here (ALLOW: {' '.join(self.config.allow)})"},
             )
         who = (self.headers.get("X-Nest-Who") or "keeper")[:200]
-        restore = None
+        restore, extra, also = None, None, None
         if action == "restore":
             restore, problem = self.restore_of(site)
             if restore is None:
                 return self.reply(problem[0], {"error": problem[1]})
-        job, running = self.jobs.start(site, action, who, restore)
+        elif action == "retag":
+            tag = self.body().get("tag")
+            if not (isinstance(tag, str) and TAG.match(tag)):
+                return self.reply(400, {"error": "onto which tag? (letters, digits, dots, dashes)"})
+            if not self.config.site_conf(site).get("PULL"):
+                return self.reply(409, {"error": f"{site} runs an image built from its sources"})
+            extra = [tag]
+        elif action == "clone":
+            to = self.body().get("to")
+            if not (isinstance(to, str) and SITE_NAME.match(to)) or to not in self.config.sites():
+                return self.reply(400, {"error": "into which site? (one of this server's)"})
+            if to == site:
+                return self.reply(400, {"error": "a site into itself?"})
+            extra, also = [to], to
+        job, running = self.jobs.start(site, action, who, restore, extra, also)
         if job is None:
             return self.reply(409, {"error": f"{site} has a job running", "job": running})
         return self.reply(202, {k: v for k, v in job.items() if k != "output"})

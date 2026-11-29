@@ -1,0 +1,94 @@
+#
+# contact — a contact form, reusable by any site.
+#
+# A visitor writes: a name, an email if an answer is wanted, what it is about (a short list
+# the site sets), the message, and the page it came from when a page sent them (?despre=).
+# Messages are kept for the site's admins (the admin panel: new, read, archived) and the
+# keeper is told how many are new; they are deleted after keep_days. Plain text only.
+# Robots meet a honeypot, a minimum time between showing and sending the form, a limit
+# per address (kept only as a keyed hash) and a limit on links; no captcha service, no
+# third party. An email relay may come later, as its own module; this one keeps them.
+#
+module:
+  name: contact
+  id: nest.module.contact
+  type: module
+  title: Contact
+  version: 0.1.0
+  description: A contact form whose messages are kept for the site's admins, with spam defences and no captcha service.
+  license: MIT
+  created: "2026-11-29"
+  category: community
+  fits: [site]
+# the nest-core versions it works with (a registry refuses a package without)
+nest: ">=0.4,<1"
+
+main: nest_contact
+styles: [contact.css]
+
+provides:
+  import: nest_contact
+  exports: []
+
+requires:
+  interfaces: [nest.db]
+
+deps:
+  db: ">=0.2,<1"
+  auth: ">=0.2,<1"
+
+db:
+  migrations: migrations
+  metadata: "nest_contact.models:Base"
+
+settings:
+  intro:
+    type: str
+    default: "Write to us: a correction, a proposal, a story, an old photograph. We read every message."
+    description: "The words above the form, in English for the site's locales to translate, or in the site's own language."
+  topics:
+    type: str
+    default: "correction = A correction; proposal = A proposal; story = A story or a photograph; other = Something else"
+    description: "What a message may be about, as key = Label; separated by ;. Labels in English, translated by the site's locales."
+  privacy_url:
+    type: str
+    default: ""
+    description: "The page that says how the site keeps personal data, linked under the form (empty: the consent module's page, when there is one)."
+  min_seconds:
+    type: float
+    default: 4
+    description: A form sent back sooner than this after it was shown is refused (a robot).
+  per_hour:
+    type: int
+    default: 3
+    description: Messages a visitor may send per address per hour.
+  max_links:
+    type: int
+    default: 3
+    description: Links a message may hold; more, and it is refused (most spam is links).
+  max_length:
+    type: int
+    default: 5000
+    description: Characters a message may hold.
+  keep_days:
+    type: int
+    default: 365
+    description: Messages older than this are deleted (they hold personal data).
+
+locales:
+  - {locale: ro, file: locales/ro.json}
+  - {locale: en, file: locales/en.json}
+
+docs:
+  title: Contact
+  section: modules
+
+admin:
+  group: community
+  title: Contact
+  order: 22
+  role: admin
+  description: Visitors' messages from the contact form, the new first.
+
+offers:
+  menu: {title: "Contact", path: "/"}

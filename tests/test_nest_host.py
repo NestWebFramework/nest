@@ -44,7 +44,7 @@ def helper(tmp_path, monkeypatch):
     (etc / "gari.conf").write_text("PORT=8400\n")
     (etc / "regionalisme.conf").write_text("PORT=8200\n")
     fake = tmp_path / "nest-site"
-    fake.write_text('#!/bin/sh\necho "nest-site $1 $2"\nsleep 0.3\necho "· done"\n')
+    fake.write_text('#!/bin/sh\necho "nest-site $*"\nsleep 0.3\necho "· done"\n')
     fake.chmod(0o755)
     monkeypatch.setattr(nh, "NEST_SITE", str(fake))
     monkeypatch.setattr(nh, "STATE", str(state))
@@ -238,3 +238,44 @@ def test_plain_http_only_near():
     assert host.check_url("http://172.17.0.1:8090") is None  # the Docker bridge
     assert host.check_url("http://host.example:8090") is not None
     assert host.check_url("https://host.example:8090") is None
+
+
+def post(url, token, body):
+    request = urllib.request.Request(
+        url,
+        method="POST",
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+        data=json.dumps(body).encode(),
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=5) as r:
+            return r.status, json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read())
+
+
+def test_a_world_is_moved_to_another_release_and_cloned_when_allowed(helper, tmp_path):
+    nh, base, token, _state = helper
+    etc = tmp_path / "etc"
+    (etc / "alfa.conf").write_text("KIND=world\nPULL=miraur/nest-sites\nTAG=voievodate-0.78.0\nPORT=8601\nRUN=docker\n")
+    (etc / "proba.conf").write_text("KIND=world\nPULL=miraur/nest-sites\nTAG=voievodate-edge\nPORT=8602\nRUN=docker\n")
+    code, _ = post(f"{base}/v1/sites/alfa/retag", token, {"tag": "voievodate-0.80.0"})
+    assert code == 403  # this host's ALLOW does not name it
+    (etc / "host.conf").write_text(
+        f"TOKEN_SHA256={nh.kept(token)}\nBIND=127.0.0.1\nPORT=0\nALLOW=retag clone\n"
+    )
+    nh.Handler.config = nh.Config(str(etc))
+    code, job = post(f"{base}/v1/sites/alfa/retag", token, {"tag": "voievodate-0.80.0"})
+    assert code == 202
+    assert "nest-site retag alfa voievodate-0.80.0" in wait(base, token, job["id"])["output"]
+    assert post(f"{base}/v1/sites/alfa/retag", token, {"tag": "../etc; rm"})[0] == 400
+    assert post(f"{base}/v1/sites/gari/retag", token, {"tag": "x-1"})[0] == 409  # built, not pulled
+    code, job = post(f"{base}/v1/sites/alfa/clone", token, {"to": "proba"})
+    assert code == 202
+    assert post(f"{base}/v1/sites/proba/restart", token, {})[0] in (403, 409)  # held meanwhile
+    assert "nest-site clone alfa proba" in wait(base, token, job["id"])["output"]
+    assert post(f"{base}/v1/sites/alfa/clone", token, {"to": "nowhere"})[0] == 400
+    assert post(f"{base}/v1/sites/alfa/clone", token, {"to": "alfa"})[0] == 400
+    code, state = ask(f"{base}/v1/sites/alfa", token)
+    assert code == 200 and state["kind"] == "world" and state["release"] == "miraur/nest-sites:voievodate-0.78.0"
+    assert state["run"] == "docker"

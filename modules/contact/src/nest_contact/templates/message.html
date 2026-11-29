@@ -1,0 +1,19 @@
+{% extends "admin/layout.html" %}
+{% block title %}{{ _("Message") }} · {{ _("Contact") }} · {{ app.title }}{% endblock %}
+{% block admin_content %}
+<p><a href="{{ action }}/">← {{ _("Contact") }}</a></p>
+<h1>{{ _(topics.get(m.topic, m.topic)) or _("Message") }}</h1>
+<dl class="stats">
+  <div><dt>{{ _("When") }}</dt><dd>{{ m.created_at.strftime("%d.%m.%Y %H:%M") }}</dd></div>
+  <div><dt>{{ _("From") }}</dt><dd>{{ m.name or "—" }}</dd></div>
+  <div><dt>{{ _("Email") }}</dt><dd>{% if m.email %}<a href="mailto:{{ m.email }}?subject={{ (_(topics.get(m.topic, m.topic)) ~ ' · ' ~ app.title)|urlencode }}">{{ m.email }}</a>{% else %}—{% endif %}</dd></div>
+  {% if m.about %}<div><dt>{{ _("About the page") }}</dt><dd><a href="{{ m.about }}" target="_blank" rel="noopener">{{ m.about }}</a></dd></div>{% endif %}
+</dl>
+<div class="card contact-body">{{ m.body }}</div>
+<form method="post" action="{{ action }}/{{ m.id }}/status" class="row">{{ csrf_field }}
+  {% if m.status != "archived" %}<button name="status" value="archived">{{ _("Archive") }}</button>{% endif %}
+  {% if m.status != "new" %}<button class="secondary" name="status" value="new">{{ _("Mark as new") }}</button>{% endif %}
+  {% if m.status != "spam" %}<button class="secondary" name="status" value="spam">{{ _("Spam") }}</button>{% endif %}
+  <button class="danger" name="status" value="delete">{{ _("Delete") }}</button>
+</form>
+{% endblock %}

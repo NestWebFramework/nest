@@ -21,14 +21,35 @@
 #                                    /var/lib/nest-site/SITE.before-restore)
 #   nest-site nest SITE ARGS...      a nest command in the site (nest-site nest gari db status /src/app)
 #   nest-site status|logs SITE
+#
+# An instance of an application on a release (a game's world, say) is a site too:
+#
+#   nest-site create SITE --image REPO --tag TAG --port PORT [--data DIR] [--kind world]
+#                    [--run docker] [--local]
+#                                    its .conf and .env written, its data folder made
+#   nest-site retag SITE TAG         onto another release: backed up, the image changed, the
+#                                    migrations run, healthy or rolled back (as upgrade)
+#   nest-site clone FROM TO [--simulation]
+#                                    TO's data made from FROM's latest backup (TO stopped
+#                                    meanwhile, its own data backed up first); --simulation: a
+#                                    game's copy whose live worlds become worlds for
+#                                    simulations (no player reaches them; nest saga mode --copy)
+#   nest-site list                   the sites and instances here: kind, image, port, running
+#   nest-site account SITE EMAIL [ROLE]
+#                                    an account in it (a game master, an admin: ROLE, admin by
+#                                    default) with a password made here, said once
+#
+# RUN=docker in a .conf runs it as a plain container with a restart policy, without systemd
+# (a machine without the unit installed, a developer's); LOCAL=1 takes REPO:TAG as built here
+# (nest-images build), never pulled. KIND (site, world) is what the keeper shows it as.
 set -euo pipefail
 
 die() { echo "nest-site: $*" >&2; exit 1; }
 say() { echo "· $*"; }
 
-[[ $# -ge 1 ]] || { sed -n '2,24p' "$0"; exit 1; }
+[[ $# -ge 1 ]] || { sed -n '2,41p' "$0"; exit 1; }
 CMD=$1; shift
-SITE=${1:-}; [[ -n $SITE || $CMD == help ]] || die "which site?"
+SITE=${1:-}; [[ -n $SITE || $CMD == help || $CMD == list ]] || die "which site?"
 if [[ $# -gt 0 ]]; then shift; fi
 [[ $SITE =~ ^[a-z0-9][a-z0-9-]*$ || -z $SITE ]] || die "a site's name is lowercase letters, digits and dashes"
 
@@ -43,17 +64,45 @@ fi
 : "${SRC:=/opt/nest/src}"            # nest/ and the site's repository side by side
 : "${REPO:=$SITE}"                   # the site's folder under SRC
 : "${DATA:=/srv/nest/$SITE}"         # its workspace, on the host
-: "${PORT:?set PORT in $CONF}"       # the host port nginx proxies to (127.0.0.1 only)
+if [[ $CMD != create && $CMD != list ]]; then
+  : "${PORT:?set PORT in $CONF}"     # the host port nginx (or a tunnel) reaches it at (127.0.0.1 only)
+fi
 : "${IMAGE:=nest-$SITE}"             # the image's name; :current and :previous are its tags
 : "${HEALTH_WAIT:=180}"
-: "${APP:=/src/app}"                 # the application inside the image
+: "${APP:=}"                         # the application inside the image (empty: the image's NEST_APP)
 : "${PULL:=}"                        # a Docker Hub repository (miraur/nest-sites): pulled, not built
 : "${TAG:=latest}"                   # which of its tags (gari-latest, gari-0.1.0; latest)
+: "${RUN:=systemd}"                  # systemd (nest-site@SITE.service) or docker (a plain container)
+: "${LOCAL:=}"                       # 1: PULL:TAG is an image built here, never pulled
+: "${KIND:=site}"                    # site or world: what the keeper shows it as
+: "${MEMORY:=768m}"
 NAME=nest-$SITE
 UNIT=nest-site@$SITE.service
 UID_NEST=10001                       # the user the image runs as
 
 running() { docker ps --format '{{.Names}}' | grep -qx "$NAME"; }
+
+app_dir() {  # where the application is in the image: APP, else the image's NEST_APP
+  if [[ -n $APP ]]; then echo "$APP"; return; fi
+  docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$IMAGE:current" 2>/dev/null \
+    | sed -n 's/^NEST_APP=//p' | head -1 | grep . || echo /src/app
+}
+
+service() {  # start, stop, restart, status: the unit, or the plain container
+  if [[ $RUN == systemd ]]; then systemctl "$1" "$UNIT"; return; fi
+  case $1 in
+    start)
+      running && return 0
+      docker rm -f "$NAME" >/dev/null 2>&1 || true
+      docker run -d --name "$NAME" --restart unless-stopped --env-file "$ENVF" -v "$DATA:/data" \
+        -p "127.0.0.1:$PORT:8000" --memory "$MEMORY" \
+        --log-driver json-file --log-opt max-size=10m --log-opt max-file=3 \
+        --label "nest.site=$SITE" --label "nest.kind=$KIND" "$IMAGE:current" >/dev/null ;;
+    stop) docker stop -t 30 "$NAME" >/dev/null 2>&1 || true; docker rm -f "$NAME" >/dev/null 2>&1 || true ;;
+    restart) service stop; service start ;;
+    status) docker ps -a --filter "name=^$NAME\$" --format '{{.Names}} {{.Status}} {{.Image}}' ;;
+  esac
+}
 
 healthy() {
   local deadline=$((SECONDS + HEALTH_WAIT))
@@ -72,8 +121,12 @@ in_site() {  # a nest command against the site: in the running container, else i
   fi
 }
 
+set_conf() {  # KEY=VALUE in the site's .conf (replaced, or added)
+  if grep -q "^$1=" "$CONF"; then sed -i "s|^$1=.*|$1=$2|" "$CONF"; else echo "$1=$2" >>"$CONF"; fi
+}
+
 backup() {  # the archive's path on the host; "all": nothing pruned (KEEP otherwise)
-  local said args=(backup "$APP")
+  local said args=(backup "$(app_dir)")
   [[ ${1:-} == all ]] || args+=(--keep "${KEEP:-14}")
   said=$(in_site "${args[@]}")
   said=$(grep -o '/data/[^ ]*\.tar\.gz' <<<"$said" | tail -1)
@@ -84,9 +137,88 @@ backup() {  # the archive's path on the host; "all": nothing pruned (KEEP otherw
 latest_backup() { ls -1t "$DATA"/backups/*.tar.gz 2>/dev/null | head -1; }
 
 case $CMD in
+  list)
+    for conf in "$ETC"/*.conf; do
+      [[ -f $conf ]] || continue
+      name=$(basename "$conf" .conf)
+      [[ $name =~ ^[a-z0-9][a-z0-9-]*$ ]] || continue
+      ( unset KIND PULL TAG PORT RUN; source "$conf"
+        printf "%-16s %-6s %-40s %-6s %s\n" "$name" "${KIND:-site}" "${PULL:-nest-$name}:${TAG:-current}" \
+          "${PORT:-?}" "$(docker ps --format '{{.Names}}' | grep -qx "nest-$name" && echo running || echo stopped)" )
+    done
+    ;;
+  create)
+    [[ ! -f $CONF ]] || die "$SITE exists already ($CONF)"
+    image="" tag=latest port="" data="" kind=site run=systemd local=""
+    while [[ $# -gt 0 ]]; do
+      case $1 in
+        --image) image=$2; shift 2 ;;
+        --tag) tag=$2; shift 2 ;;
+        --port) port=$2; shift 2 ;;
+        --data) data=$2; shift 2 ;;
+        --kind) kind=$2; shift 2 ;;
+        --run) run=$2; shift 2 ;;
+        --local) local=1; shift ;;
+        *) die "create: what is '$1'?" ;;
+      esac
+    done
+    [[ -n $image && $port =~ ^[0-9]+$ ]] || die "create: --image REPO and --port PORT are needed"
+    [[ $kind =~ ^(site|world)$ && $run =~ ^(systemd|docker)$ ]] || die "create: --kind site|world, --run systemd|docker"
+    install -d -m 0755 "$ETC"
+    { echo "# $SITE: a $kind, made by nest-site create"
+      echo "KIND=$kind"; echo "PULL=$image"; echo "TAG=$tag"; echo "PORT=$port"; echo "RUN=$run"
+      [[ -n $data ]] && echo "DATA=$data"
+      [[ -n $local ]] && echo "LOCAL=1"
+    } >"$CONF"
+    say "$CONF written"
+    "$0" init "$SITE"
+    ;;
+  retag)
+    tag=${1:-}; [[ -n $tag ]] || die "retag: onto which tag?"
+    [[ -n $PULL ]] || die "retag: $SITE runs an image built from sources (no PULL in $CONF)"
+    was=$TAG
+    set_conf TAG "$tag"
+    say "$SITE: $PULL:$was -> $PULL:$tag"
+    if ! "$0" upgrade "$SITE" --no-pull; then
+      set_conf TAG "$was"
+      die "the upgrade to $tag did not hold; $SITE is back on $was"
+    fi
+    ;;
+  clone)
+    to=${1:-}; [[ -n $to && -f $ETC/$to.conf ]] || die "clone: into which site? (create it first)"
+    simulation=""; [[ ${2:-} == --simulation ]] && simulation=1
+    [[ $to != "$SITE" ]] || die "clone: a site into itself?"
+    archive=$(latest_backup)
+    [[ -n $archive ]] || archive=$(backup)
+    say "from $(basename "$archive")"
+    to_data=$( unset DATA; source "$ETC/$to.conf"; echo "${DATA:-/srv/nest/$to}" )
+    docker image inspect "nest-$to:current" >/dev/null 2>&1 || "$0" build "$to"
+    if [[ $(id -u) == 0 ]]; then install -d -m 0750 -o "$UID_NEST" -g "$UID_NEST" "$to_data/backups"
+    else install -d -m 0777 "$to_data/backups"; fi  # the container's user writes its backups there
+    cp "$archive" "$to_data/backups/from-$SITE-$(basename "$archive")"
+    "$0" restore "$to" "$to_data/backups/from-$SITE-$(basename "$archive")"
+    if [[ -n $simulation ]]; then  # its live worlds, copies, made worlds for simulations
+      "$0" stop "$to"
+      "$0" nest "$to" saga mode "$( (source "$ETC/$to.conf"; APP=${APP:-}; IMAGE=nest-$to; app_dir) )" all-live simulation --copy
+      "$0" start "$to"
+      say "$to: its worlds are for simulations now"
+    fi
+    ;;
+  account)
+    email=${1:-}; role=${2:-admin}
+    [[ $email == *@*.* ]] || die "account: whose email?"
+    [[ $role =~ ^[a-z][a-z_-]*$ ]] || die "account: a role is a word (admin, gamemaster, editor)"
+    password=$(openssl rand -base64 18 | tr -d '/+=' | cut -c1-20)
+    printf '%s\n' "$password" | in_site auth create-user "$(app_dir)" "$email" --role "$role" --password-stdin >/dev/null
+    say "$email ($role) in $SITE; its password, said once: $password"
+    ;;
   init)
     [[ -f $CONF ]] || die "first put its settings in $CONF (see the site's deploy/site.conf.example)"
-    install -d -m 0750 -o "$UID_NEST" -g "$UID_NEST" "$DATA"
+    if [[ $(id -u) == 0 ]]; then
+      install -d -m 0750 -o "$UID_NEST" -g "$UID_NEST" "$DATA"
+    else  # not root (a developer's machine): the container's user must still write it
+      install -d -m 0777 "$DATA"
+    fi
     if [[ ! -f $ENVF ]]; then
       install -m 0600 /dev/null "$ENVF"
       echo "NEST_SECRET_KEY=$(openssl rand -hex 32)" >>"$ENVF"
@@ -96,8 +228,12 @@ case $CMD in
     ;;
   build)
     if [[ -n $PULL ]]; then  # built elsewhere (nest-images), pulled from Docker Hub
-      say "pulling $PULL:$TAG"
-      docker pull -q "$PULL:$TAG" >/dev/null || die "cannot pull $PULL:$TAG (a private repository: docker login first)"
+      if [[ -n $LOCAL ]]; then  # built here: taken as it is
+        docker image inspect "$PULL:$TAG" >/dev/null 2>&1 || die "no image $PULL:$TAG here (nest-images build first)"
+      else
+        say "pulling $PULL:$TAG"
+        docker pull -q "$PULL:$TAG" >/dev/null || die "cannot pull $PULL:$TAG (a private repository: docker login first)"
+      fi
       pulled=$(docker image inspect -f '{{.Id}}' "$PULL:$TAG")
       current=$(docker image inspect -f '{{.Id}}' "$IMAGE:current" 2>/dev/null || true)
       if [[ $pulled == "$current" ]]; then
@@ -127,10 +263,13 @@ case $CMD in
     say "$IMAGE:current is $rev"
     ;;
   start|stop|restart|status)
-    systemctl "$CMD" "$UNIT"
+    if [[ $CMD == start || $CMD == restart ]]; then
+      docker image inspect "$IMAGE:current" >/dev/null 2>&1 || "$0" build "$SITE"
+    fi
+    service "$CMD"
     ;;
   logs)
-    journalctl -u "$UNIT" -n 200 -f
+    if [[ $RUN == systemd ]]; then journalctl -u "$UNIT" -n 200 -f; else docker logs -n 200 -f "$NAME"; fi
     ;;
   backup)
     say "$(backup)"
@@ -138,28 +277,33 @@ case $CMD in
   restore)
     archive=${1:-}; [[ -f $archive ]] || die "which archive? (one in $DATA/backups/)"
     case $archive in "$DATA"/*) inside=/data/${archive#"$DATA"/} ;; *) cp "$archive" "$DATA/backups/" && inside=/data/backups/$(basename "$archive") ;; esac
-    # the data it replaces, kept first (nothing pruned: the archive asked for stays)
-    before=$(backup all) || die "the backup before the restore failed: nothing replaced"
-    install -d -m 0750 "$STATE"
-    echo "$before" >"$STATE/$SITE.before-restore"
-    say "backup before the restore: $(basename "$before")"
-    systemctl stop "$UNIT" || true
-    docker run --rm --env-file "$ENVF" -v "$DATA:/data" "$IMAGE:current" nest restore "$APP" "$inside" --force
-    systemctl start "$UNIT"
+    # the data it replaces, kept first (nothing pruned: the archive asked for stays); a site
+    # that never ran (a world just made, to be cloned into) has nothing to keep
+    if compgen -G "$DATA/data/*.db" >/dev/null; then
+      before=$(backup all) || die "the backup before the restore failed: nothing replaced"
+      install -d -m 0750 "$STATE"
+      echo "$before" >"$STATE/$SITE.before-restore"
+      say "backup before the restore: $(basename "$before")"
+    else
+      say "$SITE has no data yet: nothing to keep before the restore"
+    fi
+    service stop || true
+    docker run --rm --env-file "$ENVF" -v "$DATA:/data" "$IMAGE:current" nest restore "$(app_dir)" "$inside" --force
+    service start
     healthy && say "restored from $(basename "$archive"), and serving" || die "restored, but it is not healthy: nest-site logs $SITE"
     ;;
   rollback)
     archive=${1:-$(cat "$STATE/$SITE.before-upgrade" 2>/dev/null || true)}
     docker image inspect "$IMAGE:previous" >/dev/null 2>&1 || die "there is no image before ($IMAGE:previous)"
-    systemctl stop "$UNIT" || true
+    service stop || true
     docker tag "$IMAGE:current" "$IMAGE:failed" 2>/dev/null || true
     docker tag "$IMAGE:previous" "$IMAGE:current"
     if [[ -n $archive && -f $archive ]]; then  # the data as they were before its migrations
       docker run --rm --env-file "$ENVF" -v "$DATA:/data" "$IMAGE:current" \
-        nest restore "$APP" "/data/${archive#"$DATA"/}" --force
+        nest restore "$(app_dir)" "/data/${archive#"$DATA"/}" --force
       say "data back from $(basename "$archive")"
     fi
-    systemctl start "$UNIT"
+    service start
     healthy && say "rolled back, and serving" || die "rolled back, but it is not healthy: nest-site logs $SITE"
     ;;
   upgrade)
@@ -174,13 +318,14 @@ case $CMD in
       echo "$before" >"$STATE/$SITE.before-upgrade"
       say "backup before the upgrade: $(basename "$before")"
     fi
-    systemctl restart "$UNIT"   # the entrypoint migrates (nest db upgrade), then serves
+    service restart   # the entrypoint migrates (nest db upgrade), then serves
     if healthy; then
-      say "upgraded and serving: $(docker image inspect -f '{{index .RepoTags 0}}' "$IMAGE:current" 2>/dev/null || echo "$IMAGE:current")"
-      in_site db status "$APP" | sed 's/^/  /' || true
+      if [[ -n $PULL ]]; then say "upgraded and serving: $PULL:$TAG"
+      else say "upgraded and serving: $IMAGE:current"; fi
+      in_site db status "$(app_dir)" | sed 's/^/  /' || true
     else
       echo "nest-site: the new version is not healthy; rolling back" >&2
-      journalctl -u "$UNIT" -n 40 --no-pager >&2 || true
+      if [[ $RUN == systemd ]]; then journalctl -u "$UNIT" -n 40 --no-pager >&2 || true; else docker logs -n 40 "$NAME" >&2 || true; fi
       "$0" rollback "$SITE"
       exit 1
     fi

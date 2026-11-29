@@ -11,6 +11,21 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- contact 0.1.0 (new): a contact form. A visitor writes (a name, an email if an answer is
+  wanted, what it is about, the message, the page that sent them); the messages are kept for
+  the site's admins (the admin panel: new, read, archived, spam) and deleted after a year; the
+  keeper is told how many are new. Plain text only; robots meet a honeypot, a minimum time,
+  a limit per address (kept only as a keyed hash) and a limit on links; no captcha service.
+- **Instances on a release** (deploy/site/nest-site, nest-host): an instance of an application
+  pulled at a release (a game's world) is a site too. `nest-site create` writes its conf
+  (image, tag, port, data, `KIND=world`), `retag` moves it onto another release (backed up,
+  migrated, healthy or rolled back), `clone FROM TO [--simulation]` makes one from another's
+  latest backup (a game's copy whose worlds become worlds for simulations), `account` makes an
+  account with a password said once, `list` shows them all. `RUN=docker` runs one as a plain
+  container (no systemd unit: a developer's machine), `LOCAL=1` takes an image built here.
+  nest-host does `retag` (allowed by default) and `clone` (only where `ALLOW` names it), and
+  says each site's kind, release and runner.
+
 - **Releases as images** (deploy/Dockerfile, deploy/site/nest-images): every image carries
   `/src/release.json` (the application, its version, each installed package's version, the
   repositories' commits, when it was built; `NEST_RELEASE` points at it); a build is tagged with

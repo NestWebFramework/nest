@@ -169,3 +169,42 @@ def test_every_footer_says_what_runs(monkeypatch):
 
     html = str(nest_credit(T(), running))
     assert 'class="nest-release">gari 0.1.1 · Nest ' in html and "c81f0c3-2db07e4" in html
+
+
+def test_nest_site_makes_an_instance_on_a_release_and_lists_it(tmp_path):
+    """nest-site create: a world's (an instance's) .conf on a release, its secret, its data
+    folder; list: every site and instance here, its kind and release (docker a stand-in)."""
+    import os  # noqa: PLC0415
+    import subprocess  # noqa: PLC0415
+    from pathlib import Path  # noqa: PLC0415
+
+    script = Path(__file__).resolve().parents[1] / "deploy/site/nest-site"
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    (bin_ / "docker").write_text("#!/bin/sh\necho \"$*\" >> \"$DOCKER_LOG\"\nexit 0\n")
+    (bin_ / "docker").chmod(0o755)
+    env = {
+        **os.environ,
+        "PATH": f"{bin_}:{os.environ['PATH']}",
+        "NEST_ETC": str(tmp_path / "etc"),
+        "NEST_STATE": str(tmp_path / "state"),
+        "DOCKER_LOG": str(tmp_path / "docker.log"),
+    }
+    made = subprocess.run(
+        [str(script), "create", "alfa", "--image", "miraur/nest-sites", "--tag", "voievodate-0.78.0",
+         "--port", "8601", "--kind", "world", "--run", "docker", "--local",
+         "--data", str(tmp_path / "data" / "alfa")],
+        env=env, capture_output=True, text=True, check=False,
+    )
+    assert made.returncode == 0, made.stderr
+    conf = (tmp_path / "etc" / "alfa.conf").read_text()
+    for line in ("KIND=world", "PULL=miraur/nest-sites", "TAG=voievodate-0.78.0", "PORT=8601",
+                 "RUN=docker", "LOCAL=1"):
+        assert line in conf
+    assert "NEST_SECRET_KEY=" in (tmp_path / "etc" / "alfa.env").read_text()
+    assert (tmp_path / "data" / "alfa").is_dir()
+    again = subprocess.run([str(script), "create", "alfa", "--image", "x", "--port", "1"],
+                           env=env, capture_output=True, text=True, check=False)
+    assert again.returncode != 0 and "exists already" in again.stderr
+    listed = subprocess.run([str(script), "list"], env=env, capture_output=True, text=True, check=True)
+    assert "alfa" in listed.stdout and "world" in listed.stdout and "voievodate-0.78.0" in listed.stdout

@@ -1,0 +1,173 @@
+"""Keeping visitors' messages, and turning robots away.
+
+A message is plain text: control characters dropped, its length and links limited. The
+form carries when it was shown, signed (a robot sends it back at once); the visitor's
+address is kept only as a keyed hash, enough to limit how many messages come from one
+place in an hour, not to know who wrote.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import re
+import time
+from datetime import timedelta
+from typing import Any
+
+from sqlalchemy import delete, func, select
+
+from nest_contact.models import STATUSES, Message, utcnow
+
+EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,24}$")
+LINK = re.compile(r"(https?://|www\.)", re.I)
+CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+ABOUT = re.compile(r"^/[\w\-./%]{0,290}$")
+
+
+class ContactError(ValueError):
+    """A message refused, with what to tell its writer (an English phrase, translated)."""
+
+
+def stamp(secret: str, now: float | None = None) -> str:
+    """When the form was shown, signed."""
+    t = int(now if now is not None else time.time())
+    return f"{t}.{hmac.new(secret.encode(), f'contact:{t}'.encode(), hashlib.sha256).hexdigest()[:16]}"
+
+
+def stamp_age(secret: str, value: str, now: float | None = None) -> float | None:
+    """How long ago a form was shown; None for a stamp not ours."""
+    t, _, sig = str(value).partition(".")
+    if not t.isdigit() or not hmac.compare_digest(sig, stamp(secret, int(t)).partition(".")[2]):
+        return None
+    return (now if now is not None else time.time()) - int(t)
+
+
+def address_hash(secret: str, address: str) -> str:
+    return hmac.new(secret.encode(), f"contact-ip:{address}".encode(), hashlib.sha256).hexdigest()
+
+
+def clean(text: str) -> str:
+    """Plain text: control characters out, lines trimmed, at most two blank lines in a row."""
+    text = CONTROL.sub("", str(text or "").replace("\r\n", "\n").replace("\r", "\n"))
+    text = "\n".join(line.rstrip() for line in text.split("\n"))
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
+def topics(raw: Any) -> list[tuple[str, str]]:
+    out = []
+    for part in str(raw or "").split(";"):
+        key, _, label = part.partition("=")
+        if key.strip() and label.strip():
+            out.append((key.strip(), label.strip()))
+    return out
+
+
+def about_path(raw: Any) -> str:
+    """The page a visitor came from (?despre=/localitati/feldru/): a path on this site only."""
+    value = str(raw or "").strip()
+    return value if ABOUT.match(value) and "//" not in value and ".." not in value else ""
+
+
+def add(
+    db: Any,
+    *,
+    name: str,
+    email: str,
+    topic: str,
+    about: str,
+    body: str,
+    address: str,
+    allowed_topics: list[str],
+    max_length: int,
+    max_links: int,
+    per_hour: int,
+) -> int:
+    """A message kept; ContactError when it is refused."""
+    body = clean(body)
+    name = clean(name).replace("\n", " ")[:120]
+    email = str(email or "").strip()[:254]
+    if len(body) < 10:
+        raise ContactError("Please write a little more.")
+    if len(body) > max_length:
+        raise ContactError("The message is too long.")
+    if email and not EMAIL.match(email):
+        raise ContactError("That email address does not look right.")
+    if len(LINK.findall(body)) > max_links:
+        raise ContactError("Too many links in the message.")
+    if allowed_topics and topic not in allowed_topics:
+        topic = allowed_topics[-1]
+    with db.session() as s, s.begin():
+        recent = s.scalar(
+            select(func.count(Message.id)).where(
+                Message.address == address, Message.created_at > utcnow() - timedelta(hours=1)
+            )
+        )
+        if recent >= per_hour:
+            raise ContactError("Too many messages from here; please try again later.")
+        same = s.scalar(
+            select(Message.id).where(
+                Message.address == address,
+                Message.body == body,
+                Message.created_at > utcnow() - timedelta(days=1),
+            )
+        )
+        if same is not None:  # sent twice (a double click, a page sent again): kept once
+            return same
+        row = Message(name=name, email=email, topic=topic[:40], about=about_path(about), body=body, address=address)
+        s.add(row)
+        s.flush()
+        return row.id
+
+
+def listing(db: Any, status: str = "new", limit: int = 200) -> list[Message]:
+    with db.session() as s:
+        q = select(Message).order_by(Message.created_at.desc()).limit(limit)
+        if status in STATUSES:
+            q = q.where(Message.status == status)
+        return list(s.scalars(q))
+
+
+def counts(db: Any) -> dict[str, int]:
+    with db.session() as s:
+        rows = s.execute(select(Message.status, func.count(Message.id)).group_by(Message.status)).all()
+    return {k: n for k, n in rows}
+
+
+def one(db: Any, message_id: int, *, read: bool = False) -> Message | None:
+    with db.session() as s, s.begin():
+        row = s.get(Message, message_id)
+        if row is not None and read and row.status == "new":
+            row.status, row.read_at = "read", utcnow()
+        if row is not None:
+            s.flush()
+            s.expunge(row)
+        return row
+
+
+def set_status(db: Any, message_id: int, status: str) -> None:
+    with db.session() as s, s.begin():
+        row = s.get(Message, message_id)
+        if row is not None and status in STATUSES:
+            row.status = status
+
+
+def remove(db: Any, message_id: int) -> None:
+    with db.session() as s, s.begin():
+        s.execute(delete(Message).where(Message.id == message_id))
+
+
+def forget_old(db: Any, keep_days: int) -> int:
+    """The messages older than ``keep_days`` deleted (they hold personal data); how many."""
+    if keep_days <= 0:
+        return 0
+    with db.session() as s, s.begin():
+        gone = s.execute(delete(Message).where(Message.created_at < utcnow() - timedelta(days=keep_days)))
+        return gone.rowcount or 0
+
+
+def waiting(db: Any) -> tuple[int, Any]:
+    with db.session() as s:
+        return s.execute(
+            select(func.count(Message.id), func.min(Message.created_at)).where(Message.status == "new")
+        ).one()

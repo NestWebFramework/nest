@@ -154,6 +154,26 @@ Without `PULL`, `nest-site build` builds the image on the server from the source
 `/opt/nest/src` (`SRC`, `REPO`). Use one way per application, not both: they run the same
 container name.
 
+### Instances on a release (a game's worlds)
+
+An instance of an application pinned to a release (each world of a game, say) is a site
+too: its own conf, data folder, port and container, on one release until it is moved on
+purpose.
+
+```sh
+sudo nest-site create alfa --image you/nest-sites --tag mygame-0.78.1 --port 8601 --kind world
+sudo nest-site start alfa
+sudo nest-site account alfa gm@example.org gamemaster   # an account, its password said once
+sudo nest-site retag alfa mygame-0.80.0                 # onto another release, or rolled back
+sudo nest-site clone alfa proba --simulation            # a copy of alfa, its worlds for simulations
+sudo nest-site list                                     # every site and instance here
+```
+
+`RUN=docker` in its conf (`--run docker`) runs one as a plain container with a restart
+policy instead of a systemd unit, and `LOCAL=1` (`--local`) takes an image built on the
+machine (`nest-images build`) without pulling it: how a developer runs worlds on their own
+machine (`NEST_ETC` and `NEST_STATE` point the tool at a folder of its own).
+
 ### Restarts, upgrades and restores from the keeper
 
 The [keeper](operate/keeper.md) can restart, back up, upgrade, roll back and restore the

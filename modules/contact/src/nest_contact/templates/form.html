@@ -1,0 +1,31 @@
+{% extends "layout.html" %}
+{#- The contact form: a name, an email if an answer is wanted, what it is about, the message;
+    the page it came from when one sent the visitor. -#}
+{% block title %}{{ _("Contact") }} · {{ app.title }}{% endblock %}
+{% block head %}{% if seo_head is defined %}{{ seo_head("contact.form", title=_("Contact"), path=request.url.path) }}{% endif %}{% endblock %}
+{% block content %}
+<section class="contact-page stack">
+  <h1>{{ _("Contact") }}</h1>
+  {% if sent %}<div class="notice contact-sent" role="status"><p><strong>{{ _("Thank you: your message has arrived.") }}</strong></p>
+    <p>{{ _("We read every message; if you left an email and asked something, we will answer.") }}</p></div>
+  {% else %}
+  {% if intro %}<p class="lead">{{ _(intro) }}</p>{% endif %}
+  {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="{{ action }}" class="stack contact-form">{{ csrf_field }}
+    <input type="hidden" name="stamp" value="{{ stamp }}">
+    <input type="hidden" name="about" value="{{ about }}">
+    <div class="contact-trap" aria-hidden="true"><label>{{ _("Leave this empty") }}<input name="website" tabindex="-1" autocomplete="off"></label></div>
+    {% if about %}<p class="muted">{{ _("About the page") }} <a href="{{ about }}">{{ about }}</a></p>{% endif %}
+    <div class="contact-row">
+      <label class="field">{{ _("Your name") }} <span class="muted">({{ _("optional") }})</span><input name="name" maxlength="120" value="{{ values.get('name', '') }}" autocomplete="name"></label>
+      <label class="field">{{ _("Your email") }} <span class="muted">({{ _("if you want an answer") }})</span><input type="email" name="email" maxlength="254" value="{{ values.get('email', '') }}" autocomplete="email"></label>
+    </div>
+    {% if topics %}<label class="field">{{ _("About") }}<select name="topic">{% for key, label in topics %}<option value="{{ key }}"{% if values.get("topic") == key %} selected{% endif %}>{{ _(label) }}</option>{% endfor %}</select></label>{% endif %}
+    <label class="field">{{ _("Your message") }}<textarea name="body" rows="8" required minlength="10" maxlength="{{ max_length }}">{{ values.get('body', '') }}</textarea></label>
+    {% set priv = privacy or (module_url("consent") if module_url is defined else "") %}
+    <p class="muted contact-privacy">{{ _("Your message and what you write in it are kept only for us to read and answer, and deleted after a year; your address is not kept.") }}{% if priv %} <a href="{{ priv }}">{{ _("How we keep personal data") }}</a>{% endif %}</p>
+    <p><button>{{ _("Send") }}</button></p>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

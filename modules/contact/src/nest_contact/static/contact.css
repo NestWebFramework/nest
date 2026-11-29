@@ -1,0 +1,5 @@
+.contact-form { max-width: 44rem; }
+.contact-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: .8rem; }
+.contact-trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+.contact-privacy { font-size: .9rem; }
+.contact-body { white-space: pre-wrap; padding: 1rem; margin: 1rem 0; }

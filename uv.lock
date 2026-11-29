@@ -16,6 +16,7 @@ members = [
     "nest-cache-memory",
     "nest-comments",
     "nest-consent",
+    "nest-contact",
     "nest-content",
     "nest-core",
     "nest-db",
@@ -714,6 +715,23 @@ dependencies = [
 requires-dist = [{ name = "nest-core", editable = "packages/nest-core" }]
 
 [[package]]
+name = "nest-contact"
+version = "0.1.0"
+source = { editable = "modules/contact" }
+dependencies = [
+    { name = "nest-auth" },
+    { name = "nest-core" },
+    { name = "nest-db" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "nest-auth", editable = "modules/auth" },
+    { name = "nest-core", editable = "packages/nest-core" },
+    { name = "nest-db", editable = "interfaces/db" },
+]
+
+[[package]]
 name = "nest-content"
 version = "0.2.7"
 source = { editable = "modules/content" }
@@ -955,7 +973,7 @@ requires-dist = [
 
 [[package]]
 name = "nest-maps"
-version = "0.2.3"
+version = "0.2.4"
 source = { editable = "modules/maps" }
 dependencies = [
     { name = "nest-auth" },
@@ -1267,6 +1285,7 @@ dependencies = [
     { name = "nest-cache-memory" },
     { name = "nest-comments" },
     { name = "nest-consent" },
+    { name = "nest-contact" },
     { name = "nest-content" },
     { name = "nest-core" },
     { name = "nest-db" },
@@ -1321,6 +1340,7 @@ requires-dist = [
     { name = "nest-cache-memory", editable = "providers/cache-memory" },
     { name = "nest-comments", editable = "modules/comments" },
     { name = "nest-consent", editable = "modules/consent" },
+    { name = "nest-contact", editable = "modules/contact" },
     { name = "nest-content", editable = "modules/content" },
     { name = "nest-core", editable = "packages/nest-core" },
     { name = "nest-db", editable = "interfaces/db" },
