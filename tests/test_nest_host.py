@@ -315,3 +315,62 @@ def test_a_world_is_made_given_its_game_master_and_retired_when_allowed(helper, 
     code, found = ask(f"{base}/v1/releases?repo=miraur/nest-sites", token)
     assert code == 200 and [r["tag"] for r in found["releases"]] == ["voievodate-0.78.1", "voievodate-edge"]
     assert ask(f"{base}/v1/releases?repo=../x", token)[0] == 400
+
+
+def test_it_wakes_a_machine_it_knows(tmp_path, monkeypatch):
+    nh = load_helper()
+    etc = tmp_path / "etc"
+    etc.mkdir()
+    token = "nh_" + "w" * 43
+    (etc / "host.conf").write_text(
+        f"TOKEN_SHA256={nh.kept(token)}\nBIND=127.0.0.1\nPORT=0\n"
+        "WAKE=ai-box=64:00:6A:69:0A:9F\nWAKE_BROADCAST=192.168.100.255\n"
+    )
+    sent = []
+    monkeypatch.setattr(nh, "magic_packet", lambda mac, broadcast: sent.append((mac, broadcast)))
+    monkeypatch.setattr(nh, "STATE", str(tmp_path / "state"))
+    nh.Handler.config, nh.Handler.jobs, nh.Handler.failures = nh.Config(str(etc)), nh.Jobs(), {}
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), nh.Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    try:
+        assert ask(f"{base}/v1/wake/ai-box", None, "POST")[0] == 401
+        assert ask(f"{base}/v1/wake", token) == (200, {"wake": ["ai-box"]})
+        code, woke = ask(f"{base}/v1/wake/ai-box", token, "POST", who="ai-lab")
+        assert code == 202 and woke["woke"] == "ai-box"
+        assert sent == [("64:00:6a:69:0a:9f", "192.168.100.255")]
+        assert ask(f"{base}/v1/wake/elsewhere", token, "POST")[0] == 404
+    finally:
+        server.shutdown()
+    (etc / "host.conf").write_text(f"TOKEN_SHA256={nh.kept(token)}\nWAKE=ai-box=nope\n")
+    with pytest.raises(SystemExit):
+        nh.Config(str(etc))
+
+
+def test_the_magic_packet_is_six_ff_and_the_mac_sixteen_times(monkeypatch):
+    import socket
+
+    nh = load_helper()
+    sent = []
+
+    class Sock:
+        def __init__(self, *a):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def setsockopt(self, *a):
+            pass
+
+        def sendto(self, data, where):
+            sent.append((data, where))
+
+    monkeypatch.setattr(socket, "socket", Sock)
+    nh.magic_packet("64:00:6a:69:0a:9f", "192.168.100.255")
+    data, where = sent[0]
+    assert len(sent) == 3 and where == ("192.168.100.255", 9)
+    assert data == b"\xff" * 6 + bytes.fromhex("64006a690a9f") * 16

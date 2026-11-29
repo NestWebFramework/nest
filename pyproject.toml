@@ -21,6 +21,7 @@ dependencies = [
     "nest-auth",
     "nest-forms",
     "nest-search",
+    "nest-ai",
     "nest-search-sqlite",
     "nest-storage",
     "nest-storage-local",
@@ -80,6 +81,7 @@ nest-db-mariadb = { workspace = true }
 nest-auth = { workspace = true }
 nest-forms = { workspace = true }
 nest-search = { workspace = true }
+nest-ai = { workspace = true }
 nest-search-sqlite = { workspace = true }
 nest-storage = { workspace = true }
 nest-storage-local = { workspace = true }

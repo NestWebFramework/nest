@@ -11,6 +11,15 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **nest.ai 0.1.0 (new interface):** jobs for a model, sent and their results fetched later.
+  - Kinds: `chat`, `describe` (a picture), `embed`, `image`, `train`.
+  - Helpers `chat`, `describe_image`, `embed`, `image` send a job and wait for it, for tools and command lines only.
+  - A module uses it with `bound_if`, so a site without it works as before.
+  - Its first provider is the home AI box's (nest-lab's `ai-lab`).
+- **nest-host: `wake`.** `WAKE=NAME=MAC,…` in `host.conf` (and `WAKE_BROADCAST`) names machines on the server's network it may wake.
+  - `POST /v1/wake/NAME` sends the Wake-on-LAN magic packet; `GET /v1/wake` lists the machines.
+  - Use: an AI box that sleeps when idle, woken by a server beside it.
+
 - **Backups leave out `logs/`** (a site's own log files, like `__pycache__` and the sized images).
 - **contact 0.2.1**: the topic "A photograph of a place" in the locales.
 - **contact 0.2.0: photos with a message.** A visitor may send a few photos (`photos`, 3 by

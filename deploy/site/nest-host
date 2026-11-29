@@ -36,6 +36,9 @@ nest-site runs, when the keeper asks with its token:
                                        host.conf say how it runs and where its data go)
     GET  /v1/releases?repo=REPO        the tags of REPO's images on this server
     GET  /v1/jobs/ID                   a job: running or done, its exit code, its output
+    GET  /v1/wake                      the machines it can wake (WAKE in host.conf)
+    POST /v1/wake/NAME                 wake one: its Wake-on-LAN magic packet, sent on this
+                                       machine's network (an AI box that sleeps when idle)
 
 Nothing else runs: no shell, no arguments from the request but a site's name (a site
 with /etc/nest/SITE.conf, lowercase letters, digits and dashes), an action from the list,
@@ -59,6 +62,9 @@ Every request that changes something is written to /var/lib/nest-site/host-jobs.
     KEEPER_URL=                  the keeper's address with its route (https://keeper.example.org),
                                  where a restore downloads the keeper's copy of an archive;
                                  empty: only archives already in backups/ are restored
+    WAKE=                        machines on this network it may wake, NAME=MAC, comma
+                                 separated (ai-box=00:11:22:33:44:55); empty: none
+    WAKE_BROADCAST=255.255.255.255   where the magic packet goes (the network's broadcast)
 """
 
 from __future__ import annotations
@@ -97,6 +103,7 @@ TAG = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")  # a release's tag (voie
 SITE_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 ARCHIVE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,100}-\d{8}-\d{6}\.tar\.gz$")
 TICKET = re.compile(r"^[A-Za-z0-9_-]{20,100}$")
+MAC = re.compile(r"^[0-9a-f]{2}([:-][0-9a-f]{2}){5}$")
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 BODY_LIMIT = 4096
 OUTPUT_LIMIT = 200_000
@@ -152,6 +159,16 @@ class Config:
         self.create_run = conf.get("CREATE_RUN", "systemd")  # how a site made here runs
         self.create_local = conf.get("CREATE_LOCAL", "") in ("1", "yes", "true")
         self.data_root = conf.get("DATA_ROOT", "").rstrip("/")  # where their data go ("": /srv/nest)
+        self.wake: dict[str, str] = {}
+        for pair in conf.get("WAKE", "").replace(" ", "").split(","):
+            name, _, mac = pair.partition("=")
+            if not pair:
+                continue
+            if not SITE_NAME.match(name) or not MAC.match(mac.lower()):
+                raise SystemExit(f"nest-host: WAKE={pair} is not NAME=MAC (ai-box=00:11:22:33:44:55)")
+            self.wake[name] = mac.lower().replace("-", ":")
+        self.wake_broadcast = conf.get("WAKE_BROADCAST", "255.255.255.255")
+        ipaddress.ip_address(self.wake_broadcast)  # an address, or it does not start
         self.keeper_url = conf.get("KEEPER_URL", "").rstrip("/")
         if self.keeper_url and not re.match(r"^https?://[^/?#\s]+(/[^?#\s]*)?$", self.keeper_url):
             raise SystemExit(f"nest-host: KEEPER_URL={self.keeper_url} is not an http(s) address")
@@ -386,6 +403,18 @@ class Jobs:
             return [{k: v for k, v in j.items() if k != "output"} for j in found[:limit]]
 
 
+def magic_packet(mac: str, broadcast: str, port: int = 9) -> None:
+    """Wake-on-LAN: six 0xff bytes, then the machine's MAC sixteen times, broadcast (thrice,
+    a packet may be lost)."""
+    import socket  # noqa: PLC0415
+
+    payload = b"\xff" * 6 + bytes.fromhex(mac.replace(":", "")) * 16
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        for _ in range(3):
+            sock.sendto(payload, (broadcast, port))
+
+
 def audit(record: dict) -> None:
     say(json.dumps(record))
     try:
@@ -538,6 +567,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.reply(
                 200, {"sites": [site_state(self.config, self.jobs, s) for s in self.config.sites()]}
             )
+        if parts == ["wake"]:
+            return self.reply(200, {"wake": sorted(self.config.wake)})
         if len(parts) == 2 and parts[0] == "sites":
             if self.site_or_404(parts[1]):
                 state = site_state(self.config, self.jobs, parts[1])
@@ -583,6 +614,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         parts, _query = self.parts()
         if parts == ["v1", "sites"]:
             return self.create()
+        if len(parts) == 3 and parts[:2] == ["v1", "wake"]:
+            return self.wake(parts[2])
         if len(parts) != 4 or parts[:2] != ["v1", "sites"]:
             return self.reply(404, {"error": "not found"})
         site, action = parts[2], parts[3]
@@ -665,6 +698,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if job is None:
             return self.reply(409, {"error": f"{site} has a job running", "job": running})
         return self.reply(202, {k: v for k, v in job.items() if k != "output"})
+
+    def wake(self, name: str) -> None:
+        mac = self.config.wake.get(name)
+        if mac is None:
+            return self.reply(404, {"error": f"no machine '{name}' to wake (WAKE in host.conf)"})
+        who = (self.headers.get("X-Nest-Who") or "keeper")[:200]
+        try:
+            magic_packet(mac, self.config.wake_broadcast)
+        except OSError as e:
+            return self.reply(502, {"error": f"the packet did not go: {e}"})
+        audit({"at": now(), "who": who, "action": "wake", "machine": name})
+        say(f"woke {name} ({mac}) for {who}")
+        return self.reply(202, {"woke": name, "at": now()})
 
     def body(self) -> dict:
         try:

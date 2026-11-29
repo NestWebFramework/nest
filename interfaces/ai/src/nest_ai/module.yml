@@ -1,0 +1,31 @@
+#
+# ai — models as an interface: a job sent, its result fetched later.
+#
+# A module asks for text (chat), a picture described, embeddings, or a picture made; the
+# provider decides where: a box on the home network that sleeps when idle (ai-lab), a
+# service later. Every call is a job, never an answer awaited inside a page: models are
+# slow and their box may be asleep. An application binds it only where such work is
+# done (a developer's workspace, a tool); a module uses it with bound_if, so a site
+# without it works as before.
+#
+module:
+  name: ai
+  id: nest.interface.ai
+  type: interface
+  title: AI
+  version: 0.1.0
+  description: Jobs for a model - text, a picture understood, embeddings, a picture made - sent, and their results fetched later.
+  license: MIT
+  created: "2026-11-29"
+  category: infrastructure
+  fits: [any]
+
+nest: ">=0.4,<1"
+
+interface:
+  name: nest.ai
+  protocol: "nest_ai:AI"
+
+provides:
+  import: nest_ai
+  exports: [AI, Job, AIError, KINDS, chat, describe_image, embed, image]
