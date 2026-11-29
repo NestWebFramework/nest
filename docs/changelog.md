@@ -11,6 +11,8 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- maps 0.2.4: no map made and no place to list (no module's `map.points`), no page of maps in
+  the sitemap: its page says there is none, not a page worth finding.
 - admin 0.3.0: the panel's home is a dashboard. Each module may give it a panel (it answers
   `admin.dashboard` with the request: a title, a role, facts with their values and links, a
   table, links), shown to whoever has its role; the application's own panel (its version and

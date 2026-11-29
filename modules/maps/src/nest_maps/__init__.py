@@ -40,6 +40,8 @@ def setup(host: ModuleHost) -> None:
     def seo_pages(_key: object = None) -> list[dict]:
         from nest_maps import service
 
+        if not service.maps(host.bound("nest.db")) and not any(host.gather("map.points", {})):
+            return []  # no map made, no place to list: its page says so, not worth finding
         base, root = host.state["base"], host.admin_root
         out = [
             {

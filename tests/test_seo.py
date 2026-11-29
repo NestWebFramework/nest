@@ -180,7 +180,12 @@ def test_galleries_are_described_and_their_photos_go_to_the_sitemap(site):
         in sitemap
     )
     assert 'xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"' in sitemap
-    assert "<loc>https://morlaca.ro/harta/</loc>" in sitemap  # the maps module's pages too
+    assert "<loc>https://morlaca.ro/harta/</loc>" not in sitemap  # no map made, no place: none
+    from nest_maps import service as maps  # noqa: PLC0415
+
+    maps.save_map(site.app.state.nest.bindings.get("nest.db"), maps.MapData(title="Satul", lat=47.1, lng=24.5))
+    sitemap = site.get("/sitemap.xml").text
+    assert "<loc>https://morlaca.ro/harta/</loc>" in sitemap  # a map made: the maps module's pages
 
 
 def test_the_site_defaults_robots_and_the_home_page(site):
@@ -228,7 +233,8 @@ def test_the_overview_shows_what_is_missing(site):
     page = site.get("/admin/seo/?group=Posts&missing=1").text
     assert "Fără descriere" in page and "Cu descriere" not in page.split("<tbody>")[1]
     assert 'aria-current="page">Articole' in page  # a tab per kind of page
-    assert 'href="?group=Galleries"' in page and 'href="?group=Maps"' in page
+    assert 'href="?group=Galleries"' in page  # a tab per kind of page with pages
+    assert 'href="?group=Maps"' not in page  # no map made and no place to list: none
 
 
 def test_a_proposal_is_made_from_the_pages_own_text():
