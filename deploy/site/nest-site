@@ -87,7 +87,9 @@ fi
 : "${RUN:=systemd}"                  # systemd (nest-site@SITE.service) or docker (a plain container)
 : "${LOCAL:=}"                       # 1: PULL:TAG is an image built here, never pulled
 : "${KIND:=site}"                    # site or world: what the keeper shows it as
-: "${MEMORY:=768m}"
+if [[ -z ${MEMORY:-} ]]; then  # a world holds its whole simulation in memory
+  if [[ $KIND == world ]]; then MEMORY=2g; else MEMORY=768m; fi
+fi
 : "${NETWORK:=}"                     # a docker network it joins (where its database server is)
 NAME=nest-$SITE
 UNIT=nest-site@$SITE.service
@@ -127,12 +129,9 @@ healthy() {
   return 1
 }
 
-in_site() {  # a nest command against the site: in the running container, else in a one-off
-  if running; then
-    docker exec -i "$NAME" nest "$@"
-  else
-    docker run --rm -i --env-file "$ENVF" -v "$DATA:/data" ${NETWORK:+--network "$NETWORK"} "$IMAGE:current" nest "$@"
-  fi
+in_site() {  # a nest command against the site, in a one-off container beside it: its own memory
+  # (a command makes the application again: inside a busy site it could pass the site's limit)
+  docker run --rm -i --env-file "$ENVF" -v "$DATA:/data" ${NETWORK:+--network "$NETWORK"} "$IMAGE:current" nest "$@"
 }
 
 set_conf() {  # KEY=VALUE in the site's .conf (replaced, or added)
@@ -155,7 +154,7 @@ case $CMD in
     for conf in "$ETC"/*.conf; do
       [[ -f $conf ]] || continue
       name=$(basename "$conf" .conf)
-      [[ $name =~ ^[a-z0-9][a-z0-9-]*$ ]] || continue
+      [[ $name =~ ^[a-z0-9][a-z0-9-]*$ && $name != host && $name != db ]] || continue
       ( unset KIND PULL TAG PORT RUN; source "$conf"
         printf "%-16s %-6s %-40s %-6s %s\n" "$name" "${KIND:-site}" "${PULL:-nest-$name}:${TAG:-current}" \
           "${PORT:-?}" "$(docker ps --format '{{.Names}}' | grep -qx "nest-$name" && echo running || echo stopped)" )
@@ -190,6 +189,7 @@ case $CMD in
     install -d -m 0755 "$ETC"
     { echo "# $SITE: a $kind, made by nest-site create"
       echo "KIND=$kind"; echo "PULL=$image"; echo "TAG=$tag"; echo "PORT=$port"; echo "RUN=$run"
+      [[ $kind == world ]] && echo "MEMORY=2g"  # a world holds its whole simulation in memory
       [[ -n $data ]] && echo "DATA=$data"
       [[ -n $local ]] && echo "LOCAL=1"
       [[ $db == postgres && -n ${NETWORK:-} ]] && echo "NETWORK=$NETWORK"
@@ -197,8 +197,11 @@ case $CMD in
     } >"$CONF"
     say "$CONF written"
     "$0" init "$SITE"
+    if [[ -n $local ]] && ! grep -q '^NEST_COOKIE_SUFFIX=' "$ENVF"; then
+      echo "NEST_COOKIE_SUFFIX=$SITE" >>"$ENVF"  # one machine, many instances: their own cookies
+    fi
+    "$0" build "$SITE"  # its image is the release it was made with (an older nest-SITE:current, never)
     if [[ $db == postgres ]]; then  # its own role and database, its URL in its .env
-      "$0" build "$SITE" >/dev/null
       app_name=$(docker run --rm --entrypoint cat "nest-$SITE:current" /src/release.json 2>/dev/null \
         | python3 -c 'import json,sys; print(json.load(sys.stdin).get("application",""))')
       [[ -n $app_name ]] || die "create: cannot tell the application of nest-$SITE:current (no /src/release.json)"
@@ -242,10 +245,17 @@ case $CMD in
     say "from $(basename "$archive")"
     to_data=$( unset DATA; source "$ETC/$to.conf"; echo "${DATA:-/srv/nest/$to}" )
     docker image inspect "nest-$to:current" >/dev/null 2>&1 || "$0" build "$to"
-    if [[ $(id -u) == 0 ]]; then install -d -m 0750 -o "$UID_NEST" -g "$UID_NEST" "$to_data/backups"
-    else install -d -m 0777 "$to_data/backups"; fi  # the container's user writes its backups there
-    cp "$archive" "$to_data/backups/from-$SITE-$(basename "$archive")"
-    "$0" restore "$to" "$to_data/backups/from-$SITE-$(basename "$archive")"
+    if [[ ! -d $to_data/backups ]]; then  # the container's user writes its backups there
+      if [[ $(id -u) == 0 ]]; then install -d -m 0750 -o "$UID_NEST" -g "$UID_NEST" "$to_data/backups"
+      else install -d -m 0777 "$to_data/backups"; fi
+    fi
+    copy="from-$SITE-$(basename "$archive")"
+    if ! cp "$archive" "$to_data/backups/$copy" 2>/dev/null; then
+      # not root (a developer's machine): the folder is the container's user's, so is the copy
+      docker run --rm --user "$UID_NEST" --entrypoint cp -v "$archive:/from.tar.gz:ro" \
+        -v "$to_data/backups:/backups" "nest-$to:current" /from.tar.gz "/backups/$copy"
+    fi
+    "$0" restore "$to" "$to_data/backups/$copy"
     if [[ -n $simulation ]]; then  # its live worlds, copies, made worlds for simulations
       "$0" stop "$to"
       "$0" nest "$to" saga mode "$( (source "$ETC/$to.conf"; APP=${APP:-}; IMAGE=nest-$to; app_dir) )" all-live simulation --copy

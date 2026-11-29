@@ -15,6 +15,7 @@ from nest_db import Database
 from starlette.concurrency import run_in_threadpool
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from nest.security import cookie_name
 from nest import bound, is_htmx, local_path, render, toast, translator
 from nest.host import module_state
 from nest_auth import sessions
@@ -23,7 +24,7 @@ from nest_auth.sessions import WRONG_CURRENT, AccountError, CurrentUser
 log = logging.getLogger("nest.auth")
 FAIL_DELAY = 0.5  # seconds a wrong password waits, and up to as much again: guessing slows
 
-COOKIE = "nest_session"
+COOKIE = cookie_name("nest_session")  # NEST_COOKIE_SUFFIX: one machine, many applications
 # no session looked up for these: static files, health probes, the language switch, the docs
 # (the event stream is not skipped: a topic may be the signed-in user's own)
 SKIP_PREFIXES = (

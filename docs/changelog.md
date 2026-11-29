@@ -11,6 +11,20 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **One machine, many applications**: `NEST_COOKIE_SUFFIX` gives an application cookies of its
+  own (`nest_session_keeper`, `nest_csrf_keeper`): a browser shares a host's cookies across its
+  ports, so the applications of a developer's machine signed each other out. Unset (a server,
+  each application its own host), nothing changes. nest-site sets it for an instance made with
+  `--local`.
+- **nest-site**: a world's memory is 2 GB unless its conf says otherwise (it holds its whole
+  simulation; `create` writes it); `nest`, `account`, `backup` and the rest run in a one-off
+  container beside the site, with their own memory (inside a busy world, a command that makes the
+  application again passed its limit and was killed).
+- **nest-site**: `create` always takes the release it names (an image left from an instance
+  of the same name before is replaced); `list` leaves out `host.conf` and `db.conf`; `clone`
+  makes the target's backups folder only when it is missing, and copies the archive through a
+  container of the target's user when not run as root (a developer's machine).
+
 - **A Postgres database in backups.** `nest backup` carries a bound Postgres
   database as a pg_dump (custom format) when the Postgres client is at hand, and `nest restore`
   puts it back with pg_restore (cleaned first, in one transaction) into the database the

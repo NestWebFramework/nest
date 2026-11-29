@@ -10,6 +10,8 @@
 
 from __future__ import annotations
 
+import os
+
 import hashlib
 import hmac
 import re
@@ -23,7 +25,15 @@ from fastapi import HTTPException, Request
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-CSRF_COOKIE = "nest_csrf"
+def cookie_name(base: str) -> str:
+    """A cookie's name: ``base``, with NEST_COOKIE_SUFFIX when set (several applications on one
+    developer's machine, one host and many ports, each keeping its own cookies; a browser
+    shares a host's cookies across its ports). Unset in production: one site, one host."""
+    suffix = re.sub(r"[^a-z0-9]+", "_", os.environ.get("NEST_COOKIE_SUFFIX", "").lower()).strip("_")
+    return f"{base}_{suffix}" if suffix else base
+
+
+CSRF_COOKIE = cookie_name("nest_csrf")
 CSRF_HEADER = "x-csrf-token"
 CSRF_FIELD = "csrf_token"
 FORM_MAX_FILES = 50  # the most files one form may send
