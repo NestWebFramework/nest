@@ -29,7 +29,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-SKIP_DIRS = {"backups", "_sized", "__pycache__"}
+SKIP_DIRS = {"backups", "_sized", "__pycache__", "logs"}  # logs: the server keeps its own
 SKIP_FILES = {".env"}
 FORMAT = 1
 
