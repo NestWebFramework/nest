@@ -199,5 +199,15 @@
  "up": "funcționează",
  "up to date": "la zi",
  "web check": "verificare web",
- "whose host helper acts on it": "al cărui ajutor de pe server acționează asupra lui"
+ "whose host helper acts on it": "al cărui ajutor de pe server acționează asupra lui",
+ "asleep": "adormit",
+ "Wake": "Trezește",
+ "The packet went: give it a minute to come up.": "Pachetul a plecat: lăsați-i un minut să pornească.",
+ "sleeps when idle; woken by {name}": "doarme când nu lucrează; trezit de {name}",
+ "It sleeps when idle": "Doarme când nu lucrează",
+ "an AI box; empty: always on": "o cutie AI; gol: mereu pornit",
+ "Woken by": "Trezit de",
+ "a server on its network, whose nest-host has it in WAKE": "un server din rețeaua lui, al cărui nest-host îl are în WAKE",
+ "— always on —": "— mereu pornit —",
+ "Its name there": "Numele lui acolo"
 }

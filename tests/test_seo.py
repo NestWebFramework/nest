@@ -233,7 +233,7 @@ def test_the_overview_shows_what_is_missing(site):
     page = site.get("/admin/seo/?group=Posts&missing=1").text
     assert "Fără descriere" in page and "Cu descriere" not in page.split("<tbody>")[1]
     assert 'aria-current="page">Articole' in page  # a tab per kind of page
-    assert 'href="?group=Galleries"' in page  # a tab per kind of page with pages
+    assert 'href="?group=Galleries"' not in page  # no gallery made: no empty galleries' page
     assert 'href="?group=Maps"' not in page  # no map made and no place to list: none
 
 

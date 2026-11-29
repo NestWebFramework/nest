@@ -42,6 +42,12 @@ class KeeperServer(Base):
     access_id: Mapped[str] = mapped_column(String(200), default="")  # Cloudflare Access client
     access_secret: Mapped[str] = mapped_column(Text, default="")  # its secret, encrypted
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    # a server that sleeps when idle (an AI box): woken by another server's nest-host, which
+    # sends the magic packet (its WAKE names it wake_name); None: one that is always on
+    wake_via: Mapped[int | None] = mapped_column(
+        ForeignKey("keeper_server.id", ondelete="SET NULL"), nullable=True
+    )
+    wake_name: Mapped[str] = mapped_column(String(63), default="")
 
 
 class KeeperSite(Base):
@@ -70,6 +76,7 @@ class KeeperSite(Base):
     backup_folder: Mapped[str] = mapped_column(String(80), default="")  # under backup_dir
     fetched_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # last copy
     fetch_problem: Mapped[str] = mapped_column(String(500), default="")
+    asleep: Mapped[bool] = mapped_column(Boolean, default=False)  # unreachable, on a server that sleeps
 
 
 class KeeperCheck(Base):

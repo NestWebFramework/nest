@@ -14,6 +14,7 @@ helper elsewhere is reached through https (its tunnel's address).
 from __future__ import annotations
 
 import re
+import time
 import urllib.parse
 from dataclasses import dataclass, field
 from typing import Any
@@ -122,6 +123,12 @@ class Server:
     access_id: str
     has_access: bool
     sites: list[str] = field(default_factory=list)
+    wake_via: int | None = None  # the server whose nest-host wakes this one (it sleeps)
+    wake_name: str = ""  # its name in that nest-host's WAKE
+
+    @property
+    def sleeps(self) -> bool:
+        return self.wake_via is not None
 
 
 def _server(row: KeeperServer, secret: str, names: list[str]) -> Server:
@@ -134,6 +141,8 @@ def _server(row: KeeperServer, secret: str, names: list[str]) -> Server:
         row.access_id,
         bool(row.access_id and row.access_secret),
         names,
+        row.wake_via,
+        row.wake_name or "",
     )
 
 
@@ -169,6 +178,25 @@ def _clean_server(name: str, url: str, token: str, access_id: str) -> tuple[str,
     return name, url, token, access_id
 
 
+WAKE_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
+
+
+def _clean_wake(s: Any, server_id: int | None, wake_via: Any, wake_name: str) -> tuple[int | None, str]:
+    """Who wakes this server (another server's id) and its name there; (None, "") when it
+    is always on."""
+    via = int(wake_via) if str(wake_via or "").strip().isdigit() else None
+    wake_name = (wake_name or "").strip().lower()
+    if via is None:
+        return None, ""
+    if via == server_id:
+        raise sites.SiteError("a server cannot wake itself: choose another on its network")
+    if s.get(KeeperServer, via) is None:
+        raise sites.SiteError("no such server to wake it")
+    if not WAKE_NAME.match(wake_name):
+        raise sites.SiteError("its name in that server's WAKE (ai-box): letters, digits, dashes")
+    return via, wake_name
+
+
 def add_server(
     db: Any,
     secret: str,
@@ -178,6 +206,8 @@ def add_server(
     token: str,
     access_id: str = "",
     access_secret: str = "",
+    wake_via: Any = None,
+    wake_name: str = "",
 ) -> int:
     name, url, token, access_id = _clean_server(name, url, token, access_id)
     if not token:
@@ -186,12 +216,15 @@ def add_server(
     if bool(access_id) != bool(access_secret):
         raise sites.SiteError("Cloudflare Access: both the client ID and its secret, or neither")
     with db.session() as s, s.begin():
+        via, wake_name = _clean_wake(s, None, wake_via, wake_name)
         row = KeeperServer(
             name=name,
             url=url,
             token=sites.seal(secret, token),
             access_id=access_id,
             access_secret=sites.seal(secret, access_secret),
+            wake_via=via,
+            wake_name=wake_name,
         )
         s.add(row)
         s.flush()
@@ -208,6 +241,8 @@ def edit_server(
     token: str = "",
     access_id: str = "",
     access_secret: str = "",
+    wake_via: Any = None,
+    wake_name: str = "",
 ) -> None:
     """Change a server; an empty token or Access secret keeps the one it has (an empty client
     ID takes Access off)."""
@@ -221,6 +256,7 @@ def edit_server(
             raise sites.SiteError("a new address needs the helper's token given again")
         if access_id and not (access_secret or row.access_secret):
             raise sites.SiteError("Cloudflare Access: its client secret is needed too")
+        row.wake_via, row.wake_name = _clean_wake(s, server_id, wake_via, wake_name)
         row.name, row.url, row.access_id = name, url, access_id
         if token:
             row.token = sites.seal(secret, token)
@@ -228,6 +264,46 @@ def edit_server(
             row.access_secret = ""
         elif access_secret:
             row.access_secret = sites.seal(secret, access_secret)
+
+
+def wake(db: Any, secret: str, server_id: int, who: str = "") -> sites.Answer:
+    """Ask the server that wakes this one to send its magic packet."""
+    with db.session() as s:
+        row = s.get(KeeperServer, server_id)
+        via, name = (row.wake_via, row.wake_name) if row is not None else (None, "")
+    if via is None:
+        return sites.Answer(False, problem="this server does not sleep: nothing to wake")
+    h = helper_of(db, secret, via)
+    if h is None:
+        return sites.Answer(False, problem="the server that wakes it has no readable token")
+    return call_host(h, f"wake/{urllib.parse.quote(name)}", method="POST", who=who)
+
+
+def awake(db: Any, secret: str, server_id: int | None, who: str = "", wait: float = 240, pause: Any = time.sleep) -> str:
+    """The server answering, woken first if it sleeps (it boots, or comes back from suspend,
+    then its helper answers): "" when it answers, else why not."""
+    if server_id is None:
+        return ""
+    with db.session() as s:
+        row = s.get(KeeperServer, server_id)
+        sleeps = row is not None and row.wake_via is not None
+    if not sleeps:
+        return ""
+    h = helper_of(db, secret, server_id)
+    if h is None:
+        return "its token cannot be read: give it again"
+    if about(h).code == 200:
+        return ""
+    woke = wake(db, secret, server_id, who)
+    if woke.code != 202:
+        data = woke.data if isinstance(woke.data, dict) else {}
+        return f"it sleeps, and waking it failed: {data.get('error') or woke.problem}"
+    deadline = time.monotonic() + wait
+    while time.monotonic() < deadline:
+        pause(5)
+        if about(h).code == 200:
+            return ""
+    return f"it was woken but did not answer in {wait:.0f} s"
 
 
 def remove_server(db: Any, server_id: int) -> bool:
@@ -238,6 +314,9 @@ def remove_server(db: Any, server_id: int) -> bool:
             return False
         s.execute(
             update(KeeperSite).where(KeeperSite.server_id == server_id).values(server_id=None)
+        )
+        s.execute(
+            update(KeeperServer).where(KeeperServer.wake_via == server_id).values(wake_via=None, wake_name="")
         )
         s.delete(row)
         return True

@@ -236,6 +236,7 @@ class Site:
     backup_folder: str = ""  # its copies' folder, under the keeper's backup_dir
     fetched_at: datetime | None = None  # when its backups were last copied to the keeper
     fetch_problem: str = ""
+    asleep: bool = False  # not answering, on a server that sleeps when idle: not a fault
 
     @property
     def state(self) -> str:
@@ -245,7 +246,7 @@ class Site:
             return "unknown"
         if self.up:
             return "warn" if self.status and not self.status.get("ok", True) else "up"
-        return "down"
+        return "asleep" if self.asleep else "down"
 
 
 def _site(row: KeeperSite, secret: str) -> Site:
@@ -273,6 +274,7 @@ def _site(row: KeeperSite, secret: str) -> Site:
         backup_folder=row.backup_folder or "",
         fetched_at=row.fetched_at,
         fetch_problem=row.fetch_problem or "",
+        asleep=bool(row.asleep) and not row.up,
     )
 
 
@@ -515,6 +517,12 @@ def check(db: Any, secret: str, site_id: int) -> Answer:
             return answer
         if row.up is None or row.up != up:
             row.since = now
+        sleeper = row.server_id is not None and s.scalar(
+            select(KeeperServer.wake_via).where(KeeperServer.id == row.server_id)
+        ) is not None
+        row.asleep = not up and not answer.reached and sleeper
+        if row.asleep:
+            problem = "asleep (its server sleeps when idle)"
         row.up, row.checked_at, row.problem = up, now, problem
         if good and data:
             row.status = json.dumps(data, default=str)[:200_000]

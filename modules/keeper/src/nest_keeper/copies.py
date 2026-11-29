@@ -27,7 +27,7 @@ import threading
 import time
 import unicodedata
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -222,7 +222,9 @@ def fetch_all(db: Any, secret: str, base: Path, keep: int) -> tuple[int, int]:
         ids = list(
             s.scalars(
                 select(KeeperSite.id).where(
-                    KeeperSite.enabled.is_(True), KeeperSite.kind == "agent"
+                    KeeperSite.enabled.is_(True),
+                    KeeperSite.kind == "agent",
+                    KeeperSite.asleep.is_(False),  # copied when it is next awake (jobs.watch)
                 )
             )
         )
@@ -231,6 +233,30 @@ def fetch_all(db: Any, secret: str, base: Path, keep: int) -> tuple[int, int]:
         if fetch(db, secret, site_id, base, keep)["problem"]:
             bad += 1
     return len(ids), bad
+
+
+AWAKE_AGAIN = timedelta(hours=20)  # a sleeping server's site: copied when awake, if older
+
+
+def due_awake(db: Any) -> list[int]:
+    """The sites on servers that sleep, up now, whose last copy is older than AWAKE_AGAIN:
+    the nightly copy found them asleep, so they are copied while they are awake."""
+    from nest_keeper.models import KeeperServer  # noqa: PLC0415
+
+    cutoff = utcnow() - AWAKE_AGAIN
+    with db.session() as s:
+        sleepers = select(KeeperServer.id).where(KeeperServer.wake_via.is_not(None))
+        return list(
+            s.scalars(
+                select(KeeperSite.id).where(
+                    KeeperSite.enabled.is_(True),
+                    KeeperSite.kind == "agent",
+                    KeeperSite.up.is_(True),
+                    KeeperSite.server_id.in_(sleepers),
+                    (KeeperSite.fetched_at.is_(None)) | (KeeperSite.fetched_at < cutoff),
+                )
+            )
+        )
 
 
 def start(db: Any, secret: str, site_id: int, base: Path, keep: int) -> bool:

@@ -4,6 +4,7 @@
 <p><a href="{{ base }}/">← {{ _("Sites") }}</a></p>
 <div class="row between"><h1>{{ _("Servers") }}</h1><a class="button" href="{{ base }}/servers/new">{{ _("Add a server") }}</a></div>
 <p class="muted">{{ _("Each server runs nest-host, the keeper's hands there: restarts, backups, upgrades, rollbacks and restores of its sites. A server elsewhere is reached through its own address (a Cloudflare tunnel to its nest-host), with a Cloudflare Access service token.") }}</p>
+{% if said %}<p class="notice{% if said != 'woke' %} danger{% endif %}" role="status">{% if said == "woke" %}{{ _("The packet went: give it a minute to come up.") }}{% else %}{{ said }}{% endif %}</p>{% endif %}
 <div class="table-wrap"><table>
   <thead><tr><th>{{ _("Server") }}</th><th>{{ _("Helper") }}</th><th>{{ _("Its answer") }}</th><th>{{ _("Watched sites") }}</th><th></th></tr></thead>
   <tbody>
@@ -14,11 +15,11 @@
     <td class="muted">{{ _("the sites with no server") }}</td><td></td>
   </tr>{% endif %}
   {% for sv, answer in servers %}<tr>
-    <td><strong>{{ sv.name }}</strong>{% if sv.has_access %} <span class="muted">· Cloudflare Access</span>{% endif %}</td>
+    <td><strong>{{ sv.name }}</strong>{% if sv.has_access %} <span class="muted">· Cloudflare Access</span>{% endif %}{% if sv.sleeps %}<br><span class="muted">{{ _("sleeps when idle; woken by {name}").format(name=names.get(sv.wake_via, "?")) }}</span>{% endif %}</td>
     <td><code>{{ sv.url }}</code></td>
-    <td>{% if answer.ok %}<span class="better">✓ {{ answer.host }}</span> · {{ answer.sites|join(", ") }}<br><span class="muted">{{ answer.allow|join(" ") }}</span>{% else %}<span class="worse">{{ answer.problem }}</span>{% endif %}</td>
+    <td>{% if answer.ok %}<span class="better">✓ {{ answer.host }}</span> · {{ answer.sites|join(", ") }}<br><span class="muted">{{ answer.allow|join(" ") }}</span>{% elif sv.sleeps %}<span class="keeper-state asleep">☾ {{ _("asleep") }}</span>{% else %}<span class="worse">{{ answer.problem }}</span>{% endif %}</td>
     <td>{{ sv.sites|join(", ") or "—" }}</td>
-    <td><a href="{{ base }}/servers/{{ sv.id }}/edit">{{ _("Change") }}</a></td>
+    <td><a href="{{ base }}/servers/{{ sv.id }}/edit">{{ _("Change") }}</a>{% if sv.sleeps and not answer.ok %}<form method="post" action="{{ base }}/servers/{{ sv.id }}/wake">{{ csrf_field }}<button class="secondary">{{ _("Wake") }}</button></form>{% endif %}</td>
   </tr>{% else %}{% if not settings_helper %}<tr><td colspan="5" class="muted">{{ _("No server yet.") }}</td></tr>{% endif %}{% endfor %}
   </tbody>
 </table></div>

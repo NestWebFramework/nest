@@ -17,7 +17,7 @@
   </ul>
 </section>
 {% endif %}
-<p class="keeper-summary"><span><strong>{{ counts.up }}</strong> {{ _("up") }}</span>{% if counts.warn %}<span><strong>{{ counts.warn }}</strong> {{ _("need care") }}</span>{% endif %}<span><strong>{{ counts.down }}</strong> {{ _("down") }}</span>{% if counts.paused %}<span><strong>{{ counts.paused }}</strong> {{ _("paused") }}</span>{% endif %}</p>
+<p class="keeper-summary"><span><strong>{{ counts.up }}</strong> {{ _("up") }}</span>{% if counts.warn %}<span><strong>{{ counts.warn }}</strong> {{ _("need care") }}</span>{% endif %}<span><strong>{{ counts.down }}</strong> {{ _("down") }}</span>{% if counts.asleep %}<span><strong>{{ counts.asleep }}</strong> {{ _("asleep") }}</span>{% endif %}{% if counts.paused %}<span><strong>{{ counts.paused }}</strong> {{ _("paused") }}</span>{% endif %}</p>
 <div class="keeper-sites">{% for s in sites %}{% set st = s.status %}
   <article class="keeper-site {{ s.state }}">
     <h2><a href="{{ base }}/sites/{{ s.id }}">{{ s.name }}</a> {{ state_label(s) }}</h2>

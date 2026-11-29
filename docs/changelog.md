@@ -11,6 +11,12 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **keeper 0.4.0: servers that sleep.** A server may be woken by another (*Woken by*, *Its name there*): an AI box beside server 2, whose nest-host sends the magic packet.
+  - Its sites, when they do not answer, are **asleep**, not down.
+  - An Upgrade, Restart or Restore wakes the server first and waits for it (up to 4 minutes).
+  - Servers has a **Wake** button.
+  - Its backups are copied while it is awake, when the nightly copy found it asleep (once an hour at most).
+
 - **nest.ai 0.1.0 (new interface):** jobs for a model, sent and their results fetched later.
   - Kinds: `chat`, `describe` (a picture), `embed`, `image`, `train`.
   - Helpers `chat`, `describe_image`, `embed`, `image` send a job and wait for it, for tools and command lines only.

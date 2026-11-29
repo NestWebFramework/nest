@@ -4,12 +4,14 @@
                         sites, the actions it allows (and the helper of the settings, if any)
 /servers/new            a server: its helper's address, token, Cloudflare Access client
 /servers/{id}/edit      change it (an empty token or secret keeps the one it has); forget it
+/servers/{id}/wake      wake a server that sleeps (another server's nest-host sends the packet)
 """
 
 from __future__ import annotations
 
 import asyncio
 from typing import Any
+from urllib.parse import urlencode
 
 from fastapi import Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
@@ -54,16 +56,21 @@ async def server_list(
         servers=list(zip(found, answers, strict=True)),
         settings_helper=settings_helper,
         settings_answer=await _ask(settings_helper) if settings_helper else None,
+        said=request.query_params.get("said", "")[:300],
+        names={x.id: x.name for x in found},
         base=_base(request),
     )
 
 
 def _form(request: Request, *, server: Any = None, error: str = "", values: Any = None, code=200):
+    db = request.app.state.nest.bindings.get("nest.db")
+    others = [x for x in host.servers(db, _seal(request)) if server is None or x.id != server.id]
     return render(
         request,
         "keeper/server_form.html",
         status_code=code,
         server=server,
+        others=others,
         error=error,
         values=values or {},
         base=_base(request),
@@ -83,6 +90,8 @@ def server_create(
     token: str = Form(""),
     access_id: str = Form(""),
     access_secret: str = Form(""),
+    wake_via: str = Form(""),
+    wake_name: str = Form(""),
     user: CurrentUser = Depends(keeper),
     db: Database = bound(Database),
 ):
@@ -95,9 +104,11 @@ def server_create(
             token=token,
             access_id=access_id,
             access_secret=access_secret,
+            wake_via=wake_via,
+            wake_name=wake_name,
         )
     except sites.SiteError as e:  # never a secret back in the page
-        values = {"name": name, "url": url, "access_id": access_id}
+        values = {"name": name, "url": url, "access_id": access_id, "wake_via": wake_via, "wake_name": wake_name}
         return _form(request, error=str(e), values=values, code=400)
     return RedirectResponse(f"{_base(request)}/servers", status_code=303)
 
@@ -117,7 +128,8 @@ def server_edit_form(
     db: Database = bound(Database),
 ):
     found = _server_or_404(db, _seal(request), server_id)
-    values = {"name": found.name, "url": found.url, "access_id": found.access_id}
+    values = {"name": found.name, "url": found.url, "access_id": found.access_id,
+              "wake_via": str(found.wake_via or ""), "wake_name": found.wake_name}
     return _form(request, server=found, values=values)
 
 
@@ -130,6 +142,8 @@ def server_edit(
     token: str = Form(""),
     access_id: str = Form(""),
     access_secret: str = Form(""),
+    wake_via: str = Form(""),
+    wake_name: str = Form(""),
     user: CurrentUser = Depends(keeper),
     db: Database = bound(Database),
 ):
@@ -145,9 +159,11 @@ def server_edit(
             token=token,
             access_id=access_id,
             access_secret=access_secret,
+            wake_via=wake_via,
+            wake_name=wake_name,
         )
     except sites.SiteError as e:
-        values = {"name": name, "url": url, "access_id": access_id}
+        values = {"name": name, "url": url, "access_id": access_id, "wake_via": wake_via, "wake_name": wake_name}
         return _form(request, server=found, error=str(e), values=values, code=400)
     return RedirectResponse(f"{_base(request)}/servers", status_code=303)
 
@@ -162,3 +178,21 @@ def server_delete(
     if not host.remove_server(db, server_id):
         raise HTTPException(404)
     return RedirectResponse(f"{_base(request)}/servers", status_code=303)
+
+
+@admin.post("/servers/{server_id:int}/wake")
+async def server_wake(
+    request: Request,
+    server_id: int,
+    user: CurrentUser = Depends(keeper),
+    db: Database = bound(Database),
+):
+    """Wake a server that sleeps: the server beside it sends the magic packet."""
+    _server_or_404(db, _seal(request), server_id)
+    who = user.email or f"user #{user.id}"
+    answer = await run_in_threadpool(host.wake, db, _seal(request), server_id, who)
+    data = answer.data if isinstance(answer.data, dict) else {}
+    said = "woke" if answer.code == 202 else (data.get("error") or answer.problem or "not woken")
+    return RedirectResponse(
+        f"{_base(request)}/servers?{urlencode({'said': said})}", status_code=303
+    )

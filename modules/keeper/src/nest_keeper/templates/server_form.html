@@ -18,6 +18,10 @@
     <label class="field">{{ _("Client ID") }}<input name="access_id" maxlength="200" autocomplete="off" placeholder="….access" value="{{ values.get('access_id', '') }}"></label>
     <label class="field">{{ _("Client secret") }}{% if server and server.has_access %} <span class="muted">({{ _("empty: keep the one it has") }})</span>{% endif %}<input name="access_secret" type="password" autocomplete="off" maxlength="200"></label>
   </fieldset>
+  <fieldset class="field"><legend>{{ _("It sleeps when idle") }} <span class="muted">({{ _("an AI box; empty: always on") }})</span></legend>
+    <label class="field">{{ _("Woken by") }} <span class="muted">({{ _("a server on its network, whose nest-host has it in WAKE") }})</span><select name="wake_via"><option value="">{{ _("— always on —") }}</option>{% for o in others %}<option value="{{ o.id }}"{% if values.get("wake_via") == o.id|string %} selected{% endif %}>{{ o.name }}</option>{% endfor %}</select></label>
+    <label class="field">{{ _("Its name there") }}<input name="wake_name" maxlength="63" placeholder="ai-box" value="{{ values.get('wake_name', '') }}"></label>
+  </fieldset>
   <p><button>{% if server %}{{ _("Save") }}{% else %}{{ _("Add it") }}{% endif %}</button></p>
 </form>
 {% if server %}

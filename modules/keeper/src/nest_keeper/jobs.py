@@ -4,6 +4,7 @@ sites' backups to the keeper."""
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 from nest_keeper import copies, sites
@@ -11,8 +12,19 @@ from nest_keeper import copies, sites
 
 def watch(ctx: Any) -> str:
     """keeper.watch: every check_seconds, each watched site's agent (or address) asked."""
-    count = sites.check_all(ctx.host.bound("nest.db"), ctx.host.state["seal"])
-    return f"{count} site(s) checked"
+    db, seal = ctx.host.bound("nest.db"), ctx.host.state["seal"]
+    count = sites.check_all(db, seal)
+    base = ctx.host.state.get("copies")
+    started = 0
+    if base is not None:  # a sleeping server's site, awake now: its backups copied while it is
+        keep = max(1, int(ctx.host.settings.get("backup_keep") or 30))
+        tried = ctx.host.state.setdefault("copied_awake", {})  # once an hour at most, a failure too
+        for site_id in copies.due_awake(db):
+            if time.monotonic() - tried.get(site_id, -1e9) < 3600:
+                continue
+            tried[site_id] = time.monotonic()
+            started += bool(copies.start(db, seal, site_id, base, keep))
+    return f"{count} site(s) checked" + (f", {started} copied while awake" if started else "")
 
 
 def prune(ctx: Any) -> str:

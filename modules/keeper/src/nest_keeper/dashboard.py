@@ -68,7 +68,7 @@ def dashboard(
     found = sites.listing(db, _seal(request), recent=40)
     counts = {
         k: sum(1 for s in found if s.state == k)
-        for k in ("up", "warn", "down", "unknown", "paused")
+        for k in ("up", "warn", "down", "asleep", "unknown", "paused")
     }
     return render(
         request,
@@ -453,6 +453,9 @@ async def server_restore(
         digest = found.sha256 or await run_in_threadpool(copies.sha256_of, path)
         body.update(ticket=copies.ticket(path, digest), sha256=digest)
     who = user.email or f"user #{user.id}"
+    asleep = await run_in_threadpool(host.awake, db, _seal(request), site.server_id, who)
+    if asleep:
+        return await _restore_page(request, site, h, error=asleep, status_code=502)
     answer = await run_in_threadpool(host.restore, h, site.host_site, who, body)
     data = answer.data if isinstance(answer.data, dict) else {}
     started = answer.code == 202 and data.get("id")
@@ -488,6 +491,10 @@ async def server_action(
         raise HTTPException(404)
     site, h = await run_in_threadpool(_server_site, request, db, site_id)
     who = user.email or f"user #{user.id}"
+    asleep = await run_in_threadpool(host.awake, db, _seal(request), site.server_id, who)
+    if asleep:  # a server that sleeps is woken first; this one did not come
+        await run_in_threadpool(sites.note_action, db, site.id, f"server.{action}", who, False, asleep)
+        return render(request, "keeper/server_job.html", status_code=502, site=site, job=None, problem=asleep, base=_base(request))
     answer = await run_in_threadpool(host.start, h, site.host_site, action, who)
     data = answer.data if isinstance(answer.data, dict) else {}
     started = answer.code == 202 and data.get("id")
