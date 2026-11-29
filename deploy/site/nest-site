@@ -25,7 +25,7 @@
 # An instance of an application on a release (a game's world, say) is a site too:
 #
 #   nest-site create SITE --image REPO --tag TAG --port PORT [--data DIR] [--kind world]
-#                    [--run docker] [--local]
+#                    [--run docker] [--local] [--start]
 #                                    its .conf and .env written, its data folder made
 #   nest-site retag SITE TAG         onto another release: backed up, the image changed, the
 #                                    migrations run, healthy or rolled back (as upgrade)
@@ -35,6 +35,9 @@
 #                                    game's copy whose live worlds become worlds for
 #                                    simulations (no player reaches them; nest saga mode --copy)
 #   nest-site list                   the sites and instances here: kind, image, port, running
+#   nest-site retire SITE            stopped for good: a last backup, its .conf and .env moved to
+#                                    retired/ in ETC; its data folder kept (archives in it)
+#   nest-site releases REPO          the tags of REPO's images here (nest-images build, or pulled)
 #   nest-site account SITE EMAIL [ROLE]
 #                                    an account in it (a game master, an admin: ROLE, admin by
 #                                    default) with a password made here, said once
@@ -50,6 +53,11 @@ say() { echo "· $*"; }
 [[ $# -ge 1 ]] || { sed -n '2,41p' "$0"; exit 1; }
 CMD=$1; shift
 SITE=${1:-}; [[ -n $SITE || $CMD == help || $CMD == list ]] || die "which site?"
+if [[ $CMD == releases ]]; then  # REPO, not a site
+  [[ $SITE =~ ^[a-z0-9][a-z0-9._/-]*$ ]] || die "releases: which repository?"
+  docker images "$SITE" --format '{{.Tag}} {{.CreatedAt}} {{.ID}}' | grep -v '<none>' | sort -r
+  exit 0
+fi
 if [[ $# -gt 0 ]]; then shift; fi
 [[ $SITE =~ ^[a-z0-9][a-z0-9-]*$ || -z $SITE ]] || die "a site's name is lowercase letters, digits and dashes"
 
@@ -64,7 +72,7 @@ fi
 : "${SRC:=/opt/nest/src}"            # nest/ and the site's repository side by side
 : "${REPO:=$SITE}"                   # the site's folder under SRC
 : "${DATA:=/srv/nest/$SITE}"         # its workspace, on the host
-if [[ $CMD != create && $CMD != list ]]; then
+if [[ $CMD != create && $CMD != list && $CMD != releases ]]; then
   : "${PORT:?set PORT in $CONF}"     # the host port nginx (or a tunnel) reaches it at (127.0.0.1 only)
 fi
 : "${IMAGE:=nest-$SITE}"             # the image's name; :current and :previous are its tags
@@ -149,7 +157,7 @@ case $CMD in
     ;;
   create)
     [[ ! -f $CONF ]] || die "$SITE exists already ($CONF)"
-    image="" tag=latest port="" data="" kind=site run=systemd local=""
+    image="" tag=latest port="" data="" kind=site run=systemd local="" start=""
     while [[ $# -gt 0 ]]; do
       case $1 in
         --image) image=$2; shift 2 ;;
@@ -159,6 +167,7 @@ case $CMD in
         --kind) kind=$2; shift 2 ;;
         --run) run=$2; shift 2 ;;
         --local) local=1; shift ;;
+        --start) start=1; shift ;;
         *) die "create: what is '$1'?" ;;
       esac
     done
@@ -172,6 +181,11 @@ case $CMD in
     } >"$CONF"
     say "$CONF written"
     "$0" init "$SITE"
+    if [[ -n $start ]]; then
+      "$0" start "$SITE"
+      ( source "$CONF"; HEALTH_WAIT=${HEALTH_WAIT:-180}; PORT=$PORT; healthy ) \
+        && say "$SITE is serving on 127.0.0.1:$port" || die "$SITE started, but is not healthy yet: nest-site logs $SITE"
+    fi
     ;;
   retag)
     tag=${1:-}; [[ -n $tag ]] || die "retag: onto which tag?"
@@ -203,6 +217,17 @@ case $CMD in
       "$0" start "$to"
       say "$to: its worlds are for simulations now"
     fi
+    ;;
+  retire)
+    if docker image inspect "$IMAGE:current" >/dev/null 2>&1 && compgen -G "$DATA/data/*.db" >/dev/null; then
+      say "last backup: $(basename "$(backup all)")"
+    fi
+    service stop || true
+    [[ $RUN == systemd ]] && systemctl disable "$UNIT" >/dev/null 2>&1 || true
+    install -d -m 0700 "$ETC/retired"
+    mv "$CONF" "$ETC/retired/$SITE.conf"
+    [[ -f $ENVF ]] && mv "$ENVF" "$ETC/retired/$SITE.env"
+    say "$SITE retired: its conf in $ETC/retired/, its data kept in $DATA"
     ;;
   account)
     email=${1:-}; role=${2:-admin}

@@ -23,7 +23,17 @@ nest-site runs, when the keeper asks with its token:
     POST /v1/sites/SITE/retag          onto another release (an instance pulled from a
                                        registry: a game's world): {"tag": TAG} -> 202
     POST /v1/sites/SITE/clone          another site's data made from SITE's latest backup
-                                       (only if ALLOW names clone): {"to": SITE} -> 202
+                                       (only if ALLOW names clone): {"to": SITE,
+                                       "simulation": true?} -> 202
+    POST /v1/sites/SITE/account        an account in it, its password said once in the job's
+                                       output (only if ALLOW names account): {"email", "role"}
+    POST /v1/sites/SITE/retire         stopped for good, its conf put away, its data kept
+                                       (only if ALLOW names retire) -> 202
+    POST /v1/sites                     a new instance on a release, started (only if ALLOW
+                                       names create): {"site", "image", "tag", "port",
+                                       "kind"} -> 202 (CREATE_RUN, CREATE_LOCAL, DATA_ROOT in
+                                       host.conf say how it runs and where its data go)
+    GET  /v1/releases?repo=REPO        the tags of REPO's images on this server
     GET  /v1/jobs/ID                   a job: running or done, its exit code, its output
 
 Nothing else runs: no shell, no arguments from the request but a site's name (a site
@@ -73,9 +83,15 @@ from datetime import datetime, timezone
 ETC = os.environ.get("NEST_ETC", "/etc/nest")
 STATE = os.environ.get("NEST_STATE", "/var/lib/nest-site")
 NEST_SITE = os.environ.get("NEST_SITE", "/usr/local/bin/nest-site")
-ACTIONS = ("restart", "start", "stop", "backup", "upgrade", "rollback", "retag", "restore", "clone")
-# a restore and a clone replace a site's data: only when ALLOW names them
-DEFAULT_ALLOW = tuple(a for a in ACTIONS if a not in ("restore", "clone"))
+ACTIONS = (
+    "restart", "start", "stop", "backup", "upgrade", "rollback", "retag",
+    "restore", "clone", "account", "retire", "create",
+)
+# what replaces a site's data, makes an account, ends a site or makes one: only when ALLOW names it
+DEFAULT_ALLOW = tuple(a for a in ACTIONS if a not in ("restore", "clone", "account", "retire", "create"))
+EMAIL = re.compile(r"^[^@\s/]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,}$")
+ROLE = re.compile(r"^[a-z][a-z_-]{0,30}$")
+REPO = re.compile(r"^[a-z0-9][a-z0-9._/-]{0,127}$")
 TAG = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")  # a release's tag (voievodate-0.80.0)
 SITE_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 ARCHIVE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,100}-\d{8}-\d{6}\.tar\.gz$")
@@ -132,6 +148,9 @@ class Config:
             raise SystemExit(f"nest-host: ALLOW names no action {bad[0]!r} ({', '.join(ACTIONS)})")
         self.allow = tuple(a for a in ACTIONS if a in allow)
         self.only = set(conf.get("SITES", "").replace(",", " ").split())
+        self.create_run = conf.get("CREATE_RUN", "systemd")  # how a site made here runs
+        self.create_local = conf.get("CREATE_LOCAL", "") in ("1", "yes", "true")
+        self.data_root = conf.get("DATA_ROOT", "").rstrip("/")  # where their data go ("": /srv/nest)
         self.keeper_url = conf.get("KEEPER_URL", "").rstrip("/")
         if self.keeper_url and not re.match(r"^https?://[^/?#\s]+(/[^?#\s]*)?$", self.keeper_url):
             raise SystemExit(f"nest-host: KEEPER_URL={self.keeper_url} is not an http(s) address")
@@ -501,6 +520,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     "allow": list(self.config.allow),
                 },
             )
+        if parts == ["releases"]:
+            repo = (query.get("repo") or [""])[0]
+            if not REPO.match(repo):
+                return self.reply(400, {"error": "which repository? (?repo=you/nest-sites)"})
+            code, out = _out([NEST_SITE, "releases", repo], timeout=20)
+            if code != 0:
+                return self.reply(502, {"error": out.strip()[-300:] or "nest-site releases failed"})
+            tags = []
+            for line in out.splitlines():
+                bits = line.split(" ", 1)
+                if bits and TAG.match(bits[0]):
+                    tags.append({"tag": bits[0], "created": (bits[1] if len(bits) > 1 else "")[:25]})
+            return self.reply(200, {"repo": repo, "releases": tags})
         if parts == ["sites"]:
             return self.reply(
                 200, {"sites": [site_state(self.config, self.jobs, s) for s in self.config.sites()]}
@@ -548,6 +580,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not self.allowed():
             return
         parts, _query = self.parts()
+        if parts == ["v1", "sites"]:
+            return self.create()
         if len(parts) != 4 or parts[:2] != ["v1", "sites"]:
             return self.reply(404, {"error": "not found"})
         site, action = parts[2], parts[3]
@@ -572,13 +606,55 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.reply(409, {"error": f"{site} runs an image built from its sources"})
             extra = [tag]
         elif action == "clone":
-            to = self.body().get("to")
+            self._last_body = self.body()
+            to = self._last_body.get("to")
             if not (isinstance(to, str) and SITE_NAME.match(to)) or to not in self.config.sites():
                 return self.reply(400, {"error": "into which site? (one of this server's)"})
             if to == site:
                 return self.reply(400, {"error": "a site into itself?"})
             extra, also = [to], to
+            if self._last_body.get("simulation") is True:
+                extra.append("--simulation")
+        elif action == "account":
+            data = self._last_body if self._last_body else self.body()
+            email, role = data.get("email"), data.get("role", "admin")
+            if not (isinstance(email, str) and EMAIL.match(email)):
+                return self.reply(400, {"error": "whose email?"})
+            if not (isinstance(role, str) and ROLE.match(role)):
+                return self.reply(400, {"error": "a role is a word (admin, gamemaster, editor)"})
+            extra = [email, role]
         job, running = self.jobs.start(site, action, who, restore, extra, also)
+        if job is None:
+            return self.reply(409, {"error": f"{site} has a job running", "job": running})
+        return self.reply(202, {k: v for k, v in job.items() if k != "output"})
+
+    _last_body: dict = {}
+
+    def create(self) -> None:
+        """A new instance on a release (POST /v1/sites), made and started by nest-site."""
+        if "create" not in self.config.allow:
+            return self.reply(403, {"error": f"'create' is not allowed here (ALLOW: {' '.join(self.config.allow)})"})
+        data = self.body()
+        site, image, tag = data.get("site"), data.get("image"), data.get("tag")
+        port, kind = data.get("port"), data.get("kind", "world")
+        if not (isinstance(site, str) and SITE_NAME.match(site)) or site == "host":
+            return self.reply(400, {"error": "a site's name is lowercase letters, digits and dashes"})
+        if site in self.config.sites() or os.path.exists(os.path.join(self.config.etc, f"{site}.conf")):
+            return self.reply(409, {"error": f"{site} exists already"})
+        if not (isinstance(image, str) and REPO.match(image) and isinstance(tag, str) and TAG.match(tag)):
+            return self.reply(400, {"error": "which image and tag? (you/nest-sites, mygame-0.80.0)"})
+        if not (isinstance(port, int) and 1024 < port < 65536):
+            return self.reply(400, {"error": "a port above 1024"})
+        if kind not in ("site", "world"):
+            return self.reply(400, {"error": "a kind is site or world"})
+        args = ["--image", image, "--tag", tag, "--port", str(port), "--kind", kind,
+                "--run", self.config.create_run, "--start"]
+        if self.config.create_local:
+            args.append("--local")
+        if self.config.data_root:
+            args += ["--data", f"{self.config.data_root}/{site}"]
+        who = (self.headers.get("X-Nest-Who") or "keeper")[:200]
+        job, running = self.jobs.start(site, "create", who, None, args)
         if job is None:
             return self.reply(409, {"error": f"{site} has a job running", "job": running})
         return self.reply(202, {k: v for k, v in job.items() if k != "output"})

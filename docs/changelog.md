@@ -11,11 +11,12 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
-- contact 0.1.0 (new): a contact form. A visitor writes (a name, an email if an answer is
-  wanted, what it is about, the message, the page that sent them); the messages are kept for
-  the site's admins (the admin panel: new, read, archived, spam) and deleted after a year; the
-  keeper is told how many are new. Plain text only; robots meet a honeypot, a minimum time,
-  a limit per address (kept only as a keyed hash) and a limit on links; no captcha service.
+- **nest-host makes and ends instances**: `POST /v1/sites` makes one on a release and starts it
+  (`create`; `CREATE_RUN`, `CREATE_LOCAL`, `DATA_ROOT` in host.conf), `account` makes an account
+  in it (its password said once in the job's output), `retire` stops one for good (its conf put
+  away, its data kept), `GET /v1/releases?repo=` lists the image tags on the server; each only
+  where `ALLOW` names it (but the releases). nest-site: `create --start`, `retire`, `releases`.
+
 - contact 0.1.0 (new): a contact form. A visitor writes (a name, an email if an answer is
   wanted, what it is about, the message, the page that sent them); the messages are kept for
   the site's admins (the admin panel: new, read, archived, spam) and deleted after a year; the

@@ -279,3 +279,34 @@ def test_a_world_is_moved_to_another_release_and_cloned_when_allowed(helper, tmp
     code, state = ask(f"{base}/v1/sites/alfa", token)
     assert code == 200 and state["kind"] == "world" and state["release"] == "miraur/nest-sites:voievodate-0.78.0"
     assert state["run"] == "docker"
+
+
+def test_a_world_is_made_given_its_game_master_and_retired_when_allowed(helper, tmp_path, monkeypatch):
+    nh, base, token, _state = helper
+    etc = tmp_path / "etc"
+    world = {"site": "alfa", "image": "miraur/nest-sites", "tag": "voievodate-0.78.1", "port": 8601}
+    assert post(f"{base}/v1/sites", token, world)[0] == 403  # ALLOW does not name create
+    (etc / "host.conf").write_text(
+        f"TOKEN_SHA256={nh.kept(token)}\nBIND=127.0.0.1\nPORT=0\n"
+        "ALLOW=create account retire\nCREATE_RUN=docker\nCREATE_LOCAL=1\nDATA_ROOT=/srv/worlds\n"
+    )
+    nh.Handler.config = nh.Config(str(etc))
+    code, job = post(f"{base}/v1/sites", token, world)
+    assert code == 202
+    out = wait(base, token, job["id"])["output"]
+    assert "nest-site create alfa --image miraur/nest-sites --tag voievodate-0.78.1 --port 8601" in out
+    assert "--run docker --start --local --data /srv/worlds/alfa" in out
+    assert post(f"{base}/v1/sites", token, {**world, "site": "gari"})[0] == 409  # it exists
+    assert post(f"{base}/v1/sites", token, {**world, "site": "Bad Name"})[0] == 400
+    assert post(f"{base}/v1/sites", token, {**world, "site": "beta", "port": 80})[0] == 400
+    assert post(f"{base}/v1/sites", token, {**world, "site": "beta", "tag": "x; rm -rf"})[0] == 400
+    (etc / "alfa.conf").write_text("KIND=world\nPULL=miraur/nest-sites\nTAG=voievodate-0.78.1\nPORT=8601\n")
+    code, job = post(f"{base}/v1/sites/alfa/account", token, {"email": "gm@voievodate.ro", "role": "gamemaster"})
+    assert code == 202 and "nest-site account alfa gm@voievodate.ro gamemaster" in wait(base, token, job["id"])["output"]
+    assert post(f"{base}/v1/sites/alfa/account", token, {"email": "nobody"})[0] == 400
+    code, job = post(f"{base}/v1/sites/alfa/retire", token, {})
+    assert code == 202 and "nest-site retire alfa" in wait(base, token, job["id"])["output"]
+    monkeypatch.setattr(nh, "_out", lambda command, timeout=10: (0, "voievodate-0.78.1 2026-11-29 10:00:00 +0200 EET abc\nvoievodate-edge 2026-11-29 11:00:00 +0200 EET def\n"))
+    code, found = ask(f"{base}/v1/releases?repo=miraur/nest-sites", token)
+    assert code == 200 and [r["tag"] for r in found["releases"]] == ["voievodate-0.78.1", "voievodate-edge"]
+    assert ask(f"{base}/v1/releases?repo=../x", token)[0] == 400
