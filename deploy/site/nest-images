@@ -1,11 +1,17 @@
 #!/usr/bin/env bash
 # nest-images: build the applications' images and push them to Docker Hub.
 #
-#   nest-images build [APP...]     build (every one when none is named)
-#   nest-images push  [APP...]     push what was built: its version, its commits, latest
+#   nest-images build [APP...]     build (every one when none is named): tagged with its
+#                                  commits and edge (the newest build, what development tries)
+#   nest-images push  [APP...]     push what was built: its version (a release: never pushed
+#                                  twice, raise the version), its commits, edge, latest
 #   nest-images list               the applications, their versions and image names
 #
-# APP: gari morlaca transilpedia clujul-online regionalisme transport-comun transportul aeroportul incotro valea-somesului docsite keeper atlas. A site is built from its own
+# Every image carries /src/release.json: the application, its version, each package's version,
+# the repositories' commits, when it was built (a keeper compares two before an upgrade).
+#
+# APP: gari morlaca transilpedia clujul-online regionalisme transport-comun transportul aeroportul incotro valea-somesului voievodate voievodate-site docsite keeper atlas
+# (voievodate: a world of the game; voievodate-site: the game's site, the voievodate repository's portal/). A site is built from its own
 # repository beside Nest (SRC/<site>) with Nest and the private packages' repositories (nest-saga,
 # nest-transport, nest-atlas, nest-site-modules, nest-site-themes) as further build contexts;
 # docsite and keeper from Nest's repository with their own Dockerfile; atlas from nest-atlas's. Each image holds code only: the data
@@ -25,7 +31,7 @@ SITES_REPO=${SITES_REPO:-$NAMESPACE/nest-sites}
 SRC=${SRC:-$HOME/projects}
 NEST=$SRC/nest
 PRIVATE="nest-saga nest-transport nest-atlas nest-site-modules nest-site-themes"  # beside Nest, in SRC
-ALL=(gari morlaca transilpedia clujul-online regionalisme transport-comun transportul aeroportul incotro valea-somesului docsite keeper atlas)
+ALL=(gari morlaca transilpedia clujul-online regionalisme transport-comun transportul aeroportul incotro valea-somesului voievodate voievodate-site docsite keeper atlas)
 
 die() { echo "nest-images: $*" >&2; exit 1; }
 say() { echo "· $*"; }
@@ -34,8 +40,24 @@ root_of() {  # the application's folder
   case $1 in
     docsite|keeper) echo "$NEST/applications/$1" ;;
     atlas) echo "$SRC/nest-atlas/applications/atlas" ;;  # private: the atlas's own repository
+    voievodate-site) echo "$SRC/voievodate/portal" ;;  # the game's site, beside its world
     *) echo "$SRC/$1" ;;
   esac
+}
+
+home_of() {  # an application in a folder of its repository: the repository (the build context)
+  case $1 in voievodate-site) echo "$SRC/voievodate" ;; *) root_of "$1" ;; esac
+}
+
+inside_of() {  # ...and where the application is in it (APP_HOME, APP_DIR: deploy/Dockerfile)
+  case $1 in voievodate-site) echo "voievodate portal" ;; *) echo "app ." ;; esac
+}
+
+revisions_of() {  # every repository's commit, for the image's release.json
+  local out="nest=$(commit_of "$NEST")" r
+  for r in $PRIVATE; do [[ -d $SRC/$r/.git ]] && out="$out $r=$(commit_of "$SRC/$r")"; done
+  case $1 in docsite|keeper) ;; atlas) ;; *) out="$out app=$(commit_of "$(home_of "$1")")" ;; esac
+  echo "$out"
 }
 
 repo_of() {  # the Docker Hub repository
@@ -59,7 +81,7 @@ revision_of() {  # the site's commit and Nest's, as the image's third tag
   case $1 in
     docsite|keeper) commit_of "$NEST" ;;
     atlas) echo "$(commit_of "$SRC/nest-atlas")-$(commit_of "$NEST")" ;;
-    *) echo "$(commit_of "$(root_of "$1")")-$(commit_of "$NEST")" ;;
+    *) echo "$(commit_of "$(home_of "$1")")-$(commit_of "$NEST")" ;;
   esac
 }
 
@@ -86,10 +108,13 @@ build() {
         --label "org.opencontainers.image.revision=$revision" --build-arg "NEST_REVISION=$revision" \
         -t "$image:$pre$version" -t "$image:$pre$revision" -t "$image:${pre}latest" "$NEST" >/dev/null ;;
     *)
+      read -r app_home app_dir <<<"$(inside_of "$app")"
       DOCKER_BUILDKIT=1 docker build -q -f "$NEST/deploy/Dockerfile" --build-context "nest=$NEST" "${private[@]}" \
         --label "org.opencontainers.image.version=$version" \
         --label "org.opencontainers.image.revision=$revision" --build-arg "NEST_REVISION=$revision" \
-        -t "$image:$pre$version" -t "$image:$pre$revision" -t "$image:${pre}latest" "$root" >/dev/null ;;
+        --build-arg "APP_HOME=$app_home" --build-arg "APP_DIR=$app_dir" \
+        --build-arg "NEST_REVISIONS=$(revisions_of "$app")" \
+        -t "$image:$pre$version" -t "$image:$pre$revision" -t "$image:${pre}edge" "$(home_of "$app")" >/dev/null ;;
   esac
 }
 
@@ -101,10 +126,18 @@ push() {
   revision=$(revision_of "$app")
   [[ $revision != *dirty* ]] || die "$app: commit and push first (an image is pushed only from committed code: $revision)"
   docker image inspect "$image:$pre$revision" >/dev/null 2>&1 || die "build $app first ($image:$pre$revision)"
-  for tag in "$pre$version" "$pre$revision" "${pre}latest"; do
+  # a release is immutable: a version already in the registry is never pushed again
+  # (the same build pushed again is fine: its commits' tag is there too)
+  if docker manifest inspect "$image:$pre$version" >/dev/null 2>&1 \
+     && ! docker manifest inspect "$image:$pre$revision" >/dev/null 2>&1; then
+    die "$app: $image:$pre$version is released already, from other commits; raise the version"
+  fi
+  docker tag "$image:$pre$revision" "$image:${pre}latest"
+  docker image inspect "$image:${pre}edge" >/dev/null 2>&1 || docker tag "$image:$pre$revision" "$image:${pre}edge"
+  for tag in "$pre$version" "$pre$revision" "${pre}edge" "${pre}latest"; do
     docker push -q "$image:$tag" >/dev/null
   done
-  say "pushed $image:$pre$version, :$pre$revision, :${pre}latest"
+  say "pushed $image:$pre$version, :$pre$revision, :${pre}edge, :${pre}latest"
 }
 
 [[ $# -ge 1 ]] || { sed -n '2,17p' "$0"; exit 1; }

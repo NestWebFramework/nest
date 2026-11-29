@@ -48,7 +48,14 @@ deploy/site/nest-images build            # all six: the four sites, docsite, kee
 deploy/site/nest-images push             # refused for an image built from uncommitted code
 ```
 
-Each image is tagged with its version, the commits it was made from, and `latest`. Nest's
+Each image is tagged with its version, the commits it was made from, and `edge` (the newest
+build: what development tries); a push adds `latest`. **A version is a release, and a release
+is immutable:** a version already in the registry is never pushed again from other commits
+(raise the version). Every image says what it is made of in `/src/release.json` (the
+application, its version, each package's version, the repositories' commits, when it was
+built), so two releases can be compared before an upgrade. An application in a folder of its
+repository (a game's site beside its world) is built from the repository with
+`APP_HOME`/`APP_DIR` (see `deploy/Dockerfile`). Nest's
 own images (`nest-docsite`, `nest-keeper`) are public, each in its own repository. The
 sites' images are private and share one repository, `<you>/nest-sites`, a tag per site
 (`mysite-latest`, `mysite-0.1.0`, `othersite-latest`, ...): Docker Hub's free plan has one

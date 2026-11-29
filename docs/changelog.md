@@ -11,6 +11,14 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **Releases as images** (deploy/Dockerfile, deploy/site/nest-images): every image carries
+  `/src/release.json` (the application, its version, each installed package's version, the
+  repositories' commits, when it was built; `NEST_RELEASE` points at it); a build is tagged with
+  its commits and `edge`, a push adds the version and `latest`, and a version already released
+  from other commits is never pushed again. An application may live in a folder of its
+  repository (`APP_HOME`, `APP_DIR`: a game's site beside its world). nest-images builds the
+  game's worlds (`voievodate`) and its site (`voievodate-site`).
+
 - maps 0.2.4: no map made and no place to list (no module's `map.points`), no page of maps in
   the sitemap: its page says there is none, not a page worth finding.
 - admin 0.3.0: the panel's home is a dashboard. Each module may give it a panel (it answers
