@@ -41,16 +41,17 @@ root_of() {  # the application's folder
     docsite|keeper) echo "$NEST/applications/$1" ;;
     atlas) echo "$SRC/nest-atlas/applications/atlas" ;;  # private: the atlas's own repository
     voievodate-site) echo "$SRC/voievodate/portal" ;;  # the game's site, beside its world
+    nest-lab) echo "$SRC/nest-lab/applications/nest-lab" ;;  # private: the AI box's own repository
     *) echo "$SRC/$1" ;;
   esac
 }
 
 home_of() {  # an application in a folder of its repository: the repository (the build context)
-  case $1 in voievodate-site) echo "$SRC/voievodate" ;; *) root_of "$1" ;; esac
+  case $1 in voievodate-site) echo "$SRC/voievodate" ;; nest-lab) echo "$SRC/nest-lab" ;; *) root_of "$1" ;; esac
 }
 
 inside_of() {  # ...and where the application is in it (APP_HOME, APP_DIR: deploy/Dockerfile)
-  case $1 in voievodate-site) echo "voievodate portal" ;; *) echo "app ." ;; esac
+  case $1 in voievodate-site) echo "voievodate portal" ;; nest-lab) echo "nest-lab applications/nest-lab" ;; *) echo "app ." ;; esac
 }
 
 revisions_of() {  # every repository's commit, for the image's release.json
