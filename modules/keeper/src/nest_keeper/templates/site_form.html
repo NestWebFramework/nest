@@ -28,6 +28,10 @@
     {% for sv in servers %}<option value="{{ sv.id }}" {% if values.get('server_id', '')|string == sv.id|string %}selected{% endif %}>{{ sv.name }}</option>{% endfor %}
   </select></label>
   <label class="field">{{ _("Name on the server") }} <span class="muted">({{ _("nest-site's; empty: no restarts from here") }})</span><input name="host_site" maxlength="63" pattern="[a-z0-9][a-z0-9-]*" placeholder="gari" value="{{ values.get('host_site', '') }}"></label>
+  {% if site %}<fieldset class="field"><legend>{{ _("Upgrades") }}</legend>
+    <label><input type="radio" name="upgrades" value="hand" {% if values.get('upgrades', 'hand') != 'auto' %}checked{% endif %}> {{ _("by hand: a new release is shown, the Upgrade button upgrades it") }}</label>
+    <label><input type="radio" name="upgrades" value="auto" {% if values.get('upgrades') == 'auto' %}checked{% endif %}> {{ _("automatic: upgraded as soon as a release of its application is announced (a backup first, rolled back if it is not healthy); needs its server and its name there") }}</label>
+  </fieldset>{% endif %}
   {% if site %}<label><input type="checkbox" name="enabled" value="true" {% if site.enabled %}checked{% endif %}> {{ _("Watched (unticked: paused)") }}</label>{% endif %}
   <p><button>{% if site %}{{ _("Save") }}{% else %}{{ _("Watch it") }}{% endif %}</button></p>
 </form>

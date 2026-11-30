@@ -959,7 +959,7 @@ requires-dist = [
 
 [[package]]
 name = "nest-keeper"
-version = "0.8.0"
+version = "0.9.0"
 source = { editable = "modules/keeper" }
 dependencies = [
     { name = "nest-admin" },

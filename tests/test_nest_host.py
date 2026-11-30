@@ -539,3 +539,40 @@ def test_the_helper_refuses_scripts_that_do_not_check(helper, tmp_path, monkeypa
     )
     # a site's action of that name is not one: the host's own
     assert ask(f"{base}/v1/sites/gari/self-update", token, "POST")[0] == 404
+
+
+def test_a_release_upgrades_the_sites_set_to_upgrade_on_their_own(helper, tmp_path, monkeypatch):
+    from nest_keeper import releases, sites, tokens
+
+    _nh, base, token, _state = helper
+    root = tmp_path / "keeper"
+    root.mkdir()
+    (root / "module.yml").write_text(KEEPER, encoding="utf-8")
+    env = {"NEST_APP_WORKSPACE": str(tmp_path / "kws"), "NEST_KEEPER__KEEPER__HOST_URL": base, "NEST_KEEPER__KEEPER__HOST_TOKEN": token}
+    app = create_app(root, environ=env)
+    with TestClient(app) as c:
+        db = app.state.nest.bindings.get("nest.db")
+        seal = app.state.nest.module_state["keeper"]["seal"]
+        auto = sites.add(db, seal, name="Gări", url="https://gari.example", kind="web", host_site="gari")
+        hand = sites.add(db, seal, name="Regionalisme", url="https://reg.example", kind="web", host_site="regionalisme")
+        other = sites.add(db, seal, name="Altul", url="https://altul.example", kind="web", host_site="altul")
+        sites.edit(db, seal, auto, name="Gări", url="https://gari.example", agent="https://gari.example", token="",
+                   enabled=True, host_site="gari", upgrades="auto")
+        # one more of the same application by hand: told, not upgraded
+        sites.edit(db, seal, hand, name="Regionalisme", url="https://reg.example", agent="https://reg.example", token="",
+                   enabled=True, host_site="gari")
+        reader, _t = tokens.create(db, "reader")
+        releaser, _t = tokens.create(db, "nest-images", ("release",))
+        body = {"app": "gari", "version": "0.2.0"}
+        assert c.post("/api/v1/releases", json=body, headers={"Authorization": f"Bearer {reader}"}).status_code == 401
+        r = c.post("/api/v1/releases", json=body, headers={"Authorization": f"Bearer {releaser}"})
+        done = {x["site"]: x["did"] for x in r.json()["sites"]}
+        assert r.status_code == 200 and done["Gări"].startswith("upgrading (job ") and done["Regionalisme"] == "available"
+        assert "Altul" not in done  # another application
+        job_id = done["Gări"].split("job ")[1].rstrip(")")
+        assert "nest-site upgrade gari" in wait(base, token, job_id)["output"]
+        assert sites.one(db, seal, hand).update == "0.2.0" and sites.one(db, seal, other).update == ""
+        log = sites.actions_log(db, auto)
+        assert log[0].action == "server.upgrade" and "release (token nest-images): gari 0.2.0" in log[0].who
+        assert c.post("/api/v1/releases", json={"app": "../x", "version": "1"}, headers={"Authorization": f"Bearer {releaser}"}).status_code == 400
+        assert c.get("/api/v1/servers", headers={"Authorization": f"Bearer {releaser}"}).status_code == 401  # it only announces

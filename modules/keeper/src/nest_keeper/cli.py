@@ -22,7 +22,7 @@ def _token(args: argparse.Namespace) -> int:
     from nest_keeper import tokens
 
     try:
-        secret, t = tokens.create(_db(args.app), args.name)
+        secret, t = tokens.create(_db(args.app), args.name, tuple(args.scope or ["read"]))
     except ValueError as e:
         print(f"✗ {e}")
         return 1
@@ -55,6 +55,7 @@ def register(sub: Any) -> None:
     p = actions.add_parser("token", help="make an API token (printed once)")
     p.add_argument("app")
     p.add_argument("name")
+    p.add_argument("--scope", action="append", choices=("read", "release"), help="read (default), or release: may announce releases")
     p.set_defaults(func=_token)
     p = actions.add_parser("tokens", help="list the API tokens")
     p.add_argument("app")

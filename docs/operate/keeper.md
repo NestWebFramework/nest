@@ -234,6 +234,16 @@ each (its hash, its first line, `bash -n` or compiling), writes it beside the on
 and moves it over, then restarts on the new code. It refuses while a job runs, and writes the
 update to its log.
 
+**Automatic upgrades.** A site's Change page says how it is upgraded: *by hand* (a new release
+is shown on Sites and on its page, and its Upgrade button upgrades it) or *automatic*. A release
+is announced to `POST /api/v1/releases` with `{"app": "gari", "version": "0.2.0"}` and a token
+with the **release** scope (API tokens: *It may: announce releases*), which may do nothing else.
+`nest-images push` announces each image it pushes when `NEST_KEEPER_URL` and `NEST_KEEPER_TOKEN`
+are in its environment. The sites of that application (as their agent names it, or their name
+on the server) learn of it; the automatic ones are upgraded through their server's helper at
+once, as the Upgrade button does (a backup first, rolled back if not healthy), and their log says
+the release asked.
+
 Installing it, and reaching a helper on another server through its Cloudflare tunnel, is in
 [Deploying on a server with ISPConfig](../deploy-ispconfig.md).
 

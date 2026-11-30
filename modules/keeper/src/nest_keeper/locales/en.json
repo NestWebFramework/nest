@@ -239,5 +239,15 @@
  "no such group to put it in": "no such group to put it in",
  "a group cannot go inside itself or one of its own groups": "a group cannot go inside itself or one of its own groups",
  "no such group": "no such group",
- "its place is a number": "its place is a number"
+ "its place is a number": "its place is a number",
+ "It may": "It may",
+ "read (the API's GETs)": "read (the API's GETs)",
+ "announce releases (nest-images push)": "announce releases (nest-images push)",
+ "Upgrades": "Upgrades",
+ "by hand: a new release is shown, the Upgrade button upgrades it": "by hand: a new release is shown, the Upgrade button upgrades it",
+ "automatic: upgraded as soon as a release of its application is announced (a backup first, rolled back if it is not healthy); needs its server and its name there": "automatic: upgraded as soon as a release of its application is announced (a backup first, rolled back if it is not healthy); needs its server and its name there",
+ "A new release: {v}": "A new release: {v}",
+ "upgrading on its own": "upgrading on its own",
+ "upgrade it": "upgrade it",
+ "Upgrade below": "Upgrade below"
 }

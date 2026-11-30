@@ -238,6 +238,23 @@ class Site:
     fetch_problem: str = ""
     asleep: bool = False  # not answering, on a server that sleeps when idle: not a fault
     group_id: int | None = None  # its group (keeper_group), or none
+    upgrades: str = "hand"  # "hand", or "auto": upgraded when a release is announced
+    available: str = ""  # the latest release announced for its application
+
+    @property
+    def running(self) -> str:
+        """The version it says it runs (its agent's status)."""
+        return str((self.status.get("app") or {}).get("version") or "")
+
+    @property
+    def application(self) -> str:
+        """Its application's name (its agent's status), else its name on the server."""
+        return str((self.status.get("app") or {}).get("name") or self.host_site or "")
+
+    @property
+    def update(self) -> str:
+        """A newer release than it runs, announced: its version; "" when none."""
+        return self.available if self.available and self.available != self.running else ""
 
     @property
     def state(self) -> str:
@@ -277,6 +294,8 @@ def _site(row: KeeperSite, secret: str) -> Site:
         fetch_problem=row.fetch_problem or "",
         asleep=bool(row.asleep) and not row.up,
         group_id=row.group_id,
+        upgrades=row.upgrades or "hand",
+        available=row.available or "",
     )
 
 
@@ -362,6 +381,7 @@ def edit(
     host_site: str = "",
     server_id: int | None = None,
     group_id: Any = ...,  # ...: left as it is
+    upgrades: Any = ...,
 ) -> None:
     with db.session() as s:
         row = s.get(KeeperSite, site_id)
@@ -382,6 +402,8 @@ def edit(
         row.host_site, row.server_id = host_site, server_id
         if group_id is not ...:
             row.group_id = _group(s, group_id)
+        if upgrades is not ...:
+            row.upgrades = "auto" if upgrades == "auto" else "hand"
         if token:
             row.token, row.scope = seal(secret, token), ""
 

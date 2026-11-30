@@ -11,6 +11,8 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **keeper 0.9.0: automatic upgrades.** `POST /api/v1/releases` (`{"app", "version"}`, a token with the new **release** scope, which may do nothing else) tells the keeper a version is out: each site of that application (its agent's app name, else its name on the server) learns of it ("A new release" on Sites and on its page), and those whose Change page says **Upgrades: automatic** are upgraded at once through their server's helper (a backup first, rolled back if unhealthy), noted in their log as asked by the release. `nest-images push` announces each push when `NEST_KEEPER_URL` and `NEST_KEEPER_TOKEN` are set. The API is mounted without CSRF (a bearer token on every request; no cookie is read).
+
 - **keeper 0.8.0: the sites in groups.** Groups named by the keeper's owner, nested to any depth (Public › Transport), a site in one (its Change page); **Groups** makes, renames, moves (never inside itself), removes (its groups and sites go up a level) and imports an indented text of groups and their sites (matched by name, address or name on the server). **Sites** shows them group by group, each with its counts (its groups' sites too), the troubled ones first and in a strip at the top, a group folded at a click, and a search with "only those with a problem". Its inline styles moved to keeper.css (the CSP refuses them).
 
 - **auth 0.6.1: `nest auth set-password APP EMAIL`**, a forgotten password set anew by whoever runs the site (no current one asked; the account's sessions end). On a server: `sudo nest-site nest SITE auth set-password /src/… you@example.org`.

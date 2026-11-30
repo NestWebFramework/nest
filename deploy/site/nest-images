@@ -7,6 +7,11 @@
 #                                  twice, raise the version), its commits, edge, latest
 #   nest-images list               the applications, their versions and image names
 #
+# After a push, with NEST_KEEPER_URL and NEST_KEEPER_TOKEN (a keeper API token with the release
+# scope) in the environment, the release is announced to the keeper: the sites of that application
+# learn of it, and those set to upgrade on their own are upgraded (a backup first, rolled back if
+# they are not healthy).
+#
 # Every image carries /src/release.json: the application, its version, each package's version,
 # the repositories' commits, when it was built (a keeper compares two before an upgrade).
 #
@@ -69,6 +74,31 @@ repo_of() {  # the Docker Hub repository
 
 prefix_of() {  # a site's tags start with its name: gari-latest
   case $1 in docsite|keeper) echo "" ;; *) echo "$1-" ;; esac
+}
+
+name_of() { sed -n 's/^  name: *\([a-z0-9-][a-z0-9-]*\).*/\1/p' "$(root_of "$1")/module.yml" | head -1; }
+
+announce() {  # the release told to the keeper: its sites learn of it, those set to upgrade on their own are upgraded
+  local app=$1 version=$2
+  [[ -n ${NEST_KEEPER_URL:-} && -n ${NEST_KEEPER_TOKEN:-} ]] || return 0
+  local answer
+  answer=$(curl -s -m 30 -K <(printf 'header = "Authorization: Bearer %s"\n' "$NEST_KEEPER_TOKEN") \
+    -H "Content-Type: application/json" -H "User-Agent: nest-images" \
+    -d "{\"app\": \"$app\", \"version\": \"$version\"}" "${NEST_KEEPER_URL%/}/api/v1/releases") \
+    || { say "the keeper did not answer ($NEST_KEEPER_URL): its sites were not told"; return 0; }
+  python3 -c '
+import json, sys
+try:
+    d = json.loads(sys.argv[1])
+except ValueError:
+    print("· the keeper answered: " + sys.argv[1][:200]); sys.exit()
+if "error" in d or "detail" in d:
+    print("· the keeper refused: " + str(d.get("error") or d.get("detail"))); sys.exit()
+for x in d.get("sites") or []:
+    print("· the keeper: %s: %s" % (x["site"], x["did"]))
+if not d.get("sites"):
+    print("· the keeper watches no site of " + str(d.get("app")))
+' "$answer"
 }
 
 version_of() { sed -n 's/^  version: *\([0-9][0-9.]*\).*/\1/p' "$(root_of "$1")/module.yml" | head -1; }
@@ -142,6 +172,7 @@ push() {
     docker push -q "$image:$tag" >/dev/null
   done
   say "pushed $image:$pre$version, :$pre$revision, :${pre}edge, :${pre}latest"
+  announce "$(name_of "$app")" "$version"
 }
 
 [[ $# -ge 1 ]] || { sed -n '2,17p' "$0"; exit 1; }

@@ -71,3 +71,4 @@ td.keeper-group-name.depth-3 { padding-left: 5rem; }
 td.keeper-group-name.depth-4 { padding-left: 6.5rem; }
 td.keeper-group-name.depth-5 { padding-left: 8rem; }
 @media (max-width: 40rem) { .keeper-group[class*="depth-"] { margin-left: 0.5rem; } }
+.keeper-update { margin: 0.25rem 0; font-size: 0.9rem; color: var(--accent, #1a5fb4); }

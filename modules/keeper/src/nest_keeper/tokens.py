@@ -14,7 +14,7 @@ from sqlalchemy import select, update
 from nest_keeper.models import KeeperToken, utcnow
 
 PREFIX = "nk_"
-SCOPES = ("read",)
+SCOPES = ("read", "release")  # release: announce a released version (POST /api/v1/releases), nothing else
 USED_EVERY = timedelta(minutes=1)  # last use written at most this often
 
 

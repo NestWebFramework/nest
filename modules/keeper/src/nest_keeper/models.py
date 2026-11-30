@@ -98,6 +98,10 @@ class KeeperSite(Base):
     group_id: Mapped[int | None] = mapped_column(
         ForeignKey("keeper_group.id", ondelete="SET NULL"), nullable=True
     )
+    # its upgrades: "hand" (the Upgrade button) or "auto" (when a release of its application is
+    # announced to the keeper's API); the latest release announced, when newer than it runs
+    upgrades: Mapped[str] = mapped_column(String(10), default="hand")
+    available: Mapped[str] = mapped_column(String(80), default="")
 
 
 class KeeperCheck(Base):

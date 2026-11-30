@@ -306,6 +306,7 @@ def site_edit_form(
             "host_site": site.host_site,
             "server_id": "" if site.server_id is None else str(site.server_id),
             "group_id": "" if site.group_id is None else str(site.group_id),
+            "upgrades": site.upgrades,
         },
     )
 
@@ -322,6 +323,7 @@ def site_edit(
     host_site: str = Form(""),
     server_id: str = Form(""),
     group_id: str = Form(""),
+    upgrades: str = Form("hand"),
     user: CurrentUser = Depends(keeper),
     db: Database = bound(Database),
 ):
@@ -340,6 +342,7 @@ def site_edit(
             host_site=host_site,
             server_id=_server_id(server_id),
             group_id=group_id.strip() or None,
+            upgrades=upgrades,
         )
     except sites.SiteError as e:
         values = {
@@ -349,6 +352,7 @@ def site_edit(
             "host_site": host_site,
             "server_id": server_id,
             "group_id": group_id,
+            "upgrades": upgrades,
         }
         return _form(request, site=site, error=str(e), values=values, status_code=400)
     return RedirectResponse(f"{_base(request)}/sites/{site_id}", status_code=303)

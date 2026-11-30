@@ -287,11 +287,12 @@ def token_list(
 def token_create(
     request: Request,
     name: str = Form(""),
+    scope: str = Form("read"),
     user: CurrentUser = Depends(keeper),
     db: Database = bound(Database),
 ):
     try:
-        secret, _t = tokens.create(db, name)
+        secret, _t = tokens.create(db, name, (scope,) if scope in tokens.SCOPES else ("read",))
     except ValueError as e:
         return render(
             request,
@@ -356,7 +357,7 @@ def setup(host: ModuleHost) -> None:
     _watch(host)
     if host.route is not None:
         host.mount(router)
-        host.mount(api)  # the REST API, at <route>/api/v1
+        host.mount(api, csrf=False)  # the REST API, at <route>/api/v1: a bearer token on every request, no cookie read
 
 
 def _watch(host: ModuleHost) -> None:

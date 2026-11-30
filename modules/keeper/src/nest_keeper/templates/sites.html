@@ -14,6 +14,7 @@
       {% if s.since %}<dt>{% if s.up %}{{ _("Up since") }}{% else %}{{ _("Down since") }}{% endif %}</dt><dd>{{ s.since.strftime("%d.%m.%Y %H:%M") }} UTC</dd>{% endif %}
       {% if st.get("backups") %}<dt>{{ _("Backup") }}</dt><dd>{{ ago(st.backups.get("age_hours")) }}</dd>{% endif %}
     </dl>
+    {% if s.update %}<p class="keeper-update">{{ _("A new release: {v}").format(v=s.update) }}{% if s.upgrades == "auto" %} · {{ _("upgrading on its own") }}{% else %} · <a href="{{ base }}/sites/{{ s.id }}#server">{{ _("upgrade it") }}</a>{% endif %}</p>{% endif %}
     {% if st.get("attention") %}<ul class="keeper-attention">{% for w in st.attention %}<li><a href="{{ s.url.rstrip('/') }}{{ w.path }}" rel="noopener" target="_blank">{{ w.count }} · {{ waiting_label(w) }}</a></li>{% endfor %}</ul>{% endif %}
     {% if s.token_lost %}<p class="keeper-problem">{{ _("Its token cannot be read (the keeper's key changed): give it again.") }}</p>
     {% elif s.problem %}<p class="keeper-problem">{{ s.problem }}</p>{% endif %}

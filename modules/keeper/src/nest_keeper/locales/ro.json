@@ -253,5 +253,15 @@
  "no such group to put it in": "nu există grupul în care să-l pui",
  "a group cannot go inside itself or one of its own groups": "un grup nu poate intra în el însuși sau într-unul din grupurile lui",
  "no such group": "nu există grupul",
- "its place is a number": "locul lui e un număr"
+ "its place is a number": "locul lui e un număr",
+ "It may": "Poate",
+ "read (the API's GETs)": "citi (GET-urile API-ului)",
+ "announce releases (nest-images push)": "anunța versiuni noi (nest-images push)",
+ "Upgrades": "Actualizări",
+ "by hand: a new release is shown, the Upgrade button upgrades it": "de mână: o versiune nouă se arată, butonul Actualizează o pune",
+ "automatic: upgraded as soon as a release of its application is announced (a backup first, rolled back if it is not healthy); needs its server and its name there": "automate: actualizat imediat ce o versiune a aplicației lui e anunțată (întâi o copie de siguranță, revenire dacă nu e sănătos); are nevoie de serverul lui și de numele de acolo",
+ "A new release: {v}": "O versiune nouă: {v}",
+ "upgrading on its own": "se actualizează singur",
+ "upgrade it": "actualizează-l",
+ "Upgrade below": "Actualizează mai jos"
 }

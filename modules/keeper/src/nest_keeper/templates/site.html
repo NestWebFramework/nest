@@ -39,7 +39,8 @@
 </div>{% endblock %}
 
 {% if server %}
-<h2>{{ _("Server") }}</h2>
+<h2 id="server">{{ _("Server") }}</h2>
+{% if site.update %}<p class="keeper-update">{{ _("A new release: {v}").format(v=site.update) }}{% if site.upgrades == "auto" %} · {{ _("upgrading on its own") }}{% else %} · {{ _("Upgrade below") }}{% endif %}</p>{% endif %}
 {% if server.get("token_lost") %}<p class="notice danger">{{ _("The token of its server cannot be read (the keeper's key changed): give it again on the server's page.") }} <a href="{{ base }}/servers/{{ server.token_lost.id }}/edit">{{ server.token_lost.name }} →</a></p>
 {% elif not server.configured %}<p class="muted">{{ _("No host helper yet: set the keeper's host_url and host_token (nest-host on the server) to restart, back up and upgrade this site from here.") }}</p>
 {% elif server.problem %}<p class="notice danger">{{ _("The host helper did not answer") }}: {{ server.problem }}</p>

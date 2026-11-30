@@ -6,6 +6,9 @@
     GET /api/v1/apps/{name}   one application: its plan (packages in start order, routes,
                               bindings, notes) and problems
     GET /api/v1/packages      every package Nest can see, by type
+    POST /api/v1/releases     a released version announced ({"app", "version"}; a token with the
+                              release scope): its sites learn of it, those set to upgrade on
+                              their own are upgraded (nest-images push sends it)
     GET /api/v1/servers       the servers it acts on: name, helper's address, Cloudflare tunnel
                               (another keeper routes what it runs there through the same tunnel);
                               never a token or a secret
@@ -54,6 +57,15 @@ def _refuse(request: Request) -> HTTPException:
 
 def token(request: Request, db: Database = bound(Database)) -> tokens.Token:
     """The caller's token, from its Authorization header: the API's only credential."""
+    return _token_with(request, db, "read")
+
+
+def release_token(request: Request, db: Database = bound(Database)) -> tokens.Token:
+    """A token that may announce releases (the release scope)."""
+    return _token_with(request, db, "release")
+
+
+def _token_with(request: Request, db: Any, scope: str) -> tokens.Token:
     who = request.client.host if request.client else "?"
     count, since = _failures.get(who, (0, 0.0))
     if count >= FAILURES_ALLOWED and time.monotonic() - since <= 60:
@@ -64,7 +76,7 @@ def token(request: Request, db: Database = bound(Database)) -> tokens.Token:
     if scheme.lower() != "bearer" or not secret:
         raise _refuse(request)
     found = tokens.check(db, secret.strip())
-    if found is None or "read" not in found.scopes:
+    if found is None or scope not in found.scopes:
         raise _refuse(request)
     return found
 
@@ -187,3 +199,28 @@ def servers(request: Request, t: tokens.Token = Depends(token), db: Database = b
         out.insert(0, {"id": None, "name": "this server", "url": own.url,
                        "tunnel": str(settings.get("host_tunnel") or ""), "sites": []})
     return reply({"servers": out})
+
+
+@api.post("/releases")
+async def releases(request: Request, t: tokens.Token = Depends(release_token), db: Database = bound(Database)):
+    """{"app": "game-keeper", "version": "0.3.2"}: what each of its sites did with it."""
+    from starlette.concurrency import run_in_threadpool  # noqa: PLC0415
+
+    from nest_keeper import releases as release  # noqa: PLC0415
+    from nest_keeper import sites
+
+    try:
+        sent = await request.json()
+    except ValueError:
+        sent = None
+    if not isinstance(sent, dict):
+        return reply({"error": "a JSON object: {\"app\", \"version\"}"}, 400)
+    state = module_state(request, "keeper")
+    try:
+        done = await run_in_threadpool(
+            lambda: release.announce(db, state["seal"], state["settings"], str(sent.get("app") or ""),
+                                     str(sent.get("version") or ""), who=f"release (token {t.name})")
+        )
+    except sites.SiteError as e:
+        return reply({"error": str(e)}, 400)
+    return reply({"app": sent.get("app"), "version": sent.get("version"), "sites": done})
