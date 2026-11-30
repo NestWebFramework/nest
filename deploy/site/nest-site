@@ -131,7 +131,7 @@ healthy() {
 
 in_site() {  # a nest command against the site, in a one-off container beside it: its own memory
   # (a command makes the application again: inside a busy site it could pass the site's limit)
-  docker run --rm -i --env-file "$ENVF" -v "$DATA:/data" ${NETWORK:+--network "$NETWORK"} "$IMAGE:current" nest "$@"
+  docker run --rm -i --env-file "$ENVF" -v "$DATA:/data" ${NETWORK:+--network "$NETWORK"} "${WITH_IMAGE:-$IMAGE:current}" nest "$@"
 }
 
 set_conf() {  # KEY=VALUE in the site's .conf (replaced, or added)
@@ -139,9 +139,12 @@ set_conf() {  # KEY=VALUE in the site's .conf (replaced, or added)
 }
 
 backup() {  # the archive's path on the host; "all": nothing pruned (KEEP otherwise)
-  local said args=(backup "$(app_dir)")
+  local said args=(backup "$(app_dir)") img=""
   [[ ${1:-} == all ]] || args+=(--keep "${KEEP:-14}")
-  said=$(in_site "${args[@]}")
+  # by the image the site runs, whatever :current names now (an upgrade moves it first; the new
+  # code refuses a database its migrations have not reached yet)
+  if running; then img=$(docker inspect -f '{{.Image}}' "$NAME" 2>/dev/null || true); fi
+  said=$(WITH_IMAGE=$img in_site "${args[@]}")
   said=$(grep -o '/data/[^ ]*\.tar\.gz' <<<"$said" | tail -1)
   [[ -n $said ]] || die "the backup did not say where it is"
   echo "$DATA/${said#/data/}"
@@ -381,13 +384,15 @@ case $CMD in
       git -C "$SRC/nest" pull --ff-only
       [[ $REPO == nest ]] || git -C "$SRC/$REPO" pull --ff-only
     fi
-    "$0" build "$SITE"
+    # the backup first, by the image the site runs: the new one refuses a database its
+    # migrations have not reached yet (they run when it starts)
     if running; then
       before=$(backup)
       install -d -m 0750 "$STATE"
       echo "$before" >"$STATE/$SITE.before-upgrade"
       say "backup before the upgrade: $(basename "$before")"
     fi
+    "$0" build "$SITE"
     service restart   # the entrypoint migrates (nest db upgrade), then serves
     if healthy; then
       if [[ -n $PULL ]]; then say "upgraded and serving: $PULL:$TAG"
