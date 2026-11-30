@@ -115,6 +115,15 @@ def logs(h: Helper, site: str, lines: int = 200) -> sites.Answer:
 # --- the servers ---------------------------------------------------------------------------
 
 ACCESS_ID = re.compile(r"^[A-Za-z0-9._-]{1,200}$")
+TUNNEL = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+
+def clean_tunnel(value: Any) -> str:
+    """A Cloudflare tunnel's id (a UUID, as Zero Trust shows it), or ""."""
+    value = str(value or "").strip().lower()
+    if value and not TUNNEL.match(value):
+        raise sites.SiteError("a Cloudflare tunnel's id is a UUID (Zero Trust, Networks, Tunnels)")
+    return value
 
 
 @dataclass
@@ -129,6 +138,7 @@ class Server:
     sites: list[str] = field(default_factory=list)
     wake_via: int | None = None  # the server whose nest-host wakes this one (it sleeps)
     wake_name: str = ""  # its name in that nest-host's WAKE
+    tunnel: str = ""  # its Cloudflare tunnel's id
 
     @property
     def sleeps(self) -> bool:
@@ -214,6 +224,7 @@ def add_server(
     access_secret: str = "",
     wake_via: Any = None,
     wake_name: str = "",
+    tunnel: str = "",
 ) -> int:
     name, url, token, access_id = _clean_server(name, url, token, access_id)
     if not token:
@@ -231,6 +242,7 @@ def add_server(
             access_secret=sites.seal(secret, access_secret),
             wake_via=via,
             wake_name=wake_name,
+            tunnel=clean_tunnel(tunnel),
         )
         s.add(row)
         s.flush()
@@ -249,6 +261,7 @@ def edit_server(
     access_secret: str = "",
     wake_via: Any = None,
     wake_name: str = "",
+    tunnel: str = "",
 ) -> None:
     """Change a server; an empty token or Access secret keeps the one it has (an empty client
     ID takes Access off)."""
@@ -264,6 +277,7 @@ def edit_server(
             raise sites.SiteError("Cloudflare Access: its client secret is needed too")
         row.wake_via, row.wake_name = _clean_wake(s, server_id, wake_via, wake_name)
         row.name, row.url, row.access_id = name, url, access_id
+        row.tunnel = clean_tunnel(tunnel)
         if token:
             row.token = sites.seal(secret, token)
         if not access_id:

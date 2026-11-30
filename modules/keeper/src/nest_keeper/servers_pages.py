@@ -93,6 +93,7 @@ def server_create(
     access_secret: str = Form(""),
     wake_via: str = Form(""),
     wake_name: str = Form(""),
+    tunnel: str = Form(""),
     user: CurrentUser = Depends(keeper),
     db: Database = bound(Database),
 ):
@@ -107,6 +108,7 @@ def server_create(
             access_secret=access_secret,
             wake_via=wake_via,
             wake_name=wake_name,
+            tunnel=tunnel,
         )
     except sites.SiteError as e:  # never a secret back in the page
         values = {
@@ -114,6 +116,7 @@ def server_create(
             "url": url,
             "access_id": access_id,
             "wake_via": wake_via,
+            "tunnel": tunnel,
             "wake_name": wake_name,
         }
         return _form(request, error=str(e), values=values, code=400)
@@ -141,6 +144,7 @@ def server_edit_form(
         "access_id": found.access_id,
         "wake_via": str(found.wake_via or ""),
         "wake_name": found.wake_name,
+        "tunnel": found.tunnel,
     }
     return _form(request, server=found, values=values)
 
@@ -156,6 +160,7 @@ def server_edit(
     access_secret: str = Form(""),
     wake_via: str = Form(""),
     wake_name: str = Form(""),
+    tunnel: str = Form(""),
     user: CurrentUser = Depends(keeper),
     db: Database = bound(Database),
 ):
@@ -173,6 +178,7 @@ def server_edit(
             access_secret=access_secret,
             wake_via=wake_via,
             wake_name=wake_name,
+            tunnel=tunnel,
         )
     except sites.SiteError as e:
         values = {
@@ -180,6 +186,7 @@ def server_edit(
             "url": url,
             "access_id": access_id,
             "wake_via": wake_via,
+            "tunnel": tunnel,
             "wake_name": wake_name,
         }
         return _form(request, server=found, error=str(e), values=values, code=400)

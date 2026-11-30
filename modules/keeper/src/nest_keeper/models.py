@@ -48,6 +48,9 @@ class KeeperServer(Base):
         ForeignKey("keeper_server.id", ondelete="SET NULL"), nullable=True
     )
     wake_name: Mapped[str] = mapped_column(String(63), default="")
+    # its Cloudflare tunnel (Zero Trust, Networks, Tunnels: its id), where addresses of what it
+    # runs point (a game's worlds); "" when it has none or none is routed from here
+    tunnel: Mapped[str] = mapped_column(String(64), default="")
 
 
 class KeeperSite(Base):

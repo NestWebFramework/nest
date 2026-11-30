@@ -204,5 +204,9 @@
  "Update the scripts": "Update the scripts",
  "Scripts": "Scripts",
  "the keeper has no copy of the scripts": "the keeper has no copy of the scripts",
- "an older nest-host: update it by hand once": "an older nest-host: update it by hand once"
+ "an older nest-host: update it by hand once": "an older nest-host: update it by hand once",
+ "Cloudflare tunnel": "Cloudflare tunnel",
+ "its id, in Zero Trust, Networks, Tunnels: where the addresses of what it runs point, a game's worlds; empty: none": "its id, in Zero Trust, Networks, Tunnels: where the addresses of what it runs point, a game's worlds; empty: none",
+ "tunnel": "tunnel",
+ "a Cloudflare tunnel's id is a UUID (Zero Trust, Networks, Tunnels)": "a Cloudflare tunnel's id is a UUID (Zero Trust, Networks, Tunnels)"
 }

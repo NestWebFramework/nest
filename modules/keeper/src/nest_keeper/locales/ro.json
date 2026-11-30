@@ -218,5 +218,9 @@
  "Update the scripts": "Actualizează scripturile",
  "Scripts": "Scripturi",
  "the keeper has no copy of the scripts": "păstrătorul nu are o copie a scripturilor",
- "an older nest-host: update it by hand once": "un nest-host mai vechi: actualizează-l o dată de mână"
+ "an older nest-host: update it by hand once": "un nest-host mai vechi: actualizează-l o dată de mână",
+ "Cloudflare tunnel": "Tunelul Cloudflare",
+ "its id, in Zero Trust, Networks, Tunnels: where the addresses of what it runs point, a game's worlds; empty: none": "id-ul lui, în Zero Trust, Networks, Tunnels: unde duc adresele a ce rulează, lumile unui joc; gol: niciunul",
+ "tunnel": "tunel",
+ "a Cloudflare tunnel's id is a UUID (Zero Trust, Networks, Tunnels)": "id-ul unui tunel Cloudflare e un UUID (Zero Trust, Networks, Tunnels)"
 }

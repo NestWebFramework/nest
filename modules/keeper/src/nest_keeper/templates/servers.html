@@ -25,7 +25,7 @@
   </tr>{% endif %}
   {% for sv, answer in servers %}<tr>
     <td><strong>{{ sv.name }}</strong>{% if sv.has_access %} <span class="muted">· Cloudflare Access</span>{% endif %}{% if sv.sleeps %}<br><span class="muted">{{ _("sleeps when idle; woken by {name}").format(name=names.get(sv.wake_via, "?")) }}</span>{% endif %}</td>
-    <td><code>{{ sv.url }}</code></td>
+    <td><code>{{ sv.url }}</code>{% if sv.tunnel %}<br><span class="muted">{{ _("tunnel") }} {{ sv.tunnel[:8] }}…</span>{% endif %}</td>
     <td>{% if answer.ok %}<span class="better">✓ {{ answer.host }}</span> · {{ answer.sites|join(", ") }}<br><span class="muted">{{ answer.allow|join(" ") }}</span>{% elif sv.sleeps %}<span class="keeper-state asleep">☾ {{ _("asleep") }}</span>{% else %}<span class="worse">{{ answer.problem }}</span>{% endif %}</td>
     <td>{% if answer.ok %}{{ scripts(answer, base ~ "/servers/" ~ sv.id ~ "/update") }}{% endif %}</td>
     <td>{{ sv.sites|join(", ") or "—" }}</td>

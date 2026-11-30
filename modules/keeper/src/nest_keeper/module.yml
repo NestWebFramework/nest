@@ -30,7 +30,7 @@ module:
   id: nest.module.keeper
   type: module
   title: Keeper
-  version: 0.5.0
+  version: 0.6.0
   description: The deployed sites Nest watches through their agents, and Nest's applications, their plans and packages.
   license: MIT
   created: "2026-11-14"
@@ -66,6 +66,7 @@ settings:
     type: str
     secret: true
     description: The host helper's token (nh_…, from `nest-host token`). Set in the environment.
+  host_tunnel: {type: str, default: "", description: "This server's Cloudflare tunnel (its id, Zero Trust, Networks, Tunnels): where the addresses of what its helper runs point (a game's worlds); empty: none. The other servers have theirs on their Change page."}
   backup_dir:
     type: str
     default: ""

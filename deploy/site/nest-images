@@ -10,7 +10,7 @@
 # Every image carries /src/release.json: the application, its version, each package's version,
 # the repositories' commits, when it was built (a keeper compares two before an upgrade).
 #
-# APP: gari morlaca transilpedia clujul-online regionalisme transport-comun transportul aeroportul incotro valea-somesului voievodate voievodate-site docsite keeper atlas nest-lab nest-storage
+# APP: gari morlaca transilpedia clujul-online regionalisme transport-comun transportul aeroportul incotro valea-somesului voievodate voievodate-site docsite keeper game-keeper atlas nest-lab nest-storage
 # (voievodate: a world of the game; voievodate-site: the game's site, the voievodate repository's portal/). A site is built from its own
 # repository beside Nest (SRC/<site>) with Nest and the private packages' repositories (nest-saga,
 # nest-transport, nest-atlas, nest-site-modules, nest-site-themes) as further build contexts;
@@ -31,7 +31,7 @@ SITES_REPO=${SITES_REPO:-$NAMESPACE/nest-sites}
 SRC=${SRC:-$HOME/projects}
 NEST=$SRC/nest
 PRIVATE="nest-saga nest-transport nest-atlas nest-site-modules nest-site-themes"  # beside Nest, in SRC
-ALL=(gari morlaca transilpedia clujul-online regionalisme transport-comun transportul aeroportul incotro valea-somesului voievodate voievodate-site docsite keeper atlas nest-lab nest-storage)
+ALL=(gari morlaca transilpedia clujul-online regionalisme transport-comun transportul aeroportul incotro valea-somesului voievodate voievodate-site docsite keeper game-keeper atlas nest-lab nest-storage)
 
 die() { echo "nest-images: $*" >&2; exit 1; }
 say() { echo "· $*"; }
@@ -43,16 +43,17 @@ root_of() {  # the application's folder
     voievodate-site) echo "$SRC/voievodate/portal" ;;  # the game's site, beside its world
     nest-lab) echo "$SRC/nest-lab/applications/nest-lab" ;;  # private: the AI box's own repository
     nest-storage) echo "$SRC/nest-storage/applications/nest-storage" ;;  # private: server 2's storage (Garage)
+    game-keeper) echo "$SRC/nest-saga/applications/game-keeper" ;;  # private: the keeper with the games' worlds (keeper.miraur.ro)
     *) echo "$SRC/$1" ;;
   esac
 }
 
 home_of() {  # an application in a folder of its repository: the repository (the build context)
-  case $1 in voievodate-site) echo "$SRC/voievodate" ;; nest-lab) echo "$SRC/nest-lab" ;; nest-storage) echo "$SRC/nest-storage" ;; *) root_of "$1" ;; esac
+  case $1 in voievodate-site) echo "$SRC/voievodate" ;; nest-lab) echo "$SRC/nest-lab" ;; nest-storage) echo "$SRC/nest-storage" ;; game-keeper) echo "$SRC/nest-saga" ;; *) root_of "$1" ;; esac
 }
 
 inside_of() {  # ...and where the application is in it (APP_HOME, APP_DIR: deploy/Dockerfile)
-  case $1 in voievodate-site) echo "voievodate portal" ;; nest-lab) echo "nest-lab applications/nest-lab" ;; nest-storage) echo "nest-storage applications/nest-storage" ;; *) echo "app ." ;; esac
+  case $1 in voievodate-site) echo "voievodate portal" ;; nest-lab) echo "nest-lab applications/nest-lab" ;; nest-storage) echo "nest-storage applications/nest-storage" ;; game-keeper) echo "nest-saga applications/game-keeper" ;; *) echo "app ." ;; esac
 }
 
 revisions_of() {  # every repository's commit, for the image's release.json

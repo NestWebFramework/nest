@@ -3,7 +3,7 @@
 
 The deployed sites Nest watches through their agents, and Nest's applications, their plans and packages.
 
-**Version 0.5.0** · module · works with Nest `>=0.4,<1` · licence MIT
+**Version 0.6.0** · module · works with Nest `>=0.4,<1` · licence MIT
 
 | | |
 |---|---|
@@ -31,6 +31,7 @@ modules:
 | `history_days` | int | `30` |
 | `host_url` | str |  |
 | `host_token` | str | *(secret)* |
+| `host_tunnel` | str |  |
 | `backup_dir` | str |  |
 | `backup_keep` | int | `30` |
 
