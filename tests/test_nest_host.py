@@ -257,8 +257,12 @@ def post(url, token, body):
 def test_a_world_is_moved_to_another_release_and_cloned_when_allowed(helper, tmp_path):
     nh, base, token, _state = helper
     etc = tmp_path / "etc"
-    (etc / "alfa.conf").write_text("KIND=world\nPULL=miraur/nest-sites\nTAG=voievodate-0.78.0\nPORT=8601\nRUN=docker\n")
-    (etc / "proba.conf").write_text("KIND=world\nPULL=miraur/nest-sites\nTAG=voievodate-edge\nPORT=8602\nRUN=docker\n")
+    (etc / "alfa.conf").write_text(
+        "KIND=world\nPULL=miraur/nest-sites\nTAG=voievodate-0.78.0\nPORT=8601\nRUN=docker\n"
+    )
+    (etc / "proba.conf").write_text(
+        "KIND=world\nPULL=miraur/nest-sites\nTAG=voievodate-edge\nPORT=8602\nRUN=docker\n"
+    )
     code, _ = post(f"{base}/v1/sites/alfa/retag", token, {"tag": "voievodate-0.80.0"})
     assert code == 403  # this host's ALLOW does not name it
     (etc / "host.conf").write_text(
@@ -277,11 +281,17 @@ def test_a_world_is_moved_to_another_release_and_cloned_when_allowed(helper, tmp
     assert post(f"{base}/v1/sites/alfa/clone", token, {"to": "nowhere"})[0] == 400
     assert post(f"{base}/v1/sites/alfa/clone", token, {"to": "alfa"})[0] == 400
     code, state = ask(f"{base}/v1/sites/alfa", token)
-    assert code == 200 and state["kind"] == "world" and state["release"] == "miraur/nest-sites:voievodate-0.78.0"
+    assert (
+        code == 200
+        and state["kind"] == "world"
+        and state["release"] == "miraur/nest-sites:voievodate-0.78.0"
+    )
     assert state["run"] == "docker"
 
 
-def test_a_world_is_made_given_its_game_master_and_retired_when_allowed(helper, tmp_path, monkeypatch):
+def test_a_world_is_made_given_its_game_master_and_retired_when_allowed(
+    helper, tmp_path, monkeypatch
+):
     nh, base, token, _state = helper
     etc = tmp_path / "etc"
     world = {"site": "alfa", "image": "miraur/nest-sites", "tag": "voievodate-0.78.1", "port": 8601}
@@ -294,26 +304,50 @@ def test_a_world_is_made_given_its_game_master_and_retired_when_allowed(helper, 
     code, job = post(f"{base}/v1/sites", token, world)
     assert code == 202
     out = wait(base, token, job["id"])["output"]
-    assert "nest-site create alfa --image miraur/nest-sites --tag voievodate-0.78.1 --port 8601" in out
+    assert (
+        "nest-site create alfa --image miraur/nest-sites --tag voievodate-0.78.1 --port 8601" in out
+    )
     assert "--run docker --start --local --data /srv/worlds/alfa" in out
     assert post(f"{base}/v1/sites", token, {**world, "site": "gari"})[0] == 409  # it exists
     assert post(f"{base}/v1/sites", token, {**world, "site": "Bad Name"})[0] == 400
     assert post(f"{base}/v1/sites", token, {**world, "site": "beta", "port": 80})[0] == 400
     assert post(f"{base}/v1/sites", token, {**world, "site": "beta", "tag": "x; rm -rf"})[0] == 400
-    assert post(f"{base}/v1/sites", token, {**world, "site": "beta", "db": "postgres"})[0] == 409  # no db.conf
-    (etc / "db.conf").write_text("DB_ADMIN_URL=postgresql://postgres:x@127.0.0.1/postgres\nDB_SITE_HOST=pg:5432\n")
+    assert (
+        post(f"{base}/v1/sites", token, {**world, "site": "beta", "db": "postgres"})[0] == 409
+    )  # no db.conf
+    (etc / "db.conf").write_text(
+        "DB_ADMIN_URL=postgresql://postgres:x@127.0.0.1/postgres\nDB_SITE_HOST=pg:5432\n"
+    )
     code, job = post(f"{base}/v1/sites", token, {**world, "site": "beta", "db": "postgres"})
     assert code == 202 and "--db postgres" in wait(base, token, job["id"])["output"]
     assert post(f"{base}/v1/sites", token, {**world, "site": "gama", "db": "oracle"})[0] == 400
-    (etc / "alfa.conf").write_text("KIND=world\nPULL=miraur/nest-sites\nTAG=voievodate-0.78.1\nPORT=8601\n")
-    code, job = post(f"{base}/v1/sites/alfa/account", token, {"email": "gm@voievodate.ro", "role": "gamemaster"})
-    assert code == 202 and "nest-site account alfa gm@voievodate.ro gamemaster" in wait(base, token, job["id"])["output"]
+    (etc / "alfa.conf").write_text(
+        "KIND=world\nPULL=miraur/nest-sites\nTAG=voievodate-0.78.1\nPORT=8601\n"
+    )
+    code, job = post(
+        f"{base}/v1/sites/alfa/account", token, {"email": "gm@voievodate.ro", "role": "gamemaster"}
+    )
+    assert (
+        code == 202
+        and "nest-site account alfa gm@voievodate.ro gamemaster"
+        in wait(base, token, job["id"])["output"]
+    )
     assert post(f"{base}/v1/sites/alfa/account", token, {"email": "nobody"})[0] == 400
     code, job = post(f"{base}/v1/sites/alfa/retire", token, {})
     assert code == 202 and "nest-site retire alfa" in wait(base, token, job["id"])["output"]
-    monkeypatch.setattr(nh, "_out", lambda command, timeout=10: (0, "voievodate-0.78.1 2026-11-29 10:00:00 +0200 EET abc\nvoievodate-edge 2026-11-29 11:00:00 +0200 EET def\n"))
+    monkeypatch.setattr(
+        nh,
+        "_out",
+        lambda command, timeout=10: (
+            0,
+            "voievodate-0.78.1 2026-11-29 10:00:00 +0200 EET abc\nvoievodate-edge 2026-11-29 11:00:00 +0200 EET def\n",
+        ),
+    )
     code, found = ask(f"{base}/v1/releases?repo=miraur/nest-sites", token)
-    assert code == 200 and [r["tag"] for r in found["releases"]] == ["voievodate-0.78.1", "voievodate-edge"]
+    assert code == 200 and [r["tag"] for r in found["releases"]] == [
+        "voievodate-0.78.1",
+        "voievodate-edge",
+    ]
     assert ask(f"{base}/v1/releases?repo=../x", token)[0] == 400
 
 
@@ -381,5 +415,127 @@ def test_the_systemd_unit_joins_the_network_the_conf_names():
     server's) must reach docker run there too, Docker's default when the conf names none."""
     unit = (REPO / "deploy/site/nest-site@.service").read_text()
     assert "Environment=NETWORK=bridge" in unit
-    assert unit.index("Environment=NETWORK=bridge") < unit.index("EnvironmentFile=/etc/nest/%i.conf")
+    assert unit.index("Environment=NETWORK=bridge") < unit.index(
+        "EnvironmentFile=/etc/nest/%i.conf"
+    )
     assert "--network ${NETWORK}" in unit
+
+
+OLD_HOST = b"#!/usr/bin/env python3\n# nest-host, an older one\n"
+OLD_SITE = b"#!/usr/bin/env bash\n# nest-site, an older one\n"
+NEW_HOST = b"#!/usr/bin/env python3\n# nest-host, the keeper's\nVERSION = 2\n"
+NEW_SITE = b"#!/usr/bin/env bash\n# nest-site, the keeper's\necho new\n"
+
+
+def test_the_keeper_updates_a_server_s_scripts_when_allowed(helper, tmp_path, monkeypatch):
+    from nest_keeper import host
+
+    nh, base, token, _state = helper
+    bin_dir = tmp_path / "opt-nest-bin"
+    bin_dir.mkdir()
+    (bin_dir / "nest-host").write_bytes(OLD_HOST)
+    (bin_dir / "nest-site").write_bytes(OLD_SITE)
+    monkeypatch.setattr(nh, "script_path", lambda name: str(bin_dir / name))
+    restarted = []
+    monkeypatch.setattr(nh, "restart", lambda: restarted.append(True))
+    monkeypatch.setattr(host, "own_scripts", lambda: {"nest-host": NEW_HOST, "nest-site": NEW_SITE})
+    monkeypatch.setattr(
+        nh,
+        "check_script",
+        lambda name, data: "" if b"keeper's" in data or b"older" in data else "bad",
+    )
+    root = tmp_path / "keeper"
+    root.mkdir()
+    (root / "module.yml").write_text(KEEPER, encoding="utf-8")
+    env = {
+        "NEST_APP_WORKSPACE": str(tmp_path / "kws"),
+        "NEST_KEEPER__KEEPER__HOST_URL": base,
+        "NEST_KEEPER__KEEPER__HOST_TOKEN": token,
+    }
+    app = create_app(root, environ=env)
+    with TestClient(app) as c:
+        create_user(
+            app.state.nest.bindings.get("nest.db"),
+            "admin@example.org",
+            "correct horse battery",
+            roles=("admin",),
+        )
+        c.get("/healthz")
+        c.post(
+            "/cont/login",
+            data={
+                "csrf_token": c.cookies["nest_csrf"],
+                "email": "admin@example.org",
+                "password": "correct horse battery",
+            },
+        )
+        h = {"X-CSRF-Token": c.cookies["nest_csrf"]}
+        page = c.get("/admin/keeper/servers").text
+        assert "diferă" in page or "differ" in page
+        assert "self-update" in page and "Update the scripts" not in page  # ALLOW does not name it
+        r = c.post("/admin/keeper/servers/settings/update", headers=h, follow_redirects=False)
+        assert (
+            "self-update" in r.headers["location"]
+            and (bin_dir / "nest-host").read_bytes() == OLD_HOST
+        )
+        # allowed now
+        nh.Handler.config.allow = (*nh.Handler.config.allow, "self-update")
+        assert "Update the scripts" in c.get("/admin/keeper/servers").text
+        r = c.post("/admin/keeper/servers/settings/update", headers=h, follow_redirects=False)
+        assert "updated" in r.headers["location"], r.headers["location"]
+        assert (bin_dir / "nest-host").read_bytes() == NEW_HOST and (
+            bin_dir / "nest-site"
+        ).read_bytes() == NEW_SITE
+        assert (bin_dir / "nest-site").stat().st_mode & 0o111  # still runs
+        for _ in range(30):
+            if restarted:
+                break
+            time.sleep(0.1)
+        assert restarted  # then out, for systemd to start it on the new code
+        assert (
+            "✓ the keeper&#39;s" in c.get("/admin/keeper/servers").text
+        )  # the same as the keeper's now
+
+
+def test_the_helper_refuses_scripts_that_do_not_check(helper, tmp_path, monkeypatch):
+    import base64
+    import hashlib
+
+    nh, base, token, _state = helper
+    bin_dir = tmp_path / "b"
+    bin_dir.mkdir()
+    (bin_dir / "nest-host").write_bytes(OLD_HOST)
+    (bin_dir / "nest-site").write_bytes(OLD_SITE)
+    monkeypatch.setattr(nh, "script_path", lambda name: str(bin_dir / name))
+    monkeypatch.setattr(nh, "restart", lambda: None)
+
+    def sent(name, data, digest=None):
+        return {
+            name: {
+                "content": base64.b64encode(data).decode(),
+                "sha256": digest or hashlib.sha256(data).hexdigest(),
+            }
+        }
+
+    assert (
+        nh.replace_scripts(sent("nest-host", NEW_HOST, "0" * 64))[0] == 400
+    )  # its hash does not match
+    assert (
+        nh.replace_scripts(sent("nest-host", b"#!/bin/sh\nrm -rf /\n"))[0] == 400
+    )  # not how it begins
+    assert (
+        nh.replace_scripts(sent("nest-host", b"#!/usr/bin/env python3\ndef (:\n"))[0] == 400
+    )  # does not compile
+    assert nh.replace_scripts(sent("other", NEW_HOST))[0] == 400  # not one of the two
+    assert (bin_dir / "nest-host").read_bytes() == OLD_HOST  # nothing replaced
+    assert nh.replace_scripts(sent("nest-host", NEW_HOST)) == (
+        200,
+        {"updated": ["nest-host"], "restarting": True},
+    )
+    state = nh.scripts_state()
+    assert (
+        state["nest-host"]["sha256"] == hashlib.sha256(NEW_HOST).hexdigest()
+        and state["nest-host"]["writable"]
+    )
+    # a site's action of that name is not one: the host's own
+    assert ask(f"{base}/v1/sites/gari/self-update", token, "POST")[0] == 404

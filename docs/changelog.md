@@ -11,6 +11,8 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **keeper 0.5.0: the servers' scripts updated from the keeper.** nest-host says each script's SHA-256 (`GET /v1/`); **Servers** shows whether a server's `nest-site` and `nest-host` are the keeper's own (the keeper's image carries them) and, when the helper's `ALLOW` names `self-update`, replaces them in one click (`POST /v1/host/update`: each checked by its hash, its first line and its syntax, written beside the old one and moved over; refused while a job runs; nest-host restarts on the new code). The scripts now live in `/opt/nest/bin`, linked from `/usr/local/bin` (`nest-host.service` runs it from there). `nest-site` without a command prints its whole header.
+
 - **`nest-site issues-token SITE HASH`, nest-host's `issues-token` action:** the hash of a keeper's token for a site's issues set in its `.env` (only `sha256:` and 64 hex digits; the key named after the site's application), the site restarted. On by default; a server whose `ALLOW` is set names it there.
 
 - **`nest-site issues-token SITE HASH`, nest-host's `issues-token` action:** the hash of a keeper's token for a site's issues set in its `.env` (only `sha256:` and 64 hex digits; the key named after the site's application), the site restarted. On by default; a server whose `ALLOW` is set names it there.

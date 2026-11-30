@@ -13,10 +13,14 @@ helper elsewhere is reached through https (its tunnel's address).
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import os
 import re
 import time
 import urllib.parse
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select, update
@@ -181,7 +185,9 @@ def _clean_server(name: str, url: str, token: str, access_id: str) -> tuple[str,
 WAKE_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 
 
-def _clean_wake(s: Any, server_id: int | None, wake_via: Any, wake_name: str) -> tuple[int | None, str]:
+def _clean_wake(
+    s: Any, server_id: int | None, wake_via: Any, wake_name: str
+) -> tuple[int | None, str]:
     """Who wakes this server (another server's id) and its name there; (None, "") when it
     is always on."""
     via = int(wake_via) if str(wake_via or "").strip().isdigit() else None
@@ -279,7 +285,14 @@ def wake(db: Any, secret: str, server_id: int, who: str = "") -> sites.Answer:
     return call_host(h, f"wake/{urllib.parse.quote(name)}", method="POST", who=who)
 
 
-def awake(db: Any, secret: str, server_id: int | None, who: str = "", wait: float = 240, pause: Any = time.sleep) -> str:
+def awake(
+    db: Any,
+    secret: str,
+    server_id: int | None,
+    who: str = "",
+    wait: float = 240,
+    pause: Any = time.sleep,
+) -> str:
     """The server answering, woken first if it sleeps (it boots, or comes back from suspend,
     then its helper answers): "" when it answers, else why not."""
     if server_id is None:
@@ -316,7 +329,9 @@ def remove_server(db: Any, server_id: int) -> bool:
             update(KeeperSite).where(KeeperSite.server_id == server_id).values(server_id=None)
         )
         s.execute(
-            update(KeeperServer).where(KeeperServer.wake_via == server_id).values(wake_via=None, wake_name="")
+            update(KeeperServer)
+            .where(KeeperServer.wake_via == server_id)
+            .values(wake_via=None, wake_name="")
         )
         s.delete(row)
         return True
@@ -348,3 +363,62 @@ def helper_for(db: Any, secret: str, settings: Any, site: sites.Site) -> Helper 
 def about(h: Helper) -> sites.Answer:
     """The helper's own answer: its host's name, its sites, the actions it allows."""
     return call_host(h, "")
+
+
+# --- the servers' scripts ------------------------------------------------------------------
+
+SCRIPT_NAMES = ("nest-host", "nest-site")
+
+
+def _scripts_dir() -> Path | None:
+    """Where this keeper's own nest-site and nest-host are: its image's copies, or the
+    repository it runs from (a developer's)."""
+    candidates = [os.environ.get("NEST_HOST_SCRIPTS", ""), "/src/nest/deploy/site"]
+    candidates += [str(p / "deploy" / "site") for p in Path(__file__).resolve().parents]
+    for c in candidates:
+        if c and all((Path(c) / n).is_file() for n in SCRIPT_NAMES):
+            return Path(c)
+    return None
+
+
+def own_scripts() -> dict[str, bytes]:
+    found = _scripts_dir()
+    return {n: (found / n).read_bytes() for n in SCRIPT_NAMES} if found else {}
+
+
+def compare_scripts(answer: dict[str, Any], own: dict[str, bytes]) -> dict[str, Any]:
+    """A helper's scripts against the keeper's: whether it says them (an older one does not),
+    each the same or not, whether it may replace them, whether it is allowed to."""
+    theirs = answer.get("scripts") if isinstance(answer.get("scripts"), dict) else None
+    if not own:
+        return {"known": False, "problem": "the keeper has no copy of the scripts"}
+    if theirs is None:
+        return {"known": False, "problem": "an older nest-host: update it by hand once"}
+    each = {}
+    for name in SCRIPT_NAMES:
+        t = theirs.get(name) or {}
+        each[name] = {
+            "same": t.get("sha256") == hashlib.sha256(own[name]).hexdigest(),
+            "writable": bool(t.get("writable")),
+            "path": str(t.get("path") or ""),
+        }
+    return {
+        "known": True,
+        "each": each,
+        "same": all(e["same"] for e in each.values()),
+        "writable": all(e["writable"] for e in each.values()),
+        "allowed": "self-update" in (answer.get("allow") or []),
+    }
+
+
+def update_scripts(h: Helper, who: str = "") -> sites.Answer:
+    """The keeper's nest-site and nest-host sent to a helper, which checks and puts them in
+    place, then restarts."""
+    own = own_scripts()
+    if not own:
+        return sites.Answer(False, problem="the keeper has no copy of the scripts")
+    files = {
+        n: {"content": base64.b64encode(d).decode(), "sha256": hashlib.sha256(d).hexdigest()}
+        for n, d in own.items()
+    }
+    return call_host(h, "host/update", method="POST", who=who, body={"files": files})

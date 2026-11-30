@@ -142,7 +142,8 @@ KEEP=14
 ```
 
 ```sh
-sudo install -m 0755 nest-site /usr/local/bin/
+sudo install -d -m 0755 /opt/nest/bin
+sudo install -m 0755 nest-site /opt/nest/bin/ && sudo ln -sf /opt/nest/bin/nest-site /usr/local/bin/nest-site
 sudo install -m 0644 nest-site*@.* /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo nest-site build mysite                         # pulls the image (PULL, TAG)
@@ -187,7 +188,7 @@ The [keeper](operate/keeper.md) can restart, back up, upgrade, roll back and res
 applications `nest-site` runs, through the host helper:
 
 ```sh
-sudo install -m 0755 nest-host /usr/local/bin/
+sudo install -m 0755 nest-host /opt/nest/bin/ && sudo ln -sf /opt/nest/bin/nest-host /usr/local/bin/nest-host
 sudo nest-host token        # a token for the keeper, and the line for host.conf
 sudo editor /etc/nest/host.conf
 sudo install -m 0644 nest-host.service /etc/systemd/system/
@@ -207,6 +208,13 @@ KEEPER_URL=https://keeper.example.org
 `BIND` is `127.0.0.1` when the keeper runs on the host itself, and the Docker bridge's
 address (`172.17.0.1`) when the keeper is a container. The helper refuses any public
 address.
+
+The scripts live in `/opt/nest/bin` (linked from `/usr/local/bin`), the one folder of the
+system the helper may write: with `self-update` in `ALLOW`, the keeper's **Servers** page
+shows when a server's `nest-site` and `nest-host` differ from the keeper's own and replaces
+them in one click (each checked by its SHA-256, its first line and its syntax; the helper
+restarts on the new code). A server with the scripts in `/usr/local/bin` itself is updated by
+hand once, as above, and from the keeper after that.
 
 `restore` is allowed only when `ALLOW` names it (it replaces a site's data; the default
 leaves it out). `KEEPER_URL` is the keeper's address: a restore of the keeper's copy of a

@@ -39,6 +39,12 @@ nest-site runs, when the keeper asks with its token:
     GET  /v1/releases?repo=REPO        the tags of REPO's images on this server
     GET  /v1/jobs/ID                   a job: running or done, its exit code, its output
     GET  /v1/wake                      the machines it can wake (WAKE in host.conf)
+    POST /v1/host/update               nest-host and nest-site replaced by the keeper's copies
+                                       (only if ALLOW names self-update): {"files": {"nest-host":
+                                       {"content": BASE64, "sha256": H}, "nest-site": {...}}}, each
+                                       checked (its hash, how it begins, its syntax), written where
+                                       it is installed (a folder nest-host may write: /opt/nest/bin),
+                                       then nest-host restarts (systemd) -> 200
     POST /v1/wake/NAME                 wake one: its Wake-on-LAN magic packet, sent on this
                                        machine's network (an AI box that sleeps when idle)
 
@@ -71,6 +77,7 @@ Every request that changes something is written to /var/lib/nest-site/host-jobs.
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import hashlib
 import hmac
@@ -82,6 +89,7 @@ import re
 import secrets
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.parse
@@ -94,10 +102,12 @@ STATE = os.environ.get("NEST_STATE", "/var/lib/nest-site")
 NEST_SITE = os.environ.get("NEST_SITE", "/usr/local/bin/nest-site")
 ACTIONS = (
     "restart", "start", "stop", "backup", "upgrade", "rollback", "retag",
-    "restore", "clone", "account", "retire", "create", "issues-token",
+    "restore", "clone", "account", "retire", "create", "issues-token", "self-update",
 )
-# what replaces a site's data, makes an account, ends a site or makes one: only when ALLOW names it
-DEFAULT_ALLOW = tuple(a for a in ACTIONS if a not in ("restore", "clone", "account", "retire", "create"))
+# what replaces a site's data, makes an account, ends a site or makes one, or replaces nest-host
+# and nest-site themselves: only when ALLOW names it
+DEFAULT_ALLOW = tuple(a for a in ACTIONS if a not in ("restore", "clone", "account", "retire", "create", "self-update"))
+HOST_ACTIONS = ("self-update",)  # the host's own, never a site's
 EMAIL = re.compile(r"^[^@\s/]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,}$")
 ROLE = re.compile(r"^[a-z][a-z_-]{0,30}$")
 REPO = re.compile(r"^[a-z0-9][a-z0-9._/-]{0,127}$")
@@ -109,6 +119,8 @@ TICKET = re.compile(r"^[A-Za-z0-9_-]{20,100}$")
 MAC = re.compile(r"^[0-9a-f]{2}([:-][0-9a-f]{2}){5}$")
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 BODY_LIMIT = 4096
+SCRIPT_LIMIT = 400_000  # a script the keeper sends (nest-site, nest-host: tens of KB)
+SCRIPTS = {"nest-host": "#!/usr/bin/env python3", "nest-site": "#!/usr/bin/env bash"}  # and how each begins
 OUTPUT_LIMIT = 200_000
 JOB_TIMEOUT = 1800  # an upgrade builds an image: at most half an hour
 FAILURES_ALLOWED = 20
@@ -418,6 +430,80 @@ def magic_packet(mac: str, broadcast: str, port: int = 9) -> None:
             sock.sendto(payload, (broadcast, port))
 
 
+def script_path(name: str) -> str:
+    """Where a script is installed, links followed (/usr/local/bin/nest-site -> /opt/nest/bin)."""
+    return os.path.realpath(os.path.abspath(__file__) if name == "nest-host" else NEST_SITE)
+
+
+def scripts_state() -> dict:
+    """Each script's SHA-256 and whether nest-host may replace it (its folder writable)."""
+    out = {}
+    for name in SCRIPTS:
+        path = script_path(name)
+        try:
+            with open(path, "rb") as f:
+                digest = hashlib.sha256(f.read()).hexdigest()
+        except OSError:
+            digest = ""
+        out[name] = {"sha256": digest, "path": path, "writable": os.access(os.path.dirname(path), os.W_OK)}
+    return out
+
+
+def check_script(name: str, data: bytes) -> str:
+    """Why a script the keeper sent cannot be put in place ("" when it can)."""
+    if not data.startswith(SCRIPTS[name].encode()):
+        return f"{name} does not begin as it should"
+    if name == "nest-host":
+        try:
+            compile(data, "nest-host", "exec")
+        except SyntaxError as e:
+            return f"nest-host does not compile: {e}"
+        return ""
+    with tempfile.NamedTemporaryFile(suffix=".sh") as f:
+        f.write(data)
+        f.flush()
+        code, out = _out(["bash", "-n", f.name], timeout=20)
+    return "" if code == 0 else f"nest-site: bash -n: {out.strip()[-200:]}"
+
+
+def replace_scripts(files: dict) -> tuple[int, dict]:
+    """The scripts the keeper sent, checked, then each written beside the one it replaces and
+    moved over it (a script half written never runs). (status, answer)."""
+    ready = []
+    for name, sent in files.items():
+        if name not in SCRIPTS or not isinstance(sent, dict):
+            return 400, {"error": f"which script is '{name}'? (nest-host, nest-site)"}
+        try:
+            data = base64.b64decode(str(sent.get("content") or ""), validate=True)
+        except ValueError:
+            return 400, {"error": f"{name}: its content is not base64"}
+        if not 0 < len(data) <= SCRIPT_LIMIT:
+            return 400, {"error": f"{name}: empty or too large"}
+        if not hmac.compare_digest(hashlib.sha256(data).hexdigest(), str(sent.get("sha256") or "")):
+            return 400, {"error": f"{name}: its SHA-256 does not match"}
+        problem = check_script(name, data)
+        if problem:
+            return 400, {"error": problem}
+        path = script_path(name)
+        if not os.access(os.path.dirname(path), os.W_OK):
+            return 409, {"error": f"{path} is not where nest-host may write: install the scripts in /opt/nest/bin (DEPLOY.md)"}
+        ready.append((name, path, data))
+    if not ready:
+        return 400, {"error": "no script sent"}
+    for name, path, data in ready:
+        part = f"{path}.new"
+        with open(part, "wb") as f:
+            f.write(data)
+        os.chmod(part, 0o755)
+        os.replace(part, path)
+    return 200, {"updated": [n for n, _, _ in ready], "restarting": True}
+
+
+def restart() -> None:
+    """Out, for systemd to start it again (Restart=on-failure: a non-zero exit)."""
+    os._exit(75)
+
+
 def audit(record: dict) -> None:
     say(json.dumps(record))
     try:
@@ -551,6 +637,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     "host": os.uname().nodename,
                     "sites": self.config.sites(),
                     "allow": list(self.config.allow),
+                    "scripts": scripts_state(),
                 },
             )
         if parts == ["releases"]:
@@ -619,9 +706,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.create()
         if len(parts) == 3 and parts[:2] == ["v1", "wake"]:
             return self.wake(parts[2])
+        if parts == ["v1", "host", "update"]:
+            return self.self_update()
         if len(parts) != 4 or parts[:2] != ["v1", "sites"]:
             return self.reply(404, {"error": "not found"})
         site, action = parts[2], parts[3]
+        if action in HOST_ACTIONS:
+            return self.reply(404, {"error": "not found"})
         if not self.site_or_404(site):
             return None
         if action not in self.config.allow:
@@ -671,6 +762,33 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return self.reply(202, {k: v for k, v in job.items() if k != "output"})
 
     _last_body: dict = {}
+
+    def self_update(self) -> None:
+        """nest-host and nest-site replaced by the keeper's copies, then nest-host restarts."""
+        if "self-update" not in self.config.allow:
+            return self.reply(403, {"error": f"'self-update' is not allowed here (ALLOW: {' '.join(self.config.allow)})"})
+        if self.jobs.running:
+            return self.reply(409, {"error": "a job is running: try again when it ends", "running": dict(self.jobs.running)})
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = 0
+        if not 0 < length <= SCRIPT_LIMIT * 3:
+            return self.reply(400, {"error": "the scripts, as JSON: {\"files\": {...}}"})
+        try:
+            data = json.loads(self.rfile.read(length))
+        except ValueError:
+            data = None
+        files = data.get("files") if isinstance(data, dict) else None
+        if not isinstance(files, dict):
+            return self.reply(400, {"error": "the scripts, as JSON: {\"files\": {...}}"})
+        who = (self.headers.get("X-Nest-Who") or "keeper")[:200]
+        code, answer = replace_scripts(files)
+        audit({"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "action": "self-update", "who": who,
+               "code": code, "files": {k: str((v or {}).get("sha256", ""))[:64] for k, v in files.items() if isinstance(v, dict)}})
+        self.reply(code, answer)
+        if code == 200:  # the answer sent first, then out: systemd starts it again on the new code
+            threading.Timer(1.0, lambda: restart()).start()
 
     def create(self) -> None:
         """A new instance on a release (POST /v1/sites), made and started by nest-site."""

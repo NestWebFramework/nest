@@ -32,12 +32,12 @@ def _base(request: Request) -> str:
     return admin_url(request, "keeper")
 
 
-async def _ask(h: host.Helper | None) -> dict[str, Any]:
+async def _ask(h: host.Helper | None, own: dict[str, bytes] | None = None) -> dict[str, Any]:
     if h is None:
         return {"ok": False, "problem": "its token cannot be read: give it again"}
     answer = await run_in_threadpool(host.about, h)
     if answer.code == 200 and isinstance(answer.data, dict):
-        return {"ok": True, **answer.data}
+        return {"ok": True, **answer.data, "compared": host.compare_scripts(answer.data, own or {})}
     return {"ok": False, "problem": answer.problem or "no answer"}
 
 
@@ -48,14 +48,15 @@ async def server_list(
     seal = _seal(request)
     found = await run_in_threadpool(host.servers, db, seal)
     helpers = [await run_in_threadpool(host.helper_of, db, seal, x.id) for x in found]
-    answers = await asyncio.gather(*(_ask(h) for h in helpers))
+    own = await run_in_threadpool(host.own_scripts)
+    answers = await asyncio.gather(*(_ask(h, own) for h in helpers))
     settings_helper = host.helper(module_state(request, "keeper")["settings"])
     return render(
         request,
         "keeper/servers.html",
         servers=list(zip(found, answers, strict=True)),
         settings_helper=settings_helper,
-        settings_answer=await _ask(settings_helper) if settings_helper else None,
+        settings_answer=await _ask(settings_helper, own) if settings_helper else None,
         said=request.query_params.get("said", "")[:300],
         names={x.id: x.name for x in found},
         base=_base(request),
@@ -108,7 +109,13 @@ def server_create(
             wake_name=wake_name,
         )
     except sites.SiteError as e:  # never a secret back in the page
-        values = {"name": name, "url": url, "access_id": access_id, "wake_via": wake_via, "wake_name": wake_name}
+        values = {
+            "name": name,
+            "url": url,
+            "access_id": access_id,
+            "wake_via": wake_via,
+            "wake_name": wake_name,
+        }
         return _form(request, error=str(e), values=values, code=400)
     return RedirectResponse(f"{_base(request)}/servers", status_code=303)
 
@@ -128,8 +135,13 @@ def server_edit_form(
     db: Database = bound(Database),
 ):
     found = _server_or_404(db, _seal(request), server_id)
-    values = {"name": found.name, "url": found.url, "access_id": found.access_id,
-              "wake_via": str(found.wake_via or ""), "wake_name": found.wake_name}
+    values = {
+        "name": found.name,
+        "url": found.url,
+        "access_id": found.access_id,
+        "wake_via": str(found.wake_via or ""),
+        "wake_name": found.wake_name,
+    }
     return _form(request, server=found, values=values)
 
 
@@ -163,7 +175,13 @@ def server_edit(
             wake_name=wake_name,
         )
     except sites.SiteError as e:
-        values = {"name": name, "url": url, "access_id": access_id, "wake_via": wake_via, "wake_name": wake_name}
+        values = {
+            "name": name,
+            "url": url,
+            "access_id": access_id,
+            "wake_via": wake_via,
+            "wake_name": wake_name,
+        }
         return _form(request, server=found, error=str(e), values=values, code=400)
     return RedirectResponse(f"{_base(request)}/servers", status_code=303)
 
@@ -196,3 +214,39 @@ async def server_wake(
     return RedirectResponse(
         f"{_base(request)}/servers?{urlencode({'said': said})}", status_code=303
     )
+
+
+def _updated(request: Request, answer: Any) -> RedirectResponse:
+    data = answer.data if isinstance(answer.data, dict) else {}
+    said = (
+        "updated" if answer.code == 200 else (data.get("error") or answer.problem or "not updated")
+    )
+    return RedirectResponse(
+        f"{_base(request)}/servers?{urlencode({'said': said})}", status_code=303
+    )
+
+
+@admin.post("/servers/{server_id:int}/update")
+async def server_update(
+    request: Request,
+    server_id: int,
+    user: CurrentUser = Depends(keeper),
+    db: Database = bound(Database),
+):
+    """The server's nest-site and nest-host replaced by the keeper's (its helper restarts)."""
+    _server_or_404(db, _seal(request), server_id)
+    h = await run_in_threadpool(host.helper_of, db, _seal(request), server_id)
+    if h is None:
+        raise HTTPException(409, "its token cannot be read: give it again")
+    answer = await run_in_threadpool(host.update_scripts, h, user.email or f"user #{user.id}")
+    return _updated(request, answer)
+
+
+@admin.post("/servers/settings/update")
+async def settings_update(request: Request, user: CurrentUser = Depends(keeper)):
+    """The same for the helper of the keeper's settings (its own server)."""
+    h = host.helper(module_state(request, "keeper")["settings"])
+    if h is None:
+        raise HTTPException(404)
+    answer = await run_in_threadpool(host.update_scripts, h, user.email or f"user #{user.id}")
+    return _updated(request, answer)

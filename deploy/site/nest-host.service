@@ -15,7 +15,8 @@ ConditionPathExists=/etc/nest/host.conf
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/python3 -I /usr/local/bin/nest-host serve
+# the scripts in /opt/nest/bin (writable: the keeper may update them), linked from /usr/local/bin
+ExecStart=/usr/bin/python3 -I /opt/nest/bin/nest-host serve
 Restart=on-failure
 RestartSec=5
 # it runs nest-site as root (systemctl, docker); everything else it may not touch

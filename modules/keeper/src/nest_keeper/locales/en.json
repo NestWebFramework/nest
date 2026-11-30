@@ -195,5 +195,14 @@
  "up": "up",
  "up to date": "up to date",
  "web check": "web check",
- "whose host helper acts on it": "whose host helper acts on it"
+ "whose host helper acts on it": "whose host helper acts on it",
+ "The scripts are in place; the helper is restarting.": "The scripts are in place; the helper is restarting.",
+ "the keeper's": "the keeper's",
+ "differ from the keeper's": "differ from the keeper's",
+ "its ALLOW does not name self-update": "its ALLOW does not name self-update",
+ "not where it may write them: move them to /opt/nest/bin once": "not where it may write them: move them to /opt/nest/bin once",
+ "Update the scripts": "Update the scripts",
+ "Scripts": "Scripts",
+ "the keeper has no copy of the scripts": "the keeper has no copy of the scripts",
+ "an older nest-host: update it by hand once": "an older nest-host: update it by hand once"
 }

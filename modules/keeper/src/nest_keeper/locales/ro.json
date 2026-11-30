@@ -209,5 +209,14 @@
  "Woken by": "Trezit de",
  "a server on its network, whose nest-host has it in WAKE": "un server din rețeaua lui, al cărui nest-host îl are în WAKE",
  "— always on —": "— mereu pornit —",
- "Its name there": "Numele lui acolo"
+ "Its name there": "Numele lui acolo",
+ "The scripts are in place; the helper is restarting.": "Scripturile sunt la locul lor; ajutorul repornește.",
+ "the keeper's": "ale păstrătorului",
+ "differ from the keeper's": "diferă de ale păstrătorului",
+ "its ALLOW does not name self-update": "ALLOW-ul lui nu numește self-update",
+ "not where it may write them: move them to /opt/nest/bin once": "nu sunt unde le poate scrie: mută-le o dată în /opt/nest/bin",
+ "Update the scripts": "Actualizează scripturile",
+ "Scripts": "Scripturi",
+ "the keeper has no copy of the scripts": "păstrătorul nu are o copie a scripturilor",
+ "an older nest-host: update it by hand once": "un nest-host mai vechi: actualizează-l o dată de mână"
 }

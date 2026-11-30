@@ -31,6 +31,8 @@ RUN groupadd --system --gid 10001 nest \
  && mkdir -p /data && chown nest:nest /data
 COPY --from=build /src/nest/.venv /src/nest/.venv
 COPY --from=build /src/nest/applications/keeper /src/nest/applications/keeper
+# the servers' scripts, as this Nest has them: the Servers page updates a server's from these
+COPY --from=build /src/nest/deploy/site/nest-site /src/nest/deploy/site/nest-host /src/nest/deploy/site/
 COPY --chmod=0755 deploy/entrypoint.sh /usr/local/bin/nest-entrypoint
 ENV PATH=/src/nest/.venv/bin:$PATH \
     NEST_APP=/src/nest/applications/keeper \

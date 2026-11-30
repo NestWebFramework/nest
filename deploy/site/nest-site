@@ -56,7 +56,7 @@ set -euo pipefail
 die() { echo "nest-site: $*" >&2; exit 1; }
 say() { echo "· $*"; }
 
-[[ $# -ge 1 ]] || { sed -n '2,41p' "$0"; exit 1; }
+[[ $# -ge 1 ]] || { sed -n '2,/^[^#]/{/^#/p}' "$0"; exit 1; }
 CMD=$1; shift
 SITE=${1:-}; [[ -n $SITE || $CMD == help || $CMD == list ]] || die "which site?"
 if [[ $CMD == releases ]]; then  # REPO, not a site

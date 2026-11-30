@@ -227,6 +227,13 @@ The helper is deliberately narrow:
 - it writes every job, with the account that asked, to `/var/lib/nest-site/host-jobs.log`
   and the journal. The keeper notes it in the site's action log too (`server.restart`, …).
 
+**Servers** also shows whether each server's `nest-site` and `nest-host` are the keeper's own
+(their SHA-256 against the copies in the keeper's image). When they differ and the helper's
+`ALLOW` names `self-update`, **Update the scripts** sends the keeper's copies: the helper checks
+each (its hash, its first line, `bash -n` or compiling), writes it beside the one it replaces
+and moves it over, then restarts on the new code. It refuses while a job runs, and writes the
+update to its log.
+
 Installing it, and reaching a helper on another server through its Cloudflare tunnel, is in
 [Deploying on a server with ISPConfig](../deploy-ispconfig.md).
 
