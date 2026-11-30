@@ -20,6 +20,7 @@
     {% if kinds %}<fieldset class="issues-kinds"><legend>{{ _("What is it?") }}</legend>
       {% for key, label in kinds %}<label><input type="radio" name="kind" value="{{ key }}"{% if values.get("kind", kinds[0][0]) == key %} checked{% endif %}> {{ _(label) }}</label>{% endfor %}
     </fieldset>{% endif %}
+    {% if categories %}<label class="field">{{ _("About what") }} <span class="muted">({{ _("optional") }})</span><select name="category"><option value="">{{ _("I do not know") }}</option>{% for key, label in categories %}<option value="{{ key }}"{% if values.get("category") == key %} selected{% endif %}>{{ _(label) }}</option>{% endfor %}</select></label>{% endif %}
     <label class="field">{{ _("What happened") }}<textarea name="body" rows="7" required minlength="10" maxlength="{{ max_length }}" placeholder="{{ _('What you did, what you expected, what happened instead.') }}">{{ values.get('body', '') }}</textarea></label>
     {% if screenshot %}<label class="field">{{ _("A screenshot") }} <span class="muted">({{ _("optional") }}, {{ _("JPEG, PNG or WebP, at most {mb} MB").format(mb=screenshot_mb) }})</span>
       <input type="file" name="screenshot" accept="image/jpeg,image/png,image/webp"></label>{% endif %}

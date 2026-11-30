@@ -3,7 +3,7 @@
 
 Members report what is wrong from inside a site or game, with its context attached; errors nobody reports are caught; the keeper triages them.
 
-**Version 0.2.1** · module · works with Nest `>=0.4,<1` · licence MIT
+**Version 0.2.2** · module · works with Nest `>=0.4,<1` · licence MIT
 
 | | |
 |---|---|

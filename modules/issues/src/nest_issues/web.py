@@ -84,6 +84,7 @@ def _form(
         status_code=status_code,
         intro=str(settings.get("intro") or ""),
         kinds=service.kinds(settings.get("kinds")),
+        categories=board.categories(settings.get("categories")),
         stamp=service.stamp(request.app.state.nest.secret),
         context=json.dumps(context, ensure_ascii=False) if context else "",
         context_keys=list(context)[:12],
@@ -116,7 +117,7 @@ async def send(
     settings = state["settings"]
     t = translator(request)
     form = await request.form()
-    values = {k: str(form.get(k, "")) for k in ("kind", "body", "context", "page")}
+    values = {k: str(form.get(k, "")) for k in ("kind", "body", "context", "page", "category")}
     if str(form.get("website", "")):  # the honeypot: people cannot see it, robots fill it
         return RedirectResponse(state["base"] + "/", status_code=303)
     age = service.stamp_age(nest.secret, str(form.get("stamp", "")))
@@ -156,6 +157,8 @@ async def send(
                 user_name=str(context.get("character") or user.label or ""),
                 address=_address(request),
                 allowed_kinds=[k for k, _ in service.kinds(settings.get("kinds"))],
+                category=values["category"],
+                allowed_categories=[k for k, _ in board.categories(settings.get("categories"))],
                 max_length=_int(settings, "max_length", 4000),
                 max_links=_int(settings, "max_links", 5),
                 per_hour=_int(settings, "per_hour", 6),

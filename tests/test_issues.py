@@ -384,6 +384,13 @@ def test_the_board_shows_its_items_by_category_and_no_tabs_inside_another_page(s
     report(site, body="Casa nu se încălzește deloc iarna, nici cu foc.")
     report(site, body="Ușa de la han nu se deschide deloc niciodată.")
     a, b, c = sorted(service.listing(site.db, "all"), key=lambda x: x.id)
+    assert 'name="category"' in site.get("/probleme/nou").text  # the writer may choose one
+    common = {"kind": "bug", "context": {}, "page": "", "user_id": 99, "user_name": "X", "address": "y",
+              "allowed_kinds": ["bug", "idea"], "max_length": 4000, "max_links": 5, "per_hour": 9,
+              "allowed_categories": ["trade", "home", "other"]}
+    chosen = service.add(site.db, body="Fântâna din sat nu dă apă de două zile.", category="home", **common)
+    stray = service.add(site.db, body="Altceva care nu e în nicio cămară.", category="nonsense", **common)
+    assert service.one(site.db, chosen).category == "home" and service.one(site.db, stray).category == ""
     board.publish(site.db, a.id, "Târgul nu se deschide", category="trade")
     board.publish(site.db, b.id, "Casa nu ține cald", category="home")
     board.publish(site.db, c.id, "Ușa hanului", category="")  # none: under Other, last

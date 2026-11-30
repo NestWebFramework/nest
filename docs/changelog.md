@@ -11,6 +11,8 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **issues 0.2.2:** the writer may choose the category (optional; one of the board's); the admins keep or change it when they publish.
+
 - **issues 0.2.1: one board.** `<route>/cunoscute` shows what the admins published, problems and proposals together, by category, each marked; three tabs (the board, my reports, write). `/propuneri` still lists the proposals alone.
 
 - **issues 0.2.0: the board.** What the admins publish of the reports: known problems (under a title of theirs; the writer's words, screenshot and context stay private) and proposals (with their text), each with its status (proposals: considered, planned, done in a version, not for this game) and the admins' answers to everyone (`<route>/cunoscute`, `/propuneri`, `/p/<id>`). Votes are the **rating** module's (up or down, one per member), replies the **comments** module's (moderated); a member's reports list what they voted on; a message like a published one is shown it first. The keeper publishes, answers everyone and reads the votes through `<route>/_keeper/v1`. **rating 0.1.3:** `rating.voted_by` (what a member voted on, for another module).

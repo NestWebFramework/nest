@@ -139,8 +139,11 @@ def add(
     max_length: int,
     max_links: int,
     per_hour: int,
+    category: str = "",
+    allowed_categories: list[str] | None = None,
 ) -> int:
-    """A report kept; IssueError when it is refused."""
+    """A report kept; IssueError when it is refused. Its category, as its writer chose it (one
+    of the board's, else none): the admins keep or change it when they publish it."""
     body = clean(body)
     if len(body) < 10:
         raise IssueError("Please write a little more: what you did and what happened.")
@@ -174,6 +177,7 @@ def add(
             context=json.dumps(context, ensure_ascii=False),
             page=page_path(page or context.get("page")),
             version=line(version, 80),
+            category=category if allowed_categories and category in allowed_categories else "",
             user_id=user_id,
             user_name=line(user_name, 120),
             address=address,
