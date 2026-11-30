@@ -195,7 +195,7 @@ case $CMD in
     { echo "# $SITE: a $kind, made by nest-site create"
       echo "KIND=$kind"; echo "PULL=$image"; echo "TAG=$tag"; echo "PORT=$port"; echo "RUN=$run"
       [[ $kind == world ]] && echo "MEMORY=2g"  # a world holds its whole simulation in memory
-      [[ -n $data ]] && echo "DATA=$data"
+      echo "DATA=${data:-/srv/nest/$SITE}"  # nest-site@.service mounts it: always said
       [[ -n $local ]] && echo "LOCAL=1"
       [[ $db == postgres && -n ${NETWORK:-} ]] && echo "NETWORK=$NETWORK"
       [[ $db == postgres ]] && echo "DB=postgres"
