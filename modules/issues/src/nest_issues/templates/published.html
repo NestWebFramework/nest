@@ -2,7 +2,7 @@
 {% block title %}{{ title }} · {{ app.title }}{% endblock %}
 {% block content %}
 <section class="issues-page stack">
-  {% set tab = "proposals" if proposal else "known" %}{% include "issues/_tabs.html" %}
+  {% set tab = "known" %}{% include "issues/_tabs.html" %}
   <h1>{{ title }}</h1>
   <p class="issues-status s-{{ r.status }}">{% if proposal %}{{ _("A proposal") }}{% else %}{{ _("A known problem") }}{% endif %} · {% include "issues/_status.html" %}</p>
   {% if proposal %}<div class="card issues-body">{{ r.body }}</div>{% endif %}

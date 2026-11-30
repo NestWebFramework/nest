@@ -28,7 +28,7 @@ module:
   id: nest.module.issues
   type: module
   title: Issues
-  version: 0.2.0
+  version: 0.2.1
   description: Members report what is wrong from inside a site or game, with its context attached; errors nobody reports are caught; the keeper triages them.
   license: MIT
   created: "2026-11-30"

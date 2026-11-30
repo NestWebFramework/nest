@@ -209,7 +209,7 @@ def _lang(request: Request) -> str:
     return str(getattr(request.state, "language", "") or "ro")[:2]
 
 
-def _board(request: Request, db: Any, *, proposals: bool, q: str = ""):
+def _board(request: Request, db: Any, *, proposals: bool | None, q: str = ""):
     state = _state(request)
     rows = board.listing(db, proposals=proposals, q=q)
     summaries = (
@@ -238,8 +238,8 @@ def known(
     user: CurrentUser = Depends(require_user),
     db: Database = bound(Database),
 ):
-    """The known problems, published by the admins."""
-    return _board(request, db, proposals=False, q=q[:80])
+    """The board: what the admins published, problems and proposals together, by category."""
+    return _board(request, db, proposals=None, q=q[:80])  # problems and proposals together
 
 
 @router.get("/propuneri")

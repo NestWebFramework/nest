@@ -1,6 +1,5 @@
 {%- if not request.headers.get("X-Nest-Embed") %}<nav class="row issues-tabs" aria-label="{{ _('Issues') }}">
-  <a href="{{ base }}/cunoscute"{% if tab == "known" %} aria-current="page"{% endif %}>{{ _("Known problems") }}</a>
-  <a href="{{ base }}/propuneri"{% if tab == "proposals" %} aria-current="page"{% endif %}>{{ _("Proposals") }}</a>
+  <a href="{{ base }}/cunoscute"{% if tab in ("known", "proposals") %} aria-current="page"{% endif %}>{{ _("The board") }}</a>
   <a href="{{ base }}/"{% if tab == "mine" %} aria-current="page"{% endif %}>{{ _("My reports") }}</a>
   <a href="{{ base }}/nou"{% if tab == "new" %} aria-current="page"{% endif %}>{{ _("Write") }}</a>
 </nav>{% endif -%}

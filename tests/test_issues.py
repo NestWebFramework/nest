@@ -306,6 +306,8 @@ def test_the_board_publishes_votes_and_replies_and_suggests_before_writing(site)
         "Târgul nu se deschide" in known and "rămâne gol" not in known
     )  # the writer's words stay private
     assert "moară" in site.get("/probleme/propuneri").text
+    together = site.get("/probleme/cunoscute").text
+    assert "moară" in together and "Târgul nu se deschide" in together  # one board: problems and proposals
     page = site.get(f"/probleme/p/{idea.id}").text
     assert "pentru grâu" in page  # a proposal shows its text
     assert (
