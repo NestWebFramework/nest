@@ -11,6 +11,8 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **`nest-site upgrade` takes its backup with the image the site runs** (a world's retag onto a release with new migrations failed: the backup ran with the new image, which refuses a database its migrations have not reached; `current` had already been moved). `nest-images` builds `nest-storage` (server 2's storage, its own repository).
+
 - **nest.ai 0.1.1:** `wait` exported, the job awaited, as the helpers do, for tools that send a job and wait for it themselves.
 
 - **nest-site@.service joins the conf's `NETWORK`.** Before, only nest-site's own way of running a container did, so a site under systemd stayed on Docker's default network: nest-lab could not reach its engines, nor a Postgres site its server. The default is unchanged (`bridge`).
