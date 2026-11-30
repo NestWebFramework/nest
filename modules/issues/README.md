@@ -3,7 +3,7 @@
 
 Members report what is wrong from inside a site or game, with its context attached; errors nobody reports are caught; the keeper triages them.
 
-**Version 0.1.0** · module · works with Nest `>=0.4,<1` · licence MIT
+**Version 0.2.0** · module · works with Nest `>=0.4,<1` · licence MIT
 
 | | |
 |---|---|
@@ -26,7 +26,7 @@ modules:
 
 | setting | kind | default |
 |---|---|---|
-| `kinds` | str | `bug = Something does not work; idea = An idea; other = Something else` |
+| `kinds` | str | `bug = Something does not work; idea = A proposal (an idea, a wish); other = Something else` |
 | `intro` | str | `Tell us what went wrong: what you did, what you expected, what happened instead.` |
 | `min_seconds` | float | `2` |
 | `per_hour` | int | `6` |

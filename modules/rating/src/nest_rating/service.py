@@ -111,6 +111,16 @@ def summaries(db: Any, subjects: list[str]) -> dict[str, Summed]:
         return {r.subject: _summed(r, r.subject, r.kind) for r in rows}
 
 
+def voted_by(db: Any, user_id: int, prefix: str = "") -> dict[str, int]:
+    """What a signed-in member voted on (their votes are kept as theirs: u:<id>), the subjects
+    beginning with ``prefix``: {subject: value}."""
+    with db.session() as s:
+        q = select(Vote.subject, Vote.value).where(Vote.voter == f"u:{int(user_id)}")
+        if prefix:
+            q = q.where(Vote.subject.startswith(prefix))
+        return {subject: value for subject, value in s.execute(q)}
+
+
 def mine(db: Any, subject: str, voter: str) -> int | None:
     """The value this voter gave (None: none yet)."""
     if not voter:

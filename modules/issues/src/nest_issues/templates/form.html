@@ -1,16 +1,21 @@
 {% extends "layout.html" %}
 {#- A report: what it is, what happened, a screenshot if wanted; the context the page sent,
     kept in a hidden field and named (what is attached), never shown in full here. -#}
-{% block title %}{{ _("Report a problem") }} · {{ app.title }}{% endblock %}
+{% block title %}{{ _("Report a problem or propose something") }} · {{ app.title }}{% endblock %}
 {% block content %}
 <section class="issues-page stack">
-  <h1>{{ _("Report a problem") }}</h1>
+  {% set tab = "new" %}{% include "issues/_tabs.html" %}
+  <h1>{{ _("Report a problem or propose something") }}</h1>
   {% if intro %}<p class="lead">{{ _(intro) }}</p>{% endif %}
   {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
+  {% if known %}<div class="notice issues-known" role="status"><p><strong>{{ _("Is it one of these? Vote there instead, and you will see when it is answered.") }}</strong></p>
+    <ul>{% for k in known %}<li><a href="{{ mine.rstrip('/') }}/p/{{ k.id }}">{{ title_of(k, lang) }}</a></li>{% endfor %}</ul>
+    <p class="muted">{{ _("Not one of them? Send yours below.") }}</p></div>{% endif %}
   <form method="post" action="{{ action }}" class="stack issues-form"{% if screenshot %} enctype="multipart/form-data"{% endif %}>{{ csrf_field }}
     <input type="hidden" name="stamp" value="{{ stamp }}">
     <input type="hidden" name="context" value="{{ context }}">
     <input type="hidden" name="page" value="{{ page }}">
+    {% if known %}<input type="hidden" name="anyway" value="1">{% endif %}
     <div class="issues-trap" aria-hidden="true"><label>{{ _("Leave this empty") }}<input name="website" tabindex="-1" autocomplete="off"></label></div>
     {% if kinds %}<fieldset class="issues-kinds"><legend>{{ _("What is it?") }}</legend>
       {% for key, label in kinds %}<label><input type="radio" name="kind" value="{{ key }}"{% if values.get("kind", kinds[0][0]) == key %} checked{% endif %}> {{ _(label) }}</label>{% endfor %}

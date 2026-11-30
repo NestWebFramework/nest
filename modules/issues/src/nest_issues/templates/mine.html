@@ -2,6 +2,7 @@
 {% block title %}{{ _("My reports") }} · {{ app.title }}{% endblock %}
 {% block content %}
 <section class="issues-page stack">
+  {% set tab = "mine" %}{% include "issues/_tabs.html" %}
   <h1>{{ _("My reports") }}</h1>
   <p><a class="button" href="{{ base }}/nou">{{ _("Report a problem") }}</a></p>
   {% if issues %}<ul class="issues-list">{% for r in issues %}
@@ -11,5 +12,7 @@
       <span class="muted">{{ _(kinds.get(r.kind, r.kind)) }} · {{ r.created_at.strftime("%d.%m.%Y") }}</span>
     </li>{% endfor %}</ul>
   {% else %}<p class="muted">{{ _("You have not reported anything yet.") }}</p>{% endif %}
+  {% if followed %}<h2>{{ _("What you voted on") }}</h2><ul class="issues-list">{% for r in followed %}
+    <li class="issues-item"><a href="{{ base }}/p/{{ r.id }}"><b>{{ r.public_title }}</b></a> <span class="issues-status s-{{ r.status }}">{% include "issues/_status.html" %}</span></li>{% endfor %}</ul>{% endif %}
 </section>
 {% endblock %}

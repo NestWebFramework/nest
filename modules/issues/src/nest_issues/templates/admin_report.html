@@ -18,6 +18,19 @@
   <p class="muted">{% if n.internal %}{{ _("Internal note") }}{% elif n.staff %}{{ _("Answer") }}{% else %}{{ _("The writer added") }}{% endif %} · {{ n.name }} · {{ n.created_at.strftime("%d.%m.%Y %H:%M") }}</p>
   <div class="issues-body">{{ n.body }}</div></div>{% endfor %}
 {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
+<section class="card"><h2>{{ _("On the board") }}</h2>
+  {% if r.public %}<p>{{ _("Published as") }} <strong>{{ r.public_title }}</strong>{% if r.public_title_en %} / {{ r.public_title_en }}{% endif %}</p>{% endif %}
+  <form method="post" action="{{ action }}/{{ r.id }}" class="stack">{{ csrf_field }}
+    <label class="field">{{ _("Its public title") }} <span class="muted">({{ _("a problem's writer's words stay private; a proposal shows its text") }})</span><input name="public_title" value="{{ r.public_title }}" maxlength="200"></label>
+    <label class="field">{{ _("In English") }}<input name="public_title_en" value="{{ r.public_title_en }}" maxlength="200"></label>
+    <label class="field">{{ _("Its category") }}<select name="category"><option value="">{{ _("Other") }}</option>{% for k, label in categories %}<option value="{{ k }}"{% if k == r.category %} selected{% endif %}>{{ _(label) }}</option>{% endfor %}</select></label>
+    <p class="row"><button name="do" value="publish">{% if r.public %}{{ _("Save the title") }}{% else %}{{ _("Publish") }}{% endif %}</button>{% if r.public %} <button class="secondary" name="do" value="unpublish">{{ _("Take off the board") }}</button>{% endif %}</p>
+  </form>
+  {% if r.public %}<form method="post" action="{{ action }}/{{ r.id }}" class="stack">{{ csrf_field }}
+    <label class="field">{{ _("Answer everyone (on the board)") }}<textarea name="body" rows="3"></textarea></label>
+    <p><button name="do" value="answer_all">{{ _("Answer everyone") }}</button></p>
+  </form>{% endif %}
+</section>
 <form method="post" action="{{ action }}/{{ r.id }}" class="stack">{{ csrf_field }}
   <label class="field">{{ _("Answer the writer, or note for the admins") }}<textarea name="body" rows="4"></textarea></label>
   <p class="row"><button name="do" value="answer">{{ _("Answer") }}</button> <button class="secondary" name="do" value="note">{{ _("Internal note") }}</button></p>

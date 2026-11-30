@@ -515,11 +515,17 @@ def issue_shown(row: Issue, notes_of: list[Note]) -> dict[str, Any]:
         "duplicate_of": row.duplicate_of,
         "github": row.github,
         "screenshot": bool(row.screenshot_key),
+        "public": bool(row.public),
+        "public_title": row.public_title,
+        "public_title_en": row.public_title_en,
+        "published": _iso(row.published_at),
+        "category": row.category,
         "created": _iso(row.created_at),
         "updated": _iso(row.updated_at),
         "answered": _iso(row.answered_at),
         "notes": [
             {
+                "public": bool(n.public),
                 "staff": n.staff,
                 "internal": n.internal,
                 "name": n.name,

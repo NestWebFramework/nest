@@ -40,6 +40,14 @@ def setup(host: ModuleHost) -> None:
         ),
     )
 
+    def voted_by(key: object = None) -> dict[str, int] | None:
+        """For another module: what a member voted on, (user id, subject prefix) -> {subject: value}."""
+        if not isinstance(key, tuple) or len(key) != 2 or not isinstance(key[0], int):
+            return None
+        return service.voted_by(db(), key[0], str(key[1] or ""))
+
+    host.answer("rating.voted_by", voted_by)
+
     def cookies(_key: object = None) -> list[dict]:
         """The voter's cookie, for the consent module: necessary (set only when the visitor
         votes, so the same visitor counts once)."""

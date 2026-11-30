@@ -10,7 +10,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 Base = model_base("issues")
 
-STATUSES = ("new", "seen", "fixed", "wontfix", "duplicate")
+STATUSES = ("new", "seen", "planned", "fixed", "wontfix", "duplicate")
+PROPOSALS = ("idea",)  # the kinds that are proposals (the rest: problems)
 ERROR_STATUSES = ("open", "fixed", "ignored")
 
 
@@ -44,6 +45,13 @@ class Issue(Base):
     seen_at: Mapped[datetime | None] = mapped_column(
         DateTime, nullable=True
     )  # its writer last looked
+    # on the board: published by the admins, under a title of theirs (the writer's text, their
+    # screenshot and context stay private for a problem; a proposal shows its text)
+    public: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    public_title: Mapped[str] = mapped_column(String(200), default="")
+    public_title_en: Mapped[str] = mapped_column(String(200), default="")
+    published_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    category: Mapped[str] = mapped_column(String(40), default="")  # its place on the board (the categories setting)
 
 
 class Note(Base):
@@ -61,6 +69,8 @@ class Note(Base):
     name: Mapped[str] = mapped_column(String(120), default="")
     body: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    # the admins' answer on the board, for everyone (members reply through the comments module)
+    public: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class ErrorGroup(Base):

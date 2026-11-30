@@ -24,7 +24,11 @@ modules:
   - {name: auth, route: /cont}
   - name: issues
     route: /probleme
-    config: {min_seconds: 0, per_hour: 3}
+    config: {min_seconds: 0, per_hour: 3, categories: "trade = Trade; home = Houses; other = Something else"}
+  - {name: rating, route: /nota, config: {min_votes: 1, per_minute: 50}}
+  - name: comments
+    route: /comentarii
+    config: {min_seconds: 0, per_hour: 10}
 bind:
   nest.db: {providers: [db-sqlite]}
 """
@@ -281,3 +285,111 @@ def test_the_admin_panel_shows_reports_and_errors(site):
         service.one(site.db, row.id).status == "wontfix" and service.notes(site.db, row.id)[0].staff
     )
     assert site.get("/admin/issues/errors").status_code == 200
+
+
+def test_the_board_publishes_votes_and_replies_and_suggests_before_writing(site):
+    from nest_issues import board
+    from nest_rating import service as rating
+
+    login(site, "ana@example.ro")
+    report(site, body="Târgul rămâne gol după ce îl deschid de trei ori.")
+    r = report(site, kind="idea", body="O moară de apă pe râul satului, pentru grâu.")
+    assert r.status_code == 303
+    problem, idea = sorted(service.listing(site.db, "all"), key=lambda x: x.id)
+    with pytest.raises(service.IssueError):
+        board.publish(site.db, problem.id, "")  # a problem needs the admins' title
+    board.publish(site.db, problem.id, "Târgul nu se deschide", "The market does not open")
+    board.publish(site.db, idea.id, "")  # a proposal: its own words
+    assert board.one(site.db, idea.id).public_title.startswith("O moară de apă")
+    known = site.get("/probleme/cunoscute").text
+    assert (
+        "Târgul nu se deschide" in known and "rămâne gol" not in known
+    )  # the writer's words stay private
+    assert "moară" in site.get("/probleme/propuneri").text
+    page = site.get(f"/probleme/p/{idea.id}").text
+    assert "pentru grâu" in page  # a proposal shows its text
+    assert (
+        'name="subject" value="issues.issue:' in page and "comentarii" in page
+    )  # votes and replies: Nest's modules
+    # Ion votes for the mill: the rating module counts it, the board sorts by it, his reports list it
+    site.post("/cont/logout", data={"csrf_token": site.cookies["nest_csrf"]})
+    site.cookies.clear()
+    login(site, "ion@example.ro")
+    subject = board.subject(idea.id)
+    site.post(
+        "/nota/vot",
+        data={
+            "subject": subject,
+            "kind": "updown",
+            "value": "1",
+            "back": "/",
+            "sig": rating.sign(site.nest.secret, subject, "updown"),
+            "csrf_token": site.cookies["nest_csrf"],
+        },
+    )
+    assert site.nest.lookup("rating.summaries", [subject])[subject]["up"] == 1
+    assert "moară" in site.get("/probleme/").text.split("Ce ai votat", 1)[1]
+    # writing something like a published one: shown first, sent only when asked again
+    page = site.get("/probleme/nou").text
+    found = {
+        k: v.replace("&#34;", '"')
+        for k, v in re.findall(r'name="(csrf_token|stamp|context|page)" value="([^"]*)"', page)
+    }
+    r = site.post(
+        "/probleme/nou",
+        data={**found, "kind": "bug", "body": "Târgul nu se deschide deloc la mine."},
+        follow_redirects=False,
+    )
+    assert r.status_code == 200 and "Târgul nu se deschide" in r.text and 'name="anyway"' in r.text
+    r = site.post(
+        "/probleme/nou",
+        data={
+            **found,
+            "kind": "bug",
+            "anyway": "1",
+            "body": "Târgul nu se deschide deloc la mine.",
+        },
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    # the keeper: published, votes, answering everyone
+    keeper = {"Authorization": f"Bearer {site.token}"}
+    votes = site.get("/probleme/_keeper/v1/votes", headers=keeper).json()["votes"]
+    assert votes[str(idea.id)]["up"] == 1
+    done = site.post(
+        f"/probleme/_keeper/v1/issues/{problem.id}",
+        headers=keeper,
+        json={"answer_all": "Știm, îl reparăm.", "status": "planned"},
+    ).json()
+    assert (
+        done["public"] and done["status"] == "planned" and any(n["public"] for n in done["notes"])
+    )
+    assert (
+        "îl reparăm" in site.get(f"/probleme/p/{problem.id}").text
+        and "Se repară" in site.get(f"/probleme/p/{problem.id}").text
+    )
+    off = site.post(
+        f"/probleme/_keeper/v1/issues/{problem.id}", headers=keeper, json={"publish": False}
+    ).json()
+    assert not off["public"] and site.get(f"/probleme/p/{problem.id}").status_code == 404
+
+
+def test_the_board_shows_its_items_by_category_and_no_tabs_inside_another_page(site):
+    from nest_issues import board
+
+    login(site, "ana@example.ro")
+    report(site, body="Târgul rămâne gol după ce îl deschid de trei ori.")
+    report(site, body="Casa nu se încălzește deloc iarna, nici cu foc.")
+    report(site, body="Ușa de la han nu se deschide deloc niciodată.")
+    a, b, c = sorted(service.listing(site.db, "all"), key=lambda x: x.id)
+    board.publish(site.db, a.id, "Târgul nu se deschide", category="trade")
+    board.publish(site.db, b.id, "Casa nu ține cald", category="home")
+    board.publish(site.db, c.id, "Ușa hanului", category="")  # none: under Other, last
+    page = site.get("/probleme/cunoscute").text
+    assert page.index("Trade") < page.index("Târgul nu se deschide") < page.index("Houses") < page.index("Casa nu ține cald")
+    assert page.index("Casa nu ține cald") < page.index("Ușa hanului")
+    assert 'class="row issues-tabs"' in page  # its own tabs on its own page
+    inside = site.get("/probleme/cunoscute", headers={"X-Nest-Embed": "content"}).text
+    assert 'class="row issues-tabs"' not in inside and "Târgul nu se deschide" in inside  # a game's book has its own
+    keeper = {"Authorization": f"Bearer {site.token}"}
+    assert site.get("/probleme/_keeper/v1/categories", headers=keeper).json()["categories"][0] == ["trade", "Trade"]

@@ -1,0 +1,13 @@
+{% extends "layout.html" %}
+{% block title %}{{ title }} · {{ app.title }}{% endblock %}
+{% block content %}
+<section class="issues-page stack">
+  {% set tab = "proposals" if proposal else "known" %}{% include "issues/_tabs.html" %}
+  <h1>{{ title }}</h1>
+  <p class="issues-status s-{{ r.status }}">{% if proposal %}{{ _("A proposal") }}{% else %}{{ _("A known problem") }}{% endif %} · {% include "issues/_status.html" %}</p>
+  {% if proposal %}<div class="card issues-body">{{ r.body }}</div>{% endif %}
+  {% for n in answers %}<div class="card issues-note staff"><p class="muted">{{ _("The answer") }}{% if n.name %} · {{ n.name }}{% endif %} · {{ n.created_at.strftime("%d.%m.%Y") }}</p><div class="issues-body">{{ n.body }}</div></div>{% endfor %}
+  {% if rating is defined %}<div class="issues-vote">{{ rating(subject, "updown") }}</div>{% endif %}
+  {% if comments is defined %}<h2>{{ _("Replies") }}</h2>{{ comments(subject) }}{% endif %}
+</section>
+{% endblock %}

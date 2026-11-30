@@ -1,0 +1,24 @@
+{% extends "layout.html" %}
+{% block title %}{% if proposals %}{{ _("Proposals") }}{% else %}{{ _("Known problems") }}{% endif %} · {{ app.title }}{% endblock %}
+{% block content %}
+<section class="issues-page stack">
+  {% set tab = "proposals" if proposals else "known" %}{% include "issues/_tabs.html" %}
+  <div class="issues-head">
+    <h1>{% if proposals %}{{ _("Proposals") }}{% else %}{{ _("Known problems") }}{% endif %}</h1>
+    <form method="get" class="issues-find" role="search"><input name="q" value="{{ q }}" placeholder="{{ _('Find') }}" aria-label="{{ _('Find') }}">{% if q %} <a href="?">{{ _("all") }}</a>{% endif %}</form>
+  </div>
+  <p class="muted">{% if proposals %}{{ _("What members proposed and the admins published: vote for what you want too, or against, and say why.") }}{% else %}{{ _("What is known to be wrong, and how far it is: if yours is here, vote for it instead of writing again; you will see when it is fixed.") }}{% endif %}</p>
+  {% for key, label, items in groups %}
+  <details class="issues-group" open>
+    <summary><b>{% if label %}{{ _(label) }}{% else %}{{ _("Other") }}{% endif %}</b> <span class="muted">({{ items|length }})</span></summary>
+    <ul class="issues-list">{% for r, v in items %}
+      <li class="issues-item">
+        <a href="{{ base }}/p/{{ r.id }}"><b>{{ title_of(r, lang) }}</b></a>
+        <span class="issues-status s-{{ r.status }}">{% include "issues/_status.html" %}</span>
+        <span class="muted">▲ {{ v.get("up", 0) }}{% if proposals %} · ▼ {{ v.get("down", 0) }}{% endif %}</span>
+      </li>{% endfor %}</ul>
+  </details>
+  {% else %}<p class="muted">{% if searching %}{{ _("Nothing found.") }}{% elif proposals %}{{ _("No proposal published yet.") }}{% else %}{{ _("No known problem.") }}{% endif %}</p>{% endfor %}
+  <p><a class="button" href="{{ base }}/nou">{% if proposals %}{{ _("Propose something") }}{% else %}{{ _("Report a problem") }}{% endif %}</a></p>
+</section>
+{% endblock %}

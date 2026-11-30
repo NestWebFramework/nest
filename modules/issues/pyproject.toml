@@ -1,6 +1,6 @@
 [project]
 name = "nest-issues"
-version = "0.1.0"
+version = "0.2.0"
 description = "Members report what is wrong from inside a site or game, with its context attached; errors nobody reports are caught on their own; the keeper triages them."
 requires-python = ">=3.12"
 license = "MIT"

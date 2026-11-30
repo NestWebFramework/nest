@@ -12,15 +12,23 @@
 # The admins answer and set statuses in the admin panel, or the keeper does, from many sites
 # at once, through <route>/_keeper/v1 (a bearer token; the site keeps only its SHA-256, in
 # keeper_token_hash; cookies are not read): reports and error groups changed since a time,
+# the published ones' votes,
 # an answer, a status, a GitHub issue linked. Robots meet contact's defences: a honeypot, a
 # minimum time, limits per account and per address (kept as a keyed hash), on links and length.
+#
+# The board (<route>/cunoscute, /propuneri, /p/<id>): what the admins publish of the reports,
+# a problem under a title of theirs (its writer's words, screenshot and context stay private), a
+# proposal with its text; each with its status and the admins' answers to everyone. With the
+# rating module members vote on it (up or down, one each) and see in their reports what they voted
+# on; with the comments module they reply under it (moderated). A message like a published one is
+# shown it first, to vote on instead.
 #
 module:
   name: issues
   id: nest.module.issues
   type: module
   title: Issues
-  version: 0.1.0
+  version: 0.2.0
   description: Members report what is wrong from inside a site or game, with its context attached; errors nobody reports are caught; the keeper triages them.
   license: MIT
   created: "2026-11-30"
@@ -50,8 +58,12 @@ db:
 settings:
   kinds:
     type: str
-    default: "bug = Something does not work; idea = An idea; other = Something else"
+    default: "bug = Something does not work; idea = A proposal (an idea, a wish); other = Something else"
     description: "What a report may be, as key = Label; separated by ;. Labels in English, translated by the site's locales."
+  categories:
+    type: str
+    default: "use = Using the site; content = What it shows; new = Something new; other = Something else"
+    description: "The board's categories (a published one goes in one), as key = Label; separated by ;. Labels in English, translated by the site's locales."
   intro:
     type: str
     default: "Tell us what went wrong: what you did, what you expected, what happened instead."

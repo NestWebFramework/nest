@@ -14,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 
 from nest import admin_url, bound, render, translator
 from nest.host import module_state
-from nest_issues import screenshots, service, tokens
+from nest_issues import board, screenshots, service, tokens
 from nest_issues.models import ERROR_STATUSES, STATUSES
 from nest_issues.service import IssueError
 
@@ -68,6 +68,7 @@ def _form(
     error: str = "",
     values: dict[str, str] | None = None,
     status_code: int = 200,
+    known: list[Any] | None = None,
 ):
     state = _state(request)
     settings = state["settings"]
@@ -90,10 +91,14 @@ def _form(
         values=values,
         error=error,
         action=state["base"] + "/nou",
+        base=state["base"],
         mine=state["base"] + "/",
         max_length=_int(settings, "max_length", 4000),
         screenshot=_shots_on(state),
         screenshot_mb=_int(settings, "screenshot_max_mb", 5),
+        known=known or [],
+        lang=_lang(request),
+        title_of=board.title_of,
     )
 
 
@@ -132,6 +137,10 @@ async def send(
             max_bytes = _int(settings, "screenshot_max_mb", 5) * 2**20
             data = await shot.read(max_bytes + 1)
             prepared = await run_in_threadpool(screenshots.prepare, data, max_bytes)
+        if str(form.get("anyway", "")) != "1":  # published ones like it: shown first, to vote on
+            alike = await run_in_threadpool(board.similar, db, values["body"])
+            if alike:
+                return _form(request, values=values, known=alike)
         context = service.context_of(values["context"], _int(settings, "context_max", 8000))
         context.update(
             _running(state)
@@ -181,10 +190,93 @@ def mine(
     request: Request, user: CurrentUser = Depends(require_user), db: Database = bound(Database)
 ):
     state = _state(request)
+    voted = request.app.state.nest.lookup("rating.voted_by", (user.id, "issues.issue:")) or {}
+    ids = [int(k.rsplit(":", 1)[1]) for k in voted if k.rsplit(":", 1)[1].isdigit()]
     return render(
         request,
         "issues/mine.html",
         issues=service.mine(db, user.id),
+        followed=board.listing(db, ids=ids) if ids else [],
+        kinds=dict(service.kinds(state["settings"].get("kinds"))),
+        base=state["base"],
+    )
+
+
+# --- the board: what the admins published -------------------------------------------------
+
+
+def _lang(request: Request) -> str:
+    return str(getattr(request.state, "language", "") or "ro")[:2]
+
+
+def _board(request: Request, db: Any, *, proposals: bool, q: str = ""):
+    state = _state(request)
+    rows = board.listing(db, proposals=proposals, q=q)
+    summaries = (
+        request.app.state.nest.lookup("rating.summaries", [board.subject(r.id) for r in rows])
+        if rows
+        else {}
+    )
+    return render(
+        request,
+        "issues/board.html",
+        groups=board.grouped(board.ordered(rows, summaries), board.categories(state["settings"].get("categories"))),
+        searching=bool(q),
+        proposals=proposals,
+        q=q,
+        lang=_lang(request),
+        kinds=dict(service.kinds(state["settings"].get("kinds"))),
+        base=state["base"],
+        title_of=board.title_of,
+    )
+
+
+@router.get("/cunoscute")
+def known(
+    request: Request,
+    q: str = "",
+    user: CurrentUser = Depends(require_user),
+    db: Database = bound(Database),
+):
+    """The known problems, published by the admins."""
+    return _board(request, db, proposals=False, q=q[:80])
+
+
+@router.get("/propuneri")
+def proposals(
+    request: Request,
+    q: str = "",
+    user: CurrentUser = Depends(require_user),
+    db: Database = bound(Database),
+):
+    """The proposals, published by the admins."""
+    return _board(request, db, proposals=True, q=q[:80])
+
+
+@router.get("/p/{issue_id:int}")
+def published(
+    request: Request,
+    issue_id: int,
+    user: CurrentUser = Depends(require_user),
+    db: Database = bound(Database),
+):
+    """One published: its title (a proposal's text too), status, the admins' answers to all,
+    votes (the rating module) and replies (the comments module)."""
+    row = board.one(db, issue_id)
+    if row is None:
+        raise HTTPException(404)
+    state = _state(request)
+    if row.user_id == user.id:
+        service.seen_by_writer(db, issue_id)
+    return render(
+        request,
+        "issues/published.html",
+        r=row,
+        subject=board.subject(row.id),
+        answers=board.answers(db, issue_id),
+        proposal=board.is_proposal(row.kind),
+        lang=_lang(request),
+        title=board.title_of(row, _lang(request)),
         kinds=dict(service.kinds(state["settings"].get("kinds"))),
         base=state["base"],
     )
@@ -342,6 +434,7 @@ def _admin_page(request: Request, row: Any, db: Any, *, error: str = "", status_
         notes=service.notes(db, row.id),
         kinds=dict(service.kinds(_state(request)["settings"].get("kinds"))),
         statuses=STATUSES,
+        categories=board.categories(_state(request)["settings"].get("categories")),
         error=error,
         action=admin_url(request, "issues"),
     )
@@ -376,6 +469,32 @@ async def admin_act(
     if do == "delete":
         await run_in_threadpool(service.remove, db, issue_id, _state(request).get("storage"))
         return RedirectResponse(admin_url(request, "issues") + "/", status_code=303)
+    if do in ("publish", "unpublish", "answer_all"):
+        try:
+            if do == "publish":
+                await run_in_threadpool(
+                    lambda: board.publish(
+                        db,
+                        issue_id,
+                        str(form.get("public_title", "")),
+                        str(form.get("public_title_en", "")),
+                        str(form.get("category", "")),
+                    )
+                )
+            elif do == "unpublish":
+                await run_in_threadpool(board.unpublish, db, issue_id)
+            else:
+                await run_in_threadpool(
+                    lambda: board.answer_all(db, issue_id, str(form.get("body", "")), user.label)
+                )
+        except IssueError as e:
+            row = service.one(db, issue_id)
+            if row is None:
+                raise HTTPException(404) from None
+            return _admin_page(
+                request, row, db, error=_said(translator(request), e), status_code=400
+            )
+        return back
     if do in ("answer", "note"):
         try:
             await run_in_threadpool(
@@ -496,7 +615,9 @@ def keeper_issues(
     db: Database = bound(Database),
 ):
     """Reports changed since a time (ISO), the oldest change first, with their notes."""
-    return _reply({"issues": service.changed_issues(db, service.since_of(since))})
+    return _reply(
+        {"issues": _with_votes(request, service.changed_issues(db, service.since_of(since)))}
+    )
 
 
 @keeper.get("/_keeper/v1/errors")
@@ -530,11 +651,30 @@ async def _sent(request: Request) -> dict[str, Any]:
 async def keeper_issue_act(
     request: Request, issue_id: int, _ok: None = Depends(_keeper_ok), db: Database = bound(Database)
 ):
-    """{answer?, note?, name?, status?, fixed_in?, duplicate_of?, github?}: an answer the
-    writer sees, an internal note, a status, a GitHub issue linked. The report as it is now."""
+    """{answer?, note?, answer_all?, name?, status?, fixed_in?, duplicate_of?, github?,
+    publish?: {title, title_en} | false}: an answer the writer sees, an internal note, an answer
+    to everyone on the board, a status, a GitHub issue linked, published or taken off the board.
+    The report as it is now."""
     sent = await _sent(request)
     name = service.line(sent.get("name") or "", 120)
     try:
+        if isinstance(sent.get("publish"), dict):
+            p = sent["publish"]
+            await run_in_threadpool(
+                lambda: board.publish(
+                    db,
+                    issue_id,
+                    str(p.get("title") or ""),
+                    str(p.get("title_en") or ""),
+                    str(p["category"]) if "category" in p else None,
+                )
+            )
+        elif sent.get("publish") is False:
+            await run_in_threadpool(board.unpublish, db, issue_id)
+        if str(sent.get("answer_all") or "").strip():
+            await run_in_threadpool(
+                lambda: board.answer_all(db, issue_id, str(sent["answer_all"]), name)
+            )
         for key, internal in (("answer", False), ("note", True)):
             if str(sent.get(key) or "").strip():
                 await run_in_threadpool(
@@ -557,7 +697,7 @@ async def keeper_issue_act(
     if not found:
         return _reply({"error": "No such report."}, 404)
     row = service.one(db, issue_id)
-    return _reply(service.issue_shown(row, service.notes(db, issue_id)))
+    return _reply(_with_votes(request, [service.issue_shown(row, service.notes(db, issue_id))])[0])
 
 
 @keeper.post("/_keeper/v1/errors/{error_id:int}")
@@ -578,3 +718,49 @@ async def keeper_error_act(
     if not found:
         return _reply({"error": "No such error."}, 404)
     return _reply(service.error_shown(service.error(db, error_id)))
+
+
+def _with_votes(request: Request, shown: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The published ones' votes (the rating module's summaries) added to what the keeper reads."""
+    public = [x for x in shown if x.get("public")]
+    found = (
+        request.app.state.nest.lookup("rating.summaries", [board.subject(x["id"]) for x in public])
+        if public
+        else {}
+    )
+    for x in shown:
+        got = (found or {}).get(board.subject(x["id"])) or {}
+        x["votes"] = {
+            "up": got.get("up", 0),
+            "down": got.get("down", 0),
+            "score": got.get("score", 0),
+        }
+    return shown
+
+
+@keeper.get("/_keeper/v1/votes")
+def keeper_votes(request: Request, _ok: None = Depends(_keeper_ok), db: Database = bound(Database)):
+    """Every published one's votes now ({id: {up, down, score}}): votes do not change a report's
+    time, so the keeper reads them apart."""
+    rows = board.listing(db)
+    found = (
+        request.app.state.nest.lookup("rating.summaries", [board.subject(r.id) for r in rows])
+        if rows
+        else {}
+    )
+    out = {}
+    for r in rows:
+        got = (found or {}).get(board.subject(r.id)) or {}
+        out[str(r.id)] = {
+            "up": got.get("up", 0),
+            "down": got.get("down", 0),
+            "score": got.get("score", 0),
+        }
+    return _reply({"votes": out})
+
+
+@keeper.get("/_keeper/v1/categories")
+def keeper_categories(request: Request, _ok: None = Depends(_keeper_ok)):
+    """The board's categories, as the site sets them ([[key, label], ...])."""
+    settings = _state(request)["settings"]
+    return _reply({"categories": [list(x) for x in board.categories(settings.get("categories"))]})
