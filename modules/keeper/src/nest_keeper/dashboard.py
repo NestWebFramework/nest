@@ -27,6 +27,7 @@ from starlette.concurrency import run_in_threadpool
 from nest import admin_url, bound, render
 from nest.host import module_state
 from nest_keeper import admin, copies, host, keeper, sites
+from nest_keeper.groups import tree as groups_tree
 
 
 def _seal(request: Request) -> str:
@@ -65,16 +66,32 @@ def _server_id(raw: str) -> int | None:
 def dashboard(
     request: Request, user: CurrentUser = Depends(keeper), db: Database = bound(Database)
 ):
+    from nest_keeper import groups  # noqa: PLC0415
+
     found = sites.listing(db, _seal(request), recent=40)
     counts = {
         k: sum(1 for s in found if s.state == k)
         for k in ("up", "warn", "down", "asleep", "unknown", "paused")
     }
+    q = " ".join(request.query_params.get("q", "").lower().split())[:80]
+    only = request.query_params.get("problems") == "1"
+    shown = [
+        s for s in found
+        if (not q or q in s.name.lower() or q in s.url.lower() or q in (s.host_site or "").lower())
+        and (not only or s.state in ("down", "warn", "unknown") or s.problem)
+    ]
+    found_groups = groups.tree(db)
     return render(
         request,
         "keeper/sites.html",
         fragment="sites",
         sites=found,
+        shown=shown,
+        sections=groups.sections(found_groups, shown),
+        troubled=[s for s in found if s.state in ("down", "warn")],
+        grouped=bool(found_groups),
+        q=q,
+        only=only,
         counts=counts,
         base=_base(request),
     )
@@ -97,6 +114,7 @@ def _form(
         error=error,
         values=values or {},
         servers=host.servers(db, _seal(request)),
+        groups=groups_tree(db),
         base=_base(request),
     )
 
@@ -116,6 +134,7 @@ async def site_create(
     host_site: str = Form(""),
     kind: str = Form("agent"),
     server_id: str = Form(""),
+    group_id: str = Form(""),
     user: CurrentUser = Depends(keeper),
     db: Database = bound(Database),
 ):
@@ -131,6 +150,7 @@ async def site_create(
             host_site=host_site,
             kind=kind,
             server_id=_server_id(server_id),
+            group_id=group_id.strip() or None,
         )
     except sites.SiteError as e:
         # never the token, back in a page
@@ -141,6 +161,7 @@ async def site_create(
             "host_site": host_site,
             "kind": kind,
             "server_id": server_id,
+            "group_id": group_id,
         }
         return _form(request, error=str(e), values=values, status_code=400)
     await run_in_threadpool(sites.check, db, seal, site_id)  # its first check, at once
@@ -284,6 +305,7 @@ def site_edit_form(
             "agent": site.agent,
             "host_site": site.host_site,
             "server_id": "" if site.server_id is None else str(site.server_id),
+            "group_id": "" if site.group_id is None else str(site.group_id),
         },
     )
 
@@ -299,6 +321,7 @@ def site_edit(
     enabled: bool = Form(False),
     host_site: str = Form(""),
     server_id: str = Form(""),
+    group_id: str = Form(""),
     user: CurrentUser = Depends(keeper),
     db: Database = bound(Database),
 ):
@@ -316,6 +339,7 @@ def site_edit(
             enabled=enabled,
             host_site=host_site,
             server_id=_server_id(server_id),
+            group_id=group_id.strip() or None,
         )
     except sites.SiteError as e:
         values = {
@@ -324,6 +348,7 @@ def site_edit(
             "agent": agent,
             "host_site": host_site,
             "server_id": server_id,
+            "group_id": group_id,
         }
         return _form(request, site=site, error=str(e), values=values, status_code=400)
     return RedirectResponse(f"{_base(request)}/sites/{site_id}", status_code=303)

@@ -2,23 +2,7 @@
 {% from "keeper/_site_macros.html" import state_label, bars, pct, ago with context %}
 {% block title %}{{ _("Sites") }} · {{ app.title }}{% endblock %}
 {% macro waiting_label(w) %}{{ w.labels.get(locale) or w.labels.get("en") or w.key }}{% endmacro %}
-{% block admin_content %}
-<div class="row between"><h1>{{ _("Sites") }}</h1><span class="row"><a href="{{ base }}/apps">{{ _("Applications") }}</a> <a href="{{ base }}/packages">{{ _("Packages") }}</a> <a href="{{ base }}/servers">{{ _("Servers") }}</a> <a href="{{ base }}/tokens">{{ _("API tokens") }}</a> <a class="button" href="{{ base }}/sites/new">{{ _("Watch a site") }}</a></span></div>
-<p class="muted">{{ _("The deployed sites the keeper watches, each through its agent: whether it answers and is well, since when, how often these last days.") }}</p>
-{% block sites %}
-<div id="sites" hx-get="{{ base }}/" hx-trigger="every 15s" hx-select="#sites" hx-swap="outerHTML">
-{% if sites %}
-{% set waiting = [] %}{% for s in sites %}{% for w in (s.status or {}).get("attention") or [] %}{% set _ = waiting.append((s, w)) %}{% endfor %}{% endfor %}
-{% if waiting %}
-<section class="keeper-waiting" aria-labelledby="waiting-title">
-  <h2 id="waiting-title">{{ _("Waiting for you") }}</h2>
-  <ul>{% for s, w in waiting %}
-    <li><a href="{{ s.url.rstrip('/') }}{{ w.path }}" rel="noopener" target="_blank"><strong>{{ s.name }}</strong>: {{ w.count }} · {{ waiting_label(w) }}</a>{% if w.age_hours is not none %} <span class="muted">({{ _("the oldest") }} {{ ago(w.age_hours) }})</span>{% endif %}</li>{% endfor %}
-  </ul>
-</section>
-{% endif %}
-<p class="keeper-summary"><span><strong>{{ counts.up }}</strong> {{ _("up") }}</span>{% if counts.warn %}<span><strong>{{ counts.warn }}</strong> {{ _("need care") }}</span>{% endif %}<span><strong>{{ counts.down }}</strong> {{ _("down") }}</span>{% if counts.asleep %}<span><strong>{{ counts.asleep }}</strong> {{ _("asleep") }}</span>{% endif %}{% if counts.paused %}<span><strong>{{ counts.paused }}</strong> {{ _("paused") }}</span>{% endif %}</p>
-<div class="keeper-sites">{% for s in sites %}{% set st = s.status %}
+{% macro site_card(s) %}{% set st = s.status %}
   <article class="keeper-site {{ s.state }}">
     <h2><a href="{{ base }}/sites/{{ s.id }}">{{ s.name }}</a> {{ state_label(s) }}</h2>
     <a class="site-link" href="{{ s.url }}" rel="noopener" target="_blank">{{ s.url }} ↗</a>
@@ -33,8 +17,43 @@
     {% if st.get("attention") %}<ul class="keeper-attention">{% for w in st.attention %}<li><a href="{{ s.url.rstrip('/') }}{{ w.path }}" rel="noopener" target="_blank">{{ w.count }} · {{ waiting_label(w) }}</a></li>{% endfor %}</ul>{% endif %}
     {% if s.token_lost %}<p class="keeper-problem">{{ _("Its token cannot be read (the keeper's key changed): give it again.") }}</p>
     {% elif s.problem %}<p class="keeper-problem">{{ s.problem }}</p>{% endif %}
-  </article>{% endfor %}
-</div>
+  </article>
+{% endmacro %}
+{% block admin_content %}
+<div class="row between"><h1>{{ _("Sites") }}</h1><span class="row"><a href="{{ base }}/apps">{{ _("Applications") }}</a> <a href="{{ base }}/packages">{{ _("Packages") }}</a> <a href="{{ base }}/groups">{{ _("Groups") }}</a> <a href="{{ base }}/servers">{{ _("Servers") }}</a> <a href="{{ base }}/tokens">{{ _("API tokens") }}</a> <a class="button" href="{{ base }}/sites/new">{{ _("Watch a site") }}</a></span></div>
+<p class="muted">{{ _("The deployed sites the keeper watches, each through its agent: whether it answers and is well, since when, how often these last days.") }}</p>
+{% block sites %}
+<div id="sites" hx-get="{{ base }}/" hx-trigger="every 15s" hx-select="#sites" hx-swap="outerHTML">
+{% if sites %}
+{% set waiting = [] %}{% for s in sites %}{% for w in (s.status or {}).get("attention") or [] %}{% set _ = waiting.append((s, w)) %}{% endfor %}{% endfor %}
+{% if waiting %}
+<section class="keeper-waiting" aria-labelledby="waiting-title">
+  <h2 id="waiting-title">{{ _("Waiting for you") }}</h2>
+  <ul>{% for s, w in waiting %}
+    <li><a href="{{ s.url.rstrip('/') }}{{ w.path }}" rel="noopener" target="_blank"><strong>{{ s.name }}</strong>: {{ w.count }} · {{ waiting_label(w) }}</a>{% if w.age_hours is not none %} <span class="muted">({{ _("the oldest") }} {{ ago(w.age_hours) }})</span>{% endif %}</li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+<p class="keeper-summary"><span><strong>{{ counts.up }}</strong> {{ _("up") }}</span>{% if counts.warn %}<span><strong>{{ counts.warn }}</strong> {{ _("need care") }}</span>{% endif %}<span><strong>{{ counts.down }}</strong> {{ _("down") }}</span>{% if counts.asleep %}<span><strong>{{ counts.asleep }}</strong> {{ _("asleep") }}</span>{% endif %}{% if counts.paused %}<span><strong>{{ counts.paused }}</strong> {{ _("paused") }}</span>{% endif %}</p>
+<form method="get" action="{{ base }}/" class="row keeper-find">
+  <input name="q" value="{{ q }}" placeholder="{{ _('Find a site') }}" aria-label="{{ _('Find a site') }}">
+  <label><input type="checkbox" name="problems" value="1"{% if only %} checked{% endif %}> {{ _("only those with a problem") }}</label>
+  <button class="secondary">{{ _("Show") }}</button>{% if q or only %} <a href="{{ base }}/">{{ _("all") }}</a>{% endif %}
+</form>
+{% if grouped %}
+{% if troubled and not (q or only) %}<section class="keeper-troubled" aria-labelledby="troubled-title"><h2 id="troubled-title">{{ _("Down or in need of care") }}</h2>
+<div class="keeper-sites">{% for s in troubled %}{{ site_card(s) }}{% endfor %}</div></section>{% endif %}
+{% for sec in sections if not sec.folded and (sec.sites or sec.counts.values()|sum) %}{% set g = sec.group %}
+<section class="keeper-group{% if g %} depth-{{ [g.depth, 5]|min }}{% endif %}"{% if g %} id="g{{ g.id }}"{% endif %}>
+  <div class="row between"><h2>{% if g %}{{ g.name }}{% else %}{{ _("Other") }}{% endif %}
+    <span class="keeper-group-counts muted">{% if sec.counts.up %}<span class="better">{{ sec.counts.up }} {{ _("up") }}</span>{% endif %}{% if sec.counts.warn %} · {{ sec.counts.warn }} {{ _("need care") }}{% endif %}{% if sec.counts.down %} · <span class="worse">{{ sec.counts.down }} {{ _("down") }}</span>{% endif %}{% if sec.counts.asleep %} · {{ sec.counts.asleep }} {{ _("asleep") }}{% endif %}{% if sec.counts.paused %} · {{ sec.counts.paused }} {{ _("paused") }}{% endif %}</span></h2>
+    {% if g %}<form method="post" action="{{ base }}/groups/{{ g.id }}/fold">{{ csrf_field }}<button class="secondary" aria-expanded="{{ 'false' if g.folded else 'true' }}">{% if g.folded %}{{ _("Unfold") }}{% else %}{{ _("Fold") }}{% endif %}</button></form>{% endif %}</div>
+  {% if not (g and g.folded) and sec.sites %}<div class="keeper-sites">{% for s in sec.sites %}{{ site_card(s) }}{% endfor %}</div>{% endif %}
+</section>{% endfor %}
+{% else %}
+<div class="keeper-sites">{% for s in shown %}{{ site_card(s) }}{% endfor %}</div>
+<p class="muted">{{ _("Many sites? Put them in groups:") }} <a href="{{ base }}/groups">{{ _("Groups") }}</a></p>
+{% endif %}
 {% else %}
 <div class="notice"><p>{{ _("No site watched yet.") }}</p>
 <p class="muted">{{ _("Include the agent module in a site (at /_agent), make its token with `nest agent token APP`, put the line it prints in the site's environment, then watch it here.") }}</p>

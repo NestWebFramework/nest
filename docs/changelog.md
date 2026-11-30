@@ -11,6 +11,10 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **keeper 0.8.0: the sites in groups.** Groups named by the keeper's owner, nested to any depth (Public › Transport), a site in one (its Change page); **Groups** makes, renames, moves (never inside itself), removes (its groups and sites go up a level) and imports an indented text of groups and their sites (matched by name, address or name on the server). **Sites** shows them group by group, each with its counts (its groups' sites too), the troubled ones first and in a strip at the top, a group folded at a click, and a search with "only those with a problem". Its inline styles moved to keeper.css (the CSP refuses them).
+
+- **auth 0.6.1: `nest auth set-password APP EMAIL`**, a forgotten password set anew by whoever runs the site (no current one asked; the account's sessions end). On a server: `sudo nest-site nest SITE auth set-password /src/… you@example.org`.
+
 - **keeper 0.7.0: `GET /api/v1/servers`** (a read token): each server's name, helper's address and Cloudflare tunnel, never a token or a secret, for another keeper that routes through the same tunnels (a game's keeper). A server's tunnel is shown on its Change page and kept when the page is saved (0.6.0 showed it empty).
 
 - **keeper 0.6.0: each server's Cloudflare tunnel on its Change page** (a UUID, checked; the keeper's own server: the setting `host_tunnel`), shown on Servers. A game's worlds (saga-keeper) route their addresses through it. `nest-images` builds `game-keeper` (the keeper with the games' worlds, from nest-saga, into the private sites' repository).

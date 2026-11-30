@@ -53,6 +53,21 @@ class KeeperServer(Base):
     tunnel: Mapped[str] = mapped_column(String(64), default="")
 
 
+class KeeperGroup(Base):
+    """A group of watched sites, named by the keeper's owner, nested to any depth (Public >
+    Transport); a site is in one group or none."""
+
+    __tablename__ = "keeper_group"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    parent_id: Mapped[int | None] = mapped_column(
+        ForeignKey("keeper_group.id", ondelete="SET NULL"), nullable=True
+    )
+    position: Mapped[int] = mapped_column(Integer, default=0)  # among its siblings
+    folded: Mapped[bool] = mapped_column(Boolean, default=False)  # shown folded on Sites
+
+
 class KeeperSite(Base):
     """A deployed application the keeper watches, through its agent."""
 
@@ -80,6 +95,9 @@ class KeeperSite(Base):
     fetched_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # last copy
     fetch_problem: Mapped[str] = mapped_column(String(500), default="")
     asleep: Mapped[bool] = mapped_column(Boolean, default=False)  # unreachable, on a server that sleeps
+    group_id: Mapped[int | None] = mapped_column(
+        ForeignKey("keeper_group.id", ondelete="SET NULL"), nullable=True
+    )
 
 
 class KeeperCheck(Base):

@@ -237,6 +237,7 @@ class Site:
     fetched_at: datetime | None = None  # when its backups were last copied to the keeper
     fetch_problem: str = ""
     asleep: bool = False  # not answering, on a server that sleeps when idle: not a fault
+    group_id: int | None = None  # its group (keeper_group), or none
 
     @property
     def state(self) -> str:
@@ -275,6 +276,7 @@ def _site(row: KeeperSite, secret: str) -> Site:
         fetched_at=row.fetched_at,
         fetch_problem=row.fetch_problem or "",
         asleep=bool(row.asleep) and not row.up,
+        group_id=row.group_id,
     )
 
 
@@ -325,6 +327,7 @@ def add(
     host_site: str = "",
     kind: str = "agent",
     server_id: int | None = None,
+    group_id: int | None = None,
 ) -> int:
     name, url, agent = _clean(name, url, agent, kind)
     token = _clean_token(token, kind, required=True)
@@ -339,6 +342,7 @@ def add(
             status="",
             host_site=clean_host_site(host_site),
             server_id=server_id,
+            group_id=_group(s, group_id),
         )
         s.add(row)
         s.flush()
@@ -357,6 +361,7 @@ def edit(
     enabled: bool,
     host_site: str = "",
     server_id: int | None = None,
+    group_id: Any = ...,  # ...: left as it is
 ) -> None:
     with db.session() as s:
         row = s.get(KeeperSite, site_id)
@@ -375,8 +380,20 @@ def edit(
         _check_server(s, server_id)
         row.name, row.url, row.agent, row.enabled = name, url, agent, enabled
         row.host_site, row.server_id = host_site, server_id
+        if group_id is not ...:
+            row.group_id = _group(s, group_id)
         if token:
             row.token, row.scope = seal(secret, token), ""
+
+
+def _group(s: Any, group_id: Any) -> int | None:
+    from nest_keeper.models import KeeperGroup  # noqa: PLC0415
+
+    if group_id in (None, ""):
+        return None
+    if s.get(KeeperGroup, int(group_id)) is None:
+        raise SiteError("no such group")
+    return int(group_id)
 
 
 def _check_server(s: Any, server_id: int | None) -> None:

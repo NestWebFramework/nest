@@ -393,5 +393,5 @@ def _watch(host: ModuleHost) -> None:
             await asyncio.sleep(seconds)
 
 
-from nest_keeper import copies, dashboard, servers_pages, sites  # noqa: E402,F401 - its pages
+from nest_keeper import copies, dashboard, groups_pages, servers_pages, sites  # noqa: E402,F401 - its pages
 from nest_keeper.rest import api  # noqa: E402 - after applications and probed, which it uses

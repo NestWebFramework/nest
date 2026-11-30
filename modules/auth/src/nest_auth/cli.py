@@ -1,6 +1,7 @@
 """``nest auth``: accounts from the command line.
 
 nest auth create-user APP EMAIL [--name NAME] [--role admin] [--password-stdin]
+nest auth set-password APP EMAIL [--password-stdin]      a forgotten password set anew (its sessions end)
 nest auth sign-out-everywhere APP EMAIL
 """
 
@@ -49,6 +50,26 @@ def _create(args: argparse.Namespace) -> int:
     return 0
 
 
+def _set_password(args: argparse.Namespace) -> int:
+    from nest_auth.sessions import AccountError, reset_password
+
+    nest, db = _db(args.app)
+    if args.password_stdin:
+        password = sys.stdin.readline().rstrip("\n")
+    else:
+        password = getpass.getpass("New password: ")
+        if getpass.getpass("Again: ") != password:
+            print("✗ the passwords differ")
+            return 1
+    try:
+        user = reset_password(db, args.email, password, min_length=int(nest.settings.get("auth.min_password_length")))
+    except AccountError as e:
+        print(f"✗ {e}")
+        return 1
+    print(f"✓ {user.email}: a new password; its sessions have ended")
+    return 0
+
+
 def _sign_out(args: argparse.Namespace) -> int:
     from nest_auth.models import User
     from nest_auth.sessions import close_all_sessions, normalize_email
@@ -76,6 +97,11 @@ def register(sub: Any) -> None:
     p.add_argument("--password-stdin", action="store_true", help="read the password from stdin")
     p.set_defaults(func=_create)
 
+    p = actions.add_parser("set-password", help="set an account's password (a forgotten one)")
+    p.add_argument("app")
+    p.add_argument("email")
+    p.add_argument("--password-stdin", action="store_true", help="read the password from stdin")
+    p.set_defaults(func=_set_password)
     p = actions.add_parser("sign-out-everywhere", help="end every session of an account")
     p.add_argument("app")
     p.add_argument("email")

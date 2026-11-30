@@ -374,3 +374,20 @@ def test_behind_a_proxy_the_sites_own_origin_is_accepted_and_others_refused(site
             follow_redirects=False,
         )
         assert fwd.status_code == 303
+
+
+def test_a_forgotten_password_is_set_anew_from_the_command_line(site, tmp_path):
+    from nest_auth.sessions import AccountError, reset_password
+
+    with client_for(site, tmp_path / "ws") as c:
+        register(c)
+        db = c.app.state.nest.bindings.get("nest.db")
+        with pytest.raises(AccountError):
+            reset_password(db, "ana@example.ro", "short")
+        with pytest.raises(AccountError):
+            reset_password(db, "nobody@example.ro", "a long new password here")
+        reset_password(db, "ANA@example.ro", "a long new password here")
+        assert c.get("/private/admin", follow_redirects=False).status_code != 200  # its sessions ended
+        r = post(c, "/auth/login", email="ana@example.ro", password="a long new password here")
+        assert r.status_code == 303
+        assert post(c, "/auth/login", email="ana@example.ro", password=PASSWORD).status_code != 303

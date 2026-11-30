@@ -279,6 +279,25 @@ def change_password(db: Any, user_id: int, current: str, new: str, *, min_length
         user.password_hash = hash_password(new)
 
 
+def reset_password(db: Any, email: str, new: str, *, min_length: int = 10) -> CurrentUser:
+    """An account's password set by whoever runs the site (the command line): no current one
+    asked, every session of the account ended."""
+    if len(new) < min_length:
+        raise AccountError("A password has at least {n} characters.", n=min_length)
+    if len(new) > MAX_PASSWORD:
+        raise AccountError("That password is too long.")
+    with db.session() as s, s.begin():
+        user = s.scalar(select(User).where(User.email == normalize_email(email)))
+        if user is None:
+            raise AccountError("No such account.")
+        if why := weak(new, user.email or ""):
+            raise AccountError(why)
+        user.password_hash = hash_password(new)
+        user_id, found = user.id, _current(user)
+    close_all_sessions(db, user_id)
+    return found
+
+
 def users_by_ids(db: Any, ids: list[int]) -> dict[int, CurrentUser]:
     """Members by id, for modules that show who wrote what."""
     if not ids:

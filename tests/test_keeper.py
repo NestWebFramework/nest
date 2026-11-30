@@ -261,3 +261,55 @@ def test_a_server_s_tunnel_is_kept_shown_and_kept_on_saving(tmp_path):
         host.edit_server(db, seal, sid, name="Server 2", url="https://host.example.org",
                          tunnel=host.server(db, seal, sid).tunnel)
         assert host.server(db, seal, sid).tunnel == "7a1e2b3c-4d5e-4f60-8a9b-0c1d2e3f4a5b"
+
+
+def test_sites_are_grouped_nested_and_imported(tmp_path):
+    from nest_keeper import groups, sites
+
+    app = make_keeper(tmp_path)
+    db = app.state.nest.bindings.get("nest.db")
+    with TestClient(app) as c:
+        seal = app.state.nest.module_state["keeper"]["seal"]
+        ids = {n: sites.add(db, seal, name=n, url=u, kind="web") for n, u in (
+            ("Gări", "https://gari.ro"), ("Transportul", "https://transportul.ro"),
+            ("nest-lab", "https://ai.example.org"), ("Morlaca", "https://morlaca.ro"))}
+        got = groups.import_text(db, """
+Public
+  Transport: gari.ro, Transportul
+  Regional: morlaca
+Internal
+\tInfrastructure: nest-lab, nowhere.example
+""")
+        assert got["made"] == 5 and sorted(got["placed"]) == ["Gări", "Morlaca", "Transportul", "nest-lab"]
+        assert got["missing"] == ["nowhere.example"]
+        tree = groups.tree(db)
+        assert [(g.path, g.depth) for g in tree] == [
+            ("Public", 0), ("Public › Transport", 1), ("Public › Regional", 1),
+            ("Internal", 0), ("Internal › Infrastructure", 1)]
+        again = groups.import_text(db, "Public\n  Transport: gari")
+        assert again["made"] == 0  # the groups already there are reused
+        by = {g.path: g for g in tree}
+        import pytest
+
+        with pytest.raises(sites.SiteError):  # never inside one of its own
+            groups.edit(db, by["Public"].id, name="Public", parent_id=by["Public › Transport"].id)
+        secs = groups.sections(tree, sites.listing(db, seal))
+        public = next(s for s in secs if s.group and s.group.name == "Public")
+        assert sum(public.counts.values()) == 3 and public.sites == []  # its groups' sites counted
+        groups.remove(db, by["Public › Transport"].id)
+        assert {s.name: s.group_id for s in sites.listing(db, seal)}["Gări"] == by["Public"].id  # up a level
+        create_user(db, "root@example.ro", "correct horse battery", roles=("admin",))
+        c.get("/healthz")
+        c.post("/cont/login", data={"csrf_token": c.cookies["nest_csrf"], "email": "root@example.ro",
+                                    "password": "correct horse battery"})
+        page = c.get("/admin/keeper/").text
+        assert page.index("Public") < page.index("Gări") < page.index("Internal") < page.index("nest-lab")
+        assert "Morlaca" not in c.get("/admin/keeper/?q=gari").text  # found by its address
+        groups.fold(db, by["Internal"].id)
+        assert "nest-lab" not in c.get("/admin/keeper/").text.split("Internal", 1)[1]  # folded: its sites hidden
+        h = {"X-CSRF-Token": c.cookies["nest_csrf"]}
+        c.post(f"/admin/keeper/sites/{ids['Morlaca']}/edit", headers=h,
+               data={"name": "Morlaca", "url": "https://morlaca.ro", "agent": "https://morlaca.ro",
+                     "enabled": "true", "group_id": str(by["Internal › Infrastructure"].id)})
+        assert {s.name: s.group_id for s in sites.listing(db, seal)}["Morlaca"] == by["Internal › Infrastructure"].id
+        assert "Infrastructure" in c.get("/admin/keeper/groups").text
