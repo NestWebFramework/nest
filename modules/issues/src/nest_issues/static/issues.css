@@ -1,0 +1,13 @@
+.issues-trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+.issues-kinds { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; border: 0; padding: 0; }
+.issues-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.issues-list { list-style: none; padding: 0; display: grid; gap: .5rem; }
+.issues-item { display: grid; gap: .15rem; }
+.issues-item.unseen > a { font-weight: 700; }
+.issues-status { font-size: .9em; }
+.issues-status.s-fixed { color: var(--success, #2e7d32); }
+.issues-note.staff { border-left: 3px solid var(--accent, currentColor); }
+.issues-note.internal { opacity: .8; border-left-style: dashed; }
+.issues-context { max-height: 24rem; overflow: auto; font-size: .85em; white-space: pre-wrap; overflow-wrap: anywhere; }
+.issues-shot { max-width: 100%; height: auto; border: 1px solid var(--line, #ccc); }
+.issues-error summary { cursor: pointer; overflow-wrap: anywhere; }

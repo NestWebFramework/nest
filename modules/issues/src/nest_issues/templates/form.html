@@ -1,0 +1,25 @@
+{% extends "layout.html" %}
+{#- A report: what it is, what happened, a screenshot if wanted; the context the page sent,
+    kept in a hidden field and named (what is attached), never shown in full here. -#}
+{% block title %}{{ _("Report a problem") }} · {{ app.title }}{% endblock %}
+{% block content %}
+<section class="issues-page stack">
+  <h1>{{ _("Report a problem") }}</h1>
+  {% if intro %}<p class="lead">{{ _(intro) }}</p>{% endif %}
+  {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="{{ action }}" class="stack issues-form"{% if screenshot %} enctype="multipart/form-data"{% endif %}>{{ csrf_field }}
+    <input type="hidden" name="stamp" value="{{ stamp }}">
+    <input type="hidden" name="context" value="{{ context }}">
+    <input type="hidden" name="page" value="{{ page }}">
+    <div class="issues-trap" aria-hidden="true"><label>{{ _("Leave this empty") }}<input name="website" tabindex="-1" autocomplete="off"></label></div>
+    {% if kinds %}<fieldset class="issues-kinds"><legend>{{ _("What is it?") }}</legend>
+      {% for key, label in kinds %}<label><input type="radio" name="kind" value="{{ key }}"{% if values.get("kind", kinds[0][0]) == key %} checked{% endif %}> {{ _(label) }}</label>{% endfor %}
+    </fieldset>{% endif %}
+    <label class="field">{{ _("What happened") }}<textarea name="body" rows="7" required minlength="10" maxlength="{{ max_length }}" placeholder="{{ _('What you did, what you expected, what happened instead.') }}">{{ values.get('body', '') }}</textarea></label>
+    {% if screenshot %}<label class="field">{{ _("A screenshot") }} <span class="muted">({{ _("optional") }}, {{ _("JPEG, PNG or WebP, at most {mb} MB").format(mb=screenshot_mb) }})</span>
+      <input type="file" name="screenshot" accept="image/jpeg,image/png,image/webp"></label>{% endif %}
+    {% if context_keys %}<p class="muted issues-attached">{{ _("Attached, to help us find it:") }} {{ context_keys | join(", ") }}</p>{% endif %}
+    <p class="row"><button>{{ _("Send") }}</button> <a href="{{ mine }}">{{ _("My reports") }}</a></p>
+  </form>
+</section>
+{% endblock %}

@@ -42,6 +42,8 @@
 #   nest-site retire SITE            stopped for good: a last backup, its .conf and .env moved to
 #                                    retired/ in ETC; its data folder kept (archives in it)
 #   nest-site releases REPO          the tags of REPO's images here (nest-images build, or pulled)
+#   nest-site issues-token SITE HASH the hash of the keeper's token for its issues (sha256:…) set
+#                                    in its .env, the site restarted (the keeper reads its reports)
 #   nest-site account SITE EMAIL [ROLE]
 #                                    an account in it (a game master, an admin: ROLE, admin by
 #                                    default) with a password made here, said once
@@ -276,6 +278,21 @@ case $CMD in
     mv "$CONF" "$ETC/retired/$SITE.conf"
     [[ -f $ENVF ]] && mv "$ENVF" "$ETC/retired/$SITE.env"
     say "$SITE retired: its conf in $ETC/retired/, its data kept in $DATA"
+    ;;
+  issues-token)
+    kept=${1:-}
+    [[ $kept =~ ^sha256:[0-9a-f]{64}$ ]] || die "issues-token: a token's hash, sha256: and 64 hex digits"
+    app_name=$(docker run --rm --entrypoint cat "nest-$SITE:current" /src/release.json 2>/dev/null \
+      | python3 -c 'import json,sys; print(json.load(sys.stdin).get("application",""))') || app_name=""
+    [[ -n $app_name ]] || die "issues-token: cannot tell the application of nest-$SITE:current (no /src/release.json)"
+    key="NEST_$(echo "$app_name" | tr -c 'A-Za-z0-9\n' '_' | tr 'a-z' 'A-Z')__ISSUES__KEEPER_TOKEN_HASH"
+    touch "$ENVF"
+    grep -v "^$key=" "$ENVF" >"$ENVF.new" || true
+    echo "$key=$kept" >>"$ENVF.new"
+    chmod --reference="$ENVF" "$ENVF.new" 2>/dev/null || chmod 600 "$ENVF.new"
+    mv "$ENVF.new" "$ENVF"
+    say "$key set in $ENVF"
+    "$0" restart "$SITE"
     ;;
   account)
     email=${1:-}; role=${2:-admin}

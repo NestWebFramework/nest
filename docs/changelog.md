@@ -11,6 +11,14 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **`nest-site issues-token SITE HASH`, nest-host's `issues-token` action:** the hash of a keeper's token for a site's issues set in its `.env` (only `sha256:` and 64 hex digits; the key named after the site's application), the site restarted. On by default; a server whose `ALLOW` is set names it there.
+
+- **`nest-site issues-token SITE HASH`, nest-host's `issues-token` action:** the hash of a keeper's token for a site's issues set in its `.env` (only `sha256:` and 64 hex digits; the key named after the site's application), the site restarted. On by default; a server whose `ALLOW` is set names it there.
+
+- **issues 0.1.0, a new module: members report what is wrong from where they are.** A signed-in member writes what happened (a bug, an idea, something else), with one screenshot if wanted; the page attaches its context (`?ctx=`: the version, the screen, the last errors) and the member sees their reports, the answers and when one is fixed. The server's errors (from its log) and the pages' (posted by their scripts) are caught and grouped by where they happen; one marked fixed and seen again opens again. The admins answer in the panel; the keeper reads and answers many sites through `<route>/_keeper/v1`, to a token whose hash the site keeps (`nest issues token`). Contact's defences against robots.
+
+- **issues 0.1.0, a new module: members report what is wrong from where they are.** A signed-in member writes what happened (a bug, an idea, something else), with one screenshot if wanted; the page attaches its context (`?ctx=`: the version, the screen, the last errors) and the member sees their reports, the answers and when one is fixed. The server's errors (from its log) and the pages' (posted by their scripts) are caught and grouped by where they happen; one marked fixed and seen again opens again. The admins answer in the panel; the keeper reads and answers many sites through `<route>/_keeper/v1`, to a token whose hash the site keeps (`nest issues token`). Contact's defences against robots.
+
 - **`nest-site upgrade` takes its backup with the image the site runs** (a world's retag onto a release with new migrations failed: the backup ran with the new image, which refuses a database its migrations have not reached; `current` had already been moved). `nest-images` builds `nest-storage` (server 2's storage, its own repository).
 
 - **nest.ai 0.1.1:** `wait` exported, the job awaited, as the helpers do, for tools that send a job and wait for it themselves.

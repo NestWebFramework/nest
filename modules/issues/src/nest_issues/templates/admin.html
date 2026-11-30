@@ -1,0 +1,18 @@
+{% extends "admin/layout.html" %}
+{% block title %}{{ _("Issues") }} · {{ app.title }}{% endblock %}
+{% block admin_content %}
+<h1>{{ _("Issues") }}</h1>
+<p class="muted">{{ _("Members' reports, with the context their page sent, and the errors caught. Opening a new report marks it seen.") }}</p>
+{% include "issues/_admin_nav.html" %}
+<div class="table-wrap"><table>
+  <thead><tr><th>#</th><th>{{ _("When") }}</th><th>{{ _("From") }}</th><th>{{ _("What") }}</th><th>{{ _("Report") }}</th><th>{{ _("Version") }}</th></tr></thead>
+  <tbody>{% for r in issues %}<tr>
+    <td>{{ r.id }}</td>
+    <td class="muted">{{ r.created_at.strftime("%d.%m.%Y %H:%M") }}</td>
+    <td>{{ r.user_name or "—" }}</td>
+    <td>{{ _(kinds.get(r.kind, r.kind)) }}{% if r.github %} · <a href="{{ r.github }}" target="_blank" rel="noopener">GitHub</a>{% endif %}</td>
+    <td><a href="{{ action }}/{{ r.id }}">{{ r.body[:140] }}{% if r.body|length > 140 %}…{% endif %}</a></td>
+    <td class="muted">{{ r.version or "—" }}</td>
+  </tr>{% else %}<tr><td colspan="6" class="muted">{{ _("No report.") }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endblock %}

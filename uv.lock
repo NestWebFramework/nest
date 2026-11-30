@@ -30,6 +30,7 @@ members = [
     "nest-gallery",
     "nest-geo",
     "nest-htmx",
+    "nest-issues",
     "nest-keeper",
     "nest-keys",
     "nest-maps",
@@ -940,6 +941,23 @@ dependencies = [
 requires-dist = [{ name = "nest-core", editable = "packages/nest-core" }]
 
 [[package]]
+name = "nest-issues"
+version = "0.1.0"
+source = { editable = "modules/issues" }
+dependencies = [
+    { name = "nest-auth" },
+    { name = "nest-core" },
+    { name = "nest-db" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "nest-auth", editable = "modules/auth" },
+    { name = "nest-core", editable = "packages/nest-core" },
+    { name = "nest-db", editable = "interfaces/db" },
+]
+
+[[package]]
 name = "nest-keeper"
 version = "0.4.0"
 source = { editable = "modules/keeper" }
@@ -1305,6 +1323,7 @@ dependencies = [
     { name = "nest-gallery" },
     { name = "nest-geo" },
     { name = "nest-htmx" },
+    { name = "nest-issues" },
     { name = "nest-keeper" },
     { name = "nest-keys" },
     { name = "nest-maps" },
@@ -1361,6 +1380,7 @@ requires-dist = [
     { name = "nest-gallery", editable = "modules/gallery" },
     { name = "nest-geo", editable = "modules/geo" },
     { name = "nest-htmx", editable = "modules/htmx" },
+    { name = "nest-issues", editable = "modules/issues" },
     { name = "nest-keeper", editable = "modules/keeper" },
     { name = "nest-keys", editable = "modules/keys" },
     { name = "nest-maps", editable = "modules/maps" },

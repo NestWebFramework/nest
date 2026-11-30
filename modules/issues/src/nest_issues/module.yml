@@ -1,0 +1,120 @@
+#
+# issues — members say what is wrong, from where they are; errors nobody reports are caught.
+#
+# A signed-in member writes what went wrong (a bug, an idea, something else) and may add one
+# screenshot; the page that sends them attaches its context (?ctx=: the version, the screen,
+# the last errors of the page, whatever the site knows), kept as JSON for the admins. The
+# member sees their own reports, their status and the answers, and may add to them. Errors:
+# the server's (a log handler at ERROR with the exception) and the pages' (a small JSON
+# endpoint their scripts post to), grouped by where they happen, counted, with a few samples;
+# one marked fixed and seen again opens again.
+#
+# The admins answer and set statuses in the admin panel, or the keeper does, from many sites
+# at once, through <route>/_keeper/v1 (a bearer token; the site keeps only its SHA-256, in
+# keeper_token_hash; cookies are not read): reports and error groups changed since a time,
+# an answer, a status, a GitHub issue linked. Robots meet contact's defences: a honeypot, a
+# minimum time, limits per account and per address (kept as a keyed hash), on links and length.
+#
+module:
+  name: issues
+  id: nest.module.issues
+  type: module
+  title: Issues
+  version: 0.1.0
+  description: Members report what is wrong from inside a site or game, with its context attached; errors nobody reports are caught; the keeper triages them.
+  license: MIT
+  created: "2026-11-30"
+  category: community
+  fits: [site, any]
+# the nest-core versions it works with (a registry refuses a package without)
+nest: ">=0.4,<1"
+
+main: nest_issues
+styles: [issues.css]
+
+provides:
+  import: nest_issues
+  exports: []
+
+requires:
+  interfaces: [nest.db]
+
+deps:
+  db: ">=0.2,<1"
+  auth: ">=0.2,<1"
+
+db:
+  migrations: migrations
+  metadata: "nest_issues.models:Base"
+
+settings:
+  kinds:
+    type: str
+    default: "bug = Something does not work; idea = An idea; other = Something else"
+    description: "What a report may be, as key = Label; separated by ;. Labels in English, translated by the site's locales."
+  intro:
+    type: str
+    default: "Tell us what went wrong: what you did, what you expected, what happened instead."
+    description: "The words above the form, in English for the site's locales to translate."
+  min_seconds:
+    type: float
+    default: 2
+    description: A form sent back sooner than this after it was shown is refused (a robot).
+  per_hour:
+    type: int
+    default: 6
+    description: Reports a member may send in an hour (and as many from one address).
+  max_length:
+    type: int
+    default: 4000
+    description: Characters a report or an answer may hold.
+  max_links:
+    type: int
+    default: 5
+    description: Links a report may hold; more, and it is refused.
+  context_max:
+    type: int
+    default: 8000
+    description: Characters of context (JSON) a page may attach to a report; more is cut.
+  screenshot:
+    type: bool
+    default: true
+    description: A member may add one screenshot to a report (only when the site keeps files, nest.storage, and has the media module, which cleans it).
+  screenshot_max_mb:
+    type: int
+    default: 5
+    description: The largest screenshot, in MB.
+  client_errors_per_minute:
+    type: int
+    default: 10
+    description: The pages' errors taken from one address in a minute; more are dropped.
+  keep_days:
+    type: int
+    default: 365
+    description: Reports older than this are deleted (they hold what members wrote), their screenshots with them.
+  errors_keep_days:
+    type: int
+    default: 90
+    description: Error groups not seen for this long are deleted.
+  keeper_token_hash:
+    type: str
+    default: ""
+    description: "The SHA-256 of the keeper's token for <route>/_keeper/v1 (sha256:…, from `nest issues token`; only the hash: the keeper keeps the token); empty, that API is closed. Set in the environment."
+
+locales:
+  - {locale: ro, file: locales/ro.json}
+  - {locale: en, file: locales/en.json}
+
+docs:
+  title: Issues
+  section: modules
+
+admin:
+  group: community
+  title: Issues
+  order: 23
+  role: admin
+  description: Members' reports and the errors caught, the new first.
+
+offers:
+  menu: {title: "Report a problem", path: "/nou"}

@@ -1,0 +1,34 @@
+{% extends "admin/layout.html" %}
+{% block title %}#{{ r.id }} · {{ _("Issues") }} · {{ app.title }}{% endblock %}
+{% block admin_content %}
+<p><a href="{{ action }}/">← {{ _("Issues") }}</a></p>
+<h1>#{{ r.id }} · {{ _(kinds.get(r.kind, r.kind)) }}</h1>
+<dl class="stats">
+  <div><dt>{{ _("When") }}</dt><dd>{{ r.created_at.strftime("%d.%m.%Y %H:%M") }}</dd></div>
+  <div><dt>{{ _("From") }}</dt><dd>{{ r.user_name or "—" }}{% if r.user_id %} <span class="muted">(#{{ r.user_id }})</span>{% endif %}</dd></div>
+  <div><dt>{{ _("Version") }}</dt><dd>{{ r.version or "—" }}</dd></div>
+  <div><dt>{{ _("Status") }}</dt><dd>{% include "issues/_status.html" %}{% if r.duplicate_of %} <a href="{{ action }}/{{ r.duplicate_of }}">#{{ r.duplicate_of }}</a>{% endif %}</dd></div>
+  {% if r.page %}<div><dt>{{ _("Page") }}</dt><dd>{{ r.page }}</dd></div>{% endif %}
+  {% if r.github %}<div><dt>GitHub</dt><dd><a href="{{ r.github }}" target="_blank" rel="noopener">{{ r.github }}</a></dd></div>{% endif %}
+</dl>
+<div class="card issues-body">{{ r.body }}</div>
+{% if r.screenshot_key %}<p><a href="{{ action }}/{{ r.id }}/screenshot" target="_blank" rel="noopener"><img class="issues-shot" src="{{ action }}/{{ r.id }}/screenshot" alt="{{ _('The screenshot') }}" loading="lazy"></a></p>{% endif %}
+<details open><summary>{{ _("Context") }}</summary><pre class="issues-context">{{ context }}</pre></details>
+{% for n in notes %}<div class="card issues-note{% if n.staff %} staff{% endif %}{% if n.internal %} internal{% endif %}">
+  <p class="muted">{% if n.internal %}{{ _("Internal note") }}{% elif n.staff %}{{ _("Answer") }}{% else %}{{ _("The writer added") }}{% endif %} · {{ n.name }} · {{ n.created_at.strftime("%d.%m.%Y %H:%M") }}</p>
+  <div class="issues-body">{{ n.body }}</div></div>{% endfor %}
+{% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
+<form method="post" action="{{ action }}/{{ r.id }}" class="stack">{{ csrf_field }}
+  <label class="field">{{ _("Answer the writer, or note for the admins") }}<textarea name="body" rows="4"></textarea></label>
+  <p class="row"><button name="do" value="answer">{{ _("Answer") }}</button> <button class="secondary" name="do" value="note">{{ _("Internal note") }}</button></p>
+</form>
+<form method="post" action="{{ action }}/{{ r.id }}" class="stack">{{ csrf_field }}
+  <div class="row">
+    <label class="field">{{ _("Status") }}<select name="status">{% for s in statuses %}<option value="{{ s }}"{% if s == r.status %} selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+    <label class="field">{{ _("Fixed in (version)") }}<input name="fixed_in" value="{{ r.fixed_in }}" maxlength="80"></label>
+    <label class="field">{{ _("Duplicate of #") }}<input name="duplicate_of" value="{{ r.duplicate_of or '' }}" inputmode="numeric"></label>
+    <label class="field">{{ _("GitHub issue") }}<input name="github" value="{{ r.github }}" maxlength="300"></label>
+  </div>
+  <p class="row"><button name="do" value="change">{{ _("Save") }}</button> <button class="danger" name="do" value="delete">{{ _("Delete") }}</button></p>
+</form>
+{% endblock %}

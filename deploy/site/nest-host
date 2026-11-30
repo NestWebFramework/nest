@@ -27,6 +27,8 @@ nest-site runs, when the keeper asks with its token:
                                        "simulation": true?} -> 202
     POST /v1/sites/SITE/account        an account in it, its password said once in the job's
                                        output (only if ALLOW names account): {"email", "role"}
+    POST /v1/sites/SITE/issues-token   the hash of the keeper's token for the site's issues set
+                                       in its .env, the site restarted: {"hash": "sha256:…"}
     POST /v1/sites/SITE/retire         stopped for good, its conf put away, its data kept
                                        (only if ALLOW names retire) -> 202
     POST /v1/sites                     a new instance on a release, started (only if ALLOW
@@ -92,13 +94,14 @@ STATE = os.environ.get("NEST_STATE", "/var/lib/nest-site")
 NEST_SITE = os.environ.get("NEST_SITE", "/usr/local/bin/nest-site")
 ACTIONS = (
     "restart", "start", "stop", "backup", "upgrade", "rollback", "retag",
-    "restore", "clone", "account", "retire", "create",
+    "restore", "clone", "account", "retire", "create", "issues-token",
 )
 # what replaces a site's data, makes an account, ends a site or makes one: only when ALLOW names it
 DEFAULT_ALLOW = tuple(a for a in ACTIONS if a not in ("restore", "clone", "account", "retire", "create"))
 EMAIL = re.compile(r"^[^@\s/]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,}$")
 ROLE = re.compile(r"^[a-z][a-z_-]{0,30}$")
 REPO = re.compile(r"^[a-z0-9][a-z0-9._/-]{0,127}$")
+KEPT_HASH = re.compile(r"^sha256:[0-9a-f]{64}$")  # what a site keeps of a keeper's token
 TAG = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")  # a release's tag (voievodate-0.80.0)
 SITE_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 ARCHIVE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,100}-\d{8}-\d{6}\.tar\.gz$")
@@ -657,6 +660,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not (isinstance(role, str) and ROLE.match(role)):
                 return self.reply(400, {"error": "a role is a word (admin, gamemaster, editor)"})
             extra = [email, role]
+        elif action == "issues-token":
+            kept = self.body().get("hash")
+            if not (isinstance(kept, str) and KEPT_HASH.match(kept)):
+                return self.reply(400, {"error": "a token's hash: sha256: and 64 hex digits"})
+            extra = [kept]
         job, running = self.jobs.start(site, action, who, restore, extra, also)
         if job is None:
             return self.reply(409, {"error": f"{site} has a job running", "job": running})

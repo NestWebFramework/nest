@@ -1,0 +1,580 @@
+"""Members' reports (their pages), the pages' errors, the admin's panel, the keeper's API."""
+
+from __future__ import annotations
+
+import json
+import os
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import JSONResponse, RedirectResponse, Response
+from nest_auth import CurrentUser, require_role, require_user
+from nest_db import Database
+from starlette.concurrency import run_in_threadpool
+
+from nest import admin_url, bound, render, translator
+from nest.host import module_state
+from nest_issues import screenshots, service, tokens
+from nest_issues.models import ERROR_STATUSES, STATUSES
+from nest_issues.service import IssueError
+
+router = APIRouter()
+keeper = APIRouter()  # the keeper's API, at <route>/_keeper/v1, to a bearer token
+admin = APIRouter()  # the admin panel mounts it at <admin route>/issues
+reader = require_role("admin")
+
+
+def _state(request: Request) -> dict[str, Any]:
+    return module_state(request, "issues")
+
+
+def _int(settings: Any, key: str, default: int) -> int:
+    try:
+        return int(settings.get(key) or default)
+    except (TypeError, ValueError):
+        return default
+
+
+def _said(t: Any, e: IssueError) -> str:
+    return t(e.message).format(**e.params) if e.params else t(e.message)
+
+
+def _shots_on(state: dict[str, Any]) -> bool:
+    return bool(state["settings"].get("screenshot", True)) and screenshots.available(
+        state.get("storage")
+    )
+
+
+def _running(state: dict[str, Any]) -> dict[str, str]:
+    """The application's version and its build (NEST_REVISION, baked into the image)."""
+    out = {"version": str(state.get("version") or "")}
+    if os.environ.get("NEST_REVISION"):
+        out["revision"] = os.environ["NEST_REVISION"][:80]
+    return {k: v for k, v in out.items() if v}
+
+
+def _address(request: Request) -> str:
+    return service.address_hash(
+        request.app.state.nest.secret, request.client.host if request.client else ""
+    )
+
+
+# --- a member's reports --------------------------------------------------------------------
+
+
+def _form(
+    request: Request,
+    *,
+    error: str = "",
+    values: dict[str, str] | None = None,
+    status_code: int = 200,
+):
+    state = _state(request)
+    settings = state["settings"]
+    values = values or {}
+    raw = values.get("context") if "context" in values else request.query_params.get("ctx", "")
+    context = service.context_of(raw, _int(settings, "context_max", 8000))
+    page = service.page_path(
+        values.get("page") or request.query_params.get("pagina") or context.get("page")
+    )
+    return render(
+        request,
+        "issues/form.html",
+        status_code=status_code,
+        intro=str(settings.get("intro") or ""),
+        kinds=service.kinds(settings.get("kinds")),
+        stamp=service.stamp(request.app.state.nest.secret),
+        context=json.dumps(context, ensure_ascii=False) if context else "",
+        context_keys=list(context)[:12],
+        page=page,
+        values=values,
+        error=error,
+        action=state["base"] + "/nou",
+        mine=state["base"] + "/",
+        max_length=_int(settings, "max_length", 4000),
+        screenshot=_shots_on(state),
+        screenshot_mb=_int(settings, "screenshot_max_mb", 5),
+    )
+
+
+@router.get("/nou")
+def form(request: Request, user: CurrentUser = Depends(require_user)):
+    return _form(request)
+
+
+@router.post("/nou")
+async def send(
+    request: Request, user: CurrentUser = Depends(require_user), db: Database = bound(Database)
+):
+    nest = request.app.state.nest
+    state = _state(request)
+    settings = state["settings"]
+    t = translator(request)
+    form = await request.form()
+    values = {k: str(form.get(k, "")) for k in ("kind", "body", "context", "page")}
+    if str(form.get("website", "")):  # the honeypot: people cannot see it, robots fill it
+        return RedirectResponse(state["base"] + "/", status_code=303)
+    age = service.stamp_age(nest.secret, str(form.get("stamp", "")))
+    if age is None or age < float(settings.get("min_seconds") or 0) or age > 86400:
+        return _form(
+            request,
+            error=t("That was quick. Please send it again."),
+            values=values,
+            status_code=400,
+        )
+    shot = form.get("screenshot")
+    has_shot = bool(getattr(shot, "filename", "")) and hasattr(shot, "read")
+    prepared: tuple[bytes, str] | None = None
+    try:
+        if has_shot:
+            if not _shots_on(state):
+                raise IssueError("This form takes no screenshot.")
+            max_bytes = _int(settings, "screenshot_max_mb", 5) * 2**20
+            data = await shot.read(max_bytes + 1)
+            prepared = await run_in_threadpool(screenshots.prepare, data, max_bytes)
+        context = service.context_of(values["context"], _int(settings, "context_max", 8000))
+        context.update(
+            _running(state)
+        )  # what runs, as the server knows it, over what the page said
+        issue_id = await run_in_threadpool(
+            lambda: service.add(
+                db,
+                kind=values["kind"],
+                body=values["body"],
+                context=context,
+                page=values["page"],
+                user_id=user.id,
+                user_name=str(context.get("character") or user.label or ""),
+                address=_address(request),
+                allowed_kinds=[k for k, _ in service.kinds(settings.get("kinds"))],
+                max_length=_int(settings, "max_length", 4000),
+                max_links=_int(settings, "max_links", 5),
+                per_hour=_int(settings, "per_hour", 6),
+            )
+        )
+    except IssueError as e:
+        return _form(request, error=_said(t, e), values=values, status_code=400)
+    if prepared is not None:
+        key = await run_in_threadpool(screenshots.store, state["storage"], issue_id, *prepared)
+        await run_in_threadpool(_keep_shot, db, issue_id, key, prepared[1])
+    await run_in_threadpool(
+        service.forget_old,
+        db,
+        _int(settings, "keep_days", 365),
+        _int(settings, "errors_keep_days", 90),
+        state.get("storage"),
+    )
+    return RedirectResponse(f"{state['base']}/{issue_id}?trimis=1", status_code=303)
+
+
+def _keep_shot(db: Any, issue_id: int, key: str, kind: str) -> None:
+    from nest_issues.models import Issue  # noqa: PLC0415
+
+    with db.session() as s, s.begin():
+        row = s.get(Issue, issue_id)
+        if row is not None:
+            row.screenshot_key, row.screenshot_kind = key, kind
+
+
+@router.get("/")
+def mine(
+    request: Request, user: CurrentUser = Depends(require_user), db: Database = bound(Database)
+):
+    state = _state(request)
+    return render(
+        request,
+        "issues/mine.html",
+        issues=service.mine(db, user.id),
+        kinds=dict(service.kinds(state["settings"].get("kinds"))),
+        base=state["base"],
+    )
+
+
+def _own(db: Any, issue_id: int, user: CurrentUser) -> Any:
+    row = service.one(db, issue_id)
+    if row is None or row.user_id != user.id:
+        raise HTTPException(404)  # another's report is not found, not forbidden
+    return row
+
+
+def _report_page(request: Request, row: Any, db: Any, *, error: str = "", status_code: int = 200):
+    state = _state(request)
+    return render(
+        request,
+        "issues/report.html",
+        status_code=status_code,
+        r=row,
+        notes=service.notes(db, row.id, internal=False),
+        kinds=dict(service.kinds(state["settings"].get("kinds"))),
+        sent=request.query_params.get("trimis") == "1",
+        error=error,
+        base=state["base"],
+        max_length=_int(state["settings"], "max_length", 4000),
+    )
+
+
+@router.get("/{issue_id:int}")
+def report(
+    request: Request,
+    issue_id: int,
+    user: CurrentUser = Depends(require_user),
+    db: Database = bound(Database),
+):
+    row = _own(db, issue_id, user)
+    service.seen_by_writer(db, issue_id)
+    return _report_page(request, row, db)
+
+
+@router.post("/{issue_id:int}")
+async def add_more(
+    request: Request,
+    issue_id: int,
+    user: CurrentUser = Depends(require_user),
+    db: Database = bound(Database),
+):
+    row = _own(db, issue_id, user)
+    form = await request.form()
+    try:
+        await run_in_threadpool(
+            lambda: service.add_note(
+                db,
+                issue_id,
+                str(form.get("body", "")),
+                staff=False,
+                name=row.user_name,
+                max_length=_int(_state(request)["settings"], "max_length", 4000),
+            )
+        )
+    except IssueError as e:
+        return _report_page(request, row, db, error=_said(translator(request), e), status_code=400)
+    return RedirectResponse(f"{_state(request)['base']}/{issue_id}", status_code=303)
+
+
+@router.get("/v1/unread")
+def unread(request: Request, db: Database = bound(Database)):
+    user = getattr(request.state, "user", None)
+    n = service.unread(db, user.id) if user is not None else 0
+    return JSONResponse({"unread": n}, headers={"Cache-Control": "no-store"})
+
+
+@router.post("/v1/errors")
+async def page_error(request: Request, db: Database = bound(Database)):
+    """A page's script error (window.onerror, an unhandled rejection), from its own script:
+    the CSRF header proves it is this site's page. Limited per address; fields capped."""
+    state = _state(request)
+    if not state["limit"].allow(
+        _address(request), _int(state["settings"], "client_errors_per_minute", 10)
+    ):
+        return Response(status_code=429)
+    try:
+        sent = await request.json()
+    except ValueError:
+        sent = None
+    if not isinstance(sent, dict):
+        return Response(status_code=400)
+    stack = service.clean(sent.get("stack"))[:3000]
+    frame = next(
+        (ln.strip() for ln in stack.split("\n") if ln.strip().startswith("at ") or "@" in ln), ""
+    )
+    location = service.line(sent.get("source") or frame, 300)
+    user = getattr(request.state, "user", None)
+    sample = {
+        "page": service.page_path(sent.get("page")),
+        "stack": stack[:1500],
+        "browser": service.line(request.headers.get("user-agent"), 200),
+        "user": user.id if user is not None else None,
+        "context": service.context_of(sent.get("context"), 1500),
+    }
+    await run_in_threadpool(
+        lambda: service.record_error(
+            db,
+            source="client",
+            kind=service.line(sent.get("kind") or "Error", 120),
+            message=service.line(sent.get("message"), 500),
+            location=_strip_origin(location, request),
+            version=service.line(state.get("version") or sent.get("version"), 80),
+            sample=sample,
+        )
+    )
+    return Response(status_code=204)
+
+
+def _strip_origin(text: str, request: Request) -> str:
+    """A script's address without the site's own origin and its build's hash (one group for
+    the same line across releases: play.3f2a1c.js:120 -> play.js)."""
+    import re  # noqa: PLC0415
+
+    text = text.replace(str(request.base_url).rstrip("/"), "")
+    text = re.sub(r"\.[0-9a-f]{6,}\.js", ".js", text)
+    return re.sub(r":\d+(:\d+)?\)?$", "", text)
+
+
+# --- the admin's panel ---------------------------------------------------------------------
+
+
+@admin.get("/")
+def inbox(
+    request: Request,
+    status: str = "new",
+    user: CurrentUser = Depends(reader),
+    db: Database = bound(Database),
+):
+    status = status if status in STATUSES or status == "all" else "new"
+    return render(
+        request,
+        "issues/admin.html",
+        issues=service.listing(db, status),
+        counts=service.counts(db),
+        error_counts=service.error_counts(db),
+        status=status,
+        kinds=dict(service.kinds(_state(request)["settings"].get("kinds"))),
+        action=admin_url(request, "issues"),
+    )
+
+
+def _admin_page(request: Request, row: Any, db: Any, *, error: str = "", status_code: int = 200):
+    return render(
+        request,
+        "issues/admin_report.html",
+        status_code=status_code,
+        r=row,
+        context=json.dumps(service.loads(row.context, {}), ensure_ascii=False, indent=2),
+        notes=service.notes(db, row.id),
+        kinds=dict(service.kinds(_state(request)["settings"].get("kinds"))),
+        statuses=STATUSES,
+        error=error,
+        action=admin_url(request, "issues"),
+    )
+
+
+@admin.get("/{issue_id:int}")
+def admin_report(
+    request: Request,
+    issue_id: int,
+    user: CurrentUser = Depends(reader),
+    db: Database = bound(Database),
+):
+    row = service.one(db, issue_id)
+    if row is None:
+        raise HTTPException(404)
+    if row.status == "new":
+        service.change(db, issue_id, status="seen")
+        row = service.one(db, issue_id)
+    return _admin_page(request, row, db)
+
+
+@admin.post("/{issue_id:int}")
+async def admin_act(
+    request: Request,
+    issue_id: int,
+    user: CurrentUser = Depends(reader),
+    db: Database = bound(Database),
+):
+    form = await request.form()
+    do = str(form.get("do", ""))
+    back = RedirectResponse(f"{admin_url(request, 'issues')}/{issue_id}", status_code=303)
+    if do == "delete":
+        await run_in_threadpool(service.remove, db, issue_id, _state(request).get("storage"))
+        return RedirectResponse(admin_url(request, "issues") + "/", status_code=303)
+    if do in ("answer", "note"):
+        try:
+            await run_in_threadpool(
+                lambda: service.add_note(
+                    db,
+                    issue_id,
+                    str(form.get("body", "")),
+                    staff=True,
+                    name=user.label,
+                    internal=do == "note",
+                )
+            )
+        except IssueError as e:
+            row = service.one(db, issue_id)
+            if row is None:
+                raise HTTPException(404) from None
+            return _admin_page(
+                request, row, db, error=_said(translator(request), e), status_code=400
+            )
+        return back
+    await run_in_threadpool(
+        lambda: service.change(
+            db,
+            issue_id,
+            status=str(form.get("status", "")),
+            fixed_in=str(form.get("fixed_in", "")),
+            duplicate_of=str(form.get("duplicate_of", "")),
+            github=str(form.get("github", "")),
+        )
+    )
+    return back
+
+
+PRIVATE_HEADERS = {
+    "Cache-Control": "private, no-store",
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "default-src 'none'; sandbox",
+    "Content-Disposition": "inline",
+    "Cross-Origin-Resource-Policy": "same-origin",
+}
+
+
+def _shot(request: Request, db: Any, issue_id: int) -> Response:
+    row = service.one(db, issue_id)
+    if row is None or row.screenshot_kind not in screenshots.TYPES:
+        raise HTTPException(404)
+    data = screenshots.read(_state(request).get("storage"), row.screenshot_key)
+    if data is None:
+        raise HTTPException(404)
+    return Response(data, media_type=row.screenshot_kind, headers=PRIVATE_HEADERS)
+
+
+@admin.get("/{issue_id:int}/screenshot")
+def admin_shot(
+    request: Request,
+    issue_id: int,
+    user: CurrentUser = Depends(reader),
+    db: Database = bound(Database),
+):
+    return _shot(request, db, issue_id)
+
+
+@admin.get("/errors")
+def admin_errors(
+    request: Request,
+    status: str = "open",
+    user: CurrentUser = Depends(reader),
+    db: Database = bound(Database),
+):
+    status = status if status in ERROR_STATUSES or status == "all" else "open"
+    return render(
+        request,
+        "issues/admin_errors.html",
+        errors=service.errors(db, status),
+        error_counts=service.error_counts(db),
+        counts=service.counts(db),
+        status=status,
+        action=admin_url(request, "issues"),
+        loads=service.loads,
+    )
+
+
+@admin.post("/errors/{error_id:int}")
+async def admin_error_act(
+    request: Request,
+    error_id: int,
+    user: CurrentUser = Depends(reader),
+    db: Database = bound(Database),
+):
+    form = await request.form()
+    await run_in_threadpool(
+        lambda: service.change_error(
+            db, error_id, status=str(form.get("status", "")), fixed_in=str(form.get("fixed_in", ""))
+        )
+    )
+    return RedirectResponse(f"{admin_url(request, 'issues')}/errors", status_code=303)
+
+
+# --- the keeper's API ----------------------------------------------------------------------
+
+
+def _keeper_ok(request: Request) -> None:
+    sent = request.headers.get("authorization", "")
+    token = sent[7:].strip() if sent.lower().startswith("bearer ") else ""
+    if not tokens.matches(token, str(_state(request)["settings"].get("keeper_token_hash") or "")):
+        raise HTTPException(401, "a keeper token is needed")
+
+
+def _reply(data: Any, status: int = 200) -> JSONResponse:
+    return JSONResponse(data, status_code=status, headers={"Cache-Control": "no-store"})
+
+
+@keeper.get("/_keeper/v1/issues")
+def keeper_issues(
+    request: Request,
+    since: str = "",
+    _ok: None = Depends(_keeper_ok),
+    db: Database = bound(Database),
+):
+    """Reports changed since a time (ISO), the oldest change first, with their notes."""
+    return _reply({"issues": service.changed_issues(db, service.since_of(since))})
+
+
+@keeper.get("/_keeper/v1/errors")
+def keeper_errors(
+    request: Request,
+    since: str = "",
+    _ok: None = Depends(_keeper_ok),
+    db: Database = bound(Database),
+):
+    return _reply({"errors": service.changed_errors(db, service.since_of(since))})
+
+
+@keeper.get("/_keeper/v1/issues/{issue_id:int}/screenshot")
+def keeper_shot(
+    request: Request, issue_id: int, _ok: None = Depends(_keeper_ok), db: Database = bound(Database)
+):
+    return _shot(request, db, issue_id)
+
+
+async def _sent(request: Request) -> dict[str, Any]:
+    try:
+        sent = await request.json()
+    except ValueError:
+        sent = None
+    if not isinstance(sent, dict):
+        raise HTTPException(400, "a JSON object")
+    return sent
+
+
+@keeper.post("/_keeper/v1/issues/{issue_id:int}")
+async def keeper_issue_act(
+    request: Request, issue_id: int, _ok: None = Depends(_keeper_ok), db: Database = bound(Database)
+):
+    """{answer?, note?, name?, status?, fixed_in?, duplicate_of?, github?}: an answer the
+    writer sees, an internal note, a status, a GitHub issue linked. The report as it is now."""
+    sent = await _sent(request)
+    name = service.line(sent.get("name") or "", 120)
+    try:
+        for key, internal in (("answer", False), ("note", True)):
+            if str(sent.get(key) or "").strip():
+                await run_in_threadpool(
+                    lambda k=key, i=internal: service.add_note(
+                        db, issue_id, str(sent[k]), staff=True, name=name, internal=i
+                    )
+                )
+    except IssueError as e:
+        return _reply({"error": e.message}, 400 if e.message != "No such report." else 404)
+    found = await run_in_threadpool(
+        lambda: service.change(
+            db,
+            issue_id,
+            status=str(sent.get("status") or ""),
+            fixed_in=str(sent.get("fixed_in") or ""),
+            duplicate_of=sent.get("duplicate_of"),
+            github=sent.get("github"),
+        )
+    )
+    if not found:
+        return _reply({"error": "No such report."}, 404)
+    row = service.one(db, issue_id)
+    return _reply(service.issue_shown(row, service.notes(db, issue_id)))
+
+
+@keeper.post("/_keeper/v1/errors/{error_id:int}")
+async def keeper_error_act(
+    request: Request, error_id: int, _ok: None = Depends(_keeper_ok), db: Database = bound(Database)
+):
+    """{status?, fixed_in?, github?}: an error group's status, its GitHub issue."""
+    sent = await _sent(request)
+    found = await run_in_threadpool(
+        lambda: service.change_error(
+            db,
+            error_id,
+            status=str(sent.get("status") or ""),
+            fixed_in=str(sent.get("fixed_in") or ""),
+            github=sent.get("github"),
+        )
+    )
+    if not found:
+        return _reply({"error": "No such error."}, 404)
+    return _reply(service.error_shown(service.error(db, error_id)))

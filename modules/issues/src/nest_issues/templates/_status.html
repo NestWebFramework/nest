@@ -1,0 +1,1 @@
+{%- if r.status == "new" %}{{ _("Sent") }}{% elif r.status == "seen" %}{{ _("Seen") }}{% elif r.status == "fixed" %}{{ _("Fixed") }}{% if r.fixed_in %} ({{ r.fixed_in }}){% endif %}{% elif r.status == "wontfix" %}{{ _("Will not be changed") }}{% elif r.status == "duplicate" %}{{ _("Already reported") }}{% endif -%}
