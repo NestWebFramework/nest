@@ -157,6 +157,7 @@ def _server(row: KeeperServer, secret: str, names: list[str]) -> Server:
         names,
         row.wake_via,
         row.wake_name or "",
+        row.tunnel or "",
     )
 
 

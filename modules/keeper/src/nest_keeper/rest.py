@@ -6,6 +6,9 @@
     GET /api/v1/apps/{name}   one application: its plan (packages in start order, routes,
                               bindings, notes) and problems
     GET /api/v1/packages      every package Nest can see, by type
+    GET /api/v1/servers       the servers it acts on: name, helper's address, Cloudflare tunnel
+                              (another keeper routes what it runs there through the same tunnel);
+                              never a token or a secret
 
 Every call carries a token: ``Authorization: Bearer nk_...``, made in the keeper's admin
 panel (or with ``nest keeper token``), kept only as a hash, revocable. Cookies are not
@@ -100,6 +103,7 @@ def index(t: tokens.Token = Depends(token)):
                 "apps": "apps",
                 "app": "apps/{name}",
                 "packages": "packages",
+                "servers": "servers",
             },
             "token": {"name": t.name, "scopes": list(t.scopes)},
         }
@@ -164,3 +168,22 @@ def packages(t: tokens.Token = Depends(token)):
             "problems": list(catalog.problems),
         }
     )
+
+
+@api.get("/servers")
+def servers(request: Request, t: tokens.Token = Depends(token), db: Database = bound(Database)):
+    """The servers and the keeper's own (its settings' helper): what another keeper needs to
+    route through their tunnels. Names, addresses and tunnel ids only."""
+    from nest_keeper import host  # noqa: PLC0415
+
+    state = module_state(request, "keeper")
+    settings = state["settings"]
+    out = [
+        {"id": s.id, "name": s.name, "url": s.url, "tunnel": s.tunnel, "sites": s.sites}
+        for s in host.servers(db, state["seal"])
+    ]
+    own = host.helper(settings)
+    if own is not None:
+        out.insert(0, {"id": None, "name": "this server", "url": own.url,
+                       "tunnel": str(settings.get("host_tunnel") or ""), "sites": []})
+    return reply({"servers": out})

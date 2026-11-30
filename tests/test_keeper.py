@@ -226,3 +226,38 @@ def test_tokens_in_the_panel_are_shown_once(tmp_path):
         c.post("/admin/keeper/tokens/1/revoke", headers=h)
         assert c.get("/api/v1/", headers={"Authorization": f"Bearer {secret}"}).status_code == 401
         assert c.post("/admin/keeper/tokens", data={"name": ""}, headers=h).status_code == 400
+
+
+def test_the_rest_api_shares_the_servers_tunnels_and_no_secret(tmp_path):
+    from nest_keeper import host, tokens
+    from nest_keeper import rest as keeper_api
+
+    keeper_api._failures.clear()
+    app = make_keeper(tmp_path)
+    db = app.state.nest.bindings.get("nest.db")
+    secret, _t = tokens.create(db, "game keeper")
+    with TestClient(app) as c:
+        host.add_server(db, app.state.nest.module_state["keeper"]["seal"], name="Server 2",
+                        url="https://host.example.org", token="nh_" + "s" * 43, access_id="abc.access",
+                        access_secret="very-secret", tunnel="7a1e2b3c-4d5e-4f60-8a9b-0c1d2e3f4a5b")
+        assert c.get("/api/v1/servers").status_code == 401
+        r = c.get("/api/v1/servers", headers={"Authorization": f"Bearer {secret}"})
+        (s,) = r.json()["servers"]
+        assert s["name"] == "Server 2" and s["url"] == "https://host.example.org"
+        assert s["tunnel"] == "7a1e2b3c-4d5e-4f60-8a9b-0c1d2e3f4a5b"
+        assert "nh_" not in r.text and "very-secret" not in r.text and "access" not in r.text  # no secret
+
+
+def test_a_server_s_tunnel_is_kept_shown_and_kept_on_saving(tmp_path):
+    from nest_keeper import host
+
+    app = make_keeper(tmp_path)
+    db = app.state.nest.bindings.get("nest.db")
+    with TestClient(app):
+        seal = app.state.nest.module_state["keeper"]["seal"]
+        sid = host.add_server(db, seal, name="Server 2", url="https://host.example.org",
+                              token="nh_" + "s" * 43, tunnel="7A1E2B3C-4D5E-4F60-8A9B-0C1D2E3F4A5B")
+        assert host.server(db, seal, sid).tunnel == "7a1e2b3c-4d5e-4f60-8a9b-0c1d2e3f4a5b"  # what the page shows
+        host.edit_server(db, seal, sid, name="Server 2", url="https://host.example.org",
+                         tunnel=host.server(db, seal, sid).tunnel)
+        assert host.server(db, seal, sid).tunnel == "7a1e2b3c-4d5e-4f60-8a9b-0c1d2e3f4a5b"

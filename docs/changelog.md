@@ -11,6 +11,8 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **keeper 0.7.0: `GET /api/v1/servers`** (a read token): each server's name, helper's address and Cloudflare tunnel, never a token or a secret, for another keeper that routes through the same tunnels (a game's keeper). A server's tunnel is shown on its Change page and kept when the page is saved (0.6.0 showed it empty).
+
 - **keeper 0.6.0: each server's Cloudflare tunnel on its Change page** (a UUID, checked; the keeper's own server: the setting `host_tunnel`), shown on Servers. A game's worlds (saga-keeper) route their addresses through it. `nest-images` builds `game-keeper` (the keeper with the games' worlds, from nest-saga, into the private sites' repository).
 
 - **keeper 0.5.0: the servers' scripts updated from the keeper.** nest-host says each script's SHA-256 (`GET /v1/`); **Servers** shows whether a server's `nest-site` and `nest-host` are the keeper's own (the keeper's image carries them) and, when the helper's `ALLOW` names `self-update`, replaces them in one click (`POST /v1/host/update`: each checked by its hash, its first line and its syntax, written beside the old one and moved over; refused while a job runs; nest-host restarts on the new code). The scripts now live in `/opt/nest/bin`, linked from `/usr/local/bin` (`nest-host.service` runs it from there). `nest-site` without a command prints its whole header.
