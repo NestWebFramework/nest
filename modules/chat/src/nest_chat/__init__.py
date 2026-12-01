@@ -1,0 +1,67 @@
+"""Live chat rooms and talks between two, reusable by any application.
+
+A room is a key; its messages are kept (a room's for ``keep_days``, a talk's always). Who may
+read and write it, and under what name, is the application's policy (``register``); the site's
+own rooms (``site.``) are for signed-in members. An application with its own gate (a game)
+calls ``service`` from its own routes and delivers on its own live topics.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from nest import ModuleHost
+from nest_chat import service
+from nest_chat.policy import Access, SitePolicy, access, register
+from nest_chat.service import ChatError, Limits
+from nest_chat.web import admin, router
+
+__all__ = ["Access", "ChatError", "Limits", "access", "register", "service"]
+
+
+def setup(host: ModuleHost) -> None:
+    db = host.bound("nest.db")
+    base = "" if host.route in (None, "/") else host.route
+    max_length, per_minute = host.live("max_length", int), host.live("per_minute", int)
+    keep_days, shown = host.live("keep_days", int), host.live("history", int)
+
+    def limits() -> Limits:
+        return Limits(
+            max_length=max_length.read(),
+            per_minute=per_minute.read(),
+            keep_days=keep_days.read(),
+            history=shown.read(),
+        )
+
+    def names(request: Any, ids: list[int]) -> dict[int, str]:
+        from nest_auth import known_as  # noqa: PLC0415
+
+        found = known_as(request.app.state.nest, db, ids)  # the names shown; never an email
+        return {i: (getattr(u, "name", "") or f"#{i}") for i, u in found.items()}
+
+    register("site.", SitePolicy(names))
+
+    def may_follow_room(request: Any, name: str) -> bool:
+        return access(request, name[len("chat.room.") :]) is not None
+
+    def may_follow_inbox(request: Any, name: str) -> bool:  # a talk's member: their own
+        speaker = name[len("chat.inbox.") :]
+        if not speaker.startswith("u"):
+            return False
+        from nest_auth import current_user  # noqa: PLC0415
+
+        user = current_user(request)
+        return user is not None and speaker == f"u{user.id}"
+
+    host.realtime.topic("chat.room.*", authorize=may_follow_room)
+    host.realtime.topic("chat.inbox.*", authorize=may_follow_inbox)
+    host.state.update(base=base, realtime=host.realtime, limits=limits)
+
+    def waiting(_key: object) -> dict[str, int] | None:  # reported messages, for a moderator
+        n = service.waiting(db)
+        return {"chat": n} if n else None
+
+    host.answer("admin.waiting", waiting)
+    host.answer("chat.limits", lambda _key=None: limits())  # for an application's own routes
+    host.mount(router)
+    host.admin(admin)

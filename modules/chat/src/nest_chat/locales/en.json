@@ -1,0 +1,19 @@
+{
+  "Chat": "Chat",
+  "Message": "Message",
+  "Send": "Send",
+  "Say something…": "Say something…",
+  "Nothing said here yet.": "Nothing said here yet.",
+  "Reported": "Reported",
+  "Judged": "Judged",
+  "Room": "Room",
+  "Reports": "Reports",
+  "Hide": "Hide",
+  "Keep": "Keep",
+  "hidden": "hidden",
+  "Nothing reported.": "Nothing reported.",
+  "Write something first.": "Write something first.",
+  "Too many messages; wait a moment.": "Too many messages; wait a moment.",
+  "Reported messages, to hide or keep.": "Reported messages, to hide or keep.",
+  "At most {n} characters.": "At most {n} characters."
+}

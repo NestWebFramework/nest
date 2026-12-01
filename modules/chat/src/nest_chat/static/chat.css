@@ -1,0 +1,6 @@
+/* chat.css — a room's look, on the theme's tokens; an application restyles it. */
+.chat-room { display: grid; gap: var(--space-3, .75rem); max-width: 44rem; }
+.chat-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; max-height: 60vh; overflow-y: auto; }
+.chat-lines li div { white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-say { display: flex; gap: .5rem; }
+.chat-say input { flex: 1; }

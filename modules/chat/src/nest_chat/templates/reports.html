@@ -1,0 +1,26 @@
+{% extends "admin/layout.html" %}
+{#- The chat's reported messages: hide one, or keep it. -#}
+{% block title %}{{ _("Chat") }} · {{ app.title }}{% endblock %}
+{% block admin_content %}
+<h1>{{ _("Chat") }}</h1>
+<nav class="row" aria-label="{{ _('Chat') }}">
+  <a href="?judged=0"{% if not judged %} aria-current="page"{% endif %}>{{ _("Reported") }}</a>
+  <a href="?judged=1"{% if judged %} aria-current="page"{% endif %}>{{ _("Judged") }}</a>
+</nav>
+<div class="table-wrap"><table>
+  <thead><tr><th>{{ _("Message") }}</th><th>{{ _("Room") }}</th><th>{{ _("Reports") }}</th><th></th></tr></thead>
+  <tbody>
+  {% for r in rows %}{% set m = r.message %}
+  <tr>
+    <td><strong>{{ m.name }}</strong> <span class="muted">{{ m.at[:16] | replace("T", " ") }}</span>{% if m.hidden %} <span class="muted">({{ _("hidden") }})</span>{% endif %}
+      <div>{{ m.body }}</div>{% for why in r.reasons %}<div class="muted small">“{{ why }}”</div>{% endfor %}</td>
+    <td class="muted">{{ m.room }}</td>
+    <td>{{ r.count }}</td>
+    <td><form class="row" method="post" action="{{ action }}/{{ m.id }}">{{ csrf_field }}
+      <button name="do" value="hide">{{ _("Hide") }}</button>
+      <button class="secondary" name="do" value="keep">{{ _("Keep") }}</button></form></td>
+  </tr>
+  {% else %}<tr><td colspan="4" class="muted">{{ _("Nothing reported.") }}</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

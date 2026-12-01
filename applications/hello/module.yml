@@ -27,6 +27,8 @@ modules:
     route: /forum
   - name: messages
     route: /mesaje
+  - name: chat
+    route: /taifas
 
 bind:
   nest.db:

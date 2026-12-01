@@ -1,0 +1,62 @@
+"""A room's messages, who takes part in a talk (and how far they have read), blocks, reports."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+from nest_db import model_base
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy.orm import Mapped, mapped_column
+
+Base = model_base("chat")
+
+
+def utcnow() -> datetime:
+    return datetime.now(UTC).replace(tzinfo=None)
+
+
+class ChatMessage(Base):
+    __tablename__ = "chat_message"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    room: Mapped[str] = mapped_column(String(160), index=True)
+    speaker: Mapped[str] = mapped_column(String(80), index=True)  # who spoke, as the app names them
+    name: Mapped[str] = mapped_column(String(120))  # the name shown, as it was then
+    user_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)  # never shown
+    body: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    hidden: Mapped[bool] = mapped_column(Boolean, default=False)  # by a moderator
+
+
+class ChatMember(Base):
+    """One of a talk's two (rooms have no members: whoever may enter): their last read message."""
+
+    __tablename__ = "chat_member"
+
+    room: Mapped[str] = mapped_column(String(160), primary_key=True)
+    speaker: Mapped[str] = mapped_column(String(80), primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String(120), default="")
+    last_read: Mapped[int] = mapped_column(Integer, default=0)
+    last_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class ChatBlock(Base):
+    """A member no longer sees a speaker's messages."""
+
+    __tablename__ = "chat_block"
+
+    user_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    speaker: Mapped[str] = mapped_column(String(80), primary_key=True)
+
+
+class ChatReport(Base):
+    __tablename__ = "chat_report"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    message_id: Mapped[int] = mapped_column(
+        ForeignKey("chat_message.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[int] = mapped_column(Integer)
+    reason: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    resolved: Mapped[bool] = mapped_column(Boolean, default=False, index=True)

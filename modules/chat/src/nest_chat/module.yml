@@ -1,0 +1,62 @@
+#
+# chat — live rooms and talks between two, reusable by any application.
+#
+# A room is a key; the messages are kept (a room's for keep_days, a talk between two always),
+# each with the name its speaker had then. Who may read and write a room is the application's
+# policy (nest_chat.register(prefix, policy)); the site's own rooms (site.room.<name>,
+# site.talk.<a>.<b>) are for signed-in members. Members block a speaker (they no longer see
+# them) and report a message (the moderators hide it or keep it). Plain text; a limit a minute.
+#
+module:
+  name: chat
+  id: nest.module.chat
+  type: module
+  title: Chat
+  version: 0.1.0
+  description: Live chat rooms and talks between two, with their history and moderation.
+  license: MIT
+  created: "2026-12-01"
+  category: community
+  fits: [site, game]
+# the nest-core versions it works with (a registry refuses a package without)
+nest: ">=0.2,<1"
+
+main: nest_chat
+styles: [chat.css]  # its base look; an application restyles it
+
+provides:
+  import: nest_chat
+  exports: [register, service, Access]
+
+requires:
+  host: [realtime]
+  interfaces: [nest.db]
+
+deps:
+  db: ">=0.2,<1"
+  auth: ">=0.3,<1"
+
+db:
+  migrations: migrations
+  metadata: "nest_chat.models:Base"
+
+settings:
+  max_length: {type: int, default: 500, description: Characters a message may have.}
+  per_minute: {type: int, default: 12, description: Messages a member may send a minute.}
+  keep_days: {type: int, default: 7, description: Days a room keeps its messages (talks between two are kept).}
+  history: {type: int, default: 50, description: Messages a room shows (older ones by asking for more).}
+
+locales:
+  - {locale: ro, file: locales/ro.json}
+  - {locale: en, file: locales/en.json}
+
+docs:
+  title: Chat
+  section: modules
+
+admin:
+  group: community
+  title: Chat
+  order: 25
+  role: moderator
+  description: Reported messages, to hide or keep.
