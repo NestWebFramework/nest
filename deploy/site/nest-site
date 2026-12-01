@@ -30,7 +30,10 @@
 #                                    server ETC/db.conf names (DB_ADMIN_URL: made through it;
 #                                    DB_SITE_HOST: host:port the sites reach it at; NETWORK: a
 #                                    docker network they join), its URL in its .env
-#                                    its .conf and .env written, its data folder made
+#                                    its .conf and .env written, its data folder made;
+#                                    --set MODULE.KEY=VALUE (again for more) its own settings;
+#                                    a world also gets ETC/worlds.env's NEST_… lines (the secrets
+#                                    every world of a game shares, never sent through a job)
 #   nest-site retag SITE TAG         onto another release: backed up, the image changed, the
 #                                    migrations run, healthy or rolled back (as upgrade)
 #   nest-site clone FROM TO [--simulation]
@@ -167,7 +170,7 @@ case $CMD in
     ;;
   create)
     [[ ! -f $CONF ]] || die "$SITE exists already ($CONF)"
-    image="" tag=latest port="" data="" kind=site run=systemd local="" start="" db=sqlite
+    image="" tag=latest port="" data="" kind=site run=systemd local="" start="" db=sqlite sets=()
     while [[ $# -gt 0 ]]; do
       case $1 in
         --image) image=$2; shift 2 ;;
@@ -179,6 +182,8 @@ case $CMD in
         --local) local=1; shift ;;
         --start) start=1; shift ;;
         --db) db=$2; shift 2 ;;
+        --set) [[ $2 =~ ^[a-z][a-z0-9_-]*\.[a-z][a-z0-9_]*=[A-Za-z0-9._:-]{0,100}$ ]] || die "create: --set MODULE.KEY=VALUE (plain letters, digits . _ : -)"
+               sets+=("$2"); shift 2 ;;
         *) die "create: what is '$1'?" ;;
       esac
     done
@@ -202,14 +207,27 @@ case $CMD in
     } >"$CONF"
     say "$CONF written"
     "$0" init "$SITE"
+    if [[ $kind == world && -f $ETC/worlds.env ]]; then  # what every world of this server gets: shared secrets (a game's seals)
+      grep -E '^NEST_[A-Z0-9_]+=' "$ETC/worlds.env" >>"$ENVF" || true
+      say "its shared settings from $ETC/worlds.env"
+    fi
     if [[ -n $local ]] && ! grep -q '^NEST_COOKIE_SUFFIX=' "$ENVF"; then
       echo "NEST_COOKIE_SUFFIX=$SITE" >>"$ENVF"  # one machine, many instances: their own cookies
     fi
     "$0" build "$SITE"  # its image is the release it was made with (an older nest-SITE:current, never)
-    if [[ $db == postgres ]]; then  # its own role and database, its URL in its .env
+    if [[ $db == postgres || ${#sets[@]} -gt 0 ]]; then  # the application its settings are named by
       app_name=$(docker run --rm --entrypoint cat "nest-$SITE:current" /src/release.json 2>/dev/null \
         | python3 -c 'import json,sys; print(json.load(sys.stdin).get("application",""))')
       [[ -n $app_name ]] || die "create: cannot tell the application of nest-$SITE:current (no /src/release.json)"
+      env_app=$(echo "$app_name" | tr -c 'A-Za-z0-9\n' '_' | tr 'a-z' 'A-Z')
+    fi
+    for set in "${sets[@]}"; do  # its own settings (a world's chapter): NEST_<APP>__<MODULE>__<KEY>
+      key=${set%%=*}; value=${set#*=}
+      name="NEST_${env_app}__$(echo "${key%%.*}" | tr -c 'A-Za-z0-9\n' '_' | tr 'a-z' 'A-Z')__$(echo "${key#*.}" | tr -c 'A-Za-z0-9\n' '_' | tr 'a-z' 'A-Z')"
+      echo "$name=$value" >>"$ENVF"
+      say "its setting $key: $value"
+    done
+    if [[ $db == postgres ]]; then  # its own role and database, its URL in its .env
       role="w_${SITE//-/_}"
       password=$(openssl rand -hex 24)
       psql_admin() { docker run --rm -i --network host "${PG_IMAGE:-postgres:17}" psql "$DB_ADMIN_URL" -v ON_ERROR_STOP=1 -qtA "$@"; }
@@ -218,7 +236,6 @@ case $CMD in
       fi
       psql_admin -c "create role $role login password '$password'" >/dev/null
       psql_admin -c "create database $role owner $role" >/dev/null
-      env_app=$(echo "$app_name" | tr -c 'A-Za-z0-9\n' '_' | tr 'a-z' 'A-Z')
       { echo "NEST_BIND__NEST_DB=db-postgres"
         echo "NEST_${env_app}__DB_POSTGRES__URL=postgresql://$role:$password@$DB_SITE_HOST/$role"
       } >>"$ENVF"

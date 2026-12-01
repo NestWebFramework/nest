@@ -321,6 +321,10 @@ def test_a_world_is_made_given_its_game_master_and_retired_when_allowed(
     code, job = post(f"{base}/v1/sites", token, {**world, "site": "beta", "db": "postgres"})
     assert code == 202 and "--db postgres" in wait(base, token, job["id"])["output"]
     assert post(f"{base}/v1/sites", token, {**world, "site": "gama", "db": "oracle"})[0] == 400
+    code, job = post(f"{base}/v1/sites", token, {**world, "site": "delta", "settings": {"saga.chapter": "unirea"}})
+    assert code == 202 and "--set saga.chapter=unirea" in wait(base, token, job["id"])["output"]  # a world's chapter
+    for bad in ({"saga.chapter": "x; rm -rf /"}, {"SAGA": "x"}, {"saga.chapter": 3}, ["saga.chapter"]):
+        assert post(f"{base}/v1/sites", token, {**world, "site": "eta", "settings": bad})[0] == 400
     (etc / "alfa.conf").write_text(
         "KIND=world\nPULL=miraur/nest-sites\nTAG=voievodate-0.78.1\nPORT=8601\n"
     )

@@ -33,7 +33,8 @@ nest-site runs, when the keeper asks with its token:
                                        (only if ALLOW names retire) -> 202
     POST /v1/sites                     a new instance on a release, started (only if ALLOW
                                        names create): {"site", "image", "tag", "port",
-                                       "kind", "db": sqlite|postgres} -> 202 (postgres: its own
+                                       "kind", "db": sqlite|postgres, "settings": {"saga.chapter":
+                                       "unirea"}} -> 202 (postgres: its own
                                        database on the server db.conf names) (CREATE_RUN, CREATE_LOCAL, DATA_ROOT in
                                        host.conf say how it runs and where its data go)
     GET  /v1/releases?repo=REPO        the tags of REPO's images on this server
@@ -114,6 +115,8 @@ REPO = re.compile(r"^[a-z0-9][a-z0-9._/-]{0,127}$")
 KEPT_HASH = re.compile(r"^sha256:[0-9a-f]{64}$")  # what a site keeps of a keeper's token
 TAG = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")  # a release's tag (voievodate-0.80.0)
 SITE_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
+SETTING_KEY = re.compile(r"^[a-z][a-z0-9_-]*\.[a-z][a-z0-9_]*$")  # a module's setting: saga.chapter
+SETTING_VALUE = re.compile(r"^[A-Za-z0-9._:-]{0,100}$")
 ARCHIVE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,100}-\d{8}-\d{6}\.tar\.gz$")
 TICKET = re.compile(r"^[A-Za-z0-9_-]{20,100}$")
 MAC = re.compile(r"^[0-9a-f]{2}([:-][0-9a-f]{2}){5}$")
@@ -797,6 +800,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         data = self.body()
         site, image, tag = data.get("site"), data.get("image"), data.get("tag")
         port, kind, db = data.get("port"), data.get("kind", "world"), data.get("db", "sqlite")
+        settings = data.get("settings") or {}
         if not (isinstance(site, str) and SITE_NAME.match(site)) or site == "host":
             return self.reply(400, {"error": "a site's name is lowercase letters, digits and dashes"})
         if site in self.config.sites() or os.path.exists(os.path.join(self.config.etc, f"{site}.conf")):
@@ -809,6 +813,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.reply(400, {"error": "a kind is site or world"})
         if db not in ("sqlite", "postgres"):
             return self.reply(400, {"error": "a database is sqlite or postgres"})
+        if not isinstance(settings, dict) or not all(
+            isinstance(k, str) and SETTING_KEY.match(k) and isinstance(v, str) and SETTING_VALUE.match(v)
+            for k, v in settings.items()
+        ):
+            return self.reply(400, {"error": "settings are {\"module.key\": \"value\"} of plain letters and digits"})
         if db == "postgres" and not os.path.isfile(os.path.join(self.config.etc, "db.conf")):
             return self.reply(409, {"error": "this server has no database server (db.conf)"})
         args = ["--image", image, "--tag", tag, "--port", str(port), "--kind", kind,
@@ -817,6 +826,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             args.append("--local")
         if db == "postgres":
             args += ["--db", "postgres"]
+        for key, value in sorted(settings.items()):
+            args += ["--set", f"{key}={value}"]
         if self.config.data_root:
             args += ["--data", f"{self.config.data_root}/{site}"]
         who = (self.headers.get("X-Nest-Who") or "keeper")[:200]
