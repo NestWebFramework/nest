@@ -11,6 +11,7 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **messages 0.2.0:** an application may bar a member from writing (`messages.may_write`: the reason shown, or nothing), on a new conversation and a reply.
 - **issues 0.2.2:** the writer may choose the category (optional; one of the board's); the admins keep or change it when they publish.
 
 - **issues 0.2.1: one board.** `<route>/cunoscute` shows what the admins published, problems and proposals together, by category, each marked; three tabs (the board, my reports, write). `/propuneri` still lists the proposals alone.

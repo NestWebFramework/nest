@@ -54,6 +54,14 @@ def new(request: Request, to: str = "", user: CurrentUser = Depends(require_user
     )
 
 
+def _barred(request: Request, uid: int) -> str | None:
+    """Why the application bars this member from writing (messages.may_write), or None."""
+    nest = request.app.state.nest
+    if not nest.answered("messages.may_write"):
+        return None
+    return nest.lookup("messages.may_write", uid) or None
+
+
 @router.post("/new")
 async def create(
     request: Request, user: CurrentUser = Depends(require_user), db: Database = bound(Database)
@@ -73,6 +81,9 @@ async def create(
             status_code=400,
         )
 
+    barred = _barred(request, user.id)
+    if barred:  # the application says this member may not write (a game: one who cannot read)
+        return again(barred)
     names = [n.strip() for n in values["to"].replace(";", ",").split(",") if n.strip()]
     if not names:
         return again(t("Say whom you are writing to."))
@@ -159,6 +170,9 @@ async def reply(
         raise HTTPException(404)
     error = None
     try:
+        barred = _barred(request, user.id)
+        if barred:
+            raise MessageError(barred)
         if await run_in_threadpool(service.sent_recently, db, user.id) >= state["per_hour"]:
             raise MessageError("You have sent many messages this hour; try again later.")
         m = await run_in_threadpool(service.reply, db, conversation_id, user.id, body)

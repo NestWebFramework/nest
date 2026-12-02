@@ -3,7 +3,7 @@
 
 Private conversations between members, with read state and live delivery.
 
-**Version 0.1.1** · module · works with Nest `>=0.2,<1` · licence MIT
+**Version 0.2.0** · module · works with Nest `>=0.2,<1` · licence MIT
 
 | | |
 |---|---|
@@ -21,6 +21,9 @@ modules:
   - name: messages
     route: /messages
 ```
+
+An application may bar a member from writing (a game: a character who cannot read) by answering
+`messages.may_write` with the reason to show, or nothing to let them write.
 
 ## Settings
 
