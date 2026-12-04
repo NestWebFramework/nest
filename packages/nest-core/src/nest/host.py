@@ -1234,7 +1234,7 @@ def _create_app(
         # ... and compressed here, for the engine does not (what is already is left as it is)
         app.add_middleware(GZipMiddleware, minimum_size=1024)
     elif nest.role == "engine":
-        app.add_middleware(EngineGate, secret=nest.secret)
+        app.add_middleware(EngineGate, secret=nest.secret, nest=nest)
     log.info("%s: %d packages ready, workspace %s", nest.name, len(the_plan.units), workspace)
     return app
 

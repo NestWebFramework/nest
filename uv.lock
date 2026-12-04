@@ -851,7 +851,7 @@ requires-dist = [
 
 [[package]]
 name = "nest-core"
-version = "0.4.12"
+version = "0.4.13"
 source = { editable = "packages/nest-core" }
 dependencies = [
     { name = "cryptography" },

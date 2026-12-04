@@ -186,6 +186,11 @@ This documentation is for **Nest %NEST_VERSION%**.
   site up first. The agent keeps 14 backups when asked for one (as `nest-site`'s `KEEP`;
   it was 7, and pruned the nightly ones).
 
+## 0.4.13
+
+- **An engine's mirrors.** With `NEST_ENGINE_MIRRORS=N`, a worker sends a visitor's reading requests (GET, their event stream) to their mirror (a process beside the engine that holds a copy of its state: `run/engine-mirror-<i>.sock`; the same mirror for the same visitor) and their writes to the engine; a mirror that does not answer is left alone a few seconds and the engine answers. The game master's pages always go to the engine. The engine says the step it stood at (`x-nest-seq`, the module's `engine.seq`) and a mirror asked next waits until it stands there too (`x-nest-after`, `engine.reached`), so a write just made shows. What a mirror is and how it follows the engine is the module's own (Saga: its mirrors).
+- **One hash seed** for the engine and what it starts (`PYTHONHASHSEED`), and the engine told its own socket (`NEST_ENGINE_SOCKET`).
+
 ## 0.4.12
 
 - **uvicorn in C.** nest-core installs httptools and uvloop (not on Windows): uvicorn's HTTP and event loop in C instead of h11 and asyncio's own. Under a load test, writing to a thousand live streams through h11 alone took a tenth of the engine's time.

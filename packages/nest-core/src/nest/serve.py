@@ -19,6 +19,7 @@ NEST_TRUSTED_PROXIES, NEST_LOG_LEVEL), then the command line, the later winning.
 from __future__ import annotations
 
 import contextlib
+import secrets
 import os
 import signal
 import subprocess
@@ -296,7 +297,10 @@ class EngineProcess:
             "--log-level",
             log_level,
         ]
-        self.environ = {**environ, "NEST_ROLE": "engine", "NEST_MIGRATE": "off"}
+        # one hash seed for the engine and the mirrors it starts (each a copy that replays its
+        # steps: sets of words must be walked in the same order in all of them)
+        seed = environ.get("PYTHONHASHSEED") or str(secrets.randbelow(2**32))
+        self.environ = {**environ, "NEST_ROLE": "engine", "NEST_MIGRATE": "off", "PYTHONHASHSEED": seed}
         self.environ.pop("NEST_ENGINE_URL", None)
         self.proc: subprocess.Popen[bytes] | None = None
         self._stopping = threading.Event()

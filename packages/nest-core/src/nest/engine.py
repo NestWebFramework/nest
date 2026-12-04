@@ -23,6 +23,8 @@ import asyncio
 import hashlib
 import hmac
 import logging
+import os
+import time
 from typing import Any
 from urllib.parse import parse_qsl
 
@@ -36,7 +38,9 @@ CLIENT = b"x-nest-client"
 SCHEME = b"x-nest-scheme"
 SERVED_BY = b"x-nest-process"
 USER = b"x-nest-user"  # who the visitor is, as the worker found it (auth.vouch): the engine reads no session
-INTERNAL = (TOKEN, CLIENT, SCHEME, USER)
+SEQ = b"x-nest-seq"  # the step the engine's owner stood at when it answered (its mirrors replay its steps)
+AFTER = b"x-nest-after"  # a mirror answers once it has applied this step (a write just made shows)
+INTERNAL = (TOKEN, CLIENT, SCHEME, USER, AFTER)
 HOP_BY_HOP = {
     b"connection",
     b"keep-alive",
@@ -105,19 +109,46 @@ async def _plain(send: Send, status: int, text: str, extra: list | None = None) 
     await send({"type": "http.response.body", "body": text.encode()})
 
 
+def mirror_urls(url: str, n: int) -> list[str]:
+    """The engine's mirrors' addresses, beside its own (unix:run/engine.sock →
+    unix:run/engine-mirror-0.sock...)."""
+    if n <= 0 or not url.startswith("unix:"):
+        return []
+    path = url[len("unix:") :]
+    stem, dot, suffix = path.rpartition(".")
+    base = stem if dot else path
+    return [f"unix:{base}-mirror-{i}{dot}{suffix if dot else ''}" for i in range(n)]
+
+
 class EngineProxy:
-    """In a worker: the engine's requests go to the engine, the rest to the application."""
+    """In a worker: the engine's requests go to the engine, the rest to the application.
+
+    With mirrors (NEST_ENGINE_MIRRORS=N: copies of the engine's state that replay its steps), a
+    visitor's reading requests (GET, their live stream) go to their mirror (by who they are: the
+    same one each time), their writes to the engine itself; a mirror that does not answer: the
+    engine answers. The engine says the step it stood at (x-nest-seq); a mirror asked next
+    answers once it stands there too, so a write just made shows."""
 
     def __init__(self, app: ASGIApp, *, nest: Any, url: str):
         self.app, self.nest, self.url = app, nest, url
         self.secret = token(nest.secret)
         self._paths: list[str] | None = None
+        self._admin: list[str] = []
         self._units: set[str] = set()
         self._client: Any = None
+        try:
+            n = int(os.environ.get("NEST_ENGINE_MIRRORS", "0") or 0)
+        except ValueError:
+            n = 0
+        self.mirrors = mirror_urls(url, n)
+        self._mirror_clients: dict[str, Any] = {}
+        self._down: dict[str, float] = {}  # a mirror that did not answer: left alone a few seconds
+        self._seq = 0
 
     def _mine(self, scope: Scope) -> bool:
         if self._paths is None:
             self._paths, self._units = engine_paths(self.nest), engine_units(self.nest.plan)
+            self._admin = [p.base for p in self.nest.admin_pages if p.module in self._units and p.base]
         path = scope["path"]
         if path == "/_nest/events":
             query = scope.get("query_string", b"").decode("latin-1")
@@ -128,7 +159,31 @@ class EngineProxy:
             return False
         return any(path == p or path.startswith(p + "/") for p in self._paths)
 
-    def _http(self) -> Any:
+    def _mirror_for(self, scope: Scope, who: str | None) -> str | None:
+        """The visitor's mirror for a reading request (None: the engine itself)."""
+        if not self.mirrors or not who or scope["method"] not in ("GET", "HEAD"):
+            return None
+        path = scope["path"]
+        if any(path == a or path.startswith(a + "/") for a in self._admin):
+            return None  # the game master's pages: the engine's own state, as it stands
+        url = self.mirrors[int(hashlib.sha1(who.encode()).hexdigest(), 16) % len(self.mirrors)]
+        if time.monotonic() < self._down.get(url, 0.0):
+            return None
+        return url
+
+    def _http(self, url: str | None = None) -> Any:
+        if url is not None and url != self.url:
+            client = self._mirror_clients.get(url)
+            if client is None:
+                import httpx  # noqa: PLC0415
+
+                timeout = httpx.Timeout(30.0, read=None)
+                limits = httpx.Limits(max_connections=None, max_keepalive_connections=200)
+                transport = httpx.AsyncHTTPTransport(uds=url[len("unix:") :], limits=limits)
+                client = self._mirror_clients[url] = httpx.AsyncClient(
+                    transport=transport, base_url="http://engine", timeout=timeout
+                )
+            return client
         if self._client is None:
             import httpx  # noqa: PLC0415 - only a worker with an engine needs it
 
@@ -178,6 +233,7 @@ class EngineProxy:
             (SCHEME, scope.get("scheme", "http").encode()),
         ]
         vouch = self.nest.lookup("auth.vouch", None)
+        who: str | None = None
         if vouch is not None:  # who the visitor is, found here (on this worker's core), said with the token
             try:
                 who = await vouch(scope)
@@ -188,18 +244,34 @@ class EngineProxy:
         target = scope.get("raw_path") or scope["path"].encode()
         if scope.get("query_string"):
             target += b"?" + scope["query_string"]
-        http = self._http()
-        request = http.build_request(
-            scope["method"], target.decode("latin-1"), headers=headers, content=bytes(body)
-        )
-        try:
-            response = await http.send(request, stream=True)
-        except httpx.TransportError:
-            log.warning("the engine did not answer %s %s", scope["method"], scope["path"])
-            await _plain(
-                send, 503, "The game is starting; try again in a moment.", [(b"retry-after", b"5")]
+        mirror = self._mirror_for(scope, who)
+        response = None
+        if mirror is not None:  # the visitor's mirror, once it stands at the step last seen here
+            try:
+                request = self._http(mirror).build_request(
+                    scope["method"], target.decode("latin-1"),
+                    headers=[*headers, (AFTER, str(self._seq).encode())], content=bytes(body),
+                )
+                response = await self._http(mirror).send(request, stream=True)
+            except httpx.TransportError:
+                self._down[mirror] = time.monotonic() + 5.0  # the engine answers meanwhile
+                response = None
+        if response is None:
+            http = self._http()
+            request = http.build_request(
+                scope["method"], target.decode("latin-1"), headers=headers, content=bytes(body)
             )
-            return
+            try:
+                response = await http.send(request, stream=True)
+            except httpx.TransportError:
+                log.warning("the engine did not answer %s %s", scope["method"], scope["path"])
+                await _plain(
+                    send, 503, "The game is starting; try again in a moment.", [(b"retry-after", b"5")]
+                )
+                return
+            step = response.headers.get(SEQ.decode())
+            if step and step.isdigit() and int(step) > self._seq:
+                self._seq = int(step)
         try:
             await send(
                 {
@@ -249,8 +321,8 @@ class EngineProxy:
 class EngineGate:
     """In the engine: only a worker's requests, with the visitor's address and scheme."""
 
-    def __init__(self, app: ASGIApp, *, secret: str):
-        self.app, self.secret = app, token(secret)
+    def __init__(self, app: ASGIApp, *, secret: str, nest: Any = None):
+        self.app, self.secret, self.nest = app, token(secret), nest
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -265,12 +337,24 @@ class EngineGate:
             scope["scheme"] = _header(scope, SCHEME) or scope.get("scheme", "http")
             if any(k == USER for k, _ in scope["headers"]):  # the worker vouched for the visitor (or for no one)
                 scope["nest.vouched"] = next(v for k, v in scope["headers"] if k == USER).decode("utf-8")
+            after = _header(scope, AFTER)
             scope["headers"] = [(k, v) for k, v in scope["headers"] if k not in INTERNAL]
+            if after.isdigit() and int(after) > 0:  # a mirror: the write just made, shown first
+                reached = self.nest.lookup("engine.reached", None) if self.nest is not None else None
+                if reached is not None:
+                    await reached(int(after))
+
+        seq_of = self.nest.lookup("engine.seq", None) if self.nest is not None else None
 
         async def marked(message: Message) -> None:
             if message["type"] == "http.response.start":
                 message.setdefault("headers", [])
-                message["headers"] = [*message["headers"], (SERVED_BY, b"engine")]
+                extra = [(SERVED_BY, b"engine")]
+                if seq_of is not None:
+                    step = seq_of()
+                    if step:
+                        extra.append((SEQ, str(step).encode()))
+                message["headers"] = [*message["headers"], *extra]
             await send(message)
 
         await self.app(scope, receive, marked)

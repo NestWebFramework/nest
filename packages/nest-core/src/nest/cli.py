@@ -578,6 +578,8 @@ def cmd_engine(args: argparse.Namespace) -> int:
     os.environ["NEST_APP_DIR"] = str(root)
     os.environ["NEST_ROLE"] = "engine"
     os.environ.pop("NEST_ENGINE_URL", None)
+    if args.socket:  # where it listens: its mirrors (if any) listen beside it
+        os.environ["NEST_ENGINE_SOCKET"] = str(args.socket)
     where: dict[str, object] = (
         {"uds": args.socket} if args.socket else {"host": args.host, "port": args.port}
     )
