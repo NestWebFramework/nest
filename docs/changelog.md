@@ -186,6 +186,10 @@ This documentation is for **Nest %NEST_VERSION%**.
   site up first. The agent keeps 14 backups when asked for one (as `nest-site`'s `KEEP`;
   it was 7, and pruned the nightly ones).
 
+## 0.4.8
+
+- **No cap on a worker's connections to the engine.** Each visitor's event stream holds one connection from a web worker to the engine process for as long as the page is open; httpx's default pool (100 a client) ran out at about 250 visitors with three workers, and every other request then waited for a free connection until it timed out. The proxy now opens as many as asked (keeping 200 alive).
+
 ## 0.4.7
 
 - **Nest is MIT-licensed, said once at its root**: a `LICENSE` file, the README and the

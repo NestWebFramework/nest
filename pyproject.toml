@@ -1,6 +1,6 @@
 [project]
 name = "nest-workspace"
-version = "0.4.7"
+version = "0.4.8"
 description = "Nest 0.4.7, the workspace: the core, its modules, interfaces, providers, themes and applications."
 license = "MIT"
 requires-python = ">=3.12"

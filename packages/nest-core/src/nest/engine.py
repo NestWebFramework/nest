@@ -132,13 +132,17 @@ class EngineProxy:
             import httpx  # noqa: PLC0415 - only a worker with an engine needs it
 
             timeout = httpx.Timeout(30.0, read=None)  # an event stream reads for hours
+            # no cap on connections to the engine: each visitor's event stream holds one for as
+            # long as the page is open, and httpx's default (100 a client) ran out at ~250 players
+            # (three workers), every other request then waiting for a free one (load test 2026-12-04)
+            limits = httpx.Limits(max_connections=None, max_keepalive_connections=200)
             if self.url.startswith("unix:"):
-                transport = httpx.AsyncHTTPTransport(uds=self.url[len("unix:") :])
+                transport = httpx.AsyncHTTPTransport(uds=self.url[len("unix:") :], limits=limits)
                 self._client = httpx.AsyncClient(
                     transport=transport, base_url="http://engine", timeout=timeout
                 )
             else:
-                self._client = httpx.AsyncClient(base_url=self.url, timeout=timeout)
+                self._client = httpx.AsyncClient(base_url=self.url, timeout=timeout, limits=limits)
         return self._client
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
