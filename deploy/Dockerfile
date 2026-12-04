@@ -84,7 +84,12 @@ ENV NEST_APP=/src/${APP_HOME}/${APP_DIR} \
     NEST_APP_WORKSPACE=/data \
     NEST_ENV=production \
     PYTHONUNBUFFERED=1 \
-    PORT=8000
+    PORT=8000 \
+    MALLOC_ARENA_MAX=2 \
+    MALLOC_MMAP_THRESHOLD_=131072 \
+    MALLOC_TRIM_THRESHOLD_=131072
+# (glibc's allocator: a large block (a whole view written, a page's stream buffer) mapped on its own
+# and given back when freed, not left as holes the process keeps; two arenas, not one per thread)
 USER nest
 WORKDIR /src/${APP_HOME}/${APP_DIR}
 VOLUME ["/data"]
