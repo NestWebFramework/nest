@@ -186,6 +186,11 @@ This documentation is for **Nest %NEST_VERSION%**.
   site up first. The agent keeps 14 backups when asked for one (as `nest-site`'s `KEEP`;
   it was 7, and pruned the nightly ones).
 
+## 0.4.9
+
+- **An engine process does not compress its answers;** the worker relaying them does (outermost, and what is already compressed is left as it is), on the cores the engine does not use.
+- **auth 0.7.0: who a session is, remembered 30 s in each process.** Every request asked the database, waiting its turn at SQLite's gate: ~60% of a game engine's time under 250 players. Signing out, an account changed, switched off or removed forgets it at once in that process; in another within 30 s.
+
 ## 0.4.8
 
 - **No cap on a worker's connections to the engine.** Each visitor's event stream holds one connection from a web worker to the engine process for as long as the page is open; httpx's default pool (100 a client) ran out at about 250 visitors with three workers, and every other request then waited for a free connection until it timed out. The proxy now opens as many as asked (keeping 200 alive).

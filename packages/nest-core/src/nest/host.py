@@ -1214,8 +1214,11 @@ def _create_app(
     hosts = [h.strip() for h in nest.environ.get("NEST_ALLOWED_HOSTS", "").split(",") if h.strip()]
     if hosts:  # a request for any other host is refused (400); the health check asks locally
         app.add_middleware(TrustedHostMiddleware, allowed_hosts=[*hosts, "localhost", "127.0.0.1"])
-    # Pages and SVG shrink about tenfold; SSE streams are left alone by Starlette.
-    app.add_middleware(GZipMiddleware, minimum_size=1024)
+    # Pages and SVG shrink about tenfold; SSE streams are left alone by Starlette. Not in the
+    # engine: its one process is what a game waits on, and the worker relaying its answers
+    # compresses them instead (below), on the cores the engine does not use.
+    if nest.role != "engine":
+        app.add_middleware(GZipMiddleware, minimum_size=1024)
     # Added last, so outermost: every response gets the headers, whatever a module did.
     app.add_middleware(
         SecurityMiddleware,
@@ -1228,6 +1231,8 @@ def _create_app(
     if nest.role == "web" and nest.environ.get("NEST_ENGINE_URL"):
         # outermost: the engine's answers go out as the engine made them
         app.add_middleware(EngineProxy, nest=nest, url=nest.environ["NEST_ENGINE_URL"])
+        # ... and compressed here, for the engine does not (what is already is left as it is)
+        app.add_middleware(GZipMiddleware, minimum_size=1024)
     elif nest.role == "engine":
         app.add_middleware(EngineGate, secret=nest.secret)
     log.info("%s: %d packages ready, workspace %s", nest.name, len(the_plan.units), workspace)

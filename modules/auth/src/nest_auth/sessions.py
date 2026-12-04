@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import re
 import secrets
+import time
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any
@@ -138,6 +139,7 @@ def authenticate(db: Any, email: str, password: str) -> CurrentUser | None:
         user.last_login_at = utcnow()
         if needs_rehash(user.password_hash):
             user.password_hash = hash_password(password)
+            _forget()  # who it is changed: asked again of the database
         return _current(user)
 
 
@@ -164,9 +166,41 @@ def open_session(
     return token
 
 
+# who a session is, remembered a little while in each process: every request asks it (a game's
+# player asks every few seconds), and each answer from the database waited its turn there (SQLite
+# lets one thread in at a time): ~60% of a game engine's time under 250 players (2026-12-04).
+# Signing out forgets it at once in the process that did it; in others within CACHE_SECONDS.
+CACHE_SECONDS = 30.0
+_known: dict[str, tuple[CurrentUser, float, datetime]] = {}  # session id: who, until (monotonic), expires
+
+
+def _forget(sid: str | None = None) -> None:
+    if sid is None:
+        _known.clear()
+    else:
+        _known.pop(sid, None)
+
+
 def user_for(db: Any, token: str, *, days: int) -> CurrentUser | None:
     if not token or len(token) > 128:
         return None
+    sid = token_id(token)
+    hit = _known.get(sid)
+    if hit is not None and hit[1] > time.monotonic() and hit[2] > utcnow():
+        return hit[0]
+    found = _user_for(db, token, days=days)
+    if found is None:
+        _known.pop(sid, None)
+    else:
+        if len(_known) > 20000:  # a bound: the oldest half forgotten
+            for k in list(_known)[: len(_known) // 2]:
+                _known.pop(k, None)
+        _known[sid] = found
+        return found[0]
+    return None
+
+
+def _user_for(db: Any, token: str, *, days: int) -> tuple[CurrentUser, float, datetime] | None:
     now = utcnow()
     with db.session() as s, s.begin():
         session = s.get(Session, token_id(token))
@@ -182,21 +216,24 @@ def user_for(db: Any, token: str, *, days: int) -> CurrentUser | None:
         if now - session.last_seen_at > SLIDE_AFTER:
             session.last_seen_at = now
             session.expires_at = now + timedelta(days=session.slide_days or days)
-        return _current(user)
+        return _current(user), time.monotonic() + CACHE_SECONDS, session.expires_at
 
 
 def close_session(db: Any, token: str) -> None:
+    _forget(token_id(token))
     with db.session() as s, s.begin():
         s.execute(delete(Session).where(Session.id == token_id(token)))
 
 
 def close_all_sessions(db: Any, user_id: int) -> None:
+    _forget()  # (by account: all forgotten, asked again of the database)
     with db.session() as s, s.begin():
         s.execute(delete(Session).where(Session.user_id == user_id))
 
 
 def close_other_sessions(db: Any, user_id: int, keep_token: str) -> None:
     """Sign a member out everywhere but here (after a new password, say)."""
+    _forget()
     with db.session() as s, s.begin():
         s.execute(
             delete(Session).where(Session.user_id == user_id, Session.id != token_id(keep_token))
@@ -246,6 +283,7 @@ def keyless_accounts(db: Any) -> list[tuple[int, datetime, datetime | None]]:
 def remove_account(db: Any, user_id: int) -> None:
     """An account and its sessions, gone (the modules holding its data are told first by
     whoever removes it: account.forget)."""
+    _forget()
     with db.session() as s, s.begin():
         s.execute(delete(Session).where(Session.user_id == user_id))
         s.execute(delete(User).where(User.id == user_id))
@@ -258,6 +296,7 @@ def rename(db: Any, user_id: int, name: str) -> None:
         if user is None:
             raise AccountError("That account no longer exists.")
         user.name = name.strip()[:120]
+        _forget()  # who it is changed: asked again of the database
 
 
 def change_password(db: Any, user_id: int, current: str, new: str, *, min_length: int = 10) -> None:
@@ -277,6 +316,7 @@ def change_password(db: Any, user_id: int, current: str, new: str, *, min_length
         if why := weak(new, user.email or ""):
             raise AccountError(why)
         user.password_hash = hash_password(new)
+        _forget()  # who it is changed: asked again of the database
 
 
 def reset_password(db: Any, email: str, new: str, *, min_length: int = 10) -> CurrentUser:
@@ -293,6 +333,7 @@ def reset_password(db: Any, email: str, new: str, *, min_length: int = 10) -> Cu
         if why := weak(new, user.email or ""):
             raise AccountError(why)
         user.password_hash = hash_password(new)
+        _forget()  # who it is changed: asked again of the database
         user_id, found = user.id, _current(user)
     close_all_sessions(db, user_id)
     return found
@@ -413,8 +454,10 @@ def update_account(db: Any, user_id: int, *, roles: list[str], active: bool, by:
             if len(admins) <= 1:
                 raise AccountError("this is the last administrator")
         u.roles = ",".join(roles)
+        _forget()  # who it is changed: asked again of the database
         u.active = bool(active)
         if not active:
+            _forget()
             s.execute(delete(Session).where(Session.user_id == user_id))
         return _account(u)
 
