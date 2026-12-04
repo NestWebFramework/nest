@@ -32,6 +32,9 @@ from fastapi import Request
 Event = tuple[str, str]
 Snapshot = Callable[[], Event | Iterable[Event] | None | Awaitable[Any]]
 Authorize = Callable[[Request], bool | Awaitable[bool]]
+Send = Callable[[str, str], bool]  # (event, data) to one connection; False when it is gone or too slow
+Connect = Callable[..., Any]  # (request, name, send) -> a handle, or None (nothing to remember)
+Disconnect = Callable[[Any], Any]
 
 log = logging.getLogger("nest.realtime")
 PING_SECONDS = 15.0
@@ -52,6 +55,10 @@ class Topic:
     snapshot: Snapshot | None
     authorize: Authorize | None
     public: bool
+    # its owner told when a page connects (with a way to send to that one connection: its
+    # personal events) and when it goes: who follows, while they follow
+    connect: Connect | None = None
+    disconnect: Disconnect | None = None
 
 
 @dataclass(eq=False)
@@ -138,12 +145,16 @@ class Broker:
         snapshot: Snapshot | None = None,
         authorize: Authorize | None = None,
         public: bool = False,
+        connect: Connect | None = None,
+        disconnect: Disconnect | None = None,
     ) -> Topic:
         """A topic by name, or a family of them: "forum.topic.*" covers "forum.topic.17".
 
         For a family, ``authorize(request, name)`` and ``snapshot(name)`` are
         given the concrete name; for a single topic, ``authorize(request)`` and
-        ``snapshot()``.
+        ``snapshot()``. ``connect(request, name, send)`` is told of each page that follows
+        it, after its snapshot, with ``send(event, data)`` to reach that page alone (False
+        once it is gone); what it returns is given back to ``disconnect`` when the page goes.
         """
         if name.endswith("*") and (not name.endswith(".*") or "*" in name[:-1]):
             raise TopicError(f"topic '{name}': a family ends in '.*', e.g. 'forum.topic.*'")
@@ -151,7 +162,7 @@ class Broker:
             raise TopicError(f"topic '{name}' is already registered by {self.topics[name].owner}")
         if not public and authorize is None:
             raise TopicError(f"topic '{name}': pass authorize=..., or public=True on purpose")
-        topic = Topic(name, owner, snapshot, authorize, public)
+        topic = Topic(name, owner, snapshot, authorize, public, connect, disconnect)
         self.topics[name] = topic
         return topic
 
@@ -226,6 +237,18 @@ class Broker:
         sub = _Subscriber()
         for name in names:
             self._subscribers[name].add(sub)
+        held: list[tuple[Topic, Any]] = []  # (topic, what its connect returned): told when the page goes
+
+        def send(event: str, data: str) -> bool:
+            if sub.dropped:
+                return False
+            try:
+                sub.queue.put_nowait((event, data))
+            except asyncio.QueueFull:  # too slow: dropped, it reconnects and starts afresh
+                sub.dropped = True
+                return False
+            return True
+
         try:
             yield "retry: 3000\n\n"
             for name in names:
@@ -239,6 +262,12 @@ class Broker:
                 events = [result] if isinstance(result, tuple) else list(result)
                 for event, data in events:
                     yield format_event(event, data)
+            for name in names:
+                topic = self.find(name)
+                if topic is not None and topic.connect is not None:
+                    handle = await _maybe(topic.connect(request, name, send))
+                    if handle is not None:
+                        held.append((topic, handle))
             while not sub.dropped:
                 try:
                     event, data = await asyncio.wait_for(sub.queue.get(), PING_SECONDS)
@@ -251,3 +280,10 @@ class Broker:
         finally:
             for name in names:
                 self._subscribers[name].discard(sub)
+            sub.dropped = True
+            for topic, handle in held:
+                if topic.disconnect is not None:
+                    try:
+                        await _maybe(topic.disconnect(handle))
+                    except Exception:  # noqa: BLE001 - a module's farewell must not break the stream's end
+                        log.exception("realtime: %s's disconnect failed", topic.owner)

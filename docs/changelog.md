@@ -186,6 +186,10 @@ This documentation is for **Nest %NEST_VERSION%**.
   site up first. The agent keeps 14 backups when asked for one (as `nest-site`'s `KEEP`;
   it was 7, and pruned the nightly ones).
 
+## 0.4.10
+
+- **Realtime: a topic's owner told who follows, while they follow.** `register(..., connect=, disconnect=)`: `connect(request, name, send)` is called when a page follows the topic (after its snapshot), with `send(event, data)` reaching that page alone (False once it is gone or too slow); what it returns comes back to `disconnect` when the page goes. A game keeps its connected players this way and pushes each its own view.
+
 ## 0.4.9
 
 - **An engine process does not compress its answers;** the worker relaying them does (outermost, and what is already compressed is left as it is), on the cores the engine does not use.
