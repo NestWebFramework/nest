@@ -186,6 +186,11 @@ This documentation is for **Nest %NEST_VERSION%**.
   site up first. The agent keeps 14 backups when asked for one (as `nest-site`'s `KEEP`;
   it was 7, and pruned the nightly ones).
 
+## 0.4.12
+
+- **uvicorn in C.** nest-core installs httptools and uvloop (not on Windows): uvicorn's HTTP and event loop in C instead of h11 and asyncio's own. Under a load test, writing to a thousand live streams through h11 alone took a tenth of the engine's time.
+- **Site images give memory back.** glibc maps large blocks on their own and returns them when freed (128 KiB), with two arenas: a process that wrote a big answer does not keep the space.
+
 ## 0.4.11
 
 - **A worker vouches for the visitor to the engine.** The worker relaying a request finds who the visitor is (auth's `auth.vouch`, on its own core) and says it with its signed token (`x-nest-user`, never taken from a browser); the engine reads no session at all. A session remembered is answered without a thread. The engine writes no access log (the worker does).
