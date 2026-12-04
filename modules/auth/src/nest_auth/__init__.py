@@ -159,6 +159,8 @@ def setup(host: ModuleHost) -> None:
         return {"user": getattr(request.state, "user", None), "auth": urls}
 
     host.add_middleware(AuthMiddleware, session_days=days)
+    voucher = AuthMiddleware(None, session_days=days)  # its way of finding who asks, for an engine's
+    host.answer("auth.vouch", lambda _key: voucher.vouch)  # requests: the worker vouches (nest.engine)
     if host.route is not None:  # sign-in pages; pulled in only as a dependency, it has none
         host.mount(router)
     host.admin(admin)  # accounts and roles, in the admin panel

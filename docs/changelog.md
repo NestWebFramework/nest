@@ -186,6 +186,11 @@ This documentation is for **Nest %NEST_VERSION%**.
   site up first. The agent keeps 14 backups when asked for one (as `nest-site`'s `KEEP`;
   it was 7, and pruned the nightly ones).
 
+## 0.4.11
+
+- **A worker vouches for the visitor to the engine.** The worker relaying a request finds who the visitor is (auth's `auth.vouch`, on its own core) and says it with its signed token (`x-nest-user`, never taken from a browser); the engine reads no session at all. A session remembered is answered without a thread. The engine writes no access log (the worker does).
+- **auth 0.8.0:** `known(token)`, `to_vouch` / `from_vouch`, the vouch answered for engines.
+
 ## 0.4.10
 
 - **Realtime: a topic's owner told who follows, while they follow.** `register(..., connect=, disconnect=)`: `connect(request, name, send)` is called when a page follows the topic (after its snapshot), with `send(event, data)` reaching that page alone (False once it is gone or too slow); what it returns comes back to `disconnect` when the page goes. A game keeps its connected players this way and pushes each its own view.

@@ -35,7 +35,8 @@ TOKEN = b"x-nest-engine"
 CLIENT = b"x-nest-client"
 SCHEME = b"x-nest-scheme"
 SERVED_BY = b"x-nest-process"
-INTERNAL = (TOKEN, CLIENT, SCHEME)
+USER = b"x-nest-user"  # who the visitor is, as the worker found it (auth.vouch): the engine reads no session
+INTERNAL = (TOKEN, CLIENT, SCHEME, USER)
 HOP_BY_HOP = {
     b"connection",
     b"keep-alive",
@@ -176,6 +177,14 @@ class EngineProxy:
             (CLIENT, (client[0] if client else "").encode("latin-1")),
             (SCHEME, scope.get("scheme", "http").encode()),
         ]
+        vouch = self.nest.lookup("auth.vouch", None)
+        if vouch is not None:  # who the visitor is, found here (on this worker's core), said with the token
+            try:
+                who = await vouch(scope)
+            except Exception:  # noqa: BLE001 - not vouched: the engine reads the session itself
+                log.warning("the visitor could not be vouched for", exc_info=True)
+            else:
+                headers.append((USER, (who or "").encode("utf-8")))
         target = scope.get("raw_path") or scope["path"].encode()
         if scope.get("query_string"):
             target += b"?" + scope["query_string"]
@@ -254,6 +263,8 @@ class EngineGate:
             client = _header(scope, CLIENT)
             scope["client"] = (client, 0) if client else None
             scope["scheme"] = _header(scope, SCHEME) or scope.get("scheme", "http")
+            if any(k == USER for k, _ in scope["headers"]):  # the worker vouched for the visitor (or for no one)
+                scope["nest.vouched"] = next(v for k, v in scope["headers"] if k == USER).decode("utf-8")
             scope["headers"] = [(k, v) for k, v in scope["headers"] if k not in INTERNAL]
 
         async def marked(message: Message) -> None:

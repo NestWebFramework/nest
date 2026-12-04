@@ -587,6 +587,7 @@ def cmd_engine(args: argparse.Namespace) -> int:
         lifespan="on",
         proxy_headers=False,  # the workers say who the visitor is, signed (nest.engine)
         server_header=False,
+        access_log=False,  # each request is logged by the worker that relayed it: not twice, not on the engine's core
         log_level=args.log_level,
         timeout_graceful_shutdown=20,
         **where,  # type: ignore[arg-type]

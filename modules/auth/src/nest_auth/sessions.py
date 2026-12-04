@@ -181,6 +181,38 @@ def _forget(sid: str | None = None) -> None:
         _known.pop(sid, None)
 
 
+def known(token: str) -> CurrentUser | None:
+    """Who a session is, if remembered and still fresh: no database, no thread."""
+    if not token or len(token) > 128:
+        return None
+    hit = _known.get(token_id(token))
+    if hit is not None and hit[1] > time.monotonic() and hit[2] > utcnow():
+        return hit[0]
+    return None
+
+
+def to_vouch(user: CurrentUser | None) -> str:
+    """A user written for an engine's request (the worker's word, sent with its token)."""
+    if user is None:
+        return ""
+    import json  # noqa: PLC0415
+
+    return json.dumps({"id": user.id, "email": user.email, "name": user.name, "roles": sorted(user.roles)})
+
+
+def from_vouch(text: str) -> CurrentUser | None:
+    if not text:
+        return None
+    import json  # noqa: PLC0415
+
+    try:
+        d = json.loads(text)
+        return CurrentUser(id=int(d["id"]), email=str(d.get("email") or ""), name=str(d.get("name") or ""),
+                           roles=frozenset(str(r) for r in d.get("roles") or ()))
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
 def user_for(db: Any, token: str, *, days: int) -> CurrentUser | None:
     if not token or len(token) > 128:
         return None

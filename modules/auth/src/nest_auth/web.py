@@ -50,13 +50,29 @@ class AuthMiddleware:
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http":
             user = None
-            if not scope["path"].startswith(SKIP_PREFIXES):
-                token = _cookie(scope, COOKIE)
-                if token:
-                    db = scope["app"].state.nest.bindings.get("nest.db")
-                    user = await run_in_threadpool(sessions.user_for, db, token, days=self.days)
+            if "nest.vouched" in scope:  # in an engine: the worker found who it is (or no one)
+                user = sessions.from_vouch(scope["nest.vouched"])
+            elif not scope["path"].startswith(SKIP_PREFIXES):
+                user = await self.who(scope)
             scope.setdefault("state", {})["user"] = user
         await self.app(scope, receive, send)
+
+    async def who(self, scope: Scope) -> CurrentUser | None:
+        """The session's user: remembered (no thread, no database), else asked of the database."""
+        token = _cookie(scope, COOKIE)
+        if not token:
+            return None
+        known = sessions.known(token)
+        if known is not None:
+            return known
+        db = scope["app"].state.nest.bindings.get("nest.db")
+        return await run_in_threadpool(sessions.user_for, db, token, days=self.days)
+
+    async def vouch(self, scope: Scope) -> str:
+        """For an engine (auth.vouch): who the visitor is, as this worker finds it, written."""
+        if scope["path"].startswith(SKIP_PREFIXES):
+            return ""
+        return sessions.to_vouch(await self.who(scope))
 
 
 def _cookie(scope: Scope, name: str) -> str | None:
