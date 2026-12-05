@@ -11,6 +11,7 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **admin 0.3.1:** a number left empty in a module's settings goes back to its default (a rule with no value of its own stays the module's); before, the whole tab refused to save.
 - **messages 0.2.0:** an application may bar a member from writing (`messages.may_write`: the reason shown, or nothing), on a new conversation and a reply.
 - **issues 0.2.2:** the writer may choose the category (optional; one of the board's); the admins keep or change it when they publish.
 

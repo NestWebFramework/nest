@@ -162,7 +162,12 @@ async def save_settings(request: Request, owner: str, user: CurrentUser = Depend
             if typed:
                 wanted[key] = typed
         else:
-            wanted[key] = str(form.get(key, "")).strip()
+            typed = str(form.get(key, "")).strip()
+            if not typed and spec.type in ("int", "float"):  # a number left empty: back to its default
+                if nest.settings.source(key) == "store":  # (none: the module's own rule)
+                    reset.append(key)
+                continue
+            wanted[key] = typed
     problems: list[str] = []
     check = nest.settings_checks.get(owner)
     if check is not None:
