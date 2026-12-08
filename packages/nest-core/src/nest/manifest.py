@@ -172,6 +172,12 @@ class SettingSpec(_Section):
     # the least and the most a number may be (int and float settings)
     min: float | None = None
     max: float | None = None
+    # how an application sorts it, free words of its own: a heading among the module's
+    # settings (group: "stalls"), the subject its panels gather it under (topic: "economy"),
+    # and where it belongs (scope: "game" common to its instances, "world" one instance's own…)
+    group: str | None = None
+    topic: str | None = None
+    scope: str | None = None
 
 
 class InterfaceSpec(_Section):

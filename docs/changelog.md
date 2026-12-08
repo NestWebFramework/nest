@@ -11,6 +11,20 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+## 0.4.14
+
+- **admin: the settings in tabs.** With many modules, their tabs come under a row of the panel's groups (the
+  application's `admin_menu`, else each module's `admin: group:`); a module with many settings in groups shows one
+  group at a time, a row of tabs under it, and saving that tab changes only what it shows.
+- **auth 0.9.0: hand-offs and roles that include others.** A keeper holding a site's hand-off key (`handoff_key`,
+  secret) sends a browser to `/<auth>/handoff?t=…` with a signed token that ends within a minute and is good once
+  (its nonce kept a day, table `auth_handoff`): the account it names is made at the first (no password) and its roles
+  among `handoff_roles` follow the token. `nest_auth.handoff.service_token(key, purpose)` derives a bearer for a
+  keeper's private reads. `implies` ("keeper: gamemaster moderator editor") lets a role include others. The account
+  page lists the site's roles as checkboxes (those its admin pages and settings ask for), with a field for others.
+- **nest-core 0.4.14:** a setting may carry `group` (a heading among its module's settings), `topic` and `scope`
+  (an application's own words for its panels). **admin 0.4.0** shows the groups as headings.
+
 - **admin 0.3.1:** a number left empty in a module's settings goes back to its default (a rule with no value of its own stays the module's); before, the whole tab refused to save.
 - **messages 0.2.0:** an application may bar a member from writing (`messages.may_write`: the reason shown, or nothing), on a new conversation and a reply.
 - **issues 0.2.2:** the writer may choose the category (optional; one of the board's); the admins keep or change it when they publish.

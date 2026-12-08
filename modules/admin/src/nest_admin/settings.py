@@ -59,6 +59,8 @@ def _sections(request: Request, user: Any = None) -> list[dict[str, Any]]:
     order = [u.name for u in nest.plan.units if u.name not in themes]
     order += chain + sorted(n for n in themes if n not in chain)
     sections: dict[str, dict[str, Any]] = {}
+    menu = {m: title for title, modules in getattr(nest, "admin_menu", []) for m in modules}
+    raw_groups = {u.name: str(((u.entry.manifest.raw or {}).get("admin") or {}).get("group") or "") for u in nest.plan.units}
     for key, owner, name, spec in nest.settings.specs():
         if not spec.editable or owner not in titles:
             continue
@@ -73,6 +75,7 @@ def _sections(request: Request, user: Any = None) -> list[dict[str, Any]]:
                 "items": [],
                 "theme": owner in themes,
                 "in_use": owner in chain,
+                "group": menu.get(owner) or raw_groups.get(owner) or "",
             },
         )
         section["items"].append(
@@ -86,6 +89,11 @@ def _sections(request: Request, user: Any = None) -> list[dict[str, Any]]:
                 "is_set": bool(nest.settings.get(key)) if spec.secret else None,
             }
         )
+    for s in sections.values():  # a module's settings by their group (in the order each first comes), as declared within it
+        first: dict[Any, int] = {}
+        for n, it in enumerate(s["items"]):
+            first.setdefault(it["spec"].group, n)
+        s["items"].sort(key=lambda it: first[it["spec"].group])
     return sorted(sections.values(), key=lambda s: order.index(s["owner"]))
 
 
@@ -102,13 +110,39 @@ def settings_home(request: Request, user: CurrentUser = Depends(require_user)):
     return RedirectResponse(f"{nest.admin_root}/settings/{first['owner']}", status_code=303)
 
 
-def _tabs(sections: list[dict[str, Any]], current: dict[str, Any] | None) -> dict[str, Any]:
+GROUP_TABS_FROM = 12  # a module with more settings than this, in groups: a tab for each group
+
+
+def _tabs(sections: list[dict[str, Any]], current: dict[str, Any] | None, group: str = "") -> dict[str, Any]:
     """The tabs: a module's section each, and one for the themes, whose own tabs are under
-    it when it is open (the theme in use first)."""
+    it when it is open (the theme in use first); a long module's own groups a row of tabs under
+    it, the one chosen shown (``group``; none: the first)."""
+    groups: list[str] = []
+    shown = current
+    if current is not None:
+        names = list(dict.fromkeys((i["spec"].group or "") for i in current["items"]))
+        if len(current["items"]) > GROUP_TABS_FROM and len(names) > 1:
+            groups = names
+            group = group if group in names else names[0]
+            shown = current | {"items": [i for i in current["items"] if (i["spec"].group or "") == group]}
+    modules = [s for s in sections if not s["theme"]]
+    # many modules, in the panel's groups: a row of the groups, the chosen group's modules under it
+    kinds = list(dict.fromkeys(s["group"] for s in modules))
+    kind = (current or {}).get("group", kinds[0] if kinds else "") if current is None or not current.get("theme") else ""
+    if len(modules) > GROUP_TABS_FROM and len(kinds) > 1 and not (current or {}).get("theme"):
+        firsts = {k: next(s["owner"] for s in modules if s["group"] == k) for k in kinds}
+        modules = [s for s in modules if s["group"] == kind]
+    else:
+        kinds, firsts = [], {}
     return {
-        "sections": [s for s in sections if not s["theme"]],
+        "sections": modules,
         "themes": [s for s in sections if s["theme"]],
-        "current": current,
+        "current": shown,
+        "groups": groups,
+        "group": group if groups else "",
+        "kinds": kinds,
+        "kind": kind,
+        "firsts": firsts,
     }
 
 
@@ -124,16 +158,16 @@ def settings_themes(request: Request, user: CurrentUser = Depends(admin_only)):
 
 
 @router.get("/settings/{owner}")
-def settings_page(request: Request, owner: str, user: CurrentUser = Depends(require_user)):
+def settings_page(request: Request, owner: str, group: str = "", user: CurrentUser = Depends(require_user)):
     """One module's (or theme's) settings, the others (those this user may change) a tab
-    away."""
+    away; a long module's, one group at a time."""
     if not may_change(request, user, owner):
         raise HTTPException(403)
     sections = _sections(request, user)
     current = next((s for s in sections if s["owner"] == owner), None)
     if current is None:
         raise HTTPException(404)
-    return render(request, "admin/settings.html", **_tabs(sections, current), errors={})
+    return render(request, "admin/settings.html", **_tabs(sections, current, group), errors={})
 
 
 @router.post("/settings/{owner}")
@@ -148,8 +182,10 @@ async def save_settings(request: Request, owner: str, user: CurrentUser = Depend
     form = await request.form()
     wanted: dict[str, Any] = {}
     reset: list[str] = []
+    shown = {k for k in str(form.get("shown") or "").split(",") if k}  # a group's tab: only its settings
+    group = str(form.get("group") or "")
     for item in section["items"]:
-        if item["locked"]:
+        if item["locked"] or (shown and item["key"] not in shown):
             continue
         key, spec = item["key"], item["spec"]
         if form.get(f"reset:{key}"):
@@ -197,7 +233,7 @@ async def save_settings(request: Request, owner: str, user: CurrentUser = Depend
         return render(
             request,
             "admin/settings.html",
-            **_tabs(sections, next(s for s in sections if s["owner"] == owner)),
+            **_tabs(sections, next(s for s in sections if s["owner"] == owner), group),
             errors={owner: problems},
             status_code=400,
         )
@@ -208,4 +244,7 @@ async def save_settings(request: Request, owner: str, user: CurrentUser = Depend
             toast(request, t("The site is reloading to apply it."))
         else:
             toast(request, t("It applies when the site is restarted."), "warning")
-    return RedirectResponse(f"{nest.admin_root}/settings/{owner}", status_code=303)
+    from urllib.parse import quote  # noqa: PLC0415
+
+    back = f"?group={quote(group)}" if group else ""
+    return RedirectResponse(f"{nest.admin_root}/settings/{owner}{back}", status_code=303)

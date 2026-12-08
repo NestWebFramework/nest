@@ -45,6 +45,10 @@
 #   nest-site retire SITE            stopped for good: a last backup, its .conf and .env moved to
 #                                    retired/ in ETC; its data folder kept (archives in it)
 #   nest-site releases REPO          the tags of REPO's images here (nest-images build, or pulled)
+#   nest-site setting SITE MODULE.KEY=VALUE [...]  its settings set in its environment, then restarted
+#   nest-site resources SITE MEMORY=2g NEST_ENGINE_MIRRORS=2 NEST_WORKERS=3  how it runs, then restarted
+#   nest-site pull REPO TAG            a release fetched ahead of its use
+#   nest-site release-info REPO TAG    what a release holds (its release.json)
 #   nest-site issues-token SITE HASH the hash of the keeper's token for its issues (sha256:…) set
 #                                    in its .env, the site restarted (the keeper reads its reports)
 #   nest-site account SITE EMAIL [ROLE]
@@ -65,6 +69,17 @@ SITE=${1:-}; [[ -n $SITE || $CMD == help || $CMD == list ]] || die "which site?"
 if [[ $CMD == releases ]]; then  # REPO, not a site
   [[ $SITE =~ ^[a-z0-9][a-z0-9._/-]*$ ]] || die "releases: which repository?"
   docker images "$SITE" --format '{{.Tag}} {{.CreatedAt}} {{.ID}}' | grep -v '<none>' | sort -r
+  exit 0
+fi
+if [[ $CMD == pull || $CMD == release-info ]]; then  # REPO TAG, not a site: a release fetched ahead, or what it holds
+  tag=${2:-}
+  [[ $SITE =~ ^[a-z0-9][a-z0-9._/-]{0,127}$ && $tag =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$ ]] || die "$CMD: REPO TAG"
+  if [[ $CMD == pull ]]; then
+    docker pull "$SITE:$tag"
+    echo "· $SITE:$tag is here"
+  else
+    docker run --rm --entrypoint cat "$SITE:$tag" /src/release.json
+  fi
   exit 0
 fi
 if [[ $# -gt 0 ]]; then shift; fi
@@ -170,7 +185,7 @@ case $CMD in
     ;;
   create)
     [[ ! -f $CONF ]] || die "$SITE exists already ($CONF)"
-    image="" tag=latest port="" data="" kind=site run=systemd local="" start="" db=sqlite sets=()
+    image="" tag=latest port="" data="" kind=site run=systemd local="" start="" db=sqlite sets=() envs=() memory=""
     while [[ $# -gt 0 ]]; do
       case $1 in
         --image) image=$2; shift 2 ;;
@@ -184,6 +199,10 @@ case $CMD in
         --db) db=$2; shift 2 ;;
         --set) [[ $2 =~ ^[a-z][a-z0-9_-]*\.[a-z][a-z0-9_]*=[A-Za-z0-9._:-]{0,100}$ ]] || die "create: --set MODULE.KEY=VALUE (plain letters, digits . _ : -)"
                sets+=("$2"); shift 2 ;;
+        --env) [[ $2 =~ ^(NEST_ENGINE_MIRRORS|NEST_WORKERS|NEST_THREADS|SAGA_[A-Z0-9_]+)=[A-Za-z0-9._:-]{0,100}$ ]] || die "create: --env NAME=VALUE (NEST_ENGINE_MIRRORS, NEST_WORKERS, NEST_THREADS, SAGA_…)"
+               envs+=("$2"); shift 2 ;;
+        --memory) [[ $2 =~ ^[0-9]{1,5}[mg]$ ]] || die "create: --memory 768m, 2g…"
+                  memory=$2; shift 2 ;;
         *) die "create: what is '$1'?" ;;
       esac
     done
@@ -199,7 +218,8 @@ case $CMD in
     install -d -m 0755 "$ETC"
     { echo "# $SITE: a $kind, made by nest-site create"
       echo "KIND=$kind"; echo "PULL=$image"; echo "TAG=$tag"; echo "PORT=$port"; echo "RUN=$run"
-      [[ $kind == world ]] && echo "MEMORY=2g"  # a world holds its whole simulation in memory
+      if [[ -n $memory ]]; then echo "MEMORY=$memory"
+      elif [[ $kind == world ]]; then echo "MEMORY=2g"; fi  # a world holds its whole simulation in memory
       echo "DATA=${data:-/srv/nest/$SITE}"  # nest-site@.service mounts it: always said
       [[ -n $local ]] && echo "LOCAL=1"
       [[ $db == postgres && -n ${NETWORK:-} ]] && echo "NETWORK=$NETWORK"
@@ -221,6 +241,10 @@ case $CMD in
       [[ -n $app_name ]] || die "create: cannot tell the application of nest-$SITE:current (no /src/release.json)"
       env_app=$(echo "$app_name" | tr -c 'A-Za-z0-9\n' '_' | tr 'a-z' 'A-Z')
     fi
+    for env in "${envs[@]}"; do  # how it runs: its engine's mirrors, its web workers
+      echo "$env" >>"$ENVF"
+      say "its ${env%%=*}: ${env#*=}"
+    done
     for set in "${sets[@]}"; do  # its own settings (a world's chapter): NEST_<APP>__<MODULE>__<KEY>
       key=${set%%=*}; value=${set#*=}
       name="NEST_${env_app}__$(echo "${key%%.*}" | tr -c 'A-Za-z0-9\n' '_' | tr 'a-z' 'A-Z')__$(echo "${key#*.}" | tr -c 'A-Za-z0-9\n' '_' | tr 'a-z' 'A-Z')"
@@ -309,6 +333,53 @@ case $CMD in
     chmod --reference="$ENVF" "$ENVF.new" 2>/dev/null || chmod 600 "$ENVF.new"
     mv "$ENVF.new" "$ENVF"
     say "$key set in $ENVF"
+    "$0" restart "$SITE"
+    ;;
+  resources)
+    # nest-site resources SITE [MEMORY=2g] [NEST_ENGINE_MIRRORS=2] [NEST_WORKERS=3] ...: how it runs,
+    # its memory in its conf, the rest in its environment file; then restarted
+    [[ $# -gt 0 ]] || die "resources: MEMORY=2g, NEST_ENGINE_MIRRORS=N, NEST_WORKERS=N…"
+    touch "$ENVF"
+    for pair in "$@"; do
+      if [[ $pair =~ ^MEMORY=([0-9]{1,5}[mg])$ ]]; then
+        grep -v '^MEMORY=' "$CONF" >"$CONF.new" || true
+        echo "MEMORY=${BASH_REMATCH[1]}" >>"$CONF.new"
+        chmod --reference="$CONF" "$CONF.new" 2>/dev/null || true
+        mv "$CONF.new" "$CONF"
+      elif [[ $pair =~ ^(NEST_ENGINE_MIRRORS|NEST_WORKERS|NEST_THREADS|SAGA_[A-Z0-9_]+)=([A-Za-z0-9._:-]{0,100})$ ]]; then
+        grep -v "^${BASH_REMATCH[1]}=" "$ENVF" >"$ENVF.new" || true
+        [[ -n ${BASH_REMATCH[2]} ]] && echo "$pair" >>"$ENVF.new"
+        chmod --reference="$ENVF" "$ENVF.new" 2>/dev/null || chmod 600 "$ENVF.new"
+        mv "$ENVF.new" "$ENVF"
+      else
+        die "resources: MEMORY=768m|2g, NEST_ENGINE_MIRRORS=N, NEST_WORKERS=N, NEST_THREADS=N, SAGA_…: $pair"
+      fi
+      say "${pair%%=*}: ${pair#*=}"
+    done
+    "$0" restart "$SITE"
+    ;;
+  setting)
+    # nest-site setting SITE MODULE.KEY=VALUE [...]: the site's own settings set in its
+    # environment file (NEST_<APP>__MODULE__KEY: they win over its workspace's), then restarted
+    [[ $# -gt 0 ]] || die "setting: MODULE.KEY=VALUE (again for more)"
+    app_name=$(docker run --rm --entrypoint cat "nest-$SITE:current" /src/release.json 2>/dev/null \
+      | python3 -c 'import json,sys; print(json.load(sys.stdin).get("application",""))') || app_name=""
+    [[ -n $app_name ]] || die "setting: cannot tell the application of nest-$SITE:current (no /src/release.json)"
+    app_key=$(echo "$app_name" | tr -c 'A-Za-z0-9\n' '_' | tr 'a-z' 'A-Z')
+    touch "$ENVF"
+    cp "$ENVF" "$ENVF.new"
+    for pair in "$@"; do
+      [[ $pair =~ ^([a-z][a-z0-9_-]*)\.([a-z][a-z0-9_]*)=([A-Za-z0-9._:-]{0,200})$ ]] \
+        || die "setting: MODULE.KEY=VALUE (plain letters, digits . _ : -): $pair"
+      module=$(echo "${BASH_REMATCH[1]}" | tr -c 'A-Za-z0-9\n' '_' | tr 'a-z' 'A-Z')
+      key="NEST_${app_key}__${module}__$(echo "${BASH_REMATCH[2]}" | tr 'a-z' 'A-Z')"
+      grep -v "^$key=" "$ENVF.new" >"$ENVF.tmp" || true
+      echo "$key=${BASH_REMATCH[3]}" >>"$ENVF.tmp"
+      mv "$ENVF.tmp" "$ENVF.new"
+      say "$key set"
+    done
+    chmod --reference="$ENVF" "$ENVF.new" 2>/dev/null || chmod 600 "$ENVF.new"
+    mv "$ENVF.new" "$ENVF"
     "$0" restart "$SITE"
     ;;
   account)

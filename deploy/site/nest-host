@@ -28,6 +28,7 @@ nest-site runs, when the keeper asks with its token:
     POST /v1/sites/SITE/account        an account in it, its password said once in the job's
                                        output (only if ALLOW names account): {"email", "role"}
     POST /v1/sites/SITE/issues-token   the hash of the keeper's token for the site's issues set
+    POST /v1/sites/SITE/setting        {"settings": {"module.key": "value"}} set in its environment, restarted
                                        in its .env, the site restarted: {"hash": "sha256:…"}
     POST /v1/sites/SITE/retire         stopped for good, its conf put away, its data kept
                                        (only if ALLOW names retire) -> 202
@@ -38,6 +39,10 @@ nest-site runs, when the keeper asks with its token:
                                        database on the server db.conf names) (CREATE_RUN, CREATE_LOCAL, DATA_ROOT in
                                        host.conf say how it runs and where its data go)
     GET  /v1/releases?repo=REPO        the tags of REPO's images on this server
+    GET  /v1/releases/info?repo=&tag=  what a release holds (its release.json)
+    POST /v1/pull                      {"repo", "tag"}: a release fetched ahead of its use (a job)
+    POST /v1/sites/SITE/resources      {"memory": "3g", "env": {"NEST_ENGINE_MIRRORS": "2"}}, restarted
+                                       (create takes "memory" and "env" too)
     GET  /v1/jobs/ID                   a job: running or done, its exit code, its output
     GET  /v1/wake                      the machines it can wake (WAKE in host.conf)
     POST /v1/host/update               nest-host and nest-site replaced by the keeper's copies
@@ -103,7 +108,8 @@ STATE = os.environ.get("NEST_STATE", "/var/lib/nest-site")
 NEST_SITE = os.environ.get("NEST_SITE", "/usr/local/bin/nest-site")
 ACTIONS = (
     "restart", "start", "stop", "backup", "upgrade", "rollback", "retag",
-    "restore", "clone", "account", "retire", "create", "issues-token", "self-update",
+    "restore", "clone", "account", "retire", "create", "issues-token", "setting", "resources", "pull",
+    "self-update",
 )
 # what replaces a site's data, makes an account, ends a site or makes one, or replaces nest-host
 # and nest-site themselves: only when ALLOW names it
@@ -117,6 +123,8 @@ TAG = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")  # a release's tag (voie
 SITE_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 SETTING_KEY = re.compile(r"^[a-z][a-z0-9_-]*\.[a-z][a-z0-9_]*$")  # a module's setting: saga.chapter
 SETTING_VALUE = re.compile(r"^[A-Za-z0-9._:-]{0,100}$")
+RUN_ENV = re.compile(r"^(NEST_ENGINE_MIRRORS|NEST_WORKERS|NEST_THREADS|SAGA_[A-Z0-9_]+)$")  # how a site runs
+MEMORY = re.compile(r"^[0-9]{1,5}[mg]$")
 ARCHIVE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,100}-\d{8}-\d{6}\.tar\.gz$")
 TICKET = re.compile(r"^[A-Za-z0-9_-]{20,100}$")
 MAC = re.compile(r"^[0-9a-f]{2}([:-][0-9a-f]{2}){5}$")
@@ -656,6 +664,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if bits and TAG.match(bits[0]):
                     tags.append({"tag": bits[0], "created": (bits[1] if len(bits) > 1 else "")[:25]})
             return self.reply(200, {"repo": repo, "releases": tags})
+        if parts == ["releases", "info"]:
+            repo, tag = (query.get("repo") or [""])[0], (query.get("tag") or [""])[0]
+            if not (REPO.match(repo) and TAG.match(tag)):
+                return self.reply(400, {"error": "which release? (?repo=you/nest-sites&tag=mygame-0.80.0)"})
+            code, out = _out([NEST_SITE, "release-info", repo, tag], timeout=60)
+            try:
+                info = json.loads(out) if code == 0 else None
+            except ValueError:
+                info = None
+            if info is None:
+                return self.reply(404, {"error": out.strip()[-300:] or "no release.json in it (is it pulled?)"})
+            return self.reply(200, {"repo": repo, "tag": tag, "release": info})
         if parts == ["sites"]:
             return self.reply(
                 200, {"sites": [site_state(self.config, self.jobs, s) for s in self.config.sites()]}
@@ -675,18 +695,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     lines = max(1, min(1000, int((query.get("lines") or ["200"])[0])))
                 except ValueError:
                     lines = 200
-                code, out = _out(
-                    [
-                        "journalctl",
-                        "-u",
-                        f"nest-site@{parts[1]}.service",
-                        "-n",
-                        str(lines),
-                        "--no-pager",
-                        "-o",
-                        "short-iso",
-                    ]
-                )
+                if self.config.site_conf(parts[1]).get("RUN") == "docker":  # a plain container: its own log
+                    name = self.config.site_conf(parts[1]).get("NAME") or f"nest-{parts[1]}"
+                    code, out = _out(["docker", "logs", "--tail", str(lines), "--timestamps", name], timeout=20)
+                else:
+                    code, out = _out(
+                        [
+                            "journalctl",
+                            "-u",
+                            f"nest-site@{parts[1]}.service",
+                            "-n",
+                            str(lines),
+                            "--no-pager",
+                            "-o",
+                            "short-iso",
+                        ]
+                    )
                 self.reply(
                     200 if code == 0 else 502, {"site": parts[1], "lines": out[-OUTPUT_LIMIT:]}
                 )
@@ -711,6 +735,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.wake(parts[2])
         if parts == ["v1", "host", "update"]:
             return self.self_update()
+        if parts == ["v1", "pull"]:
+            if "pull" not in self.config.allow:
+                return self.reply(403, {"error": f"'pull' is not allowed here (ALLOW: {' '.join(self.config.allow)})"})
+            data = self.body()
+            repo, tag = data.get("repo"), data.get("tag")
+            if not (isinstance(repo, str) and REPO.match(repo) and isinstance(tag, str) and TAG.match(tag)):
+                return self.reply(400, {"error": "which release? {repo, tag}"})
+            who = (self.headers.get("X-Nest-Who") or "keeper")[:200]
+            job, running = self.jobs.start(repo, "pull", who, None, [tag], None)
+            if job is None:
+                return self.reply(409, {"error": f"{repo} is being pulled already", "job": running})
+            return self.reply(202, {k: v for k, v in job.items() if k != "output"})
         if len(parts) != 4 or parts[:2] != ["v1", "sites"]:
             return self.reply(404, {"error": "not found"})
         site, action = parts[2], parts[3]
@@ -754,6 +790,30 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not (isinstance(role, str) and ROLE.match(role)):
                 return self.reply(400, {"error": "a role is a word (admin, gamemaster, editor)"})
             extra = [email, role]
+        elif action == "resources":
+            data = self.body()
+            memory, env = data.get("memory"), data.get("env") or {}
+            extra = []
+            if memory is not None:
+                if not (isinstance(memory, str) and MEMORY.match(memory)):
+                    return self.reply(400, {"error": "memory: 768m, 2g…"})
+                extra.append(f"MEMORY={memory}")
+            if not isinstance(env, dict) or not all(
+                isinstance(k, str) and RUN_ENV.match(k) and isinstance(v, str) and SETTING_VALUE.match(v) for k, v in env.items()
+            ):
+                return self.reply(400, {"error": "env: NEST_ENGINE_MIRRORS, NEST_WORKERS, NEST_THREADS, SAGA_… = plain values"})
+            extra += [f"{k}={v}" for k, v in env.items()]
+            if not extra:
+                return self.reply(400, {"error": "what? memory, env"})
+        elif action == "setting":
+            pairs = self.body().get("settings")
+            if not isinstance(pairs, dict) or not pairs or len(pairs) > 20:
+                return self.reply(400, {"error": "settings: {\"module.key\": \"value\"} (1 to 20)"})
+            extra = []
+            for k, v in pairs.items():
+                if not (isinstance(k, str) and SETTING_KEY.match(k) and isinstance(v, str) and SETTING_VALUE.match(v)):
+                    return self.reply(400, {"error": f"a setting is module.key = plain letters, digits . _ : - ({k})"})
+                extra.append(f"{k}={v}")
         elif action == "issues-token":
             kept = self.body().get("hash")
             if not (isinstance(kept, str) and KEPT_HASH.match(kept)):
@@ -828,6 +888,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
             args += ["--db", "postgres"]
         for key, value in sorted(settings.items()):
             args += ["--set", f"{key}={value}"]
+        memory, env = data.get("memory"), data.get("env") or {}
+        if memory is not None:
+            if not (isinstance(memory, str) and MEMORY.match(memory)):
+                return self.reply(400, {"error": "memory: 768m, 2g…"})
+            args += ["--memory", memory]
+        if not isinstance(env, dict) or not all(
+            isinstance(k, str) and RUN_ENV.match(k) and isinstance(v, str) and SETTING_VALUE.match(v) for k, v in env.items()
+        ):
+            return self.reply(400, {"error": "env: NEST_ENGINE_MIRRORS, NEST_WORKERS, NEST_THREADS, SAGA_… = plain values"})
+        for key, value in sorted(env.items()):
+            args += ["--env", f"{key}={value}"]
         if self.config.data_root:
             args += ["--data", f"{self.config.data_root}/{site}"]
         who = (self.headers.get("X-Nest-Who") or "keeper")[:200]

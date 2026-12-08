@@ -55,7 +55,27 @@ class CurrentUser:
         return self.name or self.email
 
     def has(self, *roles: str) -> bool:
-        return "admin" in self.roles or any(r in self.roles for r in roles)
+        if "admin" in self.roles:
+            return True
+        held = set(self.roles)
+        for r in self.roles:  # a role that includes others (auth's ``implies``)
+            held |= IMPLIES.get(r, set())
+        return any(r in held for r in roles)
+
+
+# a role and those it includes (auth's ``implies`` setting): "keeper: gamemaster moderator"
+IMPLIES: dict[str, set[str]] = {}
+
+
+def parse_implies(text: str) -> dict[str, set[str]]:
+    """``"keeper: gamemaster moderator editor; chief: moderator"`` → {role: {roles}}."""
+    out: dict[str, set[str]] = {}
+    for part in (text or "").split(";"):
+        head, _, rest = part.partition(":")
+        head = head.strip()
+        if head:
+            out[head] = {r for r in rest.replace(",", " ").split() if r and r != head}
+    return out
 
 
 def _current(user: User) -> CurrentUser:
@@ -521,3 +541,27 @@ def find_person(nest: Any, db: Any, who: str) -> CurrentUser | None:
         uid = nest.lookup("people.find", (who or "").strip())
         return known_as(nest, db, [uid]).get(uid) if uid is not None else None
     return find_user(db, who)
+
+
+def handoff_account(db: Any, email: str, name: str, roles: set[str], managed: set[str]) -> CurrentUser | None:
+    """The account a hand-off signs in (made at the first, with no password): its roles among
+    ``managed`` (those hand-offs may give) become ``roles``, the others it holds are kept. None
+    when the account exists and is not active."""
+    email = normalize_email(email)
+    if not _EMAIL.match(email) or len(email) > 254:
+        return None
+    with db.session() as s, s.begin():
+        user = s.scalar(select(User).where(User.email == email))
+        if user is None:
+            user = User(email=email, name=(name or "").strip()[:120], password_hash=None, roles="",
+                        active=True, created_at=utcnow())
+            s.add(user)
+        elif not user.active:
+            return None
+        kept = {r for r in (user.roles or "").split(",") if r and r not in managed}
+        user.roles = ",".join(sorted(kept | (set(roles) & managed)))[:255]
+        if name and not user.name:
+            user.name = name.strip()[:120]
+        user.last_login_at = utcnow()
+        s.flush()
+        return _current(user)

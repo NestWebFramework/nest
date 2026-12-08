@@ -580,3 +580,38 @@ def test_a_release_upgrades_the_sites_set_to_upgrade_on_their_own(helper, tmp_pa
         assert log[0].action == "server.upgrade" and "release (token nest-images): gari 0.2.0" in log[0].who
         assert c.post("/api/v1/releases", json={"app": "../x", "version": "1"}, headers={"Authorization": f"Bearer {releaser}"}).status_code == 400
         assert c.get("/api/v1/servers", headers={"Authorization": f"Bearer {releaser}"}).status_code == 401  # it only announces
+
+
+def test_a_sites_settings_are_set_in_its_environment_when_allowed(helper, tmp_path):
+    """The keeper sets a site's own settings (a world's hand-off key): nest-site writes them in
+    its environment file and restarts it; only plain values, and only when ALLOW names it."""
+    nh, base, token, _state = helper
+    etc = tmp_path / "etc"
+    (etc / "alfa.conf").write_text("KIND=world\nPULL=miraur/nest-sites\nTAG=voievodate-0.80.0\nPORT=8601\nRUN=docker\n")
+    body = {"settings": {"auth.handoff_key": "Abc-123_xyz"}}
+    assert post(f"{base}/v1/sites/alfa/setting", token, body)[0] == 403
+    (etc / "host.conf").write_text(f"TOKEN_SHA256={nh.kept(token)}\nBIND=127.0.0.1\nPORT=0\nALLOW=setting\n")
+    nh.Handler.config = nh.Config(str(etc))
+    code, job = post(f"{base}/v1/sites/alfa/setting", token, body)
+    assert code == 202
+    assert "nest-site setting alfa auth.handoff_key=Abc-123_xyz" in wait(base, token, job["id"])["output"]
+    assert post(f"{base}/v1/sites/alfa/setting", token, {"settings": {"auth.handoff_key": "a b; rm -rf /"}})[0] == 400
+    assert post(f"{base}/v1/sites/alfa/setting", token, {"settings": {"../x": "1"}})[0] == 400
+    assert post(f"{base}/v1/sites/alfa/setting", token, {"settings": {}})[0] == 400
+
+
+def test_a_release_is_pulled_ahead_and_a_world_given_its_memory_and_mirrors(helper, tmp_path):
+    nh, base, token, _state = helper
+    etc = tmp_path / "etc"
+    (etc / "alfa.conf").write_text("KIND=world\nPULL=miraur/nest-sites\nTAG=voievodate-0.80.0\nPORT=8601\nRUN=docker\n")
+    (etc / "host.conf").write_text(f"TOKEN_SHA256={nh.kept(token)}\nBIND=127.0.0.1\nPORT=0\nALLOW=pull resources\n")
+    nh.Handler.config = nh.Config(str(etc))
+    code, job = post(f"{base}/v1/pull", token, {"repo": "miraur/nest-sites", "tag": "voievodate-0.81.0"})
+    assert code == 202
+    assert "nest-site pull miraur/nest-sites voievodate-0.81.0" in wait(base, token, job["id"])["output"]
+    assert post(f"{base}/v1/pull", token, {"repo": "miraur/nest-sites", "tag": "x; rm -rf /"})[0] == 400
+    code, job = post(f"{base}/v1/sites/alfa/resources", token, {"memory": "3g", "env": {"NEST_ENGINE_MIRRORS": "2"}})
+    assert code == 202
+    assert "nest-site resources alfa MEMORY=3g NEST_ENGINE_MIRRORS=2" in wait(base, token, job["id"])["output"]
+    assert post(f"{base}/v1/sites/alfa/resources", token, {"env": {"PATH": "/tmp"}})[0] == 400
+    assert post(f"{base}/v1/sites/alfa/resources", token, {"memory": "lots"})[0] == 400

@@ -425,3 +425,36 @@ def register(
     # where a new account goes: the application's choice (a game: its play page), else home
     target = safe_next(str(state["after_register"] or "/"))
     return _signed_in(request, token, target)
+
+
+@router.get("/handoff")
+def handoff_sign_in(request: Request, t: str = "", next: str = "/admin/", db: Database = bound(Database)):
+    """A keeper's hand-off: a token signed with this site's hand-off key signs the browser in
+    as the account it names, with the roles it gives (among ``handoff_roles``); good once."""
+    from datetime import timedelta  # noqa: PLC0415
+
+    from sqlalchemy import delete  # noqa: PLC0415
+    from sqlalchemy.exc import IntegrityError  # noqa: PLC0415
+
+    from nest_auth import handoff  # noqa: PLC0415
+    from nest_auth.models import Handoff, utcnow  # noqa: PLC0415
+
+    settings = request.app.state.nest.settings
+    key = str(settings.get("auth.handoff_key") or "")
+    body = handoff.read(key, t)
+    if body is None:
+        raise HTTPException(403, "This sign-in link is not valid, or it has ended.")
+    try:
+        with db.session() as s, s.begin():
+            s.execute(delete(Handoff).where(Handoff.at < utcnow() - timedelta(days=1)))
+            s.add(Handoff(nonce=str(body["j"])[:64], at=utcnow()))
+    except IntegrityError:
+        raise HTTPException(403, "This sign-in link was already used.") from None
+    managed = {r.strip() for r in str(settings.get("auth.handoff_roles") or "").split(",") if r.strip()}
+    user = sessions.handoff_account(db, str(body["e"]), str(body.get("n") or ""), set(body.get("r") or ()), managed)
+    if user is None:
+        raise HTTPException(403, "This account may not sign in.")
+    log.info("hand-off sign-in: account %s, roles %s", user.id, ",".join(sorted(user.roles)))
+    response = RedirectResponse(safe_next(next), status_code=303)
+    sign_in(request, response, user)
+    return response

@@ -205,6 +205,13 @@ class SettingsStore:
             return "store"
         return "manifest" if key in self._instance else "default"
 
+    def base(self, key: str) -> Any:
+        """Its value without the store (nor the environment): the manifest's, else the default."""
+        _owner, _name, spec = self._spec(key)
+        if key in self._instance:
+            return self._instance[key]
+        return _coerce(spec, spec.default, key)
+
     def reset(self, key: str) -> None:
         """Forget the stored value: the manifest's, or the default, applies again."""
         self._spec(key)

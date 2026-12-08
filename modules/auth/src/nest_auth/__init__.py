@@ -35,6 +35,7 @@ from nest_auth.sessions import (
     token_id,
     users_by_ids,
 )
+from nest_auth import handoff, sessions  # noqa: E402
 from nest_auth.throttle import make_throttle
 from nest_auth.users import admin
 from nest_auth.web import (
@@ -78,6 +79,8 @@ __all__ = [
 def setup(host: ModuleHost) -> None:
     settings = host.settings
     days = int(settings.get("session_days"))
+    sessions.IMPLIES.clear()
+    sessions.IMPLIES.update(sessions.parse_implies(str(settings.get("implies") or "")))
     host.state.update(
         session_days=days,
         allow_registration=host.live("allow_registration", bool),

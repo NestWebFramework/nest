@@ -54,3 +54,12 @@ class Failure(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     key: Mapped[str] = mapped_column(String(64))
     at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class Handoff(Base):
+    """A hand-off token's nonce, kept a day: a token is good once."""
+
+    __tablename__ = "auth_handoff"
+
+    nonce: Mapped[str] = mapped_column(String(64), primary_key=True)
+    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)

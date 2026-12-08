@@ -13,7 +13,7 @@ module:
   id: nest.module.auth
   type: module
   title: Accounts
-  version: 0.8.0
+  version: 0.9.0
   description: >
     Accounts with roles, sign-in and sign-out, server-side sessions on the
     bound database, and the dependencies other modules protect routes with.
@@ -29,7 +29,7 @@ main: nest_auth
 
 provides:
   import: nest_auth
-  exports: [CurrentUser, current_user, require_user, require_role, hash_password, verify_password, find_user, find_person, known_as, users_by_ids, active_user, create_keyless, sign_in, session_token, token_id, close_session, close_all_sessions, close_session_id, close_other_sessions, sessions_of, SessionInfo, keyless_accounts, remove_account, make_throttle]
+  exports: [handoff, CurrentUser, current_user, require_user, require_role, hash_password, verify_password, find_user, find_person, known_as, users_by_ids, active_user, create_keyless, sign_in, session_token, token_id, close_session, close_all_sessions, close_session_id, close_other_sessions, sessions_of, SessionInfo, keyless_accounts, remove_account, make_throttle]
 
 requires:
   interfaces: [nest.db]
@@ -85,6 +85,22 @@ settings:
     type: int
     default: 5
     description: Accounts one address may try to create in an hour.
+  implies:
+    label: Roles that include others
+    restart: true
+    type: str
+    default: ""
+    description: "A role and the roles it includes, separated by semicolons: \"keeper: gamemaster moderator editor\". An administrator has every role."
+  handoff_key:
+    label: Hand-off key
+    type: str
+    secret: true
+    description: "The key a keeper signs its hand-offs with (sending you here signed in) and derives its service tokens from. Empty: no hand-offs."
+  handoff_roles:
+    label: Roles a hand-off may give
+    type: str
+    default: "keeper,admin"
+    description: The roles an account signed in by a hand-off may receive (separated by commas); the others it holds are kept.
 
 locales:
   - {locale: ro, file: locales/ro.json}

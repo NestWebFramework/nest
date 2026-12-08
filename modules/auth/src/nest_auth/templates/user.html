@@ -8,9 +8,13 @@
 {% if request.query_params.get("signed_out") %}<p class="notice ok">{{ _("Signed out everywhere.") }}</p>{% endif %}
 <form method="post" action="{{ base }}/{{ acct.id }}" class="stack">
   {{ csrf_field }}
-  <label class="field">{{ _("Roles") }}
-    <input name="roles" value="{{ acct.roles|join(', ') }}">
-    <span class="hint">{{ _("By comma: admin (everything), editor, moderator, gamemaster…") }}</span></label>
+  <fieldset class="field"><legend>{{ _("Roles") }}</legend>
+    {% for r in known %}<label class="checks inline"><input type="checkbox" name="role" value="{{ r }}"{% if r in acct.roles %} checked{% endif %}> {{ _(r) }}</label>
+    {% endfor %}</fieldset>
+  {% set other = acct.roles | reject("in", known) | list %}
+  <label class="field">{{ _("Other roles") }}
+    <input name="roles" value="{{ other|join(', ') }}">
+    <span class="hint">{{ _("By comma, any not listed above. An administrator has every role.") }}</span></label>
   <label class="checks"><input type="checkbox" name="active" value="1"{% if acct.active %} checked{% endif %}> {{ _("Active (an inactive account cannot sign in, and is signed out)") }}</label>
   <button>{{ _("Save") }}</button>
 </form>

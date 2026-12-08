@@ -315,5 +315,8 @@
  "set (kept encrypted): type to replace it": "set (kept encrypted): type to replace it",
  "This application": "This application",
  "Its data": "Its data",
- "Up for": "Up for"
+ "Up for": "Up for",
+ "Groups": "Groups",
+ "General": "General",
+ "Other": "Other"
 }

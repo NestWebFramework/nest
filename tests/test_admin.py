@@ -160,3 +160,32 @@ def test_the_home_is_a_dashboard_of_the_modules_panels(tmp_path):
         sign_in(c, app, "root@example.ro", ("admin",))
         home = c.get("/admin/").text
         assert "Lumea" in home and "This application" in home and "Accounts" in home
+
+
+def test_a_long_modules_settings_come_a_group_at_a_time_and_saving_one_keeps_the_others(tmp_path):
+    """A module with many settings in groups shows one group at a time (a row of tabs); saving
+    that tab changes only what it shows (an unshown checkbox is not turned off)."""
+    root = tmp_path / "site"
+    mod = root / "modules" / "many" / "many"
+    mod.mkdir(parents=True)
+    (mod / "__init__.py").write_text("def setup(host):\n    pass\n", encoding="utf-8")
+    lines = ["module: {name: many, id: test.module.many, type: module, version: 0.1.0}", "main: many", "pages: false", "settings:"]
+    for i in range(8):
+        lines.append(f"  a{i}: {{type: int, default: {i}, group: Alpha}}")
+    for i in range(6):
+        lines.append(f"  b{i}: {{type: bool, default: true, group: Beta}}")
+    (root / "modules" / "many" / "module.yml").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    app = make(tmp_path, APP.replace("  - {name: media, route: /media}", "  - {name: media, route: /media}\n  - {name: many}"))
+    with TestClient(app) as c:
+        sign_in(c, app, "root@example.ro", ("admin",))
+        page = c.get("/admin/settings/many").text
+        assert 'name="many.a0"' in page and 'name="many.b0"' not in page and "group=Beta" in page
+        beta = c.get("/admin/settings/many?group=Beta").text
+        assert 'name="many.b0"' in beta and 'name="many.a0"' not in beta
+        shown = ",".join(f"many.a{i}" for i in range(8))
+        r = c.post("/admin/settings/many", data={"csrf_token": c.cookies["nest_csrf"], "many.a0": "5", "shown": shown,
+                                                  "group": "Alpha", **{f"many.a{i}": str(i) for i in range(1, 8)}},
+                   follow_redirects=False)
+        assert r.status_code == 303 and "group=Alpha" in r.headers["location"]
+        nest = app.state.nest
+        assert nest.settings.get("many.a0") == 5 and nest.settings.get("many.b0") is True  # Beta untouched

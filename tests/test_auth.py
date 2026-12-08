@@ -391,3 +391,60 @@ def test_a_forgotten_password_is_set_anew_from_the_command_line(site, tmp_path):
         r = post(c, "/auth/login", email="ana@example.ro", password="a long new password here")
         assert r.status_code == 303
         assert post(c, "/auth/login", email="ana@example.ro", password=PASSWORD).status_code != 303
+
+
+KEY = "a-keeper-key-for-this-site-only"
+
+
+def test_a_keepers_handoff_signs_in_once_with_the_roles_it_may_give(site, tmp_path):
+    from nest_auth import handoff
+
+    env = {"NEST_SITE__AUTH__HANDOFF_KEY": KEY, "NEST_SITE__AUTH__HANDOFF_ROLES": "keeper,admin"}
+    with client_for(site, tmp_path / "ws", **env) as c:
+        t = handoff.make(KEY, "Owner@Example.ro", name="Owner", roles=["admin", "spy"])
+        r = c.get(f"/auth/handoff?t={t}&next=/private/admin", follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"] == "/private/admin"
+        assert c.get("/private/admin").json() == {"admin": "owner@example.ro"}  # "spy" not given: not a hand-off role
+        assert c.get(f"/auth/handoff?t={t}", follow_redirects=False).status_code == 403  # good once
+    with client_for(site, tmp_path / "ws", **env) as c:
+        bad = handoff.make("another-key", "owner@example.ro", roles=["admin"])
+        assert c.get(f"/auth/handoff?t={bad}", follow_redirects=False).status_code == 403
+        old = handoff.make(KEY, "owner@example.ro", roles=["admin"], now=0)
+        assert c.get(f"/auth/handoff?t={old}", follow_redirects=False).status_code == 403
+        far = handoff.make(KEY, "owner@example.ro", roles=["admin"], ttl=3600)
+        assert c.get(f"/auth/handoff?t={far}", follow_redirects=False).status_code == 403
+        # a later hand-off with fewer roles takes the admin role away (it manages it)
+        t = handoff.make(KEY, "owner@example.ro", roles=["keeper"])
+        assert c.get(f"/auth/handoff?t={t}", follow_redirects=False).status_code == 303
+        assert c.get("/private/admin", follow_redirects=False).status_code in (303, 403)
+
+
+def test_without_a_key_there_are_no_handoffs(site, tmp_path):
+    from nest_auth import handoff
+
+    with client_for(site, tmp_path / "ws") as c:
+        t = handoff.make("", "owner@example.ro", roles=["admin"])
+        assert c.get(f"/auth/handoff?t={t}", follow_redirects=False).status_code == 403
+
+
+def test_service_tokens_come_from_the_key():
+    from nest_auth import handoff
+
+    tok = handoff.service_token(KEY, "status")
+    assert handoff.service_ok(KEY, "status", f"Bearer {tok}")
+    assert not handoff.service_ok(KEY, "stats", f"Bearer {tok}")
+    assert not handoff.service_ok("", "status", "Bearer ")
+
+
+def test_a_role_includes_the_roles_it_implies():
+    from nest_auth.sessions import IMPLIES, CurrentUser, parse_implies
+
+    IMPLIES.clear()
+    IMPLIES.update(parse_implies("keeper: gamemaster moderator, editor; chief: moderator"))
+    try:
+        k = CurrentUser(id=1, email="k@x.ro", name="", roles=frozenset({"keeper"}))
+        assert k.has("gamemaster") and k.has("editor") and k.has("keeper") and not k.has("admin")
+        m = CurrentUser(id=2, email="m@x.ro", name="", roles=frozenset({"moderator"}))
+        assert not m.has("gamemaster")
+    finally:
+        IMPLIES.clear()
