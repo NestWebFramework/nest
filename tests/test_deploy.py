@@ -208,6 +208,40 @@ def test_nest_site_makes_an_instance_on_a_release_and_lists_it(tmp_path):
     assert again.returncode != 0 and "exists already" in again.stderr
     listed = subprocess.run([str(script), "list"], env=env, capture_output=True, text=True, check=True)
     assert "alfa" in listed.stdout and "world" in listed.stdout and "voievodate-0.78.0" in listed.stdout
+    assert "NEST_TRUSTED_PROXIES=*" in (tmp_path / "etc" / "alfa.env").read_text()  # its port: the loopback's only
+
+
+def test_nest_site_gives_a_site_its_own_address_through_caddy(tmp_path):
+    """nest-site address: on a server reached straight (a VPS), Caddy serves the hostname and
+    streams to the site's port; --off and retire take it away (caddy, systemctl stand-ins)."""
+    import os  # noqa: PLC0415
+    import subprocess  # noqa: PLC0415
+    from pathlib import Path  # noqa: PLC0415
+
+    script = Path(__file__).resolve().parents[1] / "deploy/site/nest-site"
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    for tool in ("docker", "caddy", "systemctl"):
+        (bin_ / tool).write_text(f"#!/bin/sh\necho \"{tool} $*\" >> \"$LOG\"\nexit 0\n")
+        (bin_ / tool).chmod(0o755)
+    etc = tmp_path / "etc"
+    etc.mkdir()
+    (etc / "alfa.conf").write_text(f"KIND=world\nPULL=miraur/nest-sites\nTAG=t\nPORT=8601\nRUN=docker\nDATA={tmp_path / 'data'}\n")
+    env = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "NEST_ETC": str(etc),
+           "NEST_STATE": str(tmp_path / "state"), "LOG": str(tmp_path / "log"), "CADDY_SITES": str(tmp_path / "caddy")}
+    run = lambda *a: subprocess.run([str(script), *a], env=env, capture_output=True, text=True, check=False)  # noqa: E731
+    made = run("address", "alfa", "alfa.voievodate.ro")
+    assert made.returncode == 0, made.stderr
+    caddy = (tmp_path / "caddy" / "alfa.caddy").read_text()
+    assert "alfa.voievodate.ro {" in caddy and "reverse_proxy 127.0.0.1:8601" in caddy and "flush_interval -1" in caddy
+    assert "systemctl reload caddy" in (tmp_path / "log").read_text()
+    assert run("address", "alfa", "alfa.voievodate.ro; rm -rf /").returncode != 0
+    assert run("address", "alfa", "-x").returncode != 0
+    assert run("address", "alfa", "--off").returncode == 0 and not (tmp_path / "caddy" / "alfa.caddy").exists()
+    assert run("address", "alfa", "alfa.voievodate.ro").returncode == 0
+    retired = run("retire", "alfa")
+    assert retired.returncode == 0, retired.stderr
+    assert not (tmp_path / "caddy" / "alfa.caddy").exists()
 
 
 def test_a_postgres_database_is_backed_up_and_put_back(tmp_path):

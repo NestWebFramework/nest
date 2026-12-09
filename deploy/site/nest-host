@@ -31,6 +31,9 @@ nest-site runs, when the keeper asks with its token:
     POST /v1/sites/SITE/issues-token   the hash of the keeper's token for the site's issues set
     POST /v1/sites/SITE/setting        {"settings": {"module.key": "value"}} set in its environment, restarted
                                        in its .env, the site restarted: {"hash": "sha256:…"}
+    POST /v1/sites/SITE/address        its own address on this server (only if ALLOW names address):
+                                       {"hostname": "alfa.example.org"} served by Caddy with its
+                                       certificate, or {"off": true} -> 202 (a server reached straight)
     POST /v1/sites/SITE/retire         stopped for good, its conf put away, its data kept
                                        (only if ALLOW names retire) -> 202
     POST /v1/sites                     a new instance on a release, started (only if ALLOW
@@ -110,17 +113,18 @@ NEST_SITE = os.environ.get("NEST_SITE", "/usr/local/bin/nest-site")
 ACTIONS = (
     "restart", "start", "stop", "backup", "upgrade", "rollback", "retag",
     "restore", "clone", "account", "retire", "create", "issues-token", "setting", "resources", "pull",
-    "download", "self-update",
+    "download", "self-update", "address",
 )
 # what replaces a site's data, makes an account, ends a site or makes one, or replaces nest-host
 # and nest-site themselves: only when ALLOW names it
-DEFAULT_ALLOW = tuple(a for a in ACTIONS if a not in ("restore", "clone", "account", "retire", "create", "download", "self-update"))
+DEFAULT_ALLOW = tuple(a for a in ACTIONS if a not in ("restore", "clone", "account", "retire", "create", "download", "self-update", "address"))
 HOST_ACTIONS = ("self-update",)  # the host's own, never a site's
 EMAIL = re.compile(r"^[^@\s/]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,}$")
 ROLE = re.compile(r"^[a-z][a-z_-]{0,30}$")
 REPO = re.compile(r"^[a-z0-9][a-z0-9._/-]{0,127}$")
 KEPT_HASH = re.compile(r"^sha256:[0-9a-f]{64}$")  # what a site keeps of a keeper's token
 TAG = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")  # a release's tag (voievodate-0.80.0)
+HOSTNAME = re.compile(r"^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
 SITE_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 SETTING_KEY = re.compile(r"^[a-z][a-z0-9_-]*\.[a-z][a-z0-9_]*$")  # a module's setting: saga.chapter
 SETTING_VALUE = re.compile(r"^[A-Za-z0-9._:-]{0,100}$")
@@ -835,6 +839,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if not (isinstance(k, str) and SETTING_KEY.match(k) and isinstance(v, str) and SETTING_VALUE.match(v)):
                     return self.reply(400, {"error": f"a setting is module.key = plain letters, digits . _ : - ({k})"})
                 extra.append(f"{k}={v}")
+        elif action == "address":
+            data = self.body()
+            if data.get("off") is True:
+                extra = ["--off"]
+            else:
+                hostname = data.get("hostname")
+                if not (isinstance(hostname, str) and HOSTNAME.match(hostname)):
+                    return self.reply(400, {"error": "which hostname? (alfa.example.org), or {\"off\": true}"})
+                extra = [hostname]
         elif action == "issues-token":
             kept = self.body().get("hash")
             if not (isinstance(kept, str) and KEPT_HASH.match(kept)):

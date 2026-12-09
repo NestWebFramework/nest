@@ -600,6 +600,25 @@ def test_a_sites_settings_are_set_in_its_environment_when_allowed(helper, tmp_pa
     assert post(f"{base}/v1/sites/alfa/setting", token, {"settings": {}})[0] == 400
 
 
+def test_a_site_gets_its_own_address_only_when_allowed(helper, tmp_path):
+    """A server reached straight (a VPS, no tunnel): the keeper gives a world its hostname
+    (Caddy, through nest-site address), or takes it off; only a plain hostname."""
+    nh, base, token, _state = helper
+    etc = tmp_path / "etc"
+    (etc / "alfa.conf").write_text("KIND=world\nPULL=miraur/nest-sites\nTAG=voievodate-0.80.0\nPORT=8601\nRUN=docker\n")
+    assert "address" not in nh.DEFAULT_ALLOW
+    assert post(f"{base}/v1/sites/alfa/address", token, {"hostname": "alfa.voievodate.ro"})[0] == 403
+    (etc / "host.conf").write_text(f"TOKEN_SHA256={nh.kept(token)}\nBIND=127.0.0.1\nPORT=0\nALLOW=address\n")
+    nh.Handler.config = nh.Config(str(etc))
+    code, job = post(f"{base}/v1/sites/alfa/address", token, {"hostname": "alfa.voievodate.ro"})
+    assert code == 202
+    assert "nest-site address alfa alfa.voievodate.ro" in wait(base, token, job["id"])["output"]
+    code, job = post(f"{base}/v1/sites/alfa/address", token, {"off": True})
+    assert code == 202 and "nest-site address alfa --off" in wait(base, token, job["id"])["output"]
+    for bad in ("alfa.voievodate.ro; rm -rf /", "-x", "localhost", "ALFA.ro", "a" * 300 + ".ro"):
+        assert post(f"{base}/v1/sites/alfa/address", token, {"hostname": bad})[0] == 400, bad
+
+
 def test_a_release_is_pulled_ahead_and_a_world_given_its_memory_and_mirrors(helper, tmp_path):
     nh, base, token, _state = helper
     etc = tmp_path / "etc"

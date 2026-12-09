@@ -11,6 +11,15 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **A server reached straight (a VPS, no tunnel).** `nest-site address SITE HOSTNAME` (or `--off`) gives a site its
+  own address through Caddy on the server: `CADDY_SITES/SITE.caddy` (`/etc/caddy/nest.d`), its own Let's Encrypt
+  certificate, the site's port behind it with events streamed as they come (`flush_interval -1`: SSE unbuffered);
+  `retire` takes it away. nest-host's `address` action (only when `ALLOW` names it) does it for a keeper:
+  `{"hostname": …}` or `{"off": true}`.
+- **nest-site create:** a new instance trusts its proxy's `X-Forwarded-*` (`NEST_TRUSTED_PROXIES=*` in its `.env`):
+  its port answers on the loopback only, so whatever reaches it is the server's own Caddy or cloudflared, and the
+  visitor's address and https are the real ones.
+
 ## 0.4.14
 
 - **nest-host: an archive carried away** (`GET /v1/sites/SITE/backups/NAME`, only when `ALLOW` names `download`): a

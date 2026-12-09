@@ -51,6 +51,11 @@
 #   nest-site release-info REPO TAG    what a release holds (its release.json)
 #   nest-site issues-token SITE HASH the hash of the keeper's token for its issues (sha256:…) set
 #                                    in its .env, the site restarted (the keeper reads its reports)
+#   nest-site address SITE HOSTNAME | --off
+#                                    a server reached straight (a VPS, no tunnel): Caddy serves
+#                                    HOSTNAME with its own certificate (Let's Encrypt) and passes it
+#                                    to the site's port, events streamed as they come (SSE); its
+#                                    file CADDY_SITES/SITE.caddy (/etc/caddy/nest.d), Caddy reloaded
 #   nest-site account SITE EMAIL [ROLE]
 #                                    an account in it (a game master, an admin: ROLE, admin by
 #                                    default) with a password made here, said once
@@ -231,6 +236,11 @@ case $CMD in
       grep -E '^NEST_[A-Z0-9_]+=' "$ETC/worlds.env" >>"$ENVF" || true
       say "its shared settings from $ETC/worlds.env"
     fi
+    if ! grep -q '^NEST_TRUSTED_PROXIES=' "$ENVF"; then
+      # its port answers on the loopback only: whatever reaches it is this server's own proxy
+      # (Caddy, cloudflared), whose X-Forwarded-For and -Proto say the visitor and https
+      echo "NEST_TRUSTED_PROXIES=*" >>"$ENVF"
+    fi
     if [[ -n $local ]] && ! grep -q '^NEST_COOKIE_SUFFIX=' "$ENVF"; then
       echo "NEST_COOKIE_SUFFIX=$SITE" >>"$ENVF"  # one machine, many instances: their own cookies
     fi
@@ -319,6 +329,12 @@ case $CMD in
     mv "$CONF" "$ETC/retired/$SITE.conf"
     [[ -f $ENVF ]] && mv "$ENVF" "$ETC/retired/$SITE.env"
     say "$SITE retired: its conf in $ETC/retired/, its data kept in $DATA"
+    caddy_file=${CADDY_SITES:-/etc/caddy/nest.d}/$SITE.caddy
+    if [[ -f $caddy_file ]]; then
+      rm -f "$caddy_file"
+      systemctl reload caddy >/dev/null 2>&1 || true
+      say "its address taken off Caddy"
+    fi
     ;;
   issues-token)
     kept=${1:-}
@@ -509,6 +525,35 @@ case $CMD in
       "$0" rollback "$SITE"
       exit 1
     fi
+    ;;
+  address)
+    sites=${CADDY_SITES:-/etc/caddy/nest.d}
+    file=$sites/$SITE.caddy
+    hostname=${1:-}
+    if [[ $hostname == --off ]]; then
+      rm -f "$file"
+      systemctl reload caddy >/dev/null 2>&1 || true
+      say "$SITE: no address of its own on this server now"
+      exit 0
+    fi
+    [[ $hostname =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ && ${#hostname} -le 253 ]] \
+      || die "address: a hostname (alfa.example.org) or --off"
+    command -v caddy >/dev/null || die "address: Caddy is not on this server (a server reached through a tunnel needs no address)"
+    install -d -m 0755 "$sites"
+    { echo "# $SITE: made by nest-site address"
+      echo "$hostname {"
+      echo "	reverse_proxy 127.0.0.1:$PORT {"
+      echo "		flush_interval -1"
+      echo "	}"
+      echo "}"
+    } >"$file.new"
+    mv "$file.new" "$file"
+    if ! caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1; then
+      rm -f "$file"
+      die "address: Caddy would not take it (caddy validate --config /etc/caddy/Caddyfile)"
+    fi
+    systemctl reload caddy || die "address: Caddy did not reload (journalctl -u caddy)"
+    say "$SITE: https://$hostname -> 127.0.0.1:$PORT (its certificate comes when its DNS points here)"
     ;;
   nest)
     in_site "$@"
