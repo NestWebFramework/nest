@@ -183,6 +183,9 @@ class AdminPage:
     description: str = ""
     base: str = ""  # where it was mounted
     group: str = ""  # its group in the admin panel's menu (none: a link of its own)
+    # its pages as links of the menu, each its own (admin: pages: [{path, title, group, role}]):
+    # a module of many pages shows them in the menu, not as a row of buttons on its first page
+    pages: tuple[dict[str, str], ...] = ()
 
 
 class Nest:
@@ -810,6 +813,11 @@ class ModuleHost:
             str(spec.get("role", "admin")),
             str(spec.get("description", "")),
             group=str(spec.get("group", "")),
+            pages=tuple(
+                {"path": "/" + str(x.get("path") or "").strip("/"), "title": str(x.get("title") or ""),
+                 "group": str(x.get("group") or spec.get("group") or ""), "role": str(x.get("role") or spec.get("role") or "admin")}
+                for x in (spec.get("pages") or []) if isinstance(x, dict) and x.get("title")
+            ),
         )
         self._nest.admin_pages.append(page)
         return page

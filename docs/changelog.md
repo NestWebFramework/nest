@@ -11,6 +11,10 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **admin 0.5.0: a module's several pages in the menu.** A module's `admin:` may list `pages:` (`{path, title, group,
+  role}`): each is a link of the panel's menu, in its group (the application's `admin_menu` orders the groups), the one
+  whose address is the longest match marked as the page shown. A module of many pages no longer puts a row of buttons
+  on its first page.
 - **keeper 0.9.1:** a one-time link to an archive (a restore by ticket) is a file in the keeper's data folder
   (`data/tickets/`): every worker sees it. It was kept in one worker's memory, so a server's download that reached
   another worker got 404 and the restore failed.

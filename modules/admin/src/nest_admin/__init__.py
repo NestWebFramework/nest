@@ -82,6 +82,17 @@ def menu(request: Request, user: Any) -> list[dict[str, Any]]:
             )
     for p in visible_pages(request, user):
         here = path.startswith(p.base) or path.rstrip("/") == f"{root}/settings/{p.module}"
+        if p.pages:  # its pages, each a link of the menu: the one whose address is the longest match is here
+            from nest.i18n import translator  # noqa: PLC0415
+
+            say = translator(request).scoped(p.module)[0]
+            mine = [s for s in p.pages if user.has(s["role"])]
+            inside = [s for s in mine if s["path"] != "/" and path.startswith(p.base + s["path"])]
+            current = max(inside, key=lambda s: len(s["path"]))["path"] if inside else ("/" if here else None)
+            for s in mine:
+                links.append((s["group"], {"href": p.base + (s["path"] if s["path"] != "/" else "/"),
+                                           "title": say(s["title"]), "here": s["path"] == current, "own": False}))
+            continue
         links.append(
             (
                 p.group,
