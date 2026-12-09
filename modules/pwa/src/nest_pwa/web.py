@@ -23,7 +23,7 @@ def _host(request: Request):
 @root.get("/manifest.webmanifest", include_in_schema=False)
 def manifest(request: Request) -> Response:
     nest = request.app.state.nest
-    body = core.manifest(nest, _host(request).settings, translator(request))
+    body = core.manifest(nest, _host(request).settings, translator(request), request.url.hostname or "")
     return Response(
         json.dumps(body, ensure_ascii=False, separators=(",", ":")),
         media_type="application/manifest+json",

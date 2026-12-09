@@ -22,7 +22,7 @@ def setup(host: ModuleHost) -> None:
 
         def info() -> dict[str, Any]:
             pic = core.icons(nest)
-            title = str(host.settings.get("name") or nest.title or nest.name)
+            title = core.named(str(host.settings.get("name") or nest.title or nest.name), request.url.hostname or "")
             return {
                 "title": title,
                 "theme_color": core.color(

@@ -73,10 +73,22 @@ def color(value: str, fallback: str) -> str:
     return value if _HEX.match(value) else fallback
 
 
-def manifest(nest: Any, settings: Any, translate: Any) -> dict[str, Any]:
+def named(text: str, host: str) -> str:
+    """A name with ``{subdomain}`` put in: the first label of the address it is asked at, its
+    first letter capital (alfa.voievodate.ro: Alfa); at a bare domain (voievodate.ro), nothing,
+    and the separator before it with it ("Voievodate · {subdomain}": Voievodate)."""
+    if "{subdomain}" not in text:
+        return text
+    labels = [x for x in (host or "").split(":")[0].split(".") if x]
+    sub = labels[0] if len(labels) > 2 and labels[0] not in ("www",) else ""
+    out = text.replace("{subdomain}", sub[:1].upper() + sub[1:])
+    return out.strip(" ·-–—|:").strip() or out.strip()
+
+
+def manifest(nest: Any, settings: Any, translate: Any, host: str = "") -> dict[str, Any]:
     """The web app manifest (https://www.w3.org/TR/appmanifest/)."""
     pic = icons(nest)
-    title = str(settings.get("name") or nest.title or nest.name)
+    title = named(str(settings.get("name") or nest.title or nest.name), host)
     about = str(settings.get("description") or nest.manifest.module.description or "")
     start = str(settings.get("start_url") or "/")
     if not start.startswith("/") or start.startswith("//"):
@@ -84,7 +96,7 @@ def manifest(nest: Any, settings: Any, translate: Any) -> dict[str, Any]:
     out: dict[str, Any] = {
         "id": "/",
         "name": title,
-        "short_name": str(settings.get("short_name") or _short(title)),
+        "short_name": named(str(settings.get("short_name") or ""), host) or _short(title),
         "description": translate(about) if about else "",
         "lang": nest.catalogs.default,
         "dir": "ltr",

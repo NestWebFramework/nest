@@ -11,6 +11,9 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **pwa 0.2.0:** an app's `name` and `short_name` may carry `{subdomain}`, the first label of the address it is
+  installed from ("Voievodate · {subdomain}" at alfa.voievodate.ro: Voievodate · Alfa; at the bare domain, nothing
+  and its separator): each instance of an application on its own subdomain installs as its own app.
 - **nest-host.service may write `/etc/nest` and `/etc/caddy/nest.d`** (`ReadWritePaths`): under `ProtectSystem=full`
   the helper could not make a site's conf and `.env` (create, setting, issues-token, retire, retag) nor a game's
   shared settings; `game-env` now answers 500 with the reason rather than dropping the connection.
