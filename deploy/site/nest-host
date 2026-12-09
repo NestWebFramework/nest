@@ -1032,8 +1032,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return None, (400, "the archive's SHA-256 is needed with a ticket")
         if not self.config.keeper_url:
             return None, (409, "set KEEPER_URL in host.conf to restore the keeper's copies")
-        if not os.path.isdir(folder):
-            return None, (409, f"no folder {folder}")
+        if not os.path.isdir(folder):  # a world just made has none yet (its first backup makes it)
+            data = os.path.dirname(folder)
+            if not os.path.isdir(data):
+                return None, (409, f"no folder {data}")
+            try:
+                os.makedirs(folder, mode=0o750)
+                owner = os.stat(data)
+                with contextlib.suppress(OSError):  # not root (a test): it stays the helper's
+                    os.chown(folder, owner.st_uid, owner.st_gid)
+            except OSError as e:
+                return None, (409, f"cannot make {folder}: {e.strerror or e}")
         urls = [f"{u}/backups/fetch/{ticket}" for u in self.config.keeper_urls]
         return {"path": path, "url": urls[0], "urls": urls, "sha256": sha256}, (0, "")
 

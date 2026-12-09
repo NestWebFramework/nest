@@ -315,6 +315,8 @@ def test_the_helper_restores_the_keepers_copy_only_if_its_sha256_is_right(restor
     try:
         asked = {"archive": name, "ticket": ticket, "sha256": hashlib.sha256(body).hexdigest()}
         assert post_json(url, token, asked)[0] == 409  # no KEEPER_URL yet
+        import shutil as _sh
+        _sh.rmtree(data / "backups")  # a world just made: no backups/ yet, made for the restore
         keeper_url.write_text(f"http://127.0.0.1:{server.server_address[1]}/k")
         config()
         assert post_json(url, token, {**asked, "ticket": "bad ticket!"})[0] == 400
@@ -326,7 +328,7 @@ def test_the_helper_restores_the_keepers_copy_only_if_its_sha256_is_right(restor
         code, job = post_json(url, token, asked)
         done = wait(base, token, job["id"])
         assert done["code"] == 0 and "SHA-256 checked" in done["output"], done["output"]
-        assert (data / "backups" / name).read_bytes() == body
+        assert (data / "backups" / name).read_bytes() == body  # its backups/ made for it
         assert served[-1] == f"/k/backups/fetch/{ticket}"
         # two keepers: each address tried in turn, the one without the ticket passed over
         (data / "backups" / name).unlink()

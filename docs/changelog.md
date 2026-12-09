@@ -11,6 +11,8 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **nest-host:** a restore into a site with no `backups/` yet (a world just made) makes it, owned like the site's data
+  folder; it answered 409.
 - **pwa 0.2.0:** an app's `name` and `short_name` may carry `{subdomain}`, the first label of the address it is
   installed from ("Voievodate · {subdomain}" at alfa.voievodate.ro: Voievodate · Alfa; at the bare domain, nothing
   and its separator): each instance of an application on its own subdomain installs as its own app.
