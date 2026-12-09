@@ -209,6 +209,18 @@ def test_nest_site_makes_an_instance_on_a_release_and_lists_it(tmp_path):
     listed = subprocess.run([str(script), "list"], env=env, capture_output=True, text=True, check=True)
     assert "alfa" in listed.stdout and "world" in listed.stdout and "voievodate-0.78.0" in listed.stdout
     assert "NEST_TRUSTED_PROXIES=*" in (tmp_path / "etc" / "alfa.env").read_text()  # its port: the loopback's only
+    (tmp_path / "etc" / "worlds.env").write_text("NEST_OLD__KEY=first-game\n")
+    (tmp_path / "etc" / "worlds.d").mkdir()
+    (tmp_path / "etc" / "worlds.d" / "principate.env").write_text("NEST_PRINCIPATE__LINEAGE__CHARTER_KEY=its-own\n")
+    made = subprocess.run(
+        [str(script), "create", "domn", "--image", "miraur/nest-sites", "--tag", "principate-0.1.0", "--port", "8701",
+         "--kind", "world", "--run", "docker", "--local", "--game", "principate", "--data", str(tmp_path / "data" / "domn")],
+        env=env, capture_output=True, text=True, check=False,
+    )
+    assert made.returncode == 0, made.stderr
+    domn = (tmp_path / "etc" / "domn.env").read_text()
+    assert "NEST_PRINCIPATE__LINEAGE__CHARTER_KEY=its-own" in domn and "first-game" not in domn  # its game's seals
+    assert "GAME=principate" in (tmp_path / "etc" / "domn.conf").read_text()
 
 
 def test_nest_site_gives_a_site_its_own_address_through_caddy(tmp_path):

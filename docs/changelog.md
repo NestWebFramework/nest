@@ -11,6 +11,10 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **A keeper of several games.** nest-host `POST /v1/games/GAME/env` (only when `ALLOW` names `game-env`) writes a
+  game's worlds' shared settings to `ETC/worlds.d/GAME.env` (0600; their names, never their values, in the audit
+  log); `POST /v1/sites` takes `"game"`; `nest-site create --game NAME` gives a world `worlds.d/NAME.env` (else
+  `worlds.env`, as before) and keeps `GAME=` in its conf.
 - **A server reached straight (a VPS, no tunnel).** `nest-site address SITE HOSTNAME` (or `--off`) gives a site its
   own address through Caddy on the server: `CADDY_SITES/SITE.caddy` (`/etc/caddy/nest.d`), its own Let's Encrypt
   certificate, the site's port behind it with events streamed as they come (`flush_interval -1`: SSE unbuffered);

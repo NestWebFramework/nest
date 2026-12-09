@@ -32,8 +32,9 @@
 #                                    docker network they join), its URL in its .env
 #                                    its .conf and .env written, its data folder made;
 #                                    --set MODULE.KEY=VALUE (again for more) its own settings;
-#                                    a world also gets ETC/worlds.env's NEST_… lines (the secrets
-#                                    every world of a game shares, never sent through a job)
+#                                    a world also gets its game's shared NEST_… lines (the secrets
+#                                    every world of a game shares, never sent through a job):
+#                                    --game NAME: ETC/worlds.d/NAME.env, else ETC/worlds.env
 #   nest-site retag SITE TAG         onto another release: backed up, the image changed, the
 #                                    migrations run, healthy or rolled back (as upgrade)
 #   nest-site clone FROM TO [--simulation]
@@ -190,7 +191,7 @@ case $CMD in
     ;;
   create)
     [[ ! -f $CONF ]] || die "$SITE exists already ($CONF)"
-    image="" tag=latest port="" data="" kind=site run=systemd local="" start="" db=sqlite sets=() envs=() memory=""
+    image="" tag=latest port="" data="" kind=site run=systemd local="" start="" db=sqlite sets=() envs=() memory="" game=""
     while [[ $# -gt 0 ]]; do
       case $1 in
         --image) image=$2; shift 2 ;;
@@ -202,6 +203,8 @@ case $CMD in
         --local) local=1; shift ;;
         --start) start=1; shift ;;
         --db) db=$2; shift 2 ;;
+        --game) [[ $2 =~ ^[a-z0-9][a-z0-9-]*$ ]] || die "create: --game NAME (lowercase letters, digits, dashes)"
+                game=$2; shift 2 ;;
         --set) [[ $2 =~ ^[a-z][a-z0-9_-]*\.[a-z][a-z0-9_]*=[A-Za-z0-9._:-]{0,100}$ ]] || die "create: --set MODULE.KEY=VALUE (plain letters, digits . _ : -)"
                sets+=("$2"); shift 2 ;;
         --env) [[ $2 =~ ^(NEST_ENGINE_MIRRORS|NEST_WORKERS|NEST_THREADS|SAGA_[A-Z0-9_]+)=[A-Za-z0-9._:-]{0,100}$ ]] || die "create: --env NAME=VALUE (NEST_ENGINE_MIRRORS, NEST_WORKERS, NEST_THREADS, SAGA_…)"
@@ -232,10 +235,13 @@ case $CMD in
     } >"$CONF"
     say "$CONF written"
     "$0" init "$SITE"
-    if [[ $kind == world && -f $ETC/worlds.env ]]; then  # what every world of this server gets: shared secrets (a game's seals)
-      grep -E '^NEST_[A-Z0-9_]+=' "$ETC/worlds.env" >>"$ENVF" || true
-      say "its shared settings from $ETC/worlds.env"
+    shared=$ETC/worlds.env  # what every world of its game gets: shared secrets (a game's seals)
+    [[ -n $game && -f $ETC/worlds.d/$game.env ]] && shared=$ETC/worlds.d/$game.env
+    if [[ $kind == world && -f $shared ]]; then
+      grep -E '^NEST_[A-Z0-9_]+=' "$shared" >>"$ENVF" || true
+      say "its shared settings from $shared"
     fi
+    [[ -n $game ]] && echo "GAME=$game" >>"$CONF"
     if ! grep -q '^NEST_TRUSTED_PROXIES=' "$ENVF"; then
       # its port answers on the loopback only: whatever reaches it is this server's own proxy
       # (Caddy, cloudflared), whose X-Forwarded-For and -Proto say the visitor and https

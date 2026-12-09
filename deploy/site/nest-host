@@ -42,6 +42,10 @@ nest-site runs, when the keeper asks with its token:
                                        "unirea"}} -> 202 (postgres: its own
                                        database on the server db.conf names) (CREATE_RUN, CREATE_LOCAL, DATA_ROOT in
                                        host.conf say how it runs and where its data go)
+    POST /v1/games/GAME/env            a game's worlds' shared settings (its seals) written to
+                                       ETC/worlds.d/GAME.env, 0600, for the worlds made later
+                                       (only if ALLOW names game-env): {"env": {"NEST_…": "value"}};
+                                       the values never in a job's output nor the audit log -> 200
     GET  /v1/releases?repo=REPO        the tags of REPO's images on this server
     GET  /v1/releases/info?repo=&tag=  what a release holds (its release.json)
     POST /v1/pull                      {"repo", "tag"}: a release fetched ahead of its use (a job)
@@ -113,17 +117,19 @@ NEST_SITE = os.environ.get("NEST_SITE", "/usr/local/bin/nest-site")
 ACTIONS = (
     "restart", "start", "stop", "backup", "upgrade", "rollback", "retag",
     "restore", "clone", "account", "retire", "create", "issues-token", "setting", "resources", "pull",
-    "download", "self-update", "address",
+    "download", "self-update", "address", "game-env",
 )
 # what replaces a site's data, makes an account, ends a site or makes one, or replaces nest-host
 # and nest-site themselves: only when ALLOW names it
-DEFAULT_ALLOW = tuple(a for a in ACTIONS if a not in ("restore", "clone", "account", "retire", "create", "download", "self-update", "address"))
+DEFAULT_ALLOW = tuple(a for a in ACTIONS if a not in ("restore", "clone", "account", "retire", "create", "download", "self-update", "address", "game-env"))
 HOST_ACTIONS = ("self-update",)  # the host's own, never a site's
 EMAIL = re.compile(r"^[^@\s/]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,}$")
 ROLE = re.compile(r"^[a-z][a-z_-]{0,30}$")
 REPO = re.compile(r"^[a-z0-9][a-z0-9._/-]{0,127}$")
 KEPT_HASH = re.compile(r"^sha256:[0-9a-f]{64}$")  # what a site keeps of a keeper's token
 TAG = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")  # a release's tag (voievodate-0.80.0)
+ENV_NAME = re.compile(r"^NEST_[A-Z0-9_]{1,120}$")  # a game's shared setting
+ENV_VALUE = re.compile(r"^[A-Za-z0-9._:/+=@-]{0,500}$")
 HOSTNAME = re.compile(r"^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
 SITE_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 SETTING_KEY = re.compile(r"^[a-z][a-z0-9_-]*\.[a-z][a-z0-9_]*$")  # a module's setting: saga.chapter
@@ -760,6 +766,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.wake(parts[2])
         if parts == ["v1", "host", "update"]:
             return self.self_update()
+        if len(parts) == 4 and parts[:2] == ["v1", "games"] and parts[3] == "env":
+            return self.game_env(parts[2])
         if parts == ["v1", "pull"]:
             if "pull" not in self.config.allow:
                 return self.reply(403, {"error": f"'pull' is not allowed here (ALLOW: {' '.join(self.config.allow)})"})
@@ -887,6 +895,29 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if code == 200:  # the answer sent first, then out: systemd starts it again on the new code
             threading.Timer(1.0, lambda: restart()).start()
 
+    def game_env(self, game: str) -> None:
+        """A game's worlds' shared settings, written where nest-site create --game reads them."""
+        if "game-env" not in self.config.allow:
+            return self.reply(403, {"error": f"'game-env' is not allowed here (ALLOW: {' '.join(self.config.allow)})"})
+        if not SITE_NAME.match(game):
+            return self.reply(400, {"error": "a game's name is lowercase letters, digits and dashes"})
+        env = self.body().get("env")
+        if not isinstance(env, dict) or len(env) > 40 or not all(
+            isinstance(k, str) and ENV_NAME.match(k) and isinstance(v, str) and ENV_VALUE.match(v) for k, v in env.items()
+        ):
+            return self.reply(400, {"error": "env: {\"NEST_…\": \"value\"} (letters, digits . _ : / + = @ -), at most 40"})
+        folder = os.path.join(self.config.etc, "worlds.d")
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        path = os.path.join(folder, f"{game}.env")
+        fd, temp = tempfile.mkstemp(dir=folder, prefix=f".{game}.")
+        with os.fdopen(fd, "w") as f:
+            f.write("".join(f"{k}={v}\n" for k, v in sorted(env.items())))
+        os.chmod(temp, 0o600)
+        os.replace(temp, path)
+        who = (self.headers.get("X-Nest-Who") or "keeper")[:200]
+        audit({"at": now(), "event": "game-env", "game": game, "who": who, "names": sorted(env)})
+        return self.reply(200, {"game": game, "names": sorted(env)})
+
     def create(self) -> None:
         """A new instance on a release (POST /v1/sites), made and started by nest-site."""
         if "create" not in self.config.allow:
@@ -895,6 +926,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         site, image, tag = data.get("site"), data.get("image"), data.get("tag")
         port, kind, db = data.get("port"), data.get("kind", "world"), data.get("db", "sqlite")
         settings = data.get("settings") or {}
+        game = data.get("game")
+        if game is not None and not (isinstance(game, str) and SITE_NAME.match(game)):
+            return self.reply(400, {"error": "a game's name is lowercase letters, digits and dashes"})
         if not (isinstance(site, str) and SITE_NAME.match(site)) or site == "host":
             return self.reply(400, {"error": "a site's name is lowercase letters, digits and dashes"})
         if site in self.config.sites() or os.path.exists(os.path.join(self.config.etc, f"{site}.conf")):
@@ -920,6 +954,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             args.append("--local")
         if db == "postgres":
             args += ["--db", "postgres"]
+        if game:
+            args += ["--game", game]
         for key, value in sorted(settings.items()):
             args += ["--set", f"{key}={value}"]
         memory, env = data.get("memory"), data.get("env") or {}

@@ -600,6 +600,34 @@ def test_a_sites_settings_are_set_in_its_environment_when_allowed(helper, tmp_pa
     assert post(f"{base}/v1/sites/alfa/setting", token, {"settings": {}})[0] == 400
 
 
+def test_a_games_shared_settings_are_written_for_its_worlds_only_when_allowed(helper, tmp_path):
+    """A keeper of several games gives a server each game's shared settings (its seals): written
+    to worlds.d/GAME.env, 0600, their values never in the audit log; a world made names its game."""
+    import os
+    import stat
+
+    nh, base, token, state = helper
+    etc = tmp_path / "etc"
+    body = {"env": {"NEST_VOIEVODATE__LINEAGE__CHARTER_KEY": "s3cr3t-Value_1"}}
+    assert post(f"{base}/v1/games/voievodate/env", token, body)[0] == 403
+    (etc / "host.conf").write_text(f"TOKEN_SHA256={nh.kept(token)}\nBIND=127.0.0.1\nPORT=0\nALLOW=game-env create\n")
+    nh.Handler.config = nh.Config(str(etc))
+    code, said = post(f"{base}/v1/games/voievodate/env", token, body)
+    assert code == 200 and said["names"] == ["NEST_VOIEVODATE__LINEAGE__CHARTER_KEY"]
+    written = etc / "worlds.d" / "voievodate.env"
+    assert written.read_text() == "NEST_VOIEVODATE__LINEAGE__CHARTER_KEY=s3cr3t-Value_1\n"
+    assert stat.S_IMODE(os.stat(written).st_mode) == 0o600
+    assert "s3cr3t" not in (state / "host-jobs.log").read_text()
+    for bad in ({"env": {"PATH": "/tmp"}}, {"env": {"NEST_X": "a b; rm"}}, {"env": "x"}):
+        assert post(f"{base}/v1/games/voievodate/env", token, bad)[0] == 400
+    assert post(f"{base}/v1/games/..%2Fx/env", token, body)[0] in (400, 404)
+    code, job = post(f"{base}/v1/sites", token, {"site": "alfa", "image": "miraur/nest-sites", "tag": "voievodate-0.80.0",
+                                                 "port": 18601, "game": "voievodate"})
+    assert code == 202 and "--game voievodate" in wait(base, token, job["id"])["output"]
+    assert post(f"{base}/v1/sites", token, {"site": "beta", "image": "miraur/nest-sites", "tag": "voievodate-0.80.0",
+                                            "port": 18602, "game": "../x"})[0] == 400
+
+
 def test_a_site_gets_its_own_address_only_when_allowed(helper, tmp_path):
     """A server reached straight (a VPS, no tunnel): the keeper gives a world its hostname
     (Caddy, through nest-site address), or takes it off; only a plain hostname."""
