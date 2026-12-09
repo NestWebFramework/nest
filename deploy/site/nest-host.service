@@ -25,7 +25,9 @@ PrivateTmp=yes
 # git pull (nest-site upgrade) reads root's deploy key in /root/.ssh
 ProtectHome=read-only
 ProtectSystem=full
-ReadWritePaths=-/var/lib/nest-site -/srv/nest -/opt/nest -/root/.docker
+# /etc/nest: the sites' confs and .env files nest-site writes (a world made, its settings, retired), the
+# games' shared settings (worlds.d); /etc/caddy/nest.d: a site's own address on a server reached straight
+ReadWritePaths=-/var/lib/nest-site -/srv/nest -/opt/nest -/root/.docker -/etc/nest -/etc/caddy/nest.d
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectControlGroups=yes

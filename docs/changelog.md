@@ -11,6 +11,9 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **nest-host.service may write `/etc/nest` and `/etc/caddy/nest.d`** (`ReadWritePaths`): under `ProtectSystem=full`
+  the helper could not make a site's conf and `.env` (create, setting, issues-token, retire, retag) nor a game's
+  shared settings; `game-env` now answers 500 with the reason rather than dropping the connection.
 - **nest-host for several keepers:** `TOKEN_SHA256` takes several hashes, comma separated (each keeper its own
   token, ended alone), and `KEEPER_URL` several addresses: a restore by ticket tries each in turn until the keeper
   that issued it answers.

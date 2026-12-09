@@ -914,13 +914,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
         ):
             return self.reply(400, {"error": "env: {\"NEST_…\": \"value\"} (letters, digits . _ : / + = @ -), at most 40"})
         folder = os.path.join(self.config.etc, "worlds.d")
-        os.makedirs(folder, mode=0o700, exist_ok=True)
         path = os.path.join(folder, f"{game}.env")
-        fd, temp = tempfile.mkstemp(dir=folder, prefix=f".{game}.")
-        with os.fdopen(fd, "w") as f:
-            f.write("".join(f"{k}={v}\n" for k, v in sorted(env.items())))
-        os.chmod(temp, 0o600)
-        os.replace(temp, path)
+        try:
+            os.makedirs(folder, mode=0o700, exist_ok=True)
+            fd, temp = tempfile.mkstemp(dir=folder, prefix=f".{game}.")
+            with os.fdopen(fd, "w") as f:
+                f.write("".join(f"{k}={v}\n" for k, v in sorted(env.items())))
+            os.chmod(temp, 0o600)
+            os.replace(temp, path)
+        except OSError as e:  # its unit's ReadWritePaths without /etc/nest (an older nest-host.service), a full disk
+            return self.reply(500, {"error": f"cannot write {path}: {e.strerror or e} (nest-host.service: ReadWritePaths needs -/etc/nest)"})
         who = (self.headers.get("X-Nest-Who") or "keeper")[:200]
         audit({"at": now(), "event": "game-env", "game": game, "who": who, "names": sorted(env)})
         return self.reply(200, {"game": game, "names": sorted(env)})
