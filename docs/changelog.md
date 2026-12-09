@@ -13,6 +13,8 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## 0.4.14
 
+- **nest-host: an archive carried away** (`GET /v1/sites/SITE/backups/NAME`, only when `ALLOW` names `download`): a
+  keeper moving a world to another server takes its backup this way.
 - **admin: the settings in tabs.** With many modules, their tabs come under a row of the panel's groups (the
   application's `admin_menu`, else each module's `admin: group:`); a module with many settings in groups shows one
   group at a time, a row of tabs under it, and saving that tab changes only what it shows.

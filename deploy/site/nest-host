@@ -15,6 +15,7 @@ nest-site runs, when the keeper asks with its token:
     POST /v1/sites/SITE/ACTION         start a job: restart, start, stop, backup, upgrade,
                                        rollback (as ALLOW says) -> 202 and the job
     GET  /v1/sites/SITE/backups        the archives in its data folder's backups/
+    GET  /v1/sites/SITE/backups/NAME   one archive itself (only if ALLOW names download): a world moved
     POST /v1/sites/SITE/restore        put an archive back (only if ALLOW names restore):
                                        {"archive": NAME}, one in backups/; or
                                        {"archive": NAME, "ticket": T, "sha256": H}, one the
@@ -109,11 +110,11 @@ NEST_SITE = os.environ.get("NEST_SITE", "/usr/local/bin/nest-site")
 ACTIONS = (
     "restart", "start", "stop", "backup", "upgrade", "rollback", "retag",
     "restore", "clone", "account", "retire", "create", "issues-token", "setting", "resources", "pull",
-    "self-update",
+    "download", "self-update",
 )
 # what replaces a site's data, makes an account, ends a site or makes one, or replaces nest-host
 # and nest-site themselves: only when ALLOW names it
-DEFAULT_ALLOW = tuple(a for a in ACTIONS if a not in ("restore", "clone", "account", "retire", "create", "self-update"))
+DEFAULT_ALLOW = tuple(a for a in ACTIONS if a not in ("restore", "clone", "account", "retire", "create", "download", "self-update"))
 HOST_ACTIONS = ("self-update",)  # the host's own, never a site's
 EMAIL = re.compile(r"^[^@\s/]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,}$")
 ROLE = re.compile(r"^[a-z][a-z_-]{0,30}$")
@@ -719,6 +720,26 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if self.site_or_404(parts[1]):
                 folder = self.config.backups_dir(parts[1])
                 self.reply(200, {"site": parts[1], "backups": archives(folder)})
+            return None
+        if len(parts) == 4 and parts[0] == "sites" and parts[2] == "backups":  # one archive, carried away
+            if not self.site_or_404(parts[1]):
+                return None
+            if "download" not in self.config.allow:
+                return self.reply(403, {"error": f"'download' is not allowed here (ALLOW: {' '.join(self.config.allow)})"})
+            name = parts[3]
+            folder = self.config.backups_dir(parts[1])
+            if not ARCHIVE.match(name) or name not in {a["name"] for a in archives(folder)}:
+                return self.reply(404, {"error": f"no archive '{name}'"})
+            path = os.path.join(folder, name)
+            size = os.path.getsize(path)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/gzip")
+            self.send_header("Content-Length", str(size))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            with open(path, "rb") as f:
+                while chunk := f.read(1 << 20):
+                    self.wfile.write(chunk)
             return None
         if len(parts) == 2 and parts[0] == "jobs":
             job = self.jobs.get(parts[1])
