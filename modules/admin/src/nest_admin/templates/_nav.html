@@ -1,5 +1,7 @@
 {#- The admin panel's menu, in either frame: links of their own, and groups of links that
     open (a group is open when the page shown is in it). -#}
+    <input type="checkbox" id="admin-menu-toggle" class="admin-menu-toggle" aria-label="{{ _('Menu') }}">
+    <label for="admin-menu-toggle" class="admin-menu-button">{{ _("Menu") }}</label>
     <nav class="admin-nav" aria-label="{{ _('Admin panel') }}">
       <a href="{{ admin_root or '' }}/"{% if request.url.path.rstrip('/') == (admin_root or '') %} aria-current="page"{% endif %}>{{ _("Overview") }}</a>
       {% for g in admin_menu %}

@@ -11,6 +11,8 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **admin 0.5.1: the panel on a phone.** The menu column is never pinned over the page as it scrolls (its sticky rule
+  outranked the narrow screen's), and folds behind a *Menu* button (a checkbox, no script) so a page begins with itself.
 - **keys 0.3.0: a new key from the admin panel.** *Keys* (the administrator's): the accounts kept by a key, found by
   name or number; *A new key* makes one (shown once, as its code and its link) and the old one stops working: a
   player who lost their key comes back.

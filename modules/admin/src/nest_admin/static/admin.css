@@ -100,6 +100,17 @@
 /* the panel inside the site's frame (admin_frame: site): the menu and the site's link stacked */
 .admin-side { display: grid; gap: 1rem; align-content: start; position: sticky; top: 1rem; }
 .admin-side .admin-nav { position: static; }
+/* the menu's button: shown on a phone only, where the menu folds behind it (no script: a checkbox) */
+.admin-menu-toggle, .admin-menu-button { display: none; }
+@media (max-width: 48rem) {
+  .admin-side { position: static; }  /* never pinned over the page as it scrolls */
+  .admin-menu-button { display: inline-flex; align-items: center; gap: .5rem; cursor: pointer; padding: .5rem .8rem;
+    border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); font-weight: 600; }
+  .admin-menu-button::before { content: ""; width: 1rem; height: .7rem; border-top: 2px solid currentColor; border-bottom: 2px solid currentColor;
+    background: linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat; }
+  .admin-menu-toggle ~ .admin-nav { display: none; }
+  .admin-menu-toggle:checked ~ .admin-nav { display: flex; }
+}
 /* the modules page: the registry's search on one line; the tables' action column */
 .registry-search { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .5rem 0 1rem; }
 .registry-search input { flex: 1 1 14rem; width: auto; margin: 0; }
