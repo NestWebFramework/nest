@@ -36,5 +36,19 @@
  "Start playing": "Start playing",
  "I already have a character": "I already have a character",
  "Fingerprint, face or the device's PIN": "Fingerprint, face or the device's PIN",
- "or your character's key": "or your character's key"
+ "or your character's key": "or your character's key",
+ "Keys": "Keys",
+ "A new key for {name}": "A new key for {name}",
+ "Give it to its player now: it is shown only once, and the old key no longer works.": "Give it to its player now: it is shown only once, and the old key no longer works.",
+ "Or as a link that signs in at once:": "Or as a link that signs in at once:",
+ "The accounts kept by a key (no email, no password). A player who lost their key gets a new one here; the old one stops working.": "The accounts kept by a key (no email, no password). A player who lost their key gets a new one here; the old one stops working.",
+ "Name or number": "Name or number",
+ "Find": "Find",
+ "Name": "Name",
+ "Made": "Made",
+ "Key last used": "Key last used",
+ "never": "never",
+ "no key": "no key",
+ "A new key": "A new key",
+ "No account found.": "No account found."
 }

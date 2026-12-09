@@ -326,3 +326,35 @@ def test_a_passkey_counts_as_protection_and_goes_with_its_account(game):
     assert service.cleanup(game.db, lambda uid: None, now=utcnow() + timedelta(days=30)) == (0, 0)
     assert service.cleanup(game.db, lambda uid: None, now=utcnow() + timedelta(days=400)) == (0, 1)
     assert passkeys.users_with(game.db) == set()
+
+
+def test_an_administrator_gives_a_player_who_lost_their_key_a_new_one(tmp_path):
+    """The keys in the admin panel: an account found by its name, a new key made for it (shown
+    once); its old key stops working, the new one signs in; the administrator's alone."""
+    from nest_auth.sessions import create_user
+
+    root = tmp_path / "game"
+    root.mkdir()
+    app_text = textwrap.dedent(APP).replace("modules:\n", "modules:\n  - {name: admin, route: /admin}\n", 1)
+    (root / "module.yml").write_text(app_text, encoding="utf-8")
+    app = create_app(root, environ={"NEST_APP_WORKSPACE": str(tmp_path / "ws")})
+    with TestClient(app) as player:
+        made = post(player, "/intrare/nou", nume="Aurel")
+        old = re.search(r"/intrare/cheie#([a-z0-9-]+)", made.text).group(1)
+    db = app.state.nest.bindings.get("nest.db")
+    create_user(db, "root@example.ro", "correct horse battery", roles=("admin",))
+    with TestClient(app) as c:
+        c.get("/healthz")
+        c.post("/cont/login", data={"csrf_token": c.cookies["nest_csrf"], "email": "root@example.ro", "password": "correct horse battery"})
+        found = c.get("/admin/keys/?q=aur")
+        assert found.status_code == 200 and "Aurel" in found.text
+        uid = int(re.search(r'/admin/keys/(\d+)/new-key', found.text).group(1))
+        given = post(c, f"/admin/keys/{uid}/new-key")
+        assert given.status_code == 200
+        fresh = re.search(r"/intrare/cheie#([a-z0-9-]+)", given.text).group(1)
+        assert fresh != old
+    with TestClient(app) as other:
+        assert post(other, "/intrare/cheie", cod=old).status_code == 400  # the lost one: no more
+        assert post(other, "/intrare/cheie", cod=fresh).status_code == 303  # the new one signs in
+    with TestClient(app) as stranger:  # not an administrator
+        assert stranger.get("/admin/keys/", follow_redirects=False).status_code in (302, 303, 401, 403)

@@ -134,6 +134,7 @@ class EngineProxy:
         self.secret = token(nest.secret)
         self._paths: list[str] | None = None
         self._admin: list[str] = []
+        self._home: set[str] = set()  # the admin panel's home: the engine's (its worlds at a glance)
         self._units: set[str] = set()
         self._client: Any = None
         try:
@@ -149,7 +150,12 @@ class EngineProxy:
         if self._paths is None:
             self._paths, self._units = engine_paths(self.nest), engine_units(self.nest.plan)
             self._admin = [p.base for p in self.nest.admin_pages if p.module in self._units and p.base]
+            root = self.nest.admin_root
+            if root and self._units:  # the panel's home: its overview counts the engine's worlds, which only it holds
+                self._home = {root, root + "/"}
         path = scope["path"]
+        if path in self._home:
+            return True
         if path == "/_nest/events":
             query = scope.get("query_string", b"").decode("latin-1")
             for key, name in parse_qsl(query):
@@ -164,8 +170,8 @@ class EngineProxy:
         if not self.mirrors or not who or scope["method"] not in ("GET", "HEAD"):
             return None
         path = scope["path"]
-        if any(path == a or path.startswith(a + "/") for a in self._admin):
-            return None  # the game master's pages: the engine's own state, as it stands
+        if path in self._home or any(path == a or path.startswith(a + "/") for a in self._admin):
+            return None  # the game master's pages, the panel's home: the engine's own state, as it stands
         url = self.mirrors[int(hashlib.sha1(who.encode()).hexdigest(), 16) % len(self.mirrors)]
         if time.monotonic() < self._down.get(url, 0.0):
             return None

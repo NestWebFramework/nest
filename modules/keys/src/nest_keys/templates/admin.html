@@ -1,0 +1,26 @@
+{% extends "admin/layout.html" %}
+{% block title %}{{ _("Keys") }} · {{ app.title }}{% endblock %}
+{% block admin_content %}
+<h1>{{ _("Keys") }}</h1>
+{% if code %}
+<section class="card">
+  <h2>{{ _("A new key for {name}", name=who.name or ("#" ~ who.id)) }}</h2>
+  <p>{{ _("Give it to its player now: it is shown only once, and the old key no longer works.") }}</p>
+  <p><code style="font-size:1.2rem">{{ code }}</code></p>
+  <p>{{ _("Or as a link that signs in at once:") }} <code>{{ link }}</code></p>
+  <p><a href="{{ base }}/">← {{ _("Keys") }}</a></p>
+</section>
+{% else %}
+<p class="muted">{{ _("The accounts kept by a key (no email, no password). A player who lost their key gets a new one here; the old one stops working.") }}</p>
+<form method="get" action="{{ base }}/" class="row">
+  <label>{{ _("Name or number") }} <input name="q" value="{{ q }}" autofocus></label>
+  <button class="secondary">{{ _("Find") }}</button>
+</form>
+{% if rows %}<table class="dashboard-table">
+  <thead><tr><th>#</th><th>{{ _("Name") }}</th><th>{{ _("Made") }}</th><th>{{ _("Key last used") }}</th><th></th></tr></thead>
+  <tbody>{% for r in rows %}<tr><td>{{ r.id }}</td><td>{{ r.name or "—" }}</td><td>{{ r.created.strftime("%d.%m.%Y") if r.created else "" }}</td>
+  <td>{% if r.used %}{{ r.used.strftime("%d.%m.%Y %H:%M") }}{% elif r.key %}<span class="muted">{{ _("never") }}</span>{% else %}<span class="muted">{{ _("no key") }}</span>{% endif %}</td>
+  <td><form method="post" action="{{ base }}/{{ r.id }}/new-key">{{ csrf_field }}<button class="secondary">{{ _("A new key") }}</button></form></td></tr>{% endfor %}</tbody>
+</table>{% else %}<p class="muted">{{ _("No account found.") }}</p>{% endif %}
+{% endif %}
+{% endblock %}

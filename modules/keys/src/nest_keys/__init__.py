@@ -36,6 +36,9 @@ def setup(host: ModuleHost) -> None:
         ),
     )
     host.mount(router)
+    from nest_keys.admin import admin  # noqa: PLC0415
+
+    host.admin(admin)  # a new key for a player who lost theirs (the administrator's)
 
     def db():
         return host.bound("nest.db")

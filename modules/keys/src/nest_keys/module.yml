@@ -14,7 +14,7 @@ module:
   id: nest.module.keys
   type: module
   title: Keys and devices
-  version: 0.2.0
+  version: 0.3.0
   description: Accounts without email or password - kept by a passkey or a downloaded key, on any device.
   license: MIT
   created: "2026-11-25"
@@ -73,6 +73,13 @@ schedule:
     every: 24h
     catch_up: once
     description: Remove the accounts unused too long (never protected after unprotected_days, any after inactive_days), telling the modules holding their data.
+
+admin:
+  group: site
+  title: Keys
+  order: 91
+  role: admin
+  description: The accounts kept by a key; a new key for a player who lost theirs.
 
 locales:
   - {locale: ro, file: locales/ro.json}

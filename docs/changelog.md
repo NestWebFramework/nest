@@ -11,6 +11,11 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **keys 0.3.0: a new key from the admin panel.** *Keys* (the administrator's): the accounts kept by a key, found by
+  name or number; *A new key* makes one (shown once, as its code and its link) and the old one stops working: a
+  player who lost their key comes back.
+- **The engine serves the admin panel's home** (with an engine module): its overview counts the worlds only the engine
+  holds; a worker drew it with none (0 worlds, 0 players).
 - **admin 0.5.0: a module's several pages in the menu.** A module's `admin:` may list `pages:` (`{path, title, group,
   role}`): each is a link of the panel's menu, in its group (the application's `admin_menu` orders the groups), the one
   whose address is the longest match marked as the page shown. A module of many pages no longer puts a row of buttons

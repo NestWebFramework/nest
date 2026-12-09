@@ -36,5 +36,20 @@
  "Start playing": "Începe jocul",
  "I already have a character": "Am deja un personaj",
  "Fingerprint, face or the device's PIN": "Amprentă, față sau PIN-ul dispozitivului",
- "or your character's key": "sau cheia personajului"
+ "or your character's key": "sau cheia personajului",
+ "Keys": "Chei",
+ "A new key for {name}": "O cheie nouă pentru {name}",
+ "Give it to its player now: it is shown only once, and the old key no longer works.": "Dă-i-o jucătorului acum: se arată o singură dată, iar cheia veche nu mai merge.",
+ "Or as a link that signs in at once:": "Sau ca link care intră pe loc:",
+ "The accounts kept by a key (no email, no password). A player who lost their key gets a new one here; the old one stops working.": "Conturile păstrate de o cheie (fără email, fără parolă). Un jucător care și-a pierdut cheia primește aici una nouă; cea veche nu mai merge.",
+ "Name or number": "Nume sau număr",
+ "Find": "Caută",
+ "Name": "Nume",
+ "Made": "Făcut",
+ "Key last used": "Cheia folosită ultima dată",
+ "never": "niciodată",
+ "no key": "fără cheie",
+ "A new key": "O cheie nouă",
+ "No account found.": "Niciun cont găsit.",
+ "keys@admin.title": "Chei"
 }
