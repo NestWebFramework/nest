@@ -496,3 +496,29 @@ def _proxy(c):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Proxy)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return f"http://127.0.0.1:{server.server_address[1]}", codes, paths, server
+
+
+def test_a_ticket_made_by_one_worker_is_redeemed_by_another_once(tmp_path):
+    """The keeper runs several workers: a ticket is a file in its data folder, so the worker the
+    server's download reaches knows it; taken once, never again, not after its time."""
+    import subprocess
+    import sys
+
+    from nest_keeper import copies
+
+    copies.use_ticket_dir(tmp_path / "ws")
+    archive = tmp_path / "alfa-20261209-205311.tar.gz"
+    archive.write_bytes(b"x")
+    made = copies.ticket(archive, "0" * 64)
+    other = subprocess.run(  # another process: another worker
+        [sys.executable, "-c", "import sys; from pathlib import Path; from nest_keeper import copies; "
+         f"copies.use_ticket_dir(Path({str(tmp_path / 'ws')!r})); print(copies.redeem({made!r}))"],
+        capture_output=True, text=True, check=True)
+    assert other.stdout.strip() == str(archive)
+    assert copies.redeem(made) is None  # once
+    late = copies.ticket(archive, "0" * 64)
+    import json
+    f = tmp_path / "ws" / "data" / "tickets" / f"{late}.json"
+    f.write_text(json.dumps({**json.loads(f.read_text()), "until": 0}))
+    assert copies.redeem(late) is None  # too old
+    assert copies.redeem("../../etc/passwd") is None

@@ -11,6 +11,9 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **keeper 0.9.1:** a one-time link to an archive (a restore by ticket) is a file in the keeper's data folder
+  (`data/tickets/`): every worker sees it. It was kept in one worker's memory, so a server's download that reached
+  another worker got 404 and the restore failed.
 - **nest-host:** a restore into a site with no `backups/` yet (a world just made) makes it, owned like the site's data
   folder; it answered 409.
 - **pwa 0.2.0:** an app's `name` and `short_name` may carry `{subdomain}`, the first label of the address it is

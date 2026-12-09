@@ -351,6 +351,7 @@ def setup(host: ModuleHost) -> None:
     host.state["seal"] = host.sign("agent-tokens")  # the key the agents' tokens are kept with
     host.state["settings"] = host.settings  # host_url and host_token, read when used
     host.state["copies"] = copies.root(host.settings, host.workspace)  # backup_dir, or None
+    copies.use_ticket_dir(host.workspace)  # the one-time links, seen by every worker
     if host.state["copies"] is not None:
         host.state["copies"].mkdir(parents=True, exist_ok=True)
     host.admin(admin)

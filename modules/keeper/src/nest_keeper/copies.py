@@ -269,27 +269,66 @@ def start(db: Any, secret: str, site_id: int, base: Path, keep: int) -> bool:
 
 # --- one-time links, for a server to fetch a copy back ------------------------------------------
 
-_tickets: dict[str, tuple[Path, str, float]] = {}  # ticket -> (archive, SHA-256, until)
+# kept as files in the keeper's data folder (tickets/): every worker of the keeper sees them (a
+# ticket made by one, redeemed by another as the server's download lands there)
+_ticket_dir: Path | None = None
+TICKET = re.compile(r"^[A-Za-z0-9_-]{20,100}$")
+
+
+def use_ticket_dir(workspace: Path) -> None:
+    global _ticket_dir  # noqa: PLW0603 - set once, at the module's setup
+    _ticket_dir = Path(workspace) / "data" / "tickets"
+
+
+def _tickets() -> Path:
+    import tempfile  # noqa: PLC0415
+
+    d = _ticket_dir or Path(tempfile.gettempdir()) / "nest-keeper-tickets"
+    d.mkdir(parents=True, exist_ok=True, mode=0o700)
+    return d
 
 
 def ticket(path: Path, digest: str) -> str:
     """A one-time link's secret for this archive, good for half an hour."""
-    now = time.monotonic()
-    with _lock:
-        for t in [t for t, (_p, _d, until) in _tickets.items() if until < now]:
-            del _tickets[t]
-        made = secrets.token_urlsafe(32)
-        _tickets[made] = (path, digest, now + TICKET_SECONDS)
+    import json  # noqa: PLC0415
+
+    d, now = _tickets(), time.time()
+    for old in d.glob("*.json"):  # the stale ones away
+        try:
+            if json.loads(old.read_text(encoding="utf-8")).get("until", 0) < now:
+                old.unlink(missing_ok=True)
+        except (OSError, ValueError):
+            old.unlink(missing_ok=True)
+    made = secrets.token_urlsafe(32)
+    temp = d / f".{made}.tmp"
+    temp.write_text(json.dumps({"path": str(path), "digest": digest, "until": now + TICKET_SECONDS}), encoding="utf-8")
+    temp.replace(d / f"{made}.json")
     return made
 
 
 def redeem(made: str) -> Path | None:
-    """The archive a ticket is for, once (None: unknown, used or too old)."""
-    with _lock:
-        found = _tickets.pop(made, None)
-    if found is None or found[2] < time.monotonic() or not found[0].is_file():
+    """The archive a ticket is for, once (None: unknown, used or too old): the first worker to
+    take its file has it."""
+    import json  # noqa: PLC0415
+
+    if not TICKET.match(made or ""):
         return None
-    return found[0]
+    d = _tickets()
+    taken = d / f".{made}.{secrets.token_hex(4)}.taken"
+    try:
+        (d / f"{made}.json").rename(taken)  # atomic: one redeemer only
+    except OSError:
+        return None
+    try:
+        found = json.loads(taken.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    finally:
+        taken.unlink(missing_ok=True)
+    path = Path(str(found.get("path") or ""))
+    if float(found.get("until") or 0) < time.time() or not path.is_file():
+        return None
+    return path
 
 
 def sha256_of(path: Path) -> str:
