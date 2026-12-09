@@ -328,8 +328,27 @@ def test_the_helper_restores_the_keepers_copy_only_if_its_sha256_is_right(restor
         assert done["code"] == 0 and "SHA-256 checked" in done["output"], done["output"]
         assert (data / "backups" / name).read_bytes() == body
         assert served[-1] == f"/k/backups/fetch/{ticket}"
+        # two keepers: each address tried in turn, the one without the ticket passed over
+        (data / "backups" / name).unlink()
+        keeper_url.write_text(f"http://127.0.0.1:1/nest-keeper,http://127.0.0.1:{server.server_address[1]}/game")
+        config()
+        code, job = post_json(url, token, asked)
+        done = wait(base, token, job["id"])
+        assert done["code"] == 0 and "cannot download" in done["output"] and "SHA-256 checked" in done["output"]
+        assert served[-1] == f"/game/backups/fetch/{ticket}"
     finally:
         server.shutdown()
+
+
+def test_the_helper_takes_a_token_for_each_keeper(tmp_path):
+    """Two keepers on one server (the Nest keeper, a game keeper): each its own token."""
+    nh = load_helper()
+    (tmp_path / "host.conf").write_text(f"TOKEN_SHA256={nh.kept('nh_a')},{nh.kept('nh_b')}\n")
+    config = nh.Config(str(tmp_path))
+    assert config.tokens == (nh.kept("nh_a"), nh.kept("nh_b"))
+    (tmp_path / "host.conf").write_text(f"TOKEN_SHA256={nh.kept('nh_a')},nope\n")
+    with pytest.raises(SystemExit):
+        nh.Config(str(tmp_path))
 
 
 # --- the keeper, its servers, a restore end to end ------------------------------------------------

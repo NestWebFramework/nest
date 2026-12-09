@@ -73,7 +73,8 @@ Every request that changes something is written to /var/lib/nest-site/host-jobs.
     nest-host serve     the service (what nest-host.service runs)
 
 /etc/nest/host.conf (KEY=VALUE, no comments after a value):
-    TOKEN_SHA256=sha256:...      the token's SHA-256 (from nest-host token); required
+    TOKEN_SHA256=sha256:...      the token's SHA-256 (from nest-host token); required; several,
+                                 comma separated, for several keepers (each its own token)
     BIND=127.0.0.1               where it listens: the loopback, or the Docker bridge's
                                  address (172.17.0.1) when the keeper is a container;
                                  never a public address
@@ -82,7 +83,8 @@ Every request that changes something is written to /var/lib/nest-site/host-jobs.
                                  restore too only when named (it replaces a site's data)
     SITES=                       only these sites (empty: every site with a .conf)
     KEEPER_URL=                  the keeper's address with its route (https://keeper.example.org),
-                                 where a restore downloads the keeper's copy of an archive;
+                                 where a restore downloads the keeper's copy of an archive
+                                 (several, comma separated: each tried until one has the ticket);
                                  empty: only archives already in backups/ are restored
     WAKE=                        machines on this network it may wake, NAME=MAC, comma
                                  separated (ai-box=00:11:22:33:44:55); empty: none
@@ -179,9 +181,10 @@ class Config:
     def __init__(self, etc: str = ETC) -> None:
         conf = read_conf(os.path.join(etc, "host.conf"))
         self.etc = etc
-        self.token = conf.get("TOKEN_SHA256", "").lower()
-        if not (self.token.startswith("sha256:") and len(self.token) == 71):
-            raise SystemExit("nest-host: set TOKEN_SHA256 in host.conf (nest-host token makes one)")
+        self.tokens = tuple(t.strip() for t in conf.get("TOKEN_SHA256", "").lower().split(",") if t.strip())
+        if not self.tokens or not all(t.startswith("sha256:") and len(t) == 71 for t in self.tokens):
+            raise SystemExit("nest-host: set TOKEN_SHA256 in host.conf (nest-host token makes one; several: commas)")
+        self.token = self.tokens[0]
         self.bind = conf.get("BIND", "127.0.0.1")
         address = ipaddress.ip_address(self.bind)
         if not (address.is_loopback or address.is_private) or address.is_unspecified:
@@ -206,9 +209,11 @@ class Config:
             self.wake[name] = mac.lower().replace("-", ":")
         self.wake_broadcast = conf.get("WAKE_BROADCAST", "255.255.255.255")
         ipaddress.ip_address(self.wake_broadcast)  # an address, or it does not start
-        self.keeper_url = conf.get("KEEPER_URL", "").rstrip("/")
-        if self.keeper_url and not re.match(r"^https?://[^/?#\s]+(/[^?#\s]*)?$", self.keeper_url):
-            raise SystemExit(f"nest-host: KEEPER_URL={self.keeper_url} is not an http(s) address")
+        self.keeper_urls = tuple(u.strip().rstrip("/") for u in conf.get("KEEPER_URL", "").split(",") if u.strip())
+        for url in self.keeper_urls:
+            if not re.match(r"^https?://[^/?#\s]+(/[^?#\s]*)?$", url):
+                raise SystemExit(f"nest-host: KEEPER_URL={url} is not an http(s) address")
+        self.keeper_url = self.keeper_urls[0] if self.keeper_urls else ""
 
     def sites(self) -> list[str]:
         found = []
@@ -367,13 +372,15 @@ class Jobs:
         )
         if restore is not None:
             command.append(restore["path"])
-            try:
-                fetched = not restore.get("url") or fetch_archive(
-                    restore["url"], restore["path"], restore["sha256"], lambda t: self._line(job, t)
-                )
-            except Exception as e:  # noqa: BLE001 - whatever happens, the site is not left locked
-                self._line(job, f"nest-host: the download failed: {e}")
-                fetched = False
+            fetched = not restore.get("url")
+            for url in restore.get("urls") or ([restore["url"]] if restore.get("url") else []):
+                try:  # each keeper's address in turn: the one that issued the ticket has it
+                    fetched = fetch_archive(url, restore["path"], restore["sha256"], lambda t: self._line(job, t))
+                except Exception as e:  # noqa: BLE001 - whatever happens, the site is not left locked
+                    self._line(job, f"nest-host: the download failed: {e}")
+                    fetched = False
+                if fetched:
+                    break
             if not fetched:
                 self._done(job, 1)
                 return
@@ -624,7 +631,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             scheme.lower() == "bearer"
             and token.startswith("nh_")
             and len(token) < 100
-            and hmac.compare_digest(kept(token), self.config.token)
+            and any(hmac.compare_digest(kept(token), t) for t in self.config.tokens)
         ):
             return True
         if time.monotonic() - since > 60:
@@ -1024,8 +1031,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return None, (409, "set KEEPER_URL in host.conf to restore the keeper's copies")
         if not os.path.isdir(folder):
             return None, (409, f"no folder {folder}")
-        url = f"{self.config.keeper_url}/backups/fetch/{ticket}"
-        return {"path": path, "url": url, "sha256": sha256}, (0, "")
+        urls = [f"{u}/backups/fetch/{ticket}" for u in self.config.keeper_urls]
+        return {"path": path, "url": urls[0], "urls": urls, "sha256": sha256}, (0, "")
 
 
 def serve() -> None:

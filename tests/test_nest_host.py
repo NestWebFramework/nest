@@ -88,6 +88,17 @@ def test_it_wants_its_token(helper):
     assert info["allow"] == ["restart", "backup", "upgrade"]
 
 
+def test_each_keepers_token_opens_it(helper, tmp_path):
+    nh, base, token, _state = helper
+    other = "nh_" + "o" * 43
+    assert ask(f"{base}/v1/", other)[0] == 401
+    (tmp_path / "etc" / "host.conf").write_text(
+        f"TOKEN_SHA256={nh.kept(token)},{nh.kept(other)}\nBIND=127.0.0.1\nPORT=0\nALLOW=restart backup upgrade\n")
+    nh.Handler.config = nh.Config(str(tmp_path / "etc"))
+    assert ask(f"{base}/v1/", other)[0] == 200 and ask(f"{base}/v1/", token)[0] == 200
+    assert ask(f"{base}/v1/", "nh_wrong")[0] == 401
+
+
 def test_it_runs_only_listed_actions_on_known_sites(helper):
     _nh, base, token, state = helper
     assert ask(f"{base}/v1/sites/nowhere/restart", token, "POST")[0] == 404

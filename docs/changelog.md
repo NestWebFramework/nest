@@ -11,6 +11,9 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **nest-host for several keepers:** `TOKEN_SHA256` takes several hashes, comma separated (each keeper its own
+  token, ended alone), and `KEEPER_URL` several addresses: a restore by ticket tries each in turn until the keeper
+  that issued it answers.
 - **A keeper of several games.** nest-host `POST /v1/games/GAME/env` (only when `ALLOW` names `game-env`) writes a
   game's worlds' shared settings to `ETC/worlds.d/GAME.env` (0600; their names, never their values, in the audit
   log); `POST /v1/sites` takes `"game"`; `nest-site create --game NAME` gives a world `worlds.d/NAME.env` (else
