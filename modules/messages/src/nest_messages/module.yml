@@ -2,16 +2,20 @@
 # messages — private conversations between members, reusable by any application.
 #
 # Members write to one another by email (or by name when only one member has
-# it); only participants see a conversation. Each member's channel
+# it; an application answering "people.search" gives the "To" field choices as
+# one types); only participants see a conversation. Each member's channel
 # messages.user.<id> (only theirs to follow) carries new messages into an open
-# conversation and refreshes the inbox. Plain text; a limit per hour.
+# conversation and refreshes the inbox. Folders: received, sent, archived, and
+# those one takes no more messages from (blocked). The names are kept as they
+# were when written. A participant may report a message to the moderators.
+# Plain text; a limit per hour.
 #
 module:
   name: messages
   id: nest.module.messages
   type: module
   title: Messages
-  version: 0.2.0
+  version: 0.3.0
   description: Private conversations between members, with read state and live delivery.
   license: MIT
   created: "2026-11-13"
@@ -39,6 +43,13 @@ deps:
 db:
   migrations: migrations
   metadata: "nest_messages.models:Base"
+
+admin:
+  group: community
+  title: Messages
+  order: 26
+  role: moderator
+  description: Reported messages, to hide or keep.
 
 settings:
   max_recipients: {type: int, default: 10, description: People one conversation may start with.}

@@ -11,6 +11,15 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **messages 0.3.0: choosing whom to write to, Sent, names as they were, refusing and reporting.** An application
+  answering `people.search` gives the "To" field its choices as one types (`GET <route>/people?q=`, the module's
+  `picker.js`, which also starts on pages an application embeds: the `nest:embedded` event). Folders: received,
+  **sent** (the conversations one wrote in, by one's last message), archived, **blocked**. Each conversation keeps
+  its participants' names and each message its writer's **as they were when written** (migration `messages_0002`),
+  so a name changed or gone later does not rewrite old letters. A member may **take no more messages** from another
+  (no new conversation from them, their words hidden from the one who refused them) and **report** a message to the
+  moderators: the admin panel's *Messages* page (role moderator) hides or keeps it, and counts what waits.
+
 - **A SQLite backup restored onto PostgreSQL is copied in.** `nest restore` of an archive holding the application's
   SQLite database (`data/app.db`, no server dump) into an application bound to PostgreSQL now makes every module's
   schema there (its migrations), copies every table in the order of its foreign keys (booleans made booleans), sets

@@ -1,14 +1,18 @@
 {% extends "layout.html" %}
+
 {% block title %}{{ _("New message") }} · {{ app.title }}{% endblock %}
 {% block nav %}{% include "auth/status.html" %}{% endblock %}
 {% block content %}
 <p class="muted"><a href="{{ base }}/">{{ _("Messages") }}</a></p>
 <h1>{{ _("New message") }}</h1>
+{% if search %}<script src="{{ asset('messages', 'picker.js') }}" defer></script>{% endif %}
 <form class="stack" method="post" action="{{ base }}/new">
   {{ csrf_field }}
   {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
-  <div class="field"><label for="to">{{ _("To") }}</label><input id="to" name="to" required value="{{ values.get('to', '') }}">
-    <small class="hint">{{ _("Email addresses or names, separated by commas.") }}</small></div>
+  <div class="field"><label for="to">{{ _("To") }}</label>
+    <input id="to" name="to" required autocomplete="off" value="{{ values.get('to', '') }}"{% if search %} data-people="{{ base }}/people" data-none="{{ _('Nobody by that name.') }}" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="to-choices"{% endif %}>
+    {% if search %}<ul id="to-choices" class="people-choices" role="listbox" hidden></ul>{% endif %}
+    <small class="hint">{{ _("Type the first letters of a name and choose; several, separated by commas.") if search else _("Email addresses or names, separated by commas.") }}</small></div>
   <div class="field"><label for="subject">{{ _("Subject") }}</label><input id="subject" name="subject" maxlength="200" value="{{ values.get('subject', '') }}"></div>
   <div class="field"><label for="body">{{ _("Message") }}</label><textarea id="body" name="body" rows="8" required>{{ values.get('body', '') }}</textarea></div>
   <button type="submit">{{ _("Send") }}</button>

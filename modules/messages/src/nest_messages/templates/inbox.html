@@ -4,24 +4,37 @@
 {% block nav %}{% include "auth/status.html" %}{% endblock %}
 {% block content %}
 <div class="row between"><h1>{{ _("Messages") }}</h1><a class="button" href="{{ base }}/new">{{ _("New message") }}</a></div>
-<nav class="row" aria-label="{{ _('Messages') }}">
-  <a href="{{ base }}/"{% if not archived %} aria-current="page"{% endif %}>{{ _("Inbox") }}</a>
-  <a href="{{ base }}/?archived=1"{% if archived %} aria-current="page"{% endif %}>{{ _("Archived") }}</a>
+<nav class="row folders" aria-label="{{ _('Messages') }}">
+  <a href="{{ base }}/"{% if folder == "inbox" %} aria-current="page"{% endif %}>{{ _("Inbox") }}</a>
+  <a href="{{ base }}/?folder=sent"{% if folder == "sent" %} aria-current="page"{% endif %}>{{ _("Sent") }}</a>
+  <a href="{{ base }}/?folder=archived"{% if folder == "archived" %} aria-current="page"{% endif %}>{{ _("Archived") }}</a>
+  <a href="{{ base }}/?folder=blocked"{% if folder == "blocked" %} aria-current="page"{% endif %}>{{ _("Blocked") }}</a>
 </nav>
 <div hx-ext="sse" sse-connect="/_nest/events?topic=messages.user.{{ me.id }}">
 {% block rows %}
-<ul id="inbox" class="inbox" hx-get="{{ base }}/{% if archived %}?archived=1{% endif %}" hx-trigger="sse:inbox" hx-swap="outerHTML">
+{% if folder == "blocked" %}
+<ul id="inbox" class="inbox">
+  {% for b in blocks %}
+  <li><span><strong>{{ b.name or "?" }}</strong> <span class="muted">{{ _("since") }} {{ b.created_at.strftime("%d.%m.%Y") }}</span></span>
+    <form method="post" action="{{ base }}/block">{{ csrf_field }}<input type="hidden" name="user" value="{{ b.blocked_id }}"><input type="hidden" name="on" value="0">
+      <input type="hidden" name="back" value="{{ base }}/?folder=blocked"><button class="secondary">{{ _("Take their messages again") }}</button></form></li>
+  {% else %}<li class="muted">{{ _("You take messages from everyone.") }}</li>{% endfor %}
+</ul>
+{% else %}
+<ul id="inbox" class="inbox" hx-get="{{ base }}/?folder={{ folder }}" hx-trigger="sse:inbox" hx-swap="outerHTML">
   {% for r in rows %}
   <li class="{{ 'unread' if r.unread else '' }}">
     <a href="{{ base }}/{{ r.conversation.id }}">
-      <strong>{% for uid in r.others %}{{ names[uid].label if uid in names else "?" }}{% if not loop.last %}, {% endif %}{% endfor %}</strong>
+      <strong>{% if folder == "sent" %}{{ _("To") }}: {% endif %}{{ names[r.conversation.id] | join(", ") }}</strong>
       {% if r.conversation.subject %}<span> · {{ r.conversation.subject }}</span>{% endif %}
       {% if r.last %}<span class="muted"> — {{ r.last.body | truncate(80) }}</span>{% endif %}
     </a>
-    <time class="muted" datetime="{{ r.conversation.last_message_at.isoformat() }}">{{ r.conversation.last_message_at.strftime("%d.%m.%Y %H:%M") }}</time>
+    {% set at = r.last.created_at if (folder == "sent" and r.last) else r.conversation.last_message_at %}
+    <time class="muted" datetime="{{ at.isoformat() }}">{{ at.strftime("%d.%m.%Y %H:%M") }}</time>
   </li>
-  {% else %}<li class="muted">{{ _("No conversations.") }}</li>{% endfor %}
+  {% else %}<li class="muted">{{ _("Nothing sent yet.") if folder == "sent" else _("No conversations.") }}</li>{% endfor %}
 </ul>
+{% endif %}
 {% endblock %}
 </div>
 {% endblock %}

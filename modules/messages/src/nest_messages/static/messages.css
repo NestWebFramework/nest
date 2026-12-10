@@ -7,3 +7,11 @@ ol.thread { list-style: none; padding: 0; display: flex; flex-direction: column;
 .message { max-width: min(36rem, 90%); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: .5rem .75rem; }
 .message.mine { align-self: flex-end; border-color: var(--accent); }
 .message-meta { margin: 0; font-size: .85rem; } .message p { margin: .25rem 0; }
+nav.folders { flex-wrap: wrap; }
+.people-choices { list-style: none; margin: .2rem 0 0; padding: .25rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); max-height: 18rem; overflow-y: auto; }
+.people-choices li { display: flex; align-items: center; gap: .5rem; padding: .3rem .4rem; border-radius: var(--radius); cursor: pointer; }
+.people-choices li[aria-selected="true"], .people-choices li:hover { background: color-mix(in srgb, var(--accent) 15%, transparent); }
+.people-choices li.none { cursor: default; color: var(--muted, #777); }
+.people-choices img { width: 2rem; height: 2rem; border-radius: 50%; object-fit: cover; flex: none; }
+.people-choices span { display: flex; flex-direction: column; line-height: 1.2; } .people-choices small { opacity: .75; }
+.message-more { display: inline-block; float: right; } .message-more summary { cursor: pointer; list-style: none; opacity: .6; } .message-more form { margin-top: .3rem; }

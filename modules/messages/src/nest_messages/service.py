@@ -8,7 +8,7 @@ from typing import Any
 
 from sqlalchemy import func, select, update
 
-from nest_messages.models import Conversation, Message, Participant, utcnow
+from nest_messages.models import Block, Conversation, Message, Participant, Report, utcnow
 
 MAX_BODY = 10000
 
@@ -25,6 +25,7 @@ class InboxRow:
     last: Message | None
     unread: bool
     others: list[int]
+    names: dict[int, str] | None = None  # the others' names as they were when they joined
 
 
 def _body(body: str) -> str:
@@ -37,34 +38,49 @@ def _body(body: str) -> str:
 
 
 def start(
-    db: Any, sender_id: int, recipients: list[int], subject: str, body: str
+    db: Any,
+    sender_id: int,
+    recipients: list[int],
+    subject: str,
+    body: str,
+    names: dict[int, str] | None = None,
 ) -> tuple[Conversation, Message]:
+    """A new conversation; ``names``: each one's name as the application shows it now, kept
+    with the conversation (who wrote, who was in it, as they were then)."""
     others = sorted(set(recipients) - {sender_id})
     if not others:
         raise MessageError("Write to someone other than yourself.")
     body = _body(body)
+    names = names or {}
     now = utcnow()
     with db.session() as s, s.begin():
+        refused = s.scalar(select(Block).where(Block.user_id.in_(others), Block.blocked_id == sender_id))
+        if refused is not None:
+            raise MessageError("{name} does not take your messages.", name=names.get(refused.user_id) or "?")
         c = Conversation(subject=(subject or "").strip()[:200], created_at=now, last_message_at=now)
         s.add(c)
         s.flush()
-        s.add(Participant(conversation_id=c.id, user_id=sender_id, last_read_at=now))
+        s.add(Participant(conversation_id=c.id, user_id=sender_id, last_read_at=now,
+                          name=(names.get(sender_id) or "")[:120]))
         for uid in others:
-            s.add(Participant(conversation_id=c.id, user_id=uid, last_read_at=None))
-        m = Message(conversation_id=c.id, sender_id=sender_id, body=body, created_at=now)
+            s.add(Participant(conversation_id=c.id, user_id=uid, last_read_at=None,
+                              name=(names.get(uid) or "")[:120]))
+        m = Message(conversation_id=c.id, sender_id=sender_id, body=body, created_at=now,
+                    sender_name=(names.get(sender_id) or "")[:120])
         s.add(m)
         s.flush()
         return c, m
 
 
-def reply(db: Any, conversation_id: int, sender_id: int, body: str) -> Message:
+def reply(db: Any, conversation_id: int, sender_id: int, body: str, sender_name: str = "") -> Message:
     body = _body(body)
     now = utcnow()
     with db.session() as s, s.begin():
         me = s.get(Participant, (conversation_id, sender_id))
         if me is None:
             raise MessageError("This conversation does not exist.")
-        m = Message(conversation_id=conversation_id, sender_id=sender_id, body=body, created_at=now)
+        m = Message(conversation_id=conversation_id, sender_id=sender_id, body=body, created_at=now,
+                    sender_name=(sender_name or me.name or "")[:120])
         s.add(m)
         s.get(Conversation, conversation_id).last_message_at = now
         s.execute(
@@ -75,6 +91,18 @@ def reply(db: Any, conversation_id: int, sender_id: int, body: str) -> Message:
         me.last_read_at = now
         s.flush()
         return m
+
+
+def names(db: Any, conversation_id: int) -> dict[int, str]:
+    """Each participant's name as it was when they joined (empty where none was kept)."""
+    with db.session() as s:
+        return dict(
+            s.execute(
+                select(Participant.user_id, Participant.name).where(
+                    Participant.conversation_id == conversation_id
+                )
+            ).all()
+        )
 
 
 def participants(db: Any, conversation_id: int) -> list[int]:
@@ -94,16 +122,13 @@ def conversation(db: Any, conversation_id: int, user_id: int) -> Conversation | 
         return s.get(Conversation, conversation_id)
 
 
-def messages(db: Any, conversation_id: int, limit: int = 200) -> list[Message]:
+def messages(db: Any, conversation_id: int, limit: int = 200, viewer_id: int | None = None) -> list[Message]:
+    """The latest messages, oldest first; for a viewer, without those of whom they blocked."""
     with db.session() as s:
-        rows = list(
-            s.scalars(
-                select(Message)
-                .where(Message.conversation_id == conversation_id)
-                .order_by(Message.created_at.desc(), Message.id.desc())
-                .limit(limit)
-            )
-        )
+        q = select(Message).where(Message.conversation_id == conversation_id)
+        if viewer_id is not None:
+            q = q.where(Message.sender_id.not_in(select(Block.blocked_id).where(Block.user_id == viewer_id)))
+        rows = list(s.scalars(q.order_by(Message.created_at.desc(), Message.id.desc()).limit(limit)))
         return rows[::-1]
 
 
@@ -121,37 +146,43 @@ def archive(db: Any, conversation_id: int, user_id: int) -> None:
             p.archived = True
 
 
-def inbox(db: Any, user_id: int, *, archived: bool = False) -> list[InboxRow]:
+def inbox(db: Any, user_id: int, *, archived: bool = False, sent: bool = False) -> list[InboxRow]:
+    """The member's conversations: received (not archived), archived, or ``sent``: those they
+    wrote in, by their own last message (shown as the row's last)."""
     with db.session() as s:
-        mine = list(
-            s.execute(
-                select(Conversation, Participant)
-                .join(Participant, Participant.conversation_id == Conversation.id)
-                .where(Participant.user_id == user_id, Participant.archived.is_(archived))
-                .order_by(Conversation.last_message_at.desc())
-            ).all()
-        )
+        q = select(Conversation, Participant).join(Participant, Participant.conversation_id == Conversation.id)
+        q = q.where(Participant.user_id == user_id)
+        if sent:
+            mine_last = (
+                select(Message.conversation_id, func.max(Message.created_at).label("at"))
+                .where(Message.sender_id == user_id)
+                .group_by(Message.conversation_id)
+                .subquery()
+            )
+            q = q.join(mine_last, mine_last.c.conversation_id == Conversation.id).order_by(mine_last.c.at.desc())
+        else:
+            q = q.where(Participant.archived.is_(archived)).order_by(Conversation.last_message_at.desc())
+        mine = list(s.execute(q).all())
         rows = []
         for c, p in mine:
-            last = s.scalar(
-                select(Message)
-                .where(Message.conversation_id == c.id)
-                .order_by(Message.created_at.desc(), Message.id.desc())
-                .limit(1)
-            )
-            others = list(
-                s.scalars(
-                    select(Participant.user_id).where(
+            last_q = select(Message).where(Message.conversation_id == c.id)
+            if sent:
+                last_q = last_q.where(Message.sender_id == user_id)
+            last = s.scalar(last_q.order_by(Message.created_at.desc(), Message.id.desc()).limit(1))
+            kept = dict(
+                s.execute(
+                    select(Participant.user_id, Participant.name).where(
                         Participant.conversation_id == c.id, Participant.user_id != user_id
                     )
-                )
+                ).all()
             )
+            others = list(kept)
             unread = (
                 last is not None
                 and last.sender_id != user_id
                 and (p.last_read_at is None or last.created_at > p.last_read_at)
             )
-            rows.append(InboxRow(c, last, unread, others))
+            rows.append(InboxRow(c, last, False if sent else unread, others, kept))
         return rows
 
 
@@ -186,3 +217,83 @@ def sent_recently(db: Any, user_id: int, minutes: int = 60) -> int:
             )
             or 0
         )
+
+
+# -- blocks and reports --------------------------------------------------------------------
+
+
+def block(db: Any, user_id: int, other_id: int, on: bool = True, name: str = "") -> None:
+    """Take no more messages from another member (or take them again)."""
+    if user_id == other_id:
+        return
+    with db.session() as s, s.begin():
+        row = s.get(Block, (user_id, other_id))
+        if on and row is None:
+            s.add(Block(user_id=user_id, blocked_id=other_id, name=(name or "")[:120], created_at=utcnow()))
+        elif not on and row is not None:
+            s.delete(row)
+
+
+def kept_name(db: Any, user_id: int, other_id: int) -> str:
+    """Another member's name as kept in the latest conversation both are in ("" if none)."""
+    with db.session() as s:
+        mine = select(Participant.conversation_id).where(Participant.user_id == user_id)
+        return s.scalar(
+            select(Participant.name)
+            .join(Conversation, Conversation.id == Participant.conversation_id)
+            .where(Participant.user_id == other_id, Participant.conversation_id.in_(mine), Participant.name != "")
+            .order_by(Conversation.last_message_at.desc())
+            .limit(1)
+        ) or ""
+
+
+def blocked(db: Any, user_id: int) -> list[Block]:
+    with db.session() as s:
+        return list(s.scalars(select(Block).where(Block.user_id == user_id).order_by(Block.created_at.desc())))
+
+
+def report(db: Any, message_id: int, reporter_id: int, reason: str = "") -> bool:
+    """A participant shows a message to the moderators (once per message and reporter)."""
+    with db.session() as s, s.begin():
+        m = s.get(Message, message_id)
+        if m is None or m.sender_id == reporter_id or s.get(Participant, (m.conversation_id, reporter_id)) is None:
+            return False
+        if s.scalar(select(Report).where(Report.message_id == message_id, Report.reporter_id == reporter_id)):
+            return True
+        s.add(Report(message_id=message_id, reporter_id=reporter_id, reason=(reason or "").strip()[:300],
+                     created_at=utcnow()))
+        return True
+
+
+def reports(db: Any, *, resolved: bool = False) -> list[dict[str, Any]]:
+    """Reported messages, each with its reports' count and reasons (the moderators' page)."""
+    with db.session() as s:
+        rows = list(
+            s.execute(
+                select(Report, Message)
+                .join(Message, Message.id == Report.message_id)
+                .where(Report.resolved.is_(resolved))
+                .order_by(Report.created_at.desc())
+            ).all()
+        )
+    out: dict[int, dict[str, Any]] = {}
+    for r, m in rows:
+        row = out.setdefault(m.id, {"message": m, "count": 0, "reasons": []})
+        row["count"] += 1
+        if r.reason:
+            row["reasons"].append(r.reason)
+    return list(out.values())
+
+
+def judge(db: Any, message_id: int, *, hide: bool) -> None:
+    with db.session() as s, s.begin():
+        m = s.get(Message, message_id)
+        if m is None:
+            return
+        m.hidden = hide
+        s.execute(update(Report).where(Report.message_id == message_id).values(resolved=True))
+
+
+def waiting(db: Any) -> int:
+    with db.session() as s:
+        return int(s.scalar(select(func.count(func.distinct(Report.message_id))).where(Report.resolved.is_(False))) or 0)

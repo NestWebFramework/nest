@@ -15,7 +15,7 @@ from nest_auth import current_user
 from nest import ModuleHost
 from nest.text import render_plain
 from nest_messages import service
-from nest_messages.web import router
+from nest_messages.web import admin, router
 
 __all__: list[str] = []
 
@@ -45,4 +45,10 @@ def setup(host: ModuleHost) -> None:
 
         return {"unread_messages": unread, "messages_url": base or "/"}
 
+    def waiting(_question: Any = None) -> dict[str, int] | None:  # the admin panel's "to do"
+        n = service.waiting(db) if db is not None else 0
+        return {"messages": n} if n else None
+
+    host.answer("admin.waiting", waiting)
+    host.admin(admin)
     host.mount(router)
