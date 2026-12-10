@@ -19,6 +19,15 @@ from nest_forum import service
 from nest_forum.service import ForumError
 
 router = APIRouter()
+
+
+def _body(request: Request, body: str) -> str:
+    """A post as written: cleaned by the editor's allow-list when the application has the editor
+    (it sends HTML), else kept as plain text."""
+    nest = request.app.state.nest
+    if nest.answered("editor.clean") and body.lstrip().startswith("<"):
+        return nest.lookup("editor.clean", body) or ""
+    return body
 moderator = require_role("moderator")
 
 
@@ -207,7 +216,7 @@ async def create_topic(
     b = await run_in_threadpool(service.board, db, slug)
     b = await run_in_threadpool(lambda: _board_or_404(request, b, post=True))
     form = await request.form()
-    values = {"title": str(form.get("title", "")), "body": str(form.get("body", ""))}
+    values = {"title": str(form.get("title", "")), "body": _body(request, str(form.get("body", "")))}
     state = _state(request)
     try:
         if await run_in_threadpool(service.recent_posts, db, user.id) >= state["posts_per_minute"]:
@@ -301,7 +310,7 @@ async def reply(
 ):
     state = _state(request)
     form = await request.form()
-    body = str(form.get("body", ""))
+    body = _body(request, str(form.get("body", "")))
     t = await run_in_threadpool(service.topic, db, topic_id)
     if t is None:
         raise HTTPException(404)
@@ -377,7 +386,7 @@ async def save_edit(
     b = await run_in_threadpool(board_of)
     form = await request.form()
     try:
-        p = await run_in_threadpool(service.edit, db, post_id, str(form.get("body", "")))
+        p = await run_in_threadpool(service.edit, db, post_id, _body(request, str(form.get("body", ""))))
     except ForumError as e:
         raise HTTPException(400, translator(request)(e.message, **e.params)) from None
     if is_htmx(request):

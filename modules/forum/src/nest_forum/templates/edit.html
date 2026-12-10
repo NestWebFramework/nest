@@ -8,7 +8,7 @@
 <li id="post-{{ p.id }}" class="post">
   <form class="stack" method="post" action="{{ base }}/p/{{ p.id }}/edit" hx-post="{{ base }}/p/{{ p.id }}/edit" hx-target="#post-{{ p.id }}" hx-swap="outerHTML">
     {{ csrf_field }}
-    <textarea name="body" rows="6" required aria-label="{{ _('Edit') }}">{{ p.body }}</textarea>
+    <textarea name="body" rows="6" required aria-label="{{ _('Edit') }}"{% if editor_on is defined %} data-rich{% endif %}>{{ p.body }}</textarea>
     <button type="submit">{{ _("Save") }}</button>
   </form>
 </li>

@@ -46,6 +46,7 @@ dependencies = [
     "nest-registry",
     "nest-forum",
     "nest-messages",
+    "nest-editor",
     "nest-chat",
     "nest-consent",
     "nest-pwa",
@@ -108,6 +109,7 @@ nest-keeper = { workspace = true }
 nest-registry = { workspace = true }
 nest-forum = { workspace = true }
 nest-messages = { workspace = true }
+nest-editor = { workspace = true }
 nest-chat = { workspace = true }
 nest-consent = { workspace = true }
 nest-pwa = { workspace = true }

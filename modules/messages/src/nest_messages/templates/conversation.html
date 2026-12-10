@@ -13,7 +13,7 @@
     <li class="message{% if m.sender_id == me_id %} mine{% endif %}">
       <p class="message-meta"><strong>{{ m.sender_name or names.get(m.sender_id, "?") }}</strong>
         <time class="muted" datetime="{{ m.created_at.isoformat() }}">{{ m.created_at.strftime("%d.%m.%Y %H:%M") }}</time></p>
-      {% if m.hidden %}<div class="muted">{{ _("Hidden by a moderator.") }}</div>{% else %}<div>{{ m.body | message_text }}</div>{% endif %}
+      {% if m.hidden %}<div class="muted">{{ _("Hidden by a moderator.") }}</div>{% elif editor_on is defined %}<div class="rich-text">{{ m.body | rich_text }}</div>{% else %}<div>{{ m.body | message_text }}</div>{% endif %}
       {% if m.sender_id != me_id and not m.hidden and csrf_field is defined %}
       <details class="message-more"><summary aria-label="{{ _('Report') }}">⋯</summary>
         <form method="post" action="{{ base }}/{{ conversation.id }}/report/{{ m.id }}" class="row">{{ csrf_field }}
@@ -24,12 +24,13 @@
     {% endblock %}{% endfor %}
   </ol>
 </div>
+{% if editor_on is defined %}{% include "editor/script.html" %}{% endif %}
 {% block reply %}
 <form id="reply" class="stack" method="post" action="{{ base }}/{{ conversation.id }}/reply"
       hx-post="{{ base }}/{{ conversation.id }}/reply" hx-target="#reply" hx-swap="outerHTML">
   {{ csrf_field }}
   {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
-  <div class="field"><label for="reply-body">{{ _("Reply") }}</label><textarea id="reply-body" name="body" rows="3" required>{{ body }}</textarea></div>
+  <div class="field"><label for="reply-body">{{ _("Reply") }}</label><textarea id="reply-body" name="body" rows="3" required{% if editor_on is defined %} data-rich{% endif %}>{{ body }}</textarea></div>
   <button type="submit">{{ _("Send") }}</button>
 </form>
 {% endblock %}

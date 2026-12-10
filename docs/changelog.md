@@ -11,6 +11,15 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **editor 0.1.0 (new): a small rich text editor for what members write.** Any form's `<textarea data-rich>`
+  becomes a toolbar (bold, italic, underline, struck, a heading, lists, a quote, a link) over an editable area,
+  its HTML back in the textarea (always in blocks); without scripts the textarea stays plain. It starts on pages an
+  application embeds (`nest:embedded`) and on what htmx puts in. On the server, `nest_editor.clean(html)` keeps
+  a short allow-list (nh3; links to http(s), mailto, the site; `rel="nofollow noopener"`), `rich_text` shows a body
+  (the editor's HTML cleaned again, plain text in paragraphs), `plain_text` its words. `pages: false`.
+- **messages 0.4.0, forum 0.3.0: written with the editor when the application has it** (cleaned on the server, shown
+  with `rich_text`; bodies written before stay plain text); the inbox previews a letter's words.
+
 - **messages 0.3.0: choosing whom to write to, Sent, names as they were, refusing and reporting.** An application
   answering `people.search` gives the "To" field its choices as one types (`GET <route>/people?q=`, the module's
   `picker.js`, which also starts on pages an application embeds: the `nest:embedded` event). Folders: received,

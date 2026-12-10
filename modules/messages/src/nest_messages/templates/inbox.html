@@ -27,7 +27,7 @@
     <a href="{{ base }}/{{ r.conversation.id }}">
       <strong>{% if folder == "sent" %}{{ _("To") }}: {% endif %}{{ names[r.conversation.id] | join(", ") }}</strong>
       {% if r.conversation.subject %}<span> · {{ r.conversation.subject }}</span>{% endif %}
-      {% if r.last %}<span class="muted"> — {{ r.last.body | truncate(80) }}</span>{% endif %}
+      {% if r.last %}<span class="muted"> — {{ (r.last.body | plain_text if editor_on is defined else r.last.body) | truncate(80) }}</span>{% endif %}
     </a>
     {% set at = r.last.created_at if (folder == "sent" and r.last) else r.conversation.last_message_at %}
     <time class="muted" datetime="{{ at.isoformat() }}">{{ at.strftime("%d.%m.%Y %H:%M") }}</time>

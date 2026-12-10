@@ -1,0 +1,14 @@
+[project]
+name = "nest-editor"
+version = "0.1.0"
+description = "A small rich text editor for what members write (letters, posts, a profile), cleaned on the server."
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = ["nest-core", "nh3>=0.2.17"]
+
+[project.entry-points."nest.modules"]
+editor = "nest_editor"
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"

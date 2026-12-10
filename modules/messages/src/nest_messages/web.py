@@ -86,6 +86,15 @@ def people(request: Request, q: str = "", user: CurrentUser = Depends(require_us
     ][:8])
 
 
+def _body(request: Request, body: str) -> str:
+    """What a member wrote: cleaned by the editor's allow-list when the application has the editor
+    (it sends HTML), else kept as plain text."""
+    nest = request.app.state.nest
+    if nest.answered("editor.clean") and body.lstrip().startswith("<"):
+        return nest.lookup("editor.clean", body) or ""
+    return body
+
+
 def _barred(request: Request, uid: int) -> str | None:
     """Why the application bars this member from writing (messages.may_write), or None."""
     nest = request.app.state.nest
@@ -102,6 +111,7 @@ async def create(
     t = translator(request)
     form = await request.form()
     values = {k: str(form.get(k, "")) for k in ("to", "subject", "body")}
+    values["body"] = _body(request, values["body"])
 
     def again(error: str) -> Response:
         return render(
@@ -176,9 +186,10 @@ def conversation(
 def message_html(request: Request, m: Any, viewer_id: int) -> str:
     nest = request.app.state.nest
     names = {} if m.sender_name else _labels(request, nest.bindings.get("nest.db"), [m.sender_id])
+    extra = {"editor_on": True} if nest.answered("editor.clean") else {}  # a live message: no page context
     return nest.render_block(
         "messages/conversation.html", "message", m=m, names=names, me_id=viewer_id,
-        conversation={"id": m.conversation_id}, base=_state(request)["base"],
+        conversation={"id": m.conversation_id}, base=_state(request)["base"], **extra,
     )
 
 
@@ -205,7 +216,7 @@ async def reply(
 ):
     state = _state(request)
     form = await request.form()
-    body = str(form.get("body", ""))
+    body = _body(request, str(form.get("body", "")))
     c = await run_in_threadpool(service.conversation, db, conversation_id, user.id)
     if c is None:
         raise HTTPException(404)

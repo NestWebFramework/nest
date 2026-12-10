@@ -1,0 +1,10 @@
+/* editor.css — the editor's base look, built on the theme's tokens; an application restyles it. */
+.rich { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.rich-bar { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-bottom: 1px solid var(--border); }
+.rich-bar button { min-width: 2rem; height: 2rem; padding: 0 .4rem; border: 0; border-radius: var(--radius); background: transparent; color: inherit; cursor: pointer; font: inherit; }
+.rich-bar button:hover, .rich-bar button:focus-visible { background: color-mix(in srgb, var(--accent) 15%, transparent); }
+.rich-area { padding: .5rem .7rem; outline: none; overflow-wrap: anywhere; max-height: 24rem; overflow-y: auto; }
+.rich-area:empty::before { content: attr(data-placeholder); opacity: .55; }
+.rich-area[data-empty]:empty::before { content: attr(data-empty); color: var(--danger, #a33); opacity: 1; }
+.rich-area p, .rich-area ul, .rich-area ol, .rich-area blockquote, .rich-area h3 { margin: .3rem 0; }
+.rich-area blockquote, .rich-text blockquote { border-left: 3px solid var(--border); margin-left: 0; padding-left: .7rem; opacity: .9; }

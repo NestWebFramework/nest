@@ -1,0 +1,38 @@
+#
+# editor — a small rich text editor for what members write: bold, italic, underline, struck,
+# a heading, lists, a quote, a link. Any form's textarea with data-rich becomes it (editor.js,
+# which also starts on pages an application embeds: the "nest:embedded" event); without
+# scripts it stays a plain textarea. What it sends is HTML, cleaned on the server by one short
+# allow-list (nh3): clean(html). Shown with the rich_text filter, which also shows a plain text
+# body as paragraphs (bodies written before the editor, or without scripts).
+#
+# Other modules use it when the application has it: letters, the forum (rich() says so).
+#
+module:
+  name: editor
+  id: nest.module.editor
+  type: module
+  title: Editor
+  version: 0.1.0
+  description: A small rich text editor for what members write, cleaned on the server.
+  license: MIT
+  created: "2026-12-11"
+  category: community
+  fits: [site, game]
+nest: ">=0.2,<1"
+
+main: nest_editor
+pages: false  # it serves no page of its own: included without a route
+styles: [editor.css]
+
+provides:
+  import: nest_editor
+  exports: [clean, rich_text, is_html]
+
+locales:
+  - {locale: ro, file: locales/ro.json}
+
+  - {locale: en, file: locales/en.json}
+docs:
+  title: Editor
+  section: modules

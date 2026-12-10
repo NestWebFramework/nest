@@ -3,6 +3,7 @@
 {% block title %}{{ topic.title }} · {{ board.title }}{% endblock %}
 {% block nav %}{% if theme_setting is defined and theme_setting("menu") %}{{ super() }}{% elif menu is defined %}{% include "content/menu.html" %}{% endif %}{% include "auth/status.html" %}{% endblock %}
 {% block content %}
+{% if editor_on is defined %}{% include "editor/script.html" %}{% endif %}
 <p class="muted forum-trail"><a href="{{ base }}/">{{ _("Forum") }}</a>{% for p in trail %} › <a href="{{ base }}/{{ p.slug }}/">{{ p.title }}</a>{% endfor %} › <a href="{{ base }}/{{ board.slug }}/">{{ board.title }}</a></p>
 <h1>{{ topic.title }}{% if topic.archived %} <span class="badge">{{ _("Archived") }}</span>{% elif topic.locked %} <span class="badge">{{ _("Closed") }}</span>{% endif %}</h1>
 {% if moderating %}
@@ -40,7 +41,7 @@
       hx-post="{{ base }}/t/{{ topic.id }}/reply" hx-target="#reply" hx-swap="outerHTML">
   {{ csrf_field }}
   {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
-  <div class="field"><label for="reply-body">{{ _("Reply") }}</label><textarea id="reply-body" name="body" rows="5" required>{{ body }}</textarea></div>
+  <div class="field"><label for="reply-body">{{ _("Reply") }}</label><textarea id="reply-body" name="body" rows="5" required{% if editor_on is defined %} data-rich{% endif %}>{{ body }}</textarea></div>
   <button type="submit">{{ _("Send") }}</button>
 </form>
 {% endblock %}

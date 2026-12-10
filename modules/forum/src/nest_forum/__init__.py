@@ -86,5 +86,18 @@ def setup(host: ModuleHost) -> None:
         public_names=host.live("public_names", str),
         realtime=host.realtime,
     )
-    host.template_filter("forum_text", render_plain)
+    def forum_text(body: Any) -> Any:
+        """A post as shown: written in the editor (when the application has it), its cleaned HTML;
+        else its plain text in paragraphs, as always."""
+        text = str(body or "")
+        if text.lstrip().startswith("<") and host.answered("editor.clean"):
+            try:
+                from nest_editor import rich_text  # noqa: PLC0415
+
+                return rich_text(text)
+            except ImportError:
+                pass
+        return render_plain(text)
+
+    host.template_filter("forum_text", forum_text)
     host.mount(router)

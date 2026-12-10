@@ -26,6 +26,7 @@ members = [
     "nest-db-postgres",
     "nest-db-sqlite",
     "nest-docs",
+    "nest-editor",
     "nest-forms",
     "nest-forum",
     "nest-gallery",
@@ -696,7 +697,7 @@ wheels = [
 
 [[package]]
 name = "nest-admin"
-version = "0.4.0"
+version = "0.5.1"
 source = { editable = "modules/admin" }
 dependencies = [
     { name = "nest-auth" },
@@ -960,6 +961,21 @@ requires-dist = [
 ]
 
 [[package]]
+name = "nest-editor"
+version = "0.1.0"
+source = { editable = "modules/editor" }
+dependencies = [
+    { name = "nest-core" },
+    { name = "nh3" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "nest-core", editable = "packages/nest-core" },
+    { name = "nh3", specifier = ">=0.2.17" },
+]
+
+[[package]]
 name = "nest-forms"
 version = "0.1.1"
 source = { editable = "modules/forms" }
@@ -1049,7 +1065,7 @@ requires-dist = [
 
 [[package]]
 name = "nest-keeper"
-version = "0.9.0"
+version = "0.9.1"
 source = { editable = "modules/keeper" }
 dependencies = [
     { name = "nest-admin" },
@@ -1068,7 +1084,7 @@ requires-dist = [
 
 [[package]]
 name = "nest-keys"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "modules/keys" }
 dependencies = [
     { name = "nest-auth" },
@@ -1121,7 +1137,7 @@ requires-dist = [
 
 [[package]]
 name = "nest-messages"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "modules/messages" }
 dependencies = [
     { name = "nest-auth" },
@@ -1171,7 +1187,7 @@ requires-dist = [
 
 [[package]]
 name = "nest-pwa"
-version = "0.1.1"
+version = "0.2.0"
 source = { editable = "modules/pwa" }
 dependencies = [
     { name = "nest-core" },
@@ -1409,6 +1425,7 @@ dependencies = [
     { name = "nest-db-postgres" },
     { name = "nest-db-sqlite" },
     { name = "nest-docs" },
+    { name = "nest-editor" },
     { name = "nest-forms" },
     { name = "nest-forum" },
     { name = "nest-gallery" },
@@ -1467,6 +1484,7 @@ requires-dist = [
     { name = "nest-db-postgres", editable = "providers/db-postgres" },
     { name = "nest-db-sqlite", editable = "providers/db-sqlite" },
     { name = "nest-docs", editable = "modules/docs" },
+    { name = "nest-editor", editable = "modules/editor" },
     { name = "nest-forms", editable = "modules/forms" },
     { name = "nest-forum", editable = "modules/forum" },
     { name = "nest-gallery", editable = "modules/gallery" },
