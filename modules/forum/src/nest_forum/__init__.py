@@ -90,11 +90,11 @@ def setup(host: ModuleHost) -> None:
         """A post as shown: written in the editor (when the application has it), its cleaned HTML;
         else its plain text in paragraphs, as always."""
         text = str(body or "")
-        if text.lstrip().startswith("<") and host.answered("editor.clean"):
+        if text.lstrip().startswith("<"):  # only the editor's posts are kept as HTML (cleaned on saving)
             try:
                 from nest_editor import rich_text  # noqa: PLC0415
 
-                return rich_text(text)
+                return rich_text(text)  # cleaned again: safe whatever the body
             except ImportError:
                 pass
         return render_plain(text)

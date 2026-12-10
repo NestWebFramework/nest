@@ -194,10 +194,17 @@ def message_html(request: Request, m: Any, viewer_id: int) -> str:
 
 
 def deliver(request: Request, conversation_id: int, m: Any) -> None:
-    """Push a new message to each participant's own channel, rendered for them."""
+    """Push a new message to each participant's own channel, rendered for them; then tell the
+    application ("messages.delivered": who wrote, to whom, about what: a game's notices)."""
     db = request.app.state.nest.bindings.get("nest.db")
     realtime = _state(request)["realtime"]
-    for uid in service.participants(db, conversation_id):
+    people = service.participants(db, conversation_id)
+    blocked_by = {uid for uid in people if uid != m.sender_id and m.sender_id in {b.blocked_id for b in service.blocked(db, uid)}}
+    c = service.conversation(db, conversation_id, m.sender_id)
+    request.app.state.nest.gather("messages.delivered", {
+        "conversation": conversation_id, "sender": m.sender_id, "sender_name": m.sender_name,
+        "subject": getattr(c, "subject", "") or "", "recipients": [u for u in people if u != m.sender_id and u not in blocked_by]})
+    for uid in people:
         if uid != m.sender_id and m.sender_id in {b.blocked_id for b in service.blocked(db, uid)}:
             continue  # they take no more of this one's words
         channel = f"messages.user.{uid}"

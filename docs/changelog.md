@@ -11,6 +11,11 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **messages 0.5.0: the application told when a message is delivered** (`messages.delivered`: the conversation, who
+  wrote and their name as written, its subject, the recipients who take messages from them), for a game's notices on
+  the phone. **forum 0.3.1:** a post written in the editor shown cleaned whatever the application (the filter no longer
+  asks the module host what it cannot answer).
+
 - **editor 0.1.0 (new): a small rich text editor for what members write.** Any form's `<textarea data-rich>`
   becomes a toolbar (bold, italic, underline, struck, a heading, lists, a quote, a link) over an editable area,
   its HTML back in the textarea (always in blocks); without scripts the textarea stays plain. It starts on pages an

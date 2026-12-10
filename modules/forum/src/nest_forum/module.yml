@@ -15,7 +15,7 @@ module:
   id: nest.module.forum
   type: module
   title: Forum
-  version: 0.3.0
+  version: 0.3.1
   description: Boards, topics and posts with moderation, editing, and replies that arrive live.
   license: MIT
   created: "2026-11-13"

@@ -1,6 +1,6 @@
 [project]
 name = "nest-forum"
-version = "0.3.0"
+version = "0.3.1"
 description = "A forum: boards, topics, posts, moderation, and replies that arrive live."
 requires-python = ">=3.12"
 license = "MIT"
