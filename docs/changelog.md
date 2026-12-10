@@ -11,6 +11,11 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **messages 0.6.0: a message may take a while to reach the others.** The application answers `messages.delay`
+  (`{sender, recipients}` → seconds; a game's courier): the message's `arrives_at` (migration `messages_0003`); its
+  writer sees it at once (and that it is on its way), the others from then on: their inbox, its unread and the
+  conversation hold it back until then, and `messages.delivered` carries `arrives_at`. None answered: at once, as before.
+
 - **messages 0.5.0: the application told when a message is delivered** (`messages.delivered`: the conversation, who
   wrote and their name as written, its subject, the recipients who take messages from them), for a game's notices on
   the phone. **forum 0.3.1:** a post written in the editor shown cleaned whatever the application (the filter no longer

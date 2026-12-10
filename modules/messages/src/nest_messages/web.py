@@ -95,6 +95,15 @@ def _body(request: Request, body: str) -> str:
     return body
 
 
+def _delay(request: Request, sender: int, recipients: list[int]) -> float:
+    """How long a message takes to reach the others (the application's "messages.delay": a game's
+    courier); none answered, at once."""
+    try:
+        return max(0.0, float(request.app.state.nest.lookup("messages.delay", {"sender": sender, "recipients": recipients}) or 0))
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def _barred(request: Request, uid: int) -> str | None:
     """Why the application bars this member from writing (messages.may_write), or None."""
     nest = request.app.state.nest
@@ -141,9 +150,10 @@ async def create(
     if await run_in_threadpool(service.sent_recently, db, user.id) >= state["per_hour"]:
         return again(t("You have sent many messages this hour; try again later."))
     names = await run_in_threadpool(_labels, request, db, [user.id, *found])
+    delay = await run_in_threadpool(_delay, request, user.id, found)
     try:
         c, m = await run_in_threadpool(
-            service.start, db, user.id, found, values["subject"], values["body"], names
+            service.start, db, user.id, found, values["subject"], values["body"], names, delay
         )
     except MessageError as e:
         return again(t(e.message, **e.params))
@@ -175,6 +185,7 @@ def conversation(
         names=names,
         people=list(kept),
         blocked=blocked,
+        now=service.utcnow(),
         me=user,
         me_id=user.id,
         base=_state(request)["base"],
@@ -189,7 +200,7 @@ def message_html(request: Request, m: Any, viewer_id: int) -> str:
     extra = {"editor_on": True} if nest.answered("editor.clean") else {}  # a live message: no page context
     return nest.render_block(
         "messages/conversation.html", "message", m=m, names=names, me_id=viewer_id,
-        conversation={"id": m.conversation_id}, base=_state(request)["base"], **extra,
+        conversation={"id": m.conversation_id}, base=_state(request)["base"], now=service.utcnow(), **extra,
     )
 
 
@@ -203,8 +214,12 @@ def deliver(request: Request, conversation_id: int, m: Any) -> None:
     c = service.conversation(db, conversation_id, m.sender_id)
     request.app.state.nest.gather("messages.delivered", {
         "conversation": conversation_id, "sender": m.sender_id, "sender_name": m.sender_name,
-        "subject": getattr(c, "subject", "") or "", "recipients": [u for u in people if u != m.sender_id and u not in blocked_by]})
+        "subject": getattr(c, "subject", "") or "", "recipients": [u for u in people if u != m.sender_id and u not in blocked_by],
+        "arrives_at": m.arrives_at})  # on the road (a courier): it reaches them then
+    on_road = m.arrives_at is not None and m.arrives_at > service.utcnow()
     for uid in people:
+        if on_road and uid != m.sender_id:
+            continue  # not yet theirs to see: they find it when it arrives
         if uid != m.sender_id and m.sender_id in {b.blocked_id for b in service.blocked(db, uid)}:
             continue  # they take no more of this one's words
         channel = f"messages.user.{uid}"
@@ -235,7 +250,9 @@ async def reply(
         if await run_in_threadpool(service.sent_recently, db, user.id) >= state["per_hour"]:
             raise MessageError("You have sent many messages this hour; try again later.")
         name = (await run_in_threadpool(_labels, request, db, [user.id])).get(user.id, "")
-        m = await run_in_threadpool(service.reply, db, conversation_id, user.id, body, name)
+        others = [u for u in await run_in_threadpool(service.participants, db, conversation_id) if u != user.id]
+        delay = await run_in_threadpool(_delay, request, user.id, others)
+        m = await run_in_threadpool(service.reply, db, conversation_id, user.id, body, name, delay)
         await run_in_threadpool(deliver, request, conversation_id, m)
         body = ""
     except MessageError as e:

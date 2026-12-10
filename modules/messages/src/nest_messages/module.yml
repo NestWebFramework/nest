@@ -15,7 +15,7 @@ module:
   id: nest.module.messages
   type: module
   title: Messages
-  version: 0.5.0
+  version: 0.6.0
   description: Private conversations between members, with read state and live delivery.
   license: MIT
   created: "2026-11-13"

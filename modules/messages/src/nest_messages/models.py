@@ -50,6 +50,9 @@ class Message(Base):
     body: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
     hidden: Mapped[bool] = mapped_column(Boolean, default=False)  # by a moderator, after a report
+    # when it reaches the others (a game's courier: "messages.delay"); none: at once. Its writer sees
+    # it at once, the others from then on
+    arrives_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
 
 
 class Block(Base):

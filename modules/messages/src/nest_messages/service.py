@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 
 from nest_messages.models import Block, Conversation, Message, Participant, Report, utcnow
 
@@ -37,6 +37,15 @@ def _body(body: str) -> str:
     return body
 
 
+def _arrival(now: datetime, delay: float) -> datetime | None:
+    return now + timedelta(seconds=float(delay)) if delay and delay > 0 else None
+
+
+def seen_by(viewer_id: int) -> Any:
+    """The messages a member may see: theirs, and the others' once arrived."""
+    return or_(Message.arrives_at.is_(None), Message.arrives_at <= utcnow(), Message.sender_id == viewer_id)
+
+
 def start(
     db: Any,
     sender_id: int,
@@ -44,6 +53,7 @@ def start(
     subject: str,
     body: str,
     names: dict[int, str] | None = None,
+    delay: float = 0,
 ) -> tuple[Conversation, Message]:
     """A new conversation; ``names``: each one's name as the application shows it now, kept
     with the conversation (who wrote, who was in it, as they were then)."""
@@ -53,11 +63,12 @@ def start(
     body = _body(body)
     names = names or {}
     now = utcnow()
+    arrives = _arrival(now, delay)
     with db.session() as s, s.begin():
         refused = s.scalar(select(Block).where(Block.user_id.in_(others), Block.blocked_id == sender_id))
         if refused is not None:
             raise MessageError("{name} does not take your messages.", name=names.get(refused.user_id) or "?")
-        c = Conversation(subject=(subject or "").strip()[:200], created_at=now, last_message_at=now)
+        c = Conversation(subject=(subject or "").strip()[:200], created_at=now, last_message_at=arrives or now)
         s.add(c)
         s.flush()
         s.add(Participant(conversation_id=c.id, user_id=sender_id, last_read_at=now,
@@ -66,23 +77,24 @@ def start(
             s.add(Participant(conversation_id=c.id, user_id=uid, last_read_at=None,
                               name=(names.get(uid) or "")[:120]))
         m = Message(conversation_id=c.id, sender_id=sender_id, body=body, created_at=now,
-                    sender_name=(names.get(sender_id) or "")[:120])
+                    sender_name=(names.get(sender_id) or "")[:120], arrives_at=arrives)
         s.add(m)
         s.flush()
         return c, m
 
 
-def reply(db: Any, conversation_id: int, sender_id: int, body: str, sender_name: str = "") -> Message:
+def reply(db: Any, conversation_id: int, sender_id: int, body: str, sender_name: str = "", delay: float = 0) -> Message:
     body = _body(body)
     now = utcnow()
+    arrives = _arrival(now, delay)
     with db.session() as s, s.begin():
         me = s.get(Participant, (conversation_id, sender_id))
         if me is None:
             raise MessageError("This conversation does not exist.")
         m = Message(conversation_id=conversation_id, sender_id=sender_id, body=body, created_at=now,
-                    sender_name=(sender_name or me.name or "")[:120])
+                    sender_name=(sender_name or me.name or "")[:120], arrives_at=arrives)
         s.add(m)
-        s.get(Conversation, conversation_id).last_message_at = now
+        s.get(Conversation, conversation_id).last_message_at = arrives or now
         s.execute(
             update(Participant)
             .where(Participant.conversation_id == conversation_id)
@@ -127,7 +139,7 @@ def messages(db: Any, conversation_id: int, limit: int = 200, viewer_id: int | N
     with db.session() as s:
         q = select(Message).where(Message.conversation_id == conversation_id)
         if viewer_id is not None:
-            q = q.where(Message.sender_id.not_in(select(Block.blocked_id).where(Block.user_id == viewer_id)))
+            q = q.where(Message.sender_id.not_in(select(Block.blocked_id).where(Block.user_id == viewer_id)), seen_by(viewer_id))
         rows = list(s.scalars(q.order_by(Message.created_at.desc(), Message.id.desc()).limit(limit)))
         return rows[::-1]
 
@@ -165,10 +177,12 @@ def inbox(db: Any, user_id: int, *, archived: bool = False, sent: bool = False) 
         mine = list(s.execute(q).all())
         rows = []
         for c, p in mine:
-            last_q = select(Message).where(Message.conversation_id == c.id)
+            last_q = select(Message).where(Message.conversation_id == c.id, seen_by(user_id))
             if sent:
                 last_q = last_q.where(Message.sender_id == user_id)
             last = s.scalar(last_q.order_by(Message.created_at.desc(), Message.id.desc()).limit(1))
+            if last is None and not sent:
+                continue  # nothing of it has reached them yet (the courier on the road)
             kept = dict(
                 s.execute(
                     select(Participant.user_id, Participant.name).where(
@@ -180,7 +194,7 @@ def inbox(db: Any, user_id: int, *, archived: bool = False, sent: bool = False) 
             unread = (
                 last is not None
                 and last.sender_id != user_id
-                and (p.last_read_at is None or last.created_at > p.last_read_at)
+                and (p.last_read_at is None or (last.arrives_at or last.created_at) > p.last_read_at)
             )
             rows.append(InboxRow(c, last, False if sent else unread, others, kept))
         return rows
@@ -198,6 +212,7 @@ def unread_count(db: Any, user_id: int) -> int:
                     Participant.archived.is_(False),
                     Conversation.last_message_at
                     > func.coalesce(Participant.last_read_at, datetime(1970, 1, 1)),
+                    Conversation.last_message_at <= utcnow(),  # arrived (a letter on the road: not yet)
                 )
             )
             or 0

@@ -13,6 +13,7 @@
     <li class="message{% if m.sender_id == me_id %} mine{% endif %}">
       <p class="message-meta"><strong>{{ m.sender_name or names.get(m.sender_id, "?") }}</strong>
         <time class="muted" datetime="{{ m.created_at.isoformat() }}">{{ m.created_at.strftime("%d.%m.%Y %H:%M") }}</time></p>
+      {% if m.arrives_at and m.sender_id == me_id and now is defined and m.arrives_at > now %}<p class="muted small on-road">{{ _("On its way: it reaches them at {at}.") | replace("{at}", m.arrives_at.strftime("%d.%m.%Y %H:%M")) }}</p>{% endif %}
       {% if m.hidden %}<div class="muted">{{ _("Hidden by a moderator.") }}</div>{% elif editor_on is defined %}<div class="rich-text">{{ m.body | rich_text }}</div>{% else %}<div>{{ m.body | message_text }}</div>{% endif %}
       {% if m.sender_id != me_id and not m.hidden and csrf_field is defined %}
       <details class="message-more"><summary aria-label="{{ _('Report') }}">⋯</summary>
