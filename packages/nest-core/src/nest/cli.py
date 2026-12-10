@@ -655,6 +655,19 @@ def cmd_restore(args: argparse.Namespace) -> int:
     print(f"✓ {name}: restored the backup of {meta['made']} into {workspace}")
     for db in meta.get("restored_databases", []):
         print(f"  {db}: its database put back")
+    main_db = workspace / "data" / "app.db"
+    if main_db.is_file() and not meta.get("server_databases"):  # an archive of SQLite, an application on a server now
+        nest = _open(args.app)
+        if nest.bindings.get("nest.db").engine().url.get_backend_name() == "postgresql":
+            from nest.ops import sqlite_into_server  # noqa: PLC0415
+
+            try:
+                copied = sqlite_into_server(nest, main_db)
+            except Exception as e:  # noqa: BLE001 - said, the copy left as it was
+                print(f"✗ its SQLite database could not be copied into PostgreSQL: {e}")
+                return 1
+            main_db.rename(main_db.with_name("app.db.copied-to-postgres"))
+            print(f"  its SQLite database copied into PostgreSQL: {sum(copied.values())} rows in {len(copied)} tables")
     for missing in meta.get("not_included", []):
         print(f"  not in the backup: {missing}")
     return 0

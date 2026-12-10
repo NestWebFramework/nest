@@ -397,3 +397,41 @@ def test_model_base_keeps_tables_in_their_module():
         class Stray(Base):
             __tablename__ = "terms"
             id: Mapped[int] = mapped_column(primary_key=True)
+
+
+def test_a_sqlite_backup_restored_into_postgres_is_copied_in(tmp_path, monkeypatch):
+    """A world made on SQLite moved onto a server bound to PostgreSQL: its archive restored there,
+    its SQLite database copied into PostgreSQL (the schema by its migrations, every row, the id
+    sequences past the copied ids), the application then on PostgreSQL with all of it."""
+    url = os.environ.get("NEST_TEST_POSTGRES_URL")
+    if not url:
+        pytest.skip("set NEST_TEST_POSTGRES_URL to run against a live server")
+    from nest.cli import main
+    from nest.ops import backup
+
+    old = create_app(notes_app(tmp_path / "old", SQLITE), environ={"NEST_APP_WORKSPACE": str(tmp_path / "ws-old")})
+    assert exercise(old) == "sqlite"
+    archive = backup(old.state.nest)
+    bind = "bind:\n  nest.db:\n    providers: [db-postgres]\n"
+    root = notes_app(tmp_path / "new", bind)
+    env = {"NEST_APP_WORKSPACE": str(tmp_path / "ws-new"), "NEST_NOTES_APP__DB_POSTGRES__URL": url}
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    try:
+        assert main(["restore", str(root), str(archive), "--force"]) == 0
+        assert not (tmp_path / "ws-new" / "data" / "app.db").exists()  # set aside, copied
+        new = create_app(root, environ=env)
+        with TestClient(new) as c:
+            listed = c.get("/notes/").json()
+            assert listed["dialect"] == "postgresql" and listed["notes"] == ["întâi", "al doilea"]
+            more = c.post("/notes/", data={"body": "al treilea"}, headers={"X-CSRF-Token": csrf(c)})
+            assert more.json() == {"ok": True}  # its id sequence past the copied ones
+            assert c.get("/notes/").json()["notes"][-1] == "al treilea"
+    finally:
+        cleanup = create_app(root, environ=env).state.nest
+        (notes,) = migrate.discover(cleanup.plan)
+        db = cleanup.bindings.get("nest.db")
+        migrate.downgrade(db, notes, "base")
+        with db.engine().begin() as conn:
+            conn.execute(text(f"DROP TABLE IF EXISTS {notes.version_table}"))
+        db.dispose()

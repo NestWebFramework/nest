@@ -276,6 +276,52 @@ class RestoreError(Exception):
     pass
 
 
+def sqlite_into_server(nest: Any, sqlite_path: Path, *, batch: int = 2000) -> dict[str, int]:
+    """A SQLite database (a world's, restored from its archive) copied into the server database the
+    application is bound to now (PostgreSQL): every module's schema made there first (its migrations),
+    then every table's rows in the order of their foreign keys, the target's rows put by migrations
+    replaced, its id sequences set past the copied ids. Returns each table's rows copied."""
+    import sqlalchemy as sa  # noqa: PLC0415
+    from nest_db import migrate  # noqa: PLC0415
+
+    db = nest.bindings.get("nest.db")
+    target = db.engine()
+    if target.url.get_backend_name() != "postgresql":
+        raise RestoreError("the application is not bound to a PostgreSQL database")
+    for m in migrate.discover(nest.plan):  # the schema, as the release has it
+        migrate.upgrade(db, m)
+    source = sa.create_engine(f"sqlite:///{sqlite_path}")
+    there = sa.MetaData()
+    there.reflect(bind=target)
+    here = sa.MetaData()
+    here.reflect(bind=source)
+    skip = lambda name: name.endswith("alembic_version") or name.startswith("sqlite_")  # noqa: E731
+    tables = [t for t in there.sorted_tables if t.name in here.tables and not skip(t.name)]
+    copied: dict[str, int] = {}
+    with target.begin() as dst, source.connect() as src:
+        for t in reversed(tables):  # what migrations put there, away (children before parents)
+            dst.execute(t.delete())
+        for t in tables:
+            cols = [c.name for c in t.columns if c.name in here.tables[t.name].columns]
+            flags = {c.name for c in t.columns if isinstance(c.type, sa.Boolean)}
+            n = 0
+            result = src.execute(sa.select(*[here.tables[t.name].c[c] for c in cols]))
+            while rows := result.fetchmany(batch):
+                dst.execute(t.insert(), [
+                    {c: (bool(v) if c in flags and v is not None else v) for c, v in zip(cols, row, strict=True)}
+                    for row in rows
+                ])
+                n += len(rows)
+            copied[t.name] = n
+        for t in tables:  # its serial ids: the next one after the last copied
+            for c in t.primary_key.columns:
+                if isinstance(c.type, sa.Integer) and c.autoincrement in (True, "auto"):
+                    seq = dst.execute(sa.text("select pg_get_serial_sequence(:t, :c)"), {"t": t.name, "c": c.name}).scalar()
+                    if seq:
+                        dst.execute(sa.text(f'select setval(:s, coalesce((select max("{c.name}") from "{t.name}"), 0) + 1, false)'), {"s": seq})
+    return copied
+
+
 def restore(
     app: str,
     archive: Path,

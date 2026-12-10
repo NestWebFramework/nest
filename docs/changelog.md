@@ -11,6 +11,12 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **A SQLite backup restored onto PostgreSQL is copied in.** `nest restore` of an archive holding the application's
+  SQLite database (`data/app.db`, no server dump) into an application bound to PostgreSQL now makes every module's
+  schema there (its migrations), copies every table in the order of its foreign keys (booleans made booleans), sets
+  the id sequences past the copied ids, and sets the SQLite file aside (`app.db.copied-to-postgres`):
+  `nest.ops.sqlite_into_server`. A world moved from SQLite onto a server's PostgreSQL keeps all it had (tried on a
+  world's 308,492 rows in 95 tables: 45 s).
 - **admin 0.5.1: the panel on a phone.** The menu column is never pinned over the page as it scrolls (its sticky rule
   outranked the narrow screen's), and folds behind a *Menu* button (a checkbox, no script) so a page begins with itself.
 - **keys 0.3.0: a new key from the admin panel.** *Keys* (the administrator's): the accounts kept by a key, found by
