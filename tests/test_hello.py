@@ -41,7 +41,7 @@ def test_home_page_renders_with_safe_headers(client):
     assert "script-src 'self'" in csp and "unsafe" not in csp
     assert r.headers["x-frame-options"] == "DENY"
     cookie = r.headers["set-cookie"]
-    assert "nest_csrf=" in cookie and "HttpOnly" in cookie and "SameSite=Lax" in cookie
+    assert "nest_csrf=" in cookie and "HttpOnly" in cookie and "SameSite=Lax" in cookie and "Max-Age=31536000" in cookie
 
 
 def test_assets_are_served(client):

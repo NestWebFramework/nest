@@ -36,6 +36,10 @@ def cookie_name(base: str) -> str:
 CSRF_COOKIE = cookie_name("nest_csrf")
 CSRF_HEADER = "x-csrf-token"
 CSRF_FIELD = "csrf_token"
+# The token's cookie lasts as long as a sign-in may (a year): a browser that drops its
+# session cookies (a phone ending the browser while the page and the sign-in stay) would
+# otherwise refuse every form of a page it brings back.
+CSRF_COOKIE_AGE = 365 * 86400
 FORM_MAX_FILES = 50  # the most files one form may send
 FORM_MAX_FIELDS = 500  # and fields (an entry's editor, with its seo and translation fields)
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS", "TRACE"})
@@ -216,7 +220,7 @@ class SecurityMiddleware:
                 # reader's page is the same for every reader, and a cache may keep it.
                 quiet = reading and page and not state.get("csrf_used")
                 if fresh and not quiet:
-                    cookie = f"{CSRF_COOKIE}={fresh}; Path=/; HttpOnly; SameSite=Lax"
+                    cookie = f"{CSRF_COOKIE}={fresh}; Path=/; Max-Age={CSRF_COOKIE_AGE}; HttpOnly; SameSite=Lax"
                     headers.append("set-cookie", cookie + ("; Secure" if self.secure else ""))
                 if (
                     quiet

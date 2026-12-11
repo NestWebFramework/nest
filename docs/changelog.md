@@ -11,6 +11,15 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **nest-core: the form token's cookie lasts a year** (`Max-Age`, as long as a sign-in may), no longer the browser's
+  session: a phone that ends the browser in the background keeps the sign-in (its cookie lasts days) but dropped the
+  token's, so a page it brought back had every form and change refused until reloaded.
+
+- **keys 0.3.1: no key file from a refusal.** "Download a key" saves the file only when a key came back (a refusal had
+  saved one with `undefined` for its link and code), and a page that drives the account's buttons itself marks it with
+  `data-keys-own` (a game showing the account in its own window): keys.js then leaves them to it, so one tap no longer
+  sends two passkey requests.
+
 - **messages 0.6.0: a message may take a while to reach the others.** The application answers `messages.delay`
   (`{sender, recipients}` → seconds; a game's courier): the message's `arrives_at` (migration `messages_0003`); its
   writer sees it at once (and that it is on its way), the others from then on: their inbox, its unread and the

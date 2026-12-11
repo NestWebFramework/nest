@@ -6,6 +6,8 @@
      (data-passkey-register); the box (data-passkeys) carries the module's address, the
      form token and the words to say. */
 (function () {
+  // inside a page that drives these buttons itself (the game's book): nothing to do here
+  if (document.querySelector("[data-keys-own]")) return;
   var form = document.querySelector("[data-key-form]");
   if (form && location.hash.length > 1) {
     var code = decodeURIComponent(location.hash.slice(1));
@@ -64,7 +66,8 @@
     b.addEventListener("click", function () {
       b.disabled = true;
       post("/cheie/noua.json").then(function (k) {
-        saveFile(b.dataset.file || "key.txt", b.dataset.text + "\n\n" + k.link + "\n\n" + k.code + "\n");
+        if (!k || !k.code) throw new Error("refused"); // refused (signed out, an old page): no file
+        saveFile(b.dataset.file || "key.txt", (b.dataset.text || "") + "\n\n" + k.link + "\n\n" + k.code + "\n");
         location.reload();
       }).catch(function () { b.disabled = false; tell("refused"); });
     });
