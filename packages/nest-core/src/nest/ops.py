@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sqlite3
@@ -74,6 +75,32 @@ def _server_databases(nest: Any) -> list[str]:
         if callable(engine) and engine().url.get_backend_name() != "sqlite":
             out.append(provider.name)
     return out
+
+
+def _drop_extra(url: str, dump: Path) -> list[str]:
+    """The tables of a database the dump does not hold, dropped before it is put back: a newer
+    release made them (a world opened on it before the restore, the newer code it runs now), and
+    the dump's migration marks, older, would have those migrations make them again at the next
+    start ("already exists"). As it was in the backup, and migrated from there."""
+    listing = subprocess.run(["pg_restore", "--list", str(dump)], capture_output=True, text=True, check=False)  # noqa: S603, S607
+    if listing.returncode != 0:
+        return []
+    held = set(re.findall(r"\bTABLE public (\S+) ", listing.stdout))
+    if not held:
+        return []  # nothing read of it: nothing dropped
+    from sqlalchemy import create_engine, inspect, text  # noqa: PLC0415
+
+    engine = create_engine(url.replace("postgresql://", "postgresql+psycopg://", 1))
+    dropped = []
+    try:
+        with engine.begin() as c:
+            for table in inspect(c).get_table_names(schema="public"):
+                if table not in held:
+                    c.execute(text(f'DROP TABLE IF EXISTS "{table}" CASCADE'))
+                    dropped.append(table)
+    finally:
+        engine.dispose()
+    return dropped
 
 
 def server_urls(nest: Any) -> dict[str, tuple[str, str]]:
@@ -370,6 +397,7 @@ def restore(
                 member = tar.getmember(db["file"])
                 member.name = Path(db["file"]).name
                 tar.extract(member, tmp, filter="data")
+                _drop_extra(target[1], Path(tmp) / member.name)  # put back as it was: no table it did not hold
                 done = subprocess.run(  # noqa: S603 - a fixed tool, the application's own database
                     ["pg_restore", "--clean", "--if-exists", "--no-owner", "--no-acl",
                      "--single-transaction", "--dbname", target[1], str(Path(tmp) / member.name)],

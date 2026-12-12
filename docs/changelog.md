@@ -11,6 +11,10 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **nest-core: a PostgreSQL backup put back as it was.** `nest restore` drops the tables of the database the dump does not
+  hold before putting it back: an older backup restored under newer code no longer leaves the newer tables behind with
+  the older migration marks ("relation … already exists" at the next start).
+
 - **nest-core: the event stream's keep-alive is an event** (`event: ping` every `PING_SECONDS`, 15), no longer a
   comment: a page's script hears it, so it can tell a living stream from one dead without saying so (a phone whose
   network changed) and open it anew.
