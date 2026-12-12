@@ -69,7 +69,10 @@ from `module.yml`. On a server, a site's secrets are in the `.env` of its data f
 | `NEST_ENV` | `production` on a server (the image sets it) |
 | `NEST_SECRET_KEY` | 32 characters or more; signs sessions and forms. Required in production. `nest-site init` writes a fresh one |
 | `NEST_ALLOWED_HOSTS` | the host names the site answers, comma-separated (`example.org,www.example.org`). Any other host gets 400 |
-| `NEST_TRUSTED_PROXIES` | the proxies whose `X-Forwarded-*` headers are believed. `*` only when the port is reachable from the proxy alone (bound to `127.0.0.1`, as `nest-site` does) |
+| `NEST_TRUSTED_PROXIES` | the proxies whose `X-Forwarded-*` headers are believed: addresses or networks, comma-separated. The visitor is the rightmost `X-Forwarded-For` address not among them. `nest-site create` writes the loopback and the docker network's subnet (`127.0.0.1,::1,172.17.0.0/16`), the proxy's own hop. Never `*`: it believes the leftmost address, which the visitor writes |
+| `NEST_SMTP_URL` | the mail server `nest.mail` sends through: `smtp://user:password@host:587` (STARTTLS) or `smtps://…:465` (TLS from the start); unset, no mail is sent |
+| `NEST_MAIL_FROM` | who mail is from (`Site <site@example.org>`) |
+| `NEST_SMTP_TIMEOUT` | seconds the mail server may take to answer (20) |
 | `NEST_WORKERS` | processes for `nest serve`; each uses about 85 MB |
 | `NEST_THREADS` | each worker's threads for synchronous handlers |
 | `NEST_TIMEOUT`, `NEST_MAX_REQUESTS` | seconds before a silent worker is replaced; requests before a worker is renewed |
@@ -85,7 +88,7 @@ environment, then the command line. The later one wins.
 The sites' `.env` examples use these values:
 
 ```ini
-NEST_TRUSTED_PROXIES=*
+NEST_TRUSTED_PROXIES=127.0.0.1,::1,172.17.0.0/16
 NEST_WORKERS=2
 NEST_THREADS=8
 NEST_LOG_LEVEL=info

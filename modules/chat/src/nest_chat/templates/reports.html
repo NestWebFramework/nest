@@ -1,5 +1,6 @@
 {% extends "admin/layout.html" %}
-{#- The chat's reported messages: hide one, or keep it. -#}
+{#- The chat's reported messages: hide one, or keep it; mute its writer for a while; the mutes now. -#}
+{% macro span(h) %}{% if h % 24 == 0 %}{{ ngettext("{n} day", "{n} days", h // 24) }}{% else %}{{ ngettext("{n} hour", "{n} hours", h) }}{% endif %}{% endmacro %}
 {% block title %}{{ _("Chat") }} · {{ app.title }}{% endblock %}
 {% block admin_content %}
 <h1>{{ _("Chat") }}</h1>
@@ -18,9 +19,26 @@
     <td>{{ r.count }}</td>
     <td><form class="row" method="post" action="{{ action }}/{{ m.id }}">{{ csrf_field }}
       <button name="do" value="hide">{{ _("Hide") }}</button>
-      <button class="secondary" name="do" value="keep">{{ _("Keep") }}</button></form></td>
+      <button class="secondary" name="do" value="keep">{{ _("Keep") }}</button></form>
+      {% if r.user_id and choices %}<form class="row chat-mute" method="post" action="{{ action }}/mute/{{ m.id }}">{{ csrf_field }}
+        <label>{{ _("Mute its writer for") }} <select name="hours">{% for h in choices %}<option value="{{ h }}">{{ span(h) }}</option>{% endfor %}</select></label>
+        <button class="secondary">{{ _("Mute") }}</button></form>{% endif %}</td>
   </tr>
   {% else %}<tr><td colspan="4" class="muted">{{ _("Nothing reported.") }}</td></tr>{% endfor %}
   </tbody>
 </table></div>
+<h2>{{ _("Muted") }}</h2>
+{% if mutes %}<div class="table-wrap"><table>
+  <thead><tr><th>{{ _("Member") }}</th><th>{{ _("Until") }}</th><th></th></tr></thead>
+  <tbody>
+  {% for x in mutes %}
+  <tr>
+    <td>{{ x.name }}{% if x.reason %} <span class="muted small">“{{ x.reason }}”</span>{% endif %}</td>
+    <td><time datetime="{{ x.until_iso }}">{{ x.until }}</time></td>
+    <td><form method="post" action="{{ action }}/unmute/{{ x.user_id }}">{{ csrf_field }}<button class="secondary">{{ _("Unmute") }}</button></form></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}<p class="muted">{{ _("Nobody is muted.") }}</p>{% endif %}
 {% endblock %}

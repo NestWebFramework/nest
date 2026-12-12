@@ -1,0 +1,11 @@
+# Every 2 minutes, this server's sites asked how they are:  sudo systemctl enable --now nest-watch.timer
+[Unit]
+Description=Ask this server's Nest sites how they are every 2 minutes
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=2min
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target

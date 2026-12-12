@@ -5,12 +5,16 @@
 /cheie           the key's link lands here (the code after # is read by the page, never
                  sent in the address); the code typed or pasted
 /nou             a new account, for a site without its own first step (a name)
-/cont            the account: how one comes back, a passkey, a new key, the other devices
+/cont            the account: how one comes back, a passkey, a new key, the other devices,
+                 one's data downloaded (/cont/date), the account deleted (/cont/sterge)
+/invitatie       a one-time invitation's link lands here (its code after #, as the key's):
+                 a new account with the invitation's role
 /acces...        passkeys (JSON, for the page's script)
 """
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from fastapi import APIRouter, Form, HTTPException, Request
@@ -18,11 +22,12 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response
 from nest_auth import current_user, session_token, sign_in
 from nest_db import Database
 
-from nest import bound, render
+from nest import bound, render, toast, translator
 from nest.host import module_state
 from nest_keys import service
 
 router = APIRouter()
+log = logging.getLogger("nest.keys")
 
 
 def _st(request: Request) -> dict[str, Any]:
@@ -75,6 +80,8 @@ def start(request: Request):
         play=str(_st(request)["play"] or "/"),
         base=_base(request),
         error="",
+        deleted=request.query_params.get("sters") == "1",
+        opens=opens_accounts(request),
     )
 
 
@@ -111,11 +118,24 @@ class TooMany(Exception):
     """Too many new accounts from this address today."""
 
 
+class Closed(TooMany):
+    """This site makes no new accounts here (``new_accounts`` off, or none a day). A TooMany,
+    so a caller that refuses on that refuses on this too."""
+
+
+def opens_accounts(request: Request) -> bool:
+    """Whether this module makes new accounts: ``new_accounts`` on and some allowed a day."""
+    st = _st(request)
+    return bool(st["accounts_open"]) and int(st["per_day"] or 0) > 0
+
+
 def start_account(request: Request, db: Any, name: str = "") -> tuple[Response, str, Any]:
     """For a site's own first step (a game naming a character): a new account signed in on
     this browser, its key's code, and the account. Raises TooMany past the day's limit for
     the address. The response carries the session's cookie: copy it onto yours."""
     st = _st(request)
+    if not opens_accounts(request):
+        raise Closed()
     key = f"new|{_client(request)}"
     if st["new_accounts"].blocked(key):
         raise TooMany()
@@ -150,6 +170,8 @@ def new_account(request: Request, nume: str = Form(""), db: Database = bound(Dat
     character is named, through ``keys.starter``)."""
     if current_user(request) is not None:
         return RedirectResponse(f"{_base(request)}/cont", status_code=303)
+    if not opens_accounts(request):
+        raise HTTPException(403, "This site makes no new accounts here.")
     try:
         response, code, _user = start_account(request, db, nume)
     except TooMany:
@@ -160,6 +182,7 @@ def new_account(request: Request, nume: str = Form(""), db: Database = bound(Dat
             base=_base(request),
             play=str(_st(request)["play"] or "/"),
             error="many",
+            opens=True,
         )
     page = show_key(request, code)
     for header, value in response.raw_headers:
@@ -186,16 +209,122 @@ def account(request: Request, db: Database = bound(Database)):
         passkeys=len(passkeys.of(db, user.id)),
         with_email=bool(getattr(user, "email", None)),  # an account with an email and a password (one made by hand)
         signed_out=request.query_params.get("iesit") == "1",
+        is_admin="admin" in user.roles,
         base=_base(request),
     )
+
+
+# --- one's own data, and one's own account's end ------------------------------------------
+
+
+def _busy(request: Request, user: Any) -> int:
+    """Seconds to wait when this account has downloaded or tried deleting too often; else 0.
+    Each call counts."""
+    t, key = _st(request)["account_actions"], f"account|{user.id}"
+    if t.blocked(key):
+        return t.window
+    t.fail(key)
+    return 0
+
+
+@router.post("/cont/date")
+def my_data(request: Request, db: Database = bound(Database)):
+    """What the site keeps of this account, as a JSON file to download."""
+    import json
+
+    user = current_user(request)
+    if user is None:
+        raise HTTPException(403)
+    if wait := _busy(request, user):
+        raise HTTPException(429, translator(request)("Too many tries. Wait {n} minutes.", n=wait // 60 or 1))
+    data = service.export(db, user.id, _st(request)["export"](user.id))
+    body = json.dumps(data, ensure_ascii=False, indent=1)
+    return Response(body, media_type="application/json; charset=utf-8", headers={
+        "Content-Disposition": f'attachment; filename="account-{user.id}.json"',
+        "Cache-Control": "no-store",
+    })
+
+
+def _delete_page(request: Request, user: Any, error: str = "", status: int = 200) -> Response:
+    return render(request, "keys/delete.html", status_code=status, base=_base(request),
+                  is_admin="admin" in user.roles, error=error)
+
+
+@router.get("/cont/sterge")
+def delete_page(request: Request):
+    user = current_user(request)
+    if user is None:
+        return RedirectResponse(f"{_base(request)}/", status_code=303)
+    return _delete_page(request, user)
+
+
+@router.post("/cont/sterge")
+def delete_account(request: Request, cuvant: str = Form(""), db: Database = bound(Database)):
+    """The account deleted by its owner, as the purge deletes one (the modules holding its
+    data hear account.forget), this browser signed out. Never an administrator's."""
+    from nest_auth.web import COOKIE
+
+    user = current_user(request)
+    if user is None:
+        raise HTTPException(403)
+    if "admin" in user.roles:
+        return _delete_page(request, user, "admin", 403)
+    if wait := _busy(request, user):
+        return _delete_page(request, user, f"wait:{wait // 60 or 1}", 429)
+    if not service.confirmed(cuvant):
+        return _delete_page(request, user, "word", 400)
+    service.remove(db, user.id, _st(request)["forget"])
+    log.info("account %s deleted by its owner", user.id)
+    after = str(_st(request)["after_delete"] or "")
+    toast(request, translator(request)("Your account is deleted, with everything of it."))
+    response = RedirectResponse(after or f"{_base(request)}/?sters=1", status_code=303)
+    response.delete_cookie(COOKIE, path="/")
+    return response
+
+
+# --- one-time invitations ------------------------------------------------------------------
+
+
+def invite_link(request: Request, code: str) -> str:
+    """An invitation as a link: its code after #, as the key's."""
+    return f"{str(request.base_url).rstrip('/')}{_base(request)}/invitatie#{code}"
+
+
+def _invite_page(request: Request, error: str = "", status: int = 200) -> Response:
+    return render(request, "keys/invite.html", status_code=status, base=_base(request), error=error)
+
+
+@router.get("/invitatie")
+def invite_page(request: Request):
+    return _invite_page(request)
+
+
+@router.post("/invitatie")
+def invited(request: Request, cod: str = Form(""), db: Database = bound(Database)):
+    """The invitation used: a new account with its role, signed in on this browser as a
+    device, then to the play page as a new player goes."""
+    if wait := _tried(request):
+        return _invite_page(request, f"wait:{wait // 60 or 1}", 429)
+    st = _st(request)
+    try:
+        user = service.use_invite(db, cod.split("#")[-1], allowed=service.roles_allowed(st["invite_roles"]))
+    except service.InviteError as e:
+        if e.code == "unknown":
+            _failed(request)
+        return _invite_page(request, e.code, 400)
+    log.info("invitation used: account %s, role %s", user.id, ",".join(sorted(user.roles)))
+    response = RedirectResponse(str(st["play"] or "/"), status_code=303)
+    _device(request, response, user)
+    return response
 
 
 @router.post("/cheie/noua.json")
 def new_key_json(request: Request, db: Database = bound(Database)):
     """A new key, for the page to download at once (the old one stops working); being
-    downloaded, it counts as kept."""
+    downloaded, it counts as kept. Never for an account with an email (it comes back by its
+    email and password)."""
     user = current_user(request)
-    if user is None:
+    if user is None or getattr(user, "email", ""):
         raise HTTPException(403)
     code = service.new_key(db, user.id)
     service.mark_saved(db, user.id)

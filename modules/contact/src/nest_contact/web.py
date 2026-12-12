@@ -8,11 +8,12 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 from nest_auth import CurrentUser, require_role
 from nest_db import Database
+from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
 from nest import admin_url, bound, render, translator
 from nest.host import module_state
-from nest_contact import photos, service
+from nest_contact import forward, photos, service
 from nest_contact.models import STATUSES
 from nest_contact.service import ContactError
 
@@ -106,7 +107,7 @@ async def send(request: Request, db: Database = bound(Database)):
         for f in sent:
             data = await f.read(max_bytes + 1)
             prepared.append(await run_in_threadpool(photos.prepare, data, max_bytes))
-        message_id = await run_in_threadpool(
+        message_id, new = await run_in_threadpool(
             lambda: service.add(
                 db,
                 name=values["name"],
@@ -127,7 +128,28 @@ async def send(request: Request, db: Database = bound(Database)):
     if prepared:
         await run_in_threadpool(photos.store, db, state["storage"], message_id, prepared)
     await run_in_threadpool(service.forget_old, db, int(settings.get("keep_days") or 0), state.get("storage"))
+    if new:  # mailed once: the same sent again is neither kept nor mailed twice
+        done.background = _forwarding(request, db, message_id)
     return done
+
+
+def _forwarding(request: Request, db: Any, message_id: int) -> BackgroundTask | None:
+    """The message mailed to ``forward_to`` once the visitor has their answer (when an
+    address is set and mail is said in the environment); None when it is not mailed."""
+    nest = request.app.state.nest
+    settings = _state(request)["settings"]
+    to = str(settings.get("forward_to") or "")
+    if not forward.wanted(to, nest.environ):
+        return None
+    m = service.one(db, message_id)
+    if m is None:
+        return None
+    label = dict(service.topics(settings.get("topics"))).get(m.topic, m.topic)
+    link = ""
+    if nest.admin_root is not None:
+        link = f"{str(request.base_url).rstrip('/')}{admin_url(request, 'contact')}/{message_id}"
+    t = nest.catalogs.translator(nest.catalogs.default)  # the site's language: its admins'
+    return BackgroundTask(forward.send, nest.environ, to, m, t=t, site=nest.title, label=label, link=link)
 
 
 # --- the admin's messages ------------------------------------------------------------------

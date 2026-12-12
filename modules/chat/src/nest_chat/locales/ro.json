@@ -15,5 +15,24 @@
   "Write something first.": "Scrie ceva mai întâi.",
   "Too many messages; wait a moment.": "Prea multe mesaje; așteaptă puțin.",
   "Reported messages, to hide or keep.": "Mesajele semnalate, de ascuns sau de păstrat.",
-  "At most {n} characters.": "Cel mult {n} de caractere."
+  "At most {n} characters.": "Cel mult {n} de caractere.",
+  "A moderator has kept you from writing in the chat until {until}.": "Un moderator te-a oprit să scrii în taifas până la {until}.",
+  "Mute its writer for": "Oprește-i autorul din scris pentru",
+  "Mute": "Oprește din scris",
+  "Muted": "Opriți din scris",
+  "Member": "Membru",
+  "Until": "Până la",
+  "Unmute": "Lasă-l să scrie",
+  "Nobody is muted.": "Nimeni nu e oprit din scris.",
+  "{n} hour": [
+    "{n} oră",
+    "{n} ore",
+    "{n} de ore"
+  ],
+  "{n} day": [
+    "{n} zi",
+    "{n} zile",
+    "{n} de zile"
+  ],
+  "Reported messages, to hide or keep; the members muted for a while.": "Mesajele semnalate, de ascuns sau de păstrat; membrii opriți din scris pentru o vreme."
 }

@@ -5,15 +5,17 @@
 # random session token; the database holds only its SHA-256. Sign-in is
 # throttled per email and address, counted in a shared cache (redis) when
 # the application binds one, else in the database, so every worker agrees; ?next= goes only to a path on this site.
-# Registration is closed unless allowed, except for the very first account,
-# which becomes the administrator.
+# Registration is closed unless allowed. The very first account registered becomes the
+# administrator only where first_account_admin lets it (in development, by default); in
+# production the administrator is made from the command line (nest auth create-user).
+# A keeper's hand-off signs in, and gives roles to, only an account it made itself.
 #
 module:
   name: auth
   id: nest.module.auth
   type: module
   title: Accounts
-  version: 0.9.0
+  version: 0.10.0
   description: >
     Accounts with roles, sign-in and sign-out, server-side sessions on the
     bound database, and the dependencies other modules protect routes with.
@@ -51,7 +53,13 @@ settings:
     label: Allow registration
     type: bool
     default: false
-    description: "Whether anyone may create an account on the site. Off: only accounts made by an administrator (the first account always may, to make the site's administrator)."
+    description: "Whether anyone may create an account on the site. Off: only accounts made by an administrator (and the first, where first_account_admin lets it)."
+  first_account_admin:
+    label: The first account registered administers the site
+    type: str
+    default: auto
+    choices: [auto, "yes", "no"]
+    description: "Whether, while the site has no account, the first to register (even with registration off) becomes its administrator. auto: yes in development, no in production (NEST_ENV=production), where the administrator is made with nest auth create-user APP EMAIL --role admin."
   session_days:
     restart: true
     type: int

@@ -15,7 +15,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from nest_auth import CurrentUser, active_user, create_keyless, keyless_accounts, remove_account
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 
 from nest_keys.models import AccountKey, utcnow
 
@@ -146,7 +146,6 @@ def cleanup(
     """Remove the keyless accounts unused too long: (unprotected removed, inactive removed).
     ``forget(user_id)`` tells the modules holding their data first."""
     now = now or utcnow()
-    from nest_keys.models import Challenge, Passkey
     from nest_keys.passkeys import users_with
 
     with db.session() as s:
@@ -163,24 +162,29 @@ def cleanup(
             gone_unprotected += 1
         else:
             continue
-        forget(uid)
-        with db.session() as s, s.begin():
-            s.execute(delete(AccountKey).where(AccountKey.user_id == uid))
-            s.execute(delete(Passkey).where(Passkey.user_id == uid))
-            s.execute(delete(Challenge).where(Challenge.user_id == uid))
-        remove_account(db, uid)
+        remove(db, uid, forget)
     return gone_unprotected, gone_inactive
+
+
+def remove(db: Any, user_id: int, forget: Any = None) -> None:
+    """An account gone, the way every removal does it: ``forget(user_id)`` first (the modules
+    holding its data hear account.forget), then its key, passkeys and ceremonies here, the
+    invitation that made it no longer naming it, and the account with its sessions."""
+    from nest_keys.models import Challenge, Invite, Passkey
+
+    if forget is not None:
+        forget(user_id)
+    with db.session() as s, s.begin():
+        for model in (AccountKey, Passkey, Challenge):
+            s.execute(delete(model).where(model.user_id == user_id))
+        s.execute(update(Invite).where(Invite.used_by == user_id).values(used_by=None))
+    remove_account(db, user_id)
 
 
 def discard(db: Any, user_id: int) -> None:
     """An account just made and not wanted after all (its character refused): gone, with
-    everything of it here."""
-    from nest_keys.models import Challenge, Passkey
-
-    with db.session() as s, s.begin():
-        for model in (AccountKey, Passkey, Challenge):
-            s.execute(delete(model).where(model.user_id == user_id))
-    remove_account(db, user_id)
+    everything of it here (it had nothing elsewhere yet)."""
+    remove(db, user_id)
 
 
 # --- signing the other devices out ---------------------------------------------------
@@ -191,3 +195,118 @@ def sign_out_others(db: Any, user_id: int, keep_token: str) -> None:
     from nest_auth import close_other_sessions
 
     close_other_sessions(db, user_id, keep_token)
+
+
+# --- an account's own data, and its own end ------------------------------------------
+
+
+def _when(value: datetime | None) -> str | None:
+    return value.isoformat(timespec="seconds") + "Z" if value else None
+
+
+def export(db: Any, user_id: int, parts: list[tuple[str, Any]] = ()) -> dict[str, Any]:
+    """What the site keeps of an account, for its owner to download: the account (never its
+    password's hash), its signed-in devices (never a session's id), its passkeys (never their
+    keys), its key (never its hash), and ``parts``, (module, dict) the application's modules
+    gave (account.export), each under its module's name."""
+    from nest_auth import sessions_of
+    from nest_auth.models import User
+
+    from nest_keys.passkeys import of
+
+    with db.session() as s:
+        u = s.get(User, user_id)
+        if u is None:
+            return {}
+        account = {"id": u.id, "email": u.email, "name": u.name, "active": bool(u.active),
+                   "roles": [r for r in (u.roles or "").split(",") if r],
+                   "created_at": _when(u.created_at), "last_login_at": _when(u.last_login_at)}
+    key = key_of(db, user_id)
+    out: dict[str, Any] = {
+        "account": account,
+        "devices": [{"device": device_name(x.user_agent) or x.user_agent, "user_agent": x.user_agent,
+                     "signed_in_at": _when(x.created_at), "last_seen_at": _when(x.last_seen_at)}
+                    for x in sessions_of(db, user_id)],
+        "passkeys": [{"name": p.name, "synced": bool(p.synced), "created_at": _when(p.created_at),
+                      "last_used_at": _when(p.last_used_at)} for p in of(db, user_id)],
+        "key": {"created_at": _when(key.created_at), "last_used_at": _when(key.used_at),
+                "saved": bool(key.saved)} if key else None,
+    }
+    for owner, part in parts:
+        if isinstance(part, dict) and owner not in ("account", "devices", "passkeys", "key"):
+            out.setdefault(owner, {}).update(part)
+    return out
+
+
+# words that confirm an account's deletion, as typed in either language
+CONFIRM_WORDS = {"ȘTERGE", "ŞTERGE", "STERGE", "DELETE"}
+
+
+def confirmed(word: str) -> bool:
+    return " ".join((word or "").split()).upper() in CONFIRM_WORDS
+
+
+# --- invitations (a tester's way in) ---------------------------------------------------
+
+
+class InviteError(ValueError):
+    """An invitation refused: ``code`` names why (role, days, unknown, used, expired)."""
+
+    def __init__(self, code: str):
+        self.code = code
+        super().__init__(code)
+
+
+def roles_allowed(text: str) -> list[str]:
+    """The roles an invitation may give (the setting, comma separated)."""
+    return [r.strip() for r in (text or "").split(",") if r.strip()]
+
+
+def new_invite(db: Any, role: str, days: int, name: str = "", *, allowed: list[str]) -> str:
+    """A one-time invitation giving ``role`` (one of ``allowed``), good ``days``; its code,
+    to show once."""
+    from nest_keys.models import Invite
+
+    if role not in allowed:
+        raise InviteError("role")
+    if days <= 0:
+        raise InviteError("days")
+    code = new_code()
+    now = utcnow()
+    with db.session() as s, s.begin():
+        s.add(Invite(id=digest(clean(code)), role=role, name=(name or "").strip()[:120],
+                     created_at=now, expires_at=now + timedelta(days=days)))
+    return code
+
+
+def use_invite(db: Any, code: str, *, allowed: list[str]) -> CurrentUser:
+    """The invitation used, once: a new account (no email, no password) with its role. Raises
+    InviteError: unknown, used, expired, or role (no longer among those allowed)."""
+    from nest_auth.sessions import update_account
+
+    from nest_keys.models import Invite
+
+    plain = clean(code)
+    if len(plain.replace("-", "")) != CODE_LENGTH:
+        raise InviteError("unknown")
+    now = utcnow()
+    with db.session() as s, s.begin():
+        invite = s.get(Invite, digest(plain))
+        if invite is None:
+            raise InviteError("unknown")
+        if invite.used_at is not None:
+            raise InviteError("used")
+        if invite.expires_at < now:
+            raise InviteError("expired")
+        if invite.role not in allowed:
+            raise InviteError("role")
+        role, name = invite.role, invite.name
+        # taken before the account is made, and only if nobody took it meanwhile: two at once make one
+        taken = s.execute(update(Invite).where(Invite.id == invite.id, Invite.used_at.is_(None)).values(used_at=now))
+        if taken.rowcount != 1:
+            raise InviteError("used")
+    user = create_keyless(db, name)
+    update_account(db, user.id, roles=[role], active=True, by=user.id)
+    with db.session() as s, s.begin():
+        s.execute(update(Invite).where(Invite.id == digest(plain)).values(used_by=user.id))
+    return active_user(db, user.id) or user

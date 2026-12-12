@@ -208,7 +208,9 @@ def test_nest_site_makes_an_instance_on_a_release_and_lists_it(tmp_path):
     assert again.returncode != 0 and "exists already" in again.stderr
     listed = subprocess.run([str(script), "list"], env=env, capture_output=True, text=True, check=True)
     assert "alfa" in listed.stdout and "world" in listed.stdout and "voievodate-0.78.0" in listed.stdout
-    assert "NEST_TRUSTED_PROXIES=*" in (tmp_path / "etc" / "alfa.env").read_text()  # its port: the loopback's only
+    # its port: the loopback's only; never *, which believes the leftmost X-Forwarded-For (a
+    # visitor's own); the proxy's hop alone: the loopback, and docker's gateway (a stand-in: none said)
+    assert "NEST_TRUSTED_PROXIES=127.0.0.1,::1,172.16.0.0/12\n" in (tmp_path / "etc" / "alfa.env").read_text()
     (tmp_path / "etc" / "worlds.env").write_text("NEST_OLD__KEY=first-game\n")
     (tmp_path / "etc" / "worlds.d").mkdir()
     (tmp_path / "etc" / "worlds.d" / "principate.env").write_text("NEST_PRINCIPATE__LINEAGE__CHARTER_KEY=its-own\n")
@@ -293,3 +295,29 @@ def test_a_postgres_database_is_backed_up_and_put_back(tmp_path):
     assert meta["restored_databases"] == ["db-postgres"]
     with db.engine().connect() as conn:
         assert conn.execute(text("select n from kept")).scalar() == 7
+
+
+def test_the_visitors_address_is_the_one_the_proxy_added_not_one_written_by_the_visitor():
+    """NEST_TRUSTED_PROXIES as nest-site writes it: through Cloudflare, X-Forwarded-For is what
+    the visitor sent with the address Cloudflare saw appended; the proxy's hop (docker's gateway)
+    is trusted, so the rightmost untrusted address is taken. With *, the forged leftmost one was."""
+    import asyncio  # noqa: PLC0415
+
+    from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware  # noqa: PLC0415
+
+    def seen(trusted: str, peer: str, forwarded: str) -> str:
+        got = {}
+
+        async def app(scope, receive, send):
+            got["client"] = scope["client"][0]
+
+        scope = {"type": "http", "client": (peer, 5000), "headers": [(b"x-forwarded-for", forwarded.encode())]}
+        asyncio.run(ProxyHeadersMiddleware(app, trusted)(scope, None, None))
+        return got["client"]
+
+    written = "127.0.0.1,::1,172.16.0.0/12"
+    forged = "6.6.6.6, 203.0.113.9"  # the visitor wrote 6.6.6.6; Cloudflare added 203.0.113.9
+    assert seen(written, "172.17.0.1", forged) == "203.0.113.9"
+    assert seen(written, "127.0.0.1", "203.0.113.9") == "203.0.113.9"  # Caddy: the visitor alone
+    assert seen(written, "198.51.100.7", forged) == "198.51.100.7"  # not through the proxy: believed nothing
+    assert seen("*", "172.17.0.1", forged) == "6.6.6.6"  # what * did

@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# nest-watch: a server's own watch over the sites nest-site runs on it, for when the keeper that
+# watches them (at home, say) cannot: every 2 minutes (nest-watch.timer) each site is asked how it
+# is on its own port (a world: /joc/status.json, as the keeper asks it; a site: /healthz); one
+# that fails WATCH_DOWN_AFTER times running is said by ntfy and/or mail, again every
+# WATCH_REPEAT_HOURS while it lasts, and once when it answers again.
+#
+#   nest-watch check     every site asked once (what the timer runs)
+#   nest-watch test      a test message on every channel set
+#   nest-watch status    each site: answering or not, failed checks, alert said
+#
+# ETC/watch.conf (KEY=VALUE, 0600: it may hold the SMTP password), every key optional:
+#   WATCH_SITES=alfa beta        only these sites (empty: every site with an ETC/SITE.conf)
+#   WATCH_DOWN_AFTER=2           failed checks running before an alert (2: four minutes)
+#   WATCH_REPEAT_HOURS=6         said again while it lasts, every so many hours (0: never)
+#   WATCH_TIMEOUT=10             seconds a site has to answer
+#   NTFY_URL=https://ntfy.sh/a-long-random-topic   an ntfy topic (a phone's ntfy app)
+#   NTFY_TOKEN=tk_...            its access token, for a topic not open to all
+#   SMTP_URL=smtps://smtp.example.org:465          (or smtp://host:587, STARTTLS required)
+#   SMTP_USER=alerts@example.org SMTP_PASSWORD=...
+#   SMTP_STARTTLS=yes            no: plain smtp:// (only to a mail server on this machine)
+#   MAIL_FROM=alerts@example.org MAIL_TO=admin@example.org (several: spaces between)
+# With neither NTFY_URL nor SMTP_URL nothing is sent (the state is still kept).
+#
+# What it remembers: STATE/watch/SITE (failed checks running, when the alert was said).
+set -euo pipefail
+
+ETC=${NEST_ETC:-/etc/nest}
+STATE=${NEST_STATE:-/var/lib/nest-site}
+CONF=${NEST_WATCH_CONF:-$ETC/watch.conf}
+die() { echo "nest-watch: $*" >&2; exit 1; }
+
+WATCH_SITES="" WATCH_DOWN_AFTER=2 WATCH_REPEAT_HOURS=6 WATCH_TIMEOUT=10
+NTFY_URL="" NTFY_TOKEN="" SMTP_URL="" SMTP_USER="" SMTP_PASSWORD="" SMTP_STARTTLS=yes MAIL_FROM="" MAIL_TO=""
+if [[ -f $CONF ]]; then
+  # shellcheck source=/dev/null
+  source "$CONF"
+fi
+[[ $WATCH_DOWN_AFTER =~ ^[1-9][0-9]*$ ]] || die "WATCH_DOWN_AFTER: a number of checks"
+[[ $WATCH_REPEAT_HOURS =~ ^[0-9]+$ ]] || die "WATCH_REPEAT_HOURS: whole hours"
+HOST=$(hostname -s 2>/dev/null || hostname)
+
+sites() {
+  if [[ -n $WATCH_SITES ]]; then printf '%s\n' $WATCH_SITES; return; fi
+  for f in "$ETC"/*.conf; do
+    [[ -f $f ]] || continue
+    name=$(basename "$f" .conf)
+    [[ $name =~ ^[a-z0-9][a-z0-9-]*$ && $name != host && $name != db && $name != watch ]] && echo "$name"
+  done
+}
+
+conf_of() {  # PORT and KIND of a site, from its .conf (in a subshell: nothing else leaks)
+  (
+    PORT="" KIND=site
+    # shellcheck source=/dev/null
+    source "$ETC/$1.conf"
+    echo "${PORT:-} ${KIND:-site}"
+  )
+}
+
+ask() {  # 0: the site answers as it should
+  local port=$1 kind=$2 body
+  if [[ $kind == world ]]; then
+    body=$(curl -fsS --max-time "$WATCH_TIMEOUT" "http://127.0.0.1:$port/joc/status.json" 2>&1) || { echo "${body:0:200}"; return 1; }
+    [[ $body == *'"worlds"'* ]] || { echo "its status says no worlds"; return 1; }
+  else
+    body=$(curl -fsS -o /dev/null --max-time "$WATCH_TIMEOUT" "http://127.0.0.1:$port/healthz" 2>&1) || { echo "${body:0:200}"; return 1; }
+  fi
+}
+
+send() {  # title, text, kind (down, again, up, test): 0 when some channel took it
+  local title=$1 text=$2 kind=$3 took=1 prio tags
+  case $kind in down) prio=high tags=rotating_light ;; again) prio=high tags=warning ;; up) prio=low tags=white_check_mark ;; *) prio=default tags=bell ;; esac
+  if [[ -n $NTFY_URL ]]; then
+    local auth=()
+    [[ -n $NTFY_TOKEN ]] && auth=(-H "Authorization: Bearer $NTFY_TOKEN")
+    if curl -fsS -o /dev/null --max-time 15 -H "Title: $title" -H "Priority: $prio" -H "Tags: $tags" "${auth[@]}" \
+         --data-binary "$text" "$NTFY_URL"; then took=0; else echo "nest-watch: ntfy did not take it" >&2; fi
+  fi
+  if [[ -n $SMTP_URL && -n $MAIL_FROM && -n $MAIL_TO ]]; then
+    local rcpt=() mail user=() tls=(--ssl-reqd)
+    [[ $SMTP_STARTTLS == no && $SMTP_URL == smtp://* ]] && tls=()
+    for a in $MAIL_TO; do rcpt+=(--mail-rcpt "$a"); done
+    [[ -n $SMTP_USER ]] && user=(--user "$SMTP_USER:$SMTP_PASSWORD")
+    mail=$(printf 'From: %s\r\nTo: %s\r\nSubject: =?UTF-8?B?%s?=\r\nDate: %s\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n%s\r\n' \
+      "$MAIL_FROM" "${MAIL_TO// /, }" "$(printf '%s' "$title" | base64 -w0)" "$(LC_ALL=C date -R)" "$text")
+    if printf '%s' "$mail" | curl -sS --max-time 30 "${tls[@]}" --url "$SMTP_URL" "${user[@]}" \
+         --mail-from "$MAIL_FROM" "${rcpt[@]}" --upload-file -; then took=0; else echo "nest-watch: the mail was not sent" >&2; fi
+  fi
+  return $took
+}
+
+check_one() {  # one site asked; its state read, the alert said if due, the state written
+  local site=$1 port kind fails=0 sent=0 now said file
+  read -r port kind <<<"$(conf_of "$site")"
+  [[ -n $port ]] || { echo "nest-watch: $site has no PORT" >&2; return 0; }
+  file=$STATE/watch/$site
+  # shellcheck source=/dev/null
+  [[ -f $file ]] && source "$file"
+  now=$(date +%s)
+  if said=$(ask "$port" "$kind"); then
+    if ((sent > 0)); then
+      send "$site on $HOST answers again" "$site ($kind, port $port) on $HOST answers again." up || true
+    fi
+    fails=0 sent=0
+  else
+    fails=$((fails + 1))
+    if ((fails >= WATCH_DOWN_AFTER)); then
+      if ((sent == 0)); then
+        send "$site on $HOST does not answer" "$site ($kind, port $port) on $HOST failed $fails checks running: $said" down && sent=$now
+      elif ((WATCH_REPEAT_HOURS > 0 && now - sent >= WATCH_REPEAT_HOURS * 3600)); then
+        send "$site on $HOST, still down" "$site ($kind, port $port) on $HOST still does not answer ($fails checks): $said" again && sent=$now
+      fi
+    fi
+  fi
+  printf 'fails=%d\nsent=%d\n' "$fails" "$sent" >"$file.tmp" && mv "$file.tmp" "$file"
+}
+
+CMD=${1:-check}
+mkdir -p "$STATE/watch"
+case $CMD in
+  check)
+    for site in $(sites); do check_one "$site"; done
+    ;;
+  test)
+    [[ -n $NTFY_URL || -n $SMTP_URL ]] || die "no channel set in $CONF (NTFY_URL, SMTP_URL)"
+    send "nest-watch on $HOST: a test" "A test from nest-watch on $HOST: its alerts reach you here." test \
+      && echo "· sent" || die "no channel took it"
+    ;;
+  status)
+    for site in $(sites); do
+      fails=0 sent=0
+      # shellcheck source=/dev/null
+      [[ -f $STATE/watch/$site ]] && source "$STATE/watch/$site"
+      echo "$site: $fails failed check(s) running$( ((sent > 0)) && echo ", alert said $(date -d "@$sent" '+%F %T')")"
+    done
+    ;;
+  *) die "nest-watch check | test | status" ;;
+esac

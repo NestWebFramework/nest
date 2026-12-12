@@ -60,6 +60,9 @@
 #   nest-site account SITE EMAIL [ROLE]
 #                                    an account in it (a game master, an admin: ROLE, admin by
 #                                    default) with a password made here, said once
+#   nest-site account SITE --invite ROLE [DAYS] [NAME]
+#                                    a one-time link to an account without email, with ROLE
+#                                    (nest keys invite: a tester), said once
 #
 # RUN=docker in a .conf runs it as a plain container with a restart policy, without systemd
 # (a machine without the unit installed, a developer's); LOCAL=1 takes REPO:TAG as built here
@@ -120,6 +123,16 @@ fi
 NAME=nest-$SITE
 UNIT=nest-site@$SITE.service
 UID_NEST=10001                       # the user the image runs as
+
+trusted_proxies() {  # the proxy's hop as the container sees it: the loopback, and the gateway
+  # of the docker network it joins (docker-proxy and NAT reach it from there, never from
+  # 127.0.0.1); that network's subnet, else Docker's default range for its networks
+  local subnets
+  subnets=$(docker network inspect "${NETWORK:-bridge}" -f '{{range .IPAM.Config}}{{.Subnet}},{{end}}' 2>/dev/null \
+    | tr -d ' \n' | sed 's/,$//') || true
+  [[ $subnets =~ ^[0-9a-fA-F.:/,]+$ ]] || subnets=172.16.0.0/12
+  echo "127.0.0.1,::1,$subnets"
+}
 
 running() { docker ps --format '{{.Names}}' | grep -qx "$NAME"; }
 
@@ -244,8 +257,11 @@ case $CMD in
     [[ -n $game ]] && echo "GAME=$game" >>"$CONF"
     if ! grep -q '^NEST_TRUSTED_PROXIES=' "$ENVF"; then
       # its port answers on the loopback only: whatever reaches it is this server's own proxy
-      # (Caddy, cloudflared), whose X-Forwarded-For and -Proto say the visitor and https
-      echo "NEST_TRUSTED_PROXIES=*" >>"$ENVF"
+      # (Caddy, cloudflared), whose X-Forwarded-For and -Proto say the visitor and https.
+      # Never *: with it the leftmost X-Forwarded-For is believed, which a visitor writes
+      # himself (Cloudflare appends to it). Trusting only the proxy's own hop, the address
+      # taken is the rightmost one not trusted: the one Caddy or Cloudflare added.
+      echo "NEST_TRUSTED_PROXIES=$(trusted_proxies)" >>"$ENVF"
     fi
     if [[ -n $local ]] && ! grep -q '^NEST_COOKIE_SUFFIX=' "$ENVF"; then
       echo "NEST_COOKIE_SUFFIX=$SITE" >>"$ENVF"  # one machine, many instances: their own cookies
@@ -405,6 +421,13 @@ case $CMD in
     "$0" restart "$SITE"
     ;;
   account)
+    if [[ ${1:-} == --invite ]]; then  # a one-time link to an account without email, with ROLE
+      role=${2:-}; days=${3:-7}; name=${4:-}
+      [[ $role =~ ^[a-z][a-z_-]*$ ]] || die "account --invite: a role is a word (tester)"
+      [[ $days =~ ^[0-9]{1,2}$ ]] || die "account --invite: good for how many days?"
+      in_site keys invite "$(app_dir)" --role "$role" --days "$days" ${name:+--name "$name"}
+      exit 0
+    fi
     email=${1:-}; role=${2:-admin}
     [[ $email == *@*.* ]] || die "account: whose email?"
     [[ $role =~ ^[a-z][a-z_-]*$ ]] || die "account: a role is a word (admin, gamemaster, editor)"
@@ -478,8 +501,10 @@ case $CMD in
     archive=${1:-}; [[ -f $archive ]] || die "which archive? (one in $DATA/backups/)"
     case $archive in "$DATA"/*) inside=/data/${archive#"$DATA"/} ;; *) cp "$archive" "$DATA/backups/" && inside=/data/backups/$(basename "$archive") ;; esac
     # the data it replaces, kept first (nothing pruned: the archive asked for stays); a site
-    # that never ran (a world just made, to be cloned into) has nothing to keep
-    if compgen -G "$DATA/data/*.db" >/dev/null; then
+    # that never ran (a world just made, to be cloned into) has nothing to keep; a site on
+    # Postgres (DB=postgres) always has: its database is on the server, not in $DATA/data
+    if [[ ${DB:-} == postgres ]] || grep -q '^NEST_BIND__NEST_DB=db-postgres' "$ENVF" 2>/dev/null \
+      || compgen -G "$DATA/data/*.db" >/dev/null; then
       before=$(backup all) || die "the backup before the restore failed: nothing replaced"
       install -d -m 0750 "$STATE"
       echo "$before" >"$STATE/$SITE.before-restore"

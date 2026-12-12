@@ -57,3 +57,18 @@ class Challenge(Base):
     purpose: Mapped[str] = mapped_column(String(10))  # register, enter
     user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class Invite(Base):
+    """A one-time invitation (a tester's): a link that makes an account with a role, once,
+    until it ends. Kept as its code's SHA-256."""
+
+    __tablename__ = "keys_invite"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)  # SHA-256 of the code
+    role: Mapped[str] = mapped_column(String(40))
+    name: Mapped[str] = mapped_column(String(120), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    used_by: Mapped[int | None] = mapped_column(Integer, nullable=True)  # the account it made

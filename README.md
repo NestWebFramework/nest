@@ -129,7 +129,8 @@ Any declared setting can be overridden as `NEST_<APP>__<OWNER>__<KEY>`, for exam
 | `NEST_APP_WORKSPACE` | where the application keeps its data |
 | `NEST_<APP>__DB_<ENGINE>__<KEY>` | a database provider's settings, e.g. `NEST_GLOSSARY__DB_POSTGRES__PASSWORD` |
 | `NEST_ALLOWED_HOSTS` | the hosts it answers, comma-separated; any other gets 400 |
-| `NEST_TRUSTED_PROXIES` | the proxies whose `X-Forwarded-*` headers `nest run` and `nest serve` believe |
+| `NEST_TRUSTED_PROXIES` | the proxies whose `X-Forwarded-*` headers `nest run` and `nest serve` believe (addresses or networks; never `*` behind Cloudflare) |
+| `NEST_SMTP_URL`, `NEST_MAIL_FROM` | the mail server (`smtp://user:password@host:587` with STARTTLS, `smtps://…:465`) and the sender `nest.mail.send(to, subject, text, reply_to)` uses; unset, it sends nothing and says so in the log |
 | `NEST_WORKERS`, `NEST_THREADS` | `nest serve`'s processes and each one's threads (or the manifest's `serve:`) |
 | `NEST_ROLE`, `NEST_ENGINE_URL` | set by `nest serve` for an application with an engine of its own: the engine process, the workers, where they reach it |
 
@@ -252,8 +253,11 @@ How it works:
 * Failed sign-ins are throttled per email and address.
 * `?next=` only ever leads to a path on this site.
 * An unknown email takes as long to refuse as a wrong password.
-* Registration is closed unless `allow_registration` is set. The very first account can always
-  register, and it becomes the administrator.
+* Registration is closed unless `allow_registration` is set. In development the very first
+  account may register and becomes the administrator; in production (`NEST_ENV=production`)
+  it may not (`first_account_admin`): make the administrator with `nest auth create-user`.
+* A keeper's hand-off signs in, and gives roles to, only an account it made itself
+  (`nest auth allow-handoff APP EMAIL` lets it sign in one made otherwise).
 * Templates get `user`, plus `{% include "auth/status.html" %}` for the navigation.
 
 ```sh

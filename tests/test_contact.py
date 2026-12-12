@@ -268,3 +268,39 @@ def test_a_rejected_photo_is_deleted(photos_site):
 def test_a_form_without_storage_takes_no_photos(site):
     page = site.get("/contact/").text
     assert 'name="photos"' not in page and "multipart" not in page
+
+
+def test_a_message_is_also_mailed_to_the_address_set_which_no_page_shows(tmp_path, monkeypatch):
+    """forward_to: each new message mailed there (one mail; Reply-To the writer's email), kept
+    all the same; the address never in the form's page. Without mail said, nothing is sent."""
+    from nest import mail
+
+    sent = []
+    monkeypatch.setattr(mail, "send", lambda to, subject, text, reply_to=None, *, environ=None: sent.append(
+        (to, subject, text, reply_to)) or True)
+    root = tmp_path / "site"
+    root.mkdir()
+    (root / "module.yml").write_text(
+        textwrap.dedent(APP).replace("per_hour: 2}", "per_hour: 5, forward_to: secret-inbox@example.org}"),
+        encoding="utf-8",
+    )
+    env = {"NEST_APP_WORKSPACE": str(tmp_path / "ws"), "NEST_SMTP_URL": "smtp://mail.example.org",
+           "NEST_MAIL_FROM": "Satul <site@example.org>"}
+    with TestClient(create_app(root, environ=env)) as c:
+        for path in ("/contact/", "/contact/?despre=/localitati/feldru/", "/contact/?trimis=1", "/en/contact/"):
+            assert "secret-inbox" not in c.get(path).text
+        assert send(c, about="/localitati/feldru/").status_code == 303
+        assert len(sent) == 1
+        to, subject, text, reply_to = sent[0]
+        assert to == "secret-inbox@example.org" and reply_to == "ana@example.ro"
+        assert subject == "[Satul] Contact: O corectură"
+        assert "Biserica din Feldru e din 1783" in text and "/localitati/feldru/" in text and "/admin/contact/" in text
+        assert send(c).status_code == 303 and len(sent) == 1  # the same sent again: kept once, mailed once
+        assert send(c, email="", body="O fotografie veche a morii din Feldru.").status_code == 303
+        assert len(sent) == 2 and sent[1][3] is None  # no email: no Reply-To
+        assert len(service.listing(c.app.state.nest.bindings.get("nest.db"))) == 2  # kept as before
+    sent.clear()
+    del env["NEST_SMTP_URL"]  # no mail server said: kept, not mailed
+    env["NEST_APP_WORKSPACE"] = str(tmp_path / "ws2")
+    with TestClient(create_app(root, environ=env)) as c:
+        assert send(c).status_code == 303 and sent == []

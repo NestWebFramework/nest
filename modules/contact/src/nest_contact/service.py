@@ -88,8 +88,9 @@ def add(
     max_links: int,
     per_hour: int,
     consent: bool = False,
-) -> int:
-    """A message kept; ContactError when it is refused."""
+) -> tuple[int, bool]:
+    """A message kept: its id, and whether it is new (False: the same sent twice, kept once);
+    ContactError when it is refused."""
     body = clean(body)
     name = clean(name).replace("\n", " ")[:120]
     email = str(email or "").strip()[:254]
@@ -119,7 +120,7 @@ def add(
             )
         )
         if same is not None:  # sent twice (a double click, a page sent again): kept once
-            return same
+            return same, False
         row = Message(
             name=name,
             email=email,
@@ -131,7 +132,7 @@ def add(
         )
         s.add(row)
         s.flush()
-        return row.id
+        return row.id, True
 
 
 def listing(db: Any, status: str = "new", limit: int = 200) -> list[Message]:

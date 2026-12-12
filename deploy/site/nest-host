@@ -27,7 +27,9 @@ nest-site runs, when the keeper asks with its token:
                                        (only if ALLOW names clone): {"to": SITE,
                                        "simulation": true?} -> 202
     POST /v1/sites/SITE/account        an account in it, its password said once in the job's
-                                       output (only if ALLOW names account): {"email", "role"}
+                                       output (only if ALLOW names account): {"email", "role"};
+                                       or {"invite": true, "role", "days", "name"?}: a one-time
+                                       link to an account without email (nest keys invite)
     POST /v1/sites/SITE/issues-token   the hash of the keeper's token for the site's issues set
     POST /v1/sites/SITE/setting        {"settings": {"module.key": "value"}} set in its environment, restarted
                                        in its .env, the site restarted: {"hash": "sha256:…"}
@@ -127,6 +129,7 @@ DEFAULT_ALLOW = tuple(a for a in ACTIONS if a not in ("restore", "clone", "accou
 HOST_ACTIONS = ("self-update",)  # the host's own, never a site's
 EMAIL = re.compile(r"^[^@\s/]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,}$")
 ROLE = re.compile(r"^[a-z][a-z_-]{0,30}$")
+INVITE_NAME = re.compile(r"^(?!-)[\w .'-]{0,60}$")  # an invitation's name (never an option)
 REPO = re.compile(r"^[a-z0-9][a-z0-9._/-]{0,127}$")
 KEPT_HASH = re.compile(r"^sha256:[0-9a-f]{64}$")  # what a site keeps of a keeper's token
 TAG = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")  # a release's tag (voievodate-0.80.0)
@@ -825,11 +828,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
         elif action == "account":
             data = self._last_body if self._last_body else self.body()
             email, role = data.get("email"), data.get("role", "admin")
-            if not (isinstance(email, str) and EMAIL.match(email)):
-                return self.reply(400, {"error": "whose email?"})
             if not (isinstance(role, str) and ROLE.match(role)):
                 return self.reply(400, {"error": "a role is a word (admin, gamemaster, editor)"})
-            extra = [email, role]
+            if data.get("invite") is True:  # a one-time link to an account without email (nest keys invite)
+                days, name = data.get("days", 7), data.get("name", "")
+                if not (isinstance(days, int) and not isinstance(days, bool) and 1 <= days <= 90):
+                    return self.reply(400, {"error": "an invitation is good for 1 to 90 days"})
+                if not (isinstance(name, str) and INVITE_NAME.match(name)):
+                    return self.reply(400, {"error": "a name: letters, spaces, dots, dashes (60 at most)"})
+                extra = ["--invite", role, str(days), *([name] if name else [])]
+            else:
+                if not (isinstance(email, str) and EMAIL.match(email)):
+                    return self.reply(400, {"error": "whose email?"})
+                extra = [email, role]
         elif action == "resources":
             data = self.body()
             memory, env = data.get("memory"), data.get("env") or {}

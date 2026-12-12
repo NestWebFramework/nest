@@ -11,6 +11,66 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **deploy: a watchdog on the server, invitations, a safer restore.** `deploy/site/nest-watch` (with its systemd
+  service and timer): every two minutes each site of the server is asked (a world's `/joc/status.json`, a site's
+  `/healthz`) on its local port; one down twice running is told once by ntfy and/or mail (its `/etc/nest/watch.conf`),
+  reminded every `WATCH_REPEAT_HOURS`, and told again when it answers (the keeper at home cannot see a server when
+  home is down). `nest-site account SITE --invite ROLE [DAYS] [NAME]` and nest-host's `account` action with
+  `{"invite": true, "role", "days", "name"}`: a one-time link (`nest keys invite`) instead of an account with a
+  password. `nest-site restore` takes its safety copy of a site on PostgreSQL too (it took one only of SQLite files).
+
+- **auth 0.10.0: in production, nobody becomes the administrator by registering first.** A site with no account
+  let anyone register (registration off or not) and made them its administrator. Now only where
+  `first_account_admin` lets it: `auto` (the default) in development, never in production (`NEST_ENV=production`;
+  `yes` or `no` say it outright); otherwise `/register` follows `allow_registration` alone and the account is an
+  ordinary one. In production the administrator is made with `nest auth create-user APP EMAIL --role admin
+  --password-stdin` (`nest-site SITE account EMAIL`, as before).
+- **auth 0.10.0: a hand-off takes over no account it did not make.** It found any account by its email and gave it
+  the keeper's roles, password and all. Now an account a hand-off makes is marked (`via_handoff`, migration
+  `auth_0005`; the accounts made by hand-offs before, an email and no password, are marked by it); one with the same
+  email made otherwise (registered, made from the command line) is refused (403, logged), its roles untouched.
+  `nest auth allow-handoff APP EMAIL [--off]` lets a keeper sign one in on purpose.
+- **nest-site create: the proxy's hop is trusted, never `*`.** With `NEST_TRUSTED_PROXIES=*` the visitor's
+  address was the leftmost `X-Forwarded-For`, which a visitor writes himself (Cloudflare appends to it): any
+  address could be claimed past the limits counted per address. A new instance's `.env` gets
+  `127.0.0.1,::1` and the subnet of the docker network it joins (docker-proxy reaches the container from its
+  gateway; `172.16.0.0/12` when docker does not say): the address taken is the rightmost one not trusted, the one
+  Caddy or Cloudflare added. Instances made before keep their `.env`: change the line in `/etc/nest/SITE.env`
+  by hand and restart them.
+- **nest-core: `nest.mail`.** `send(to, subject, text, reply_to=None, *, environ=None) -> bool` mails plain text
+  through `NEST_SMTP_URL` (`smtp://user:password@host:587`, STARTTLS; `smtps://…:465`, TLS from the start) from
+  `NEST_MAIL_FROM` (`NEST_SMTP_TIMEOUT`, 20 s); unset or refused, it says so in the log and answers False, never
+  raising. `send_async` sends it in a thread, for async code.
+- **contact 0.3.0: a new message mailed as well as kept.** With `forward_to` set (an address no page of the site
+  shows) and mail said in the environment, each new message is mailed there once, after the visitor has their
+  answer (subject `[Site] Contact: <topic>`, the message and its page, a link to it in the admin panel; Reply-To
+  the writer's email, when they left one); the same message sent twice is kept and mailed once.
+- **chat 0.2.0: a timed mute.** A moderator keeps a member from writing in the chat for one of `mute_hours`
+  (hours; 1, 24, 168 by default): from the admin panel's *Chat* page (a reported message's writer; the mutes
+  holding now, each to lift) or from a message's menu (`POST <route>/mute/<message>` with `{"hours": N}`,
+  `POST <route>/unmute/<account>`, role moderator). The mute is kept in `service.say` itself, so an application's
+  own routes refuse a muted member too: a `ChatError` with code `muted`, `until` (in the `timezone` setting,
+  "12.12.2026 18:00") and `until_iso` (UTC). Table `chat_mute` (migration `chat_0002`). **Fixed:** the chat's admin
+  pages and their actions now ask for the moderator role themselves; before, anyone could read the reports and
+  hide a message. The room's form says the characters allowed as set (`max_length`), no longer always 500.
+- **keys 0.4.0: one's own data, one's account deleted, one-time invitations.** The account page (`/cont` of the
+  keys' route) downloads what the site keeps of the account as JSON (*Descarcă-mi datele*, `POST <route>/cont/date`):
+  the account (never its password's hash), its devices, its passkeys' names and dates, its key's dates, and what
+  each module answering **`account.export`** (a user id → a dict) adds, under that module's name. *Șterge-mi
+  contul* (`<route>/cont/sterge`, the word ȘTERGE or DELETE typed) deletes it as the purge does (`account.forget`
+  first; its key, passkeys and sessions go; every device is signed out), never an administrator's. Both are
+  counted an hour per account (`account_actions_per_hour`); after it, `after_delete` or the module's first page,
+  which says so. **`nest keys invite APP --role tester [--days N] [--name X] [--base URL]`** (or the admin panel's
+  *Keys* page) makes a one-time invitation: `<base><route>/invitatie#<code>` (the code after `#`, read by the page
+  as the key's link is; kept as its SHA-256, migration `keys_0005`), good once until it ends (`invite_days`), for a
+  role among `invite_roles` (default `tester`); opened, it makes a keyless account with that role, signs the
+  browser in and goes to `play`. `public_url` gives the CLI the site's address. **`new_accounts`** (on by
+  default) off, or `new_accounts_per_day: 0`: the module makes no account (no *Start playing*, `/nou` answers 403,
+  `keys.starter` raises `Closed`, a `TooMany`) and only signs in with a passkey or a key: a site of email and
+  password (a keeper) adds it for passkeys alone. An account with an email gets no key (the admin panel's *A new
+  key* and the account's own refuse it: it comes back by its email). **nest-core:**
+  `gather_named(name, key)`, each answer with the module that gave it.
+
 - **keys 0.3.2: an account with an email may keep a passkey too.** The account page (`/cont` of the keys' route)
   shows an account made with an email and a password (an administrator's) the same fingerprint, face or PIN
   button; no character's key (its way back is the email); a line saying the password is only for signing in with

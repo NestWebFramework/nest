@@ -5,14 +5,15 @@
 # each with the name its speaker had then. Who may read and write a room is the application's
 # policy (nest_chat.register(prefix, policy)); the site's own rooms (site.room.<name>,
 # site.talk.<a>.<b>) are for signed-in members. Members block a speaker (they no longer see
-# them) and report a message (the moderators hide it or keep it). Plain text; a limit a minute.
+# them) and report a message (the moderators hide it or keep it, and may keep its writer from
+# writing for a while: a timed mute). Plain text; a limit a minute.
 #
 module:
   name: chat
   id: nest.module.chat
   type: module
   title: Chat
-  version: 0.1.0
+  version: 0.2.0
   description: Live chat rooms and talks between two, with their history and moderation.
   license: MIT
   created: "2026-12-01"
@@ -45,6 +46,14 @@ settings:
   per_minute: {type: int, default: 12, description: Messages a member may send a minute.}
   keep_days: {type: int, default: 7, description: Days a room keeps its messages (talks between two are kept).}
   history: {type: int, default: 50, description: Messages a room shows (older ones by asking for more).}
+  mute_hours:
+    type: str
+    default: "1,24,168"
+    description: "The mutes a moderator may choose, in hours, separated by commas (1 hour, a day, a week): a muted member writes nothing in the chat until theirs ends."
+  timezone:
+    type: str
+    default: "UTC"
+    description: "The time zone a mute's end is told in (Europe/Bucharest); UTC when not known."
 
 locales:
   - {locale: ro, file: locales/ro.json}
@@ -59,4 +68,4 @@ admin:
   title: Chat
   order: 25
   role: moderator
-  description: Reported messages, to hide or keep.
+  description: Reported messages, to hide or keep; the members muted for a while.

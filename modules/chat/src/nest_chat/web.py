@@ -1,17 +1,20 @@
-"""The site's rooms over HTTP (JSON for scripts, a page for browsers); the moderators' reports."""
+"""The site's rooms over HTTP (JSON for scripts, a page for browsers); the moderators' reports
+and timed mutes (from a message's menu, as JSON, or from the admin panel's page)."""
 
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from typing import Any
+from urllib.parse import quote
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
-from nest_auth import CurrentUser, require_user
+from nest_auth import CurrentUser, require_role, require_user
 from nest_db import Database
 from starlette.concurrency import run_in_threadpool
 
-from nest import bound, render, translator
+from nest import admin_url, bound, render, translator
 from nest.host import module_state
 from nest_chat import service
 from nest_chat.policy import access
@@ -19,6 +22,7 @@ from nest_chat.service import ChatError
 
 router = APIRouter()
 admin = APIRouter()  # the admin panel mounts it at <admin route>/chat
+moderator = require_role("moderator")  # the panel lists its page by role; its routes say it too
 
 
 def _state(request: Request) -> dict[str, Any]:
@@ -80,6 +84,43 @@ def report(
     return {"reported": message_id}
 
 
+@router.post("/mute/{message_id:int}")
+def mute(
+    request: Request,
+    message_id: int,
+    hours: int = Body(..., embed=True),
+    reason: str = Body("", embed=True),
+    user: CurrentUser = Depends(moderator),
+    db: Database = bound(Database),
+):
+    """From a message's menu: its writer kept from writing for one of the choices (hours)."""
+    who, until = _mute_author(request, db, message_id, hours, user, reason)
+    return {"muted": who, **service.told(until, _state(request)["limits"]().timezone)}
+
+
+@router.post("/unmute/{user_id:int}")
+def unmute(
+    request: Request, user_id: int, user: CurrentUser = Depends(moderator), db: Database = bound(Database)
+):
+    service.unmute(db, user_id)
+    return {"unmuted": user_id}
+
+
+def _mute_author(
+    request: Request, db: Any, message_id: int, hours: int, by: CurrentUser, reason: str = ""
+) -> tuple[int, datetime]:
+    """Mute the writer of a message: (their account, until when). 400 for hours not among the
+    choices or one's own message, 404 for no message (or none behind it)."""
+    if hours not in _state(request)["mute_hours"]():
+        raise HTTPException(400, "not one of the mutes offered")
+    who = service.author(db, message_id)
+    if who is None:
+        raise HTTPException(404)
+    if who == by.id:
+        raise HTTPException(400, "not one's own")
+    return who, service.mute(db, who, hours, by=by.id, reason=reason)
+
+
 @router.post("/{room}")
 async def post(
     request: Request,
@@ -111,8 +152,9 @@ async def post(
         )
     except ChatError as e:
         if form is not None:
+            until = f"&until={quote(str(e.params.get('until', '')))}" if e.code == "muted" else ""
             return RedirectResponse(
-                f"{_state(request)['base']}/{room}?error={e.code}", status_code=303
+                f"{_state(request)['base']}/{room}?error={e.code}{until}", status_code=303
             )
         raise HTTPException(400, t(e.key, **e.params)) from None
     deliver(request, room, m, a.members)
@@ -135,6 +177,7 @@ def page(
     request: Request,
     room: str,
     error: str = "",
+    until: str = "",
     user: CurrentUser = Depends(require_user),
     db: Database = bound(Database),
 ):
@@ -147,23 +190,52 @@ def page(
         access=a,
         messages=shown,
         error=error,
+        until=until[:40],
+        max_length=_state(request)["limits"]().max_length,
         base=_state(request)["base"],
     )
 
 
 @admin.get("/")
-def reports(request: Request, judged: int = 0, db: Database = bound(Database)):
+def reports(
+    request: Request, judged: int = 0, user: CurrentUser = Depends(moderator), db: Database = bound(Database)
+):
+    state = _state(request)
+    zone = state["limits"]().timezone
     return render(
         request,
         "chat/reports.html",
         rows=service.reports(db, resolved=bool(judged)),
         judged=bool(judged),
-        action=str(request.url.path).rstrip("/"),
+        mutes=[x | service.told(x["until"], zone) for x in service.mutes(db)],  # its end as text
+        choices=state["mute_hours"](),
+        action=admin_url(request, "chat"),
     )
 
 
 @admin.post("/{message_id:int}")
-async def judge(request: Request, message_id: int, db: Database = bound(Database)):
+async def judge(
+    request: Request, message_id: int, user: CurrentUser = Depends(moderator), db: Database = bound(Database)
+):
     form = await request.form()
     service.judge(db, message_id, hide=str(form.get("do")) == "hide")
-    return RedirectResponse(str(request.url.path).rsplit("/", 1)[0] + "/", status_code=303)
+    return RedirectResponse(admin_url(request, "chat") + "/", status_code=303)
+
+
+@admin.post("/mute/{message_id:int}")
+async def mute_from_panel(
+    request: Request, message_id: int, user: CurrentUser = Depends(moderator), db: Database = bound(Database)
+):
+    """The moderation queue: a reported message's writer muted for one of the choices."""
+    form = await request.form()
+    hours = str(form.get("hours", ""))
+    _mute_author(request, db, message_id, int(hours) if hours.isdigit() else 0, user)
+    return RedirectResponse(admin_url(request, "chat") + "/", status_code=303)
+
+
+@admin.post("/unmute/{user_id:int}")
+def unmute_from_panel(
+    request: Request, user_id: int, user: CurrentUser = Depends(moderator), db: Database = bound(Database)
+):
+    service.unmute(db, user_id)
+    return RedirectResponse(admin_url(request, "chat") + "/", status_code=303)

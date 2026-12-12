@@ -4,7 +4,8 @@
 {% block content %}
 <section class="chat-room" data-room="{{ room }}">
   <h1>{{ access.title or _("Chat") }}</h1>
-  {% if error == "too_long" %}<p class="error" role="alert">{{ _("At most {n} characters.", n=500) }}</p>
+  {% if error == "too_long" %}<p class="error" role="alert">{{ _("At most {n} characters.", n=max_length) }}</p>
+  {% elif error == "muted" %}<p class="error" role="alert">{{ _("A moderator has kept you from writing in the chat until {until}.", until=until) }}</p>
   {% elif error == "too_many" %}<p class="error" role="alert">{{ _("Too many messages; wait a moment.") }}</p>
   {% elif error %}<p class="error" role="alert">{{ _("Write something first.") }}</p>{% endif %}
   <ol class="chat-lines" aria-live="polite">
@@ -16,7 +17,7 @@
   <form class="chat-say" method="post" action="{{ base }}/{{ room }}">
     {{ csrf_field }}
     <label class="visually-hidden" for="chat-body">{{ _("Message") }}</label>
-    <input id="chat-body" name="body" maxlength="500" autocomplete="off" required placeholder="{{ _('Say something…') }}">
+    <input id="chat-body" name="body" maxlength="{{ max_length }}" autocomplete="off" required placeholder="{{ _('Say something…') }}">
     <button>{{ _("Send") }}</button>
   </form>
   {% endif %}

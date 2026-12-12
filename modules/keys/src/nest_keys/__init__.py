@@ -4,15 +4,16 @@ module.yml.
 
 A site's own first step (a game naming a character) makes the account through
 ``keys.starter`` (or ``nest_keys.start_account``). Modules holding a player's data answer
-``account.forget`` (a user id) to remove it when an account goes.
+``account.forget`` (a user id) to remove it when an account goes, and ``account.export``
+(a user id → a dict) to add theirs to what its owner downloads.
 """
 
 from __future__ import annotations
 
 from nest import ModuleHost
-from nest_keys.web import TooMany, key_link, start_account
+from nest_keys.web import Closed, TooMany, key_link, start_account
 
-__all__ = ["TooMany", "key_link", "start_account"]
+__all__ = ["Closed", "TooMany", "key_link", "start_account"]
 
 
 def setup(host: ModuleHost) -> None:
@@ -31,9 +32,20 @@ def setup(host: ModuleHost) -> None:
         device_days=host.live("device_days", int),
         # keys and passkeys tried from one address: 10 in 15 minutes
         tries=make_throttle(host.bound("nest.db"), cache, 10, 15 * 60),
-        new_accounts=make_throttle(
-            host.bound("nest.db"), cache, int(settings.get("new_accounts_per_day") or 3), 86400
+        new_accounts=make_throttle(  # a limit of 0 is "none": refused before it is counted
+            host.bound("nest.db"), cache, max(1, int(settings.get("new_accounts_per_day") or 0)), 86400
         ),
+        accounts_open=host.live("new_accounts", bool),
+        per_day=host.live("new_accounts_per_day", int),
+        # one's data downloaded, one's account deleted (or a wrong word typed): so many an hour
+        account_actions=make_throttle(
+            host.bound("nest.db"), cache, int(settings.get("account_actions_per_hour") or 10), 3600
+        ),
+        after_delete=host.live("after_delete", str),
+        invite_roles=host.live("invite_roles", str),
+        invite_days=host.live("invite_days", int),
+        export=lambda uid: host.gather_named("account.export", uid),
+        forget=lambda uid: host.gather("account.forget", uid),
     )
     host.mount(router)
     from nest_keys.admin import admin  # noqa: PLC0415

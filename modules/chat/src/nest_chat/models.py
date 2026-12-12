@@ -60,3 +60,16 @@ class ChatReport(Base):
     reason: Mapped[str] = mapped_column(String(200), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     resolved: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+
+
+class ChatMute(Base):
+    """An account a moderator keeps from writing in the chat until a time (one at a time:
+    a new mute replaces the older)."""
+
+    __tablename__ = "chat_mute"
+
+    user_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    until: Mapped[datetime] = mapped_column(DateTime, index=True)
+    by_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # the moderator
+    reason: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

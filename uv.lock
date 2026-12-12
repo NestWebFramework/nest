@@ -732,7 +732,7 @@ source = { editable = "interfaces/ai" }
 
 [[package]]
 name = "nest-auth"
-version = "0.9.0"
+version = "0.10.0"
 source = { editable = "modules/auth" }
 dependencies = [
     { name = "nest-core" },
@@ -765,7 +765,7 @@ requires-dist = [{ name = "nest-cache", editable = "interfaces/cache" }]
 
 [[package]]
 name = "nest-chat"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "modules/chat" }
 dependencies = [
     { name = "nest-auth" },
@@ -810,7 +810,7 @@ requires-dist = [{ name = "nest-core", editable = "packages/nest-core" }]
 
 [[package]]
 name = "nest-contact"
-version = "0.2.1"
+version = "0.3.0"
 source = { editable = "modules/contact" }
 dependencies = [
     { name = "nest-auth" },
@@ -1084,7 +1084,7 @@ requires-dist = [
 
 [[package]]
 name = "nest-keys"
-version = "0.3.1"
+version = "0.4.0"
 source = { editable = "modules/keys" }
 dependencies = [
     { name = "nest-auth" },

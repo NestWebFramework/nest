@@ -74,8 +74,8 @@ sudo docker run --rm --user "$(stat -c %u:%g /var/snap/docker/common/nest/keeper
 
 ## 4. Your account, at once
 
-The first account made on a fresh site becomes its administrator (registration is off after
-it). Make yours right after the first start, before the domain points at it:
+In production nobody becomes the administrator by registering first (the auth module's
+`first_account_admin`). Make your account from the command line right after the first start:
 
 ```sh
 echo 'a long password' | sudo docker exec -i nest-keeper nest auth create-user /src/nest/applications/keeper you@example.org --role admin --password-stdin

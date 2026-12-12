@@ -1,0 +1,19 @@
+{% extends "layout.html" %}
+{% block title %}{{ _("An invitation") }} · {{ app.title }}{% endblock %}
+{% block head %}<script src="{{ asset('keys', 'keys.js') }}" defer></script>{% endblock %}
+{% block content %}
+<section class="card narrow stack keys-invite">
+  <h1>{{ _("An invitation") }}</h1>
+  {% if error == "used" %}<p class="notice danger" role="alert">{{ _("This invitation was already used. Each is good once: ask for a new one.") }}</p>
+  {% elif error == "expired" %}<p class="notice danger" role="alert">{{ _("This invitation has ended. Ask for a new one.") }}</p>
+  {% elif error == "role" %}<p class="notice danger" role="alert">{{ _("This invitation is no longer good here. Ask for a new one.") }}</p>
+  {% elif error == "unknown" %}<p class="notice danger" role="alert">{{ _("This invitation is not known. Check the link, or ask for a new one.") }}</p>
+  {% elif error.startswith("wait:") %}<p class="notice danger" role="alert">{{ _("Too many tries. Wait {n} minutes.", n=error[5:]) }}</p>{% endif %}
+  <form method="post" action="{{ base }}/invitatie" class="stack" data-invite-form>
+    {{ csrf_field }}
+    <label for="cod">{{ _("The invitation's code (or paste the whole link)") }}</label>
+    <input id="cod" name="cod" autocomplete="off" autocapitalize="none" spellcheck="false" required placeholder="abcd-efgh-jkmn-pqrs-tuvw">
+    <button type="submit">{{ _("Come in") }}</button>
+  </form>
+</section>
+{% endblock %}

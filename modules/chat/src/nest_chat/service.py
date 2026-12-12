@@ -1,5 +1,7 @@
 """The chat's work, for its own pages and for any application's routes: say something in a room,
-read a room, a speaker's talks between two, read marks, blocks, reports and their judging.
+read a room, a speaker's talks between two, read marks, blocks, reports and their judging, and
+the moderators' timed mutes (a muted account says nothing until its time is out, whatever the
+route it writes through: the module's or an application's own).
 
 A room keeps its messages ``keep_days``; a talk between two (a room with members) keeps them.
 Each message carries the name its speaker had then; the account behind it (``user_id``) is
@@ -11,13 +13,14 @@ from __future__ import annotations
 import time
 from collections import defaultdict, deque
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from nest_db import Database
 from sqlalchemy import delete, func, select, update
 
-from nest_chat.models import ChatBlock, ChatMember, ChatMessage, ChatReport, utcnow
+from nest_chat.models import ChatBlock, ChatMember, ChatMessage, ChatMute, ChatReport, utcnow
 
 
 class ChatError(ValueError):
@@ -28,6 +31,7 @@ class ChatError(ValueError):
         "empty": "Write something first.",
         "too_long": "At most {n} characters.",
         "too_many": "Too many messages; wait a moment.",
+        "muted": "A moderator has kept you from writing in the chat until {until}.",
     }
 
     def __init__(self, code: str, **params: Any) -> None:
@@ -42,6 +46,7 @@ class Limits:
     per_minute: int = 12
     keep_days: int = 7
     history: int = 50
+    timezone: str = "UTC"  # where a mute's end is told in (its local time)
 
 
 _sent: dict[str, deque[float]] = defaultdict(deque)  # speaker: when they last spoke (this worker)
@@ -86,6 +91,8 @@ def say(
         raise ChatError("empty")
     if len(body) > limits.max_length:
         raise ChatError("too_long", n=limits.max_length)
+    if user_id is not None and (until := muted_until(db, user_id)) is not None:
+        raise ChatError("muted", **told(until, limits.timezone))
     _limit(speaker, limits.per_minute)
     with db.session() as s:
         m = ChatMessage(room=room, speaker=speaker, name=name[:120], user_id=user_id, body=body)
@@ -235,7 +242,13 @@ def reports(db: Database, resolved: bool = False) -> list[dict[str, Any]]:
         by: dict[int, dict[str, Any]] = {}
         for r, m in rows:
             x = by.setdefault(
-                m.id, {"message": as_dict(m) | {"hidden": m.hidden}, "reasons": [], "count": 0}
+                m.id,
+                {
+                    "message": as_dict(m) | {"hidden": m.hidden},
+                    "user_id": m.user_id,  # for a mute: the moderators' page alone
+                    "reasons": [],
+                    "count": 0,
+                },
             )
             x["count"] += 1
             if r.reason:
@@ -266,3 +279,112 @@ def waiting(db: Database) -> int:
             )
             or 0
         )
+
+
+# --- timed mutes ---------------------------------------------------------------------------
+
+
+def zone(name: str) -> ZoneInfo:
+    """The time zone a mute's end is told in; UTC when the name is not known."""
+    try:
+        return ZoneInfo(name or "UTC")
+    except (ZoneInfoNotFoundError, ValueError):
+        return ZoneInfo("UTC")
+
+
+def told(until: datetime, timezone: str = "UTC") -> dict[str, str]:
+    """A mute's end as said to its member: ``until`` in the site's time ("12.12.2026 18:00"),
+    ``until_iso`` in UTC (for a page that shows it in the reader's own)."""
+    local = until.replace(tzinfo=ZoneInfo("UTC")).astimezone(zone(timezone))
+    return {
+        "until": local.strftime("%d.%m.%Y %H:%M"),
+        "until_iso": until.isoformat(timespec="seconds") + "Z",
+    }
+
+
+def hour_choices(text: Any) -> list[int]:
+    """The mutes a moderator may choose, in hours ("1,24,168"): positive whole numbers, in order."""
+    out = []
+    for part in str(text or "").replace(";", ",").split(","):
+        part = part.strip()
+        if part.isdigit() and int(part) > 0 and int(part) not in out:
+            out.append(int(part))
+    return sorted(out)
+
+
+def mute(
+    db: Database,
+    user_id: int,
+    hours: int,
+    by: int | None = None,
+    reason: str = "",
+    *,
+    now: datetime | None = None,
+) -> datetime:
+    """Keep an account from writing for ``hours`` (replacing a mute it had). Its end."""
+    until = (now or utcnow()) + timedelta(hours=hours)
+    with db.session() as s:
+        row = s.get(ChatMute, user_id)
+        if row is None:
+            row = ChatMute(user_id=user_id)
+            s.add(row)
+        row.until, row.by_user_id = until, by
+        row.reason, row.created_at = (reason or "")[:200], now or utcnow()
+        s.commit()
+    return until
+
+
+def unmute(db: Database, user_id: int) -> None:
+    with db.session() as s:
+        s.execute(delete(ChatMute).where(ChatMute.user_id == user_id))
+        s.commit()
+
+
+def muted_until(db: Database, user_id: int, *, now: datetime | None = None) -> datetime | None:
+    """When the account may write again, if a mute holds it now; else None (an ended mute
+    is removed as it is found)."""
+    now = now or utcnow()
+    with db.session() as s:
+        row = s.get(ChatMute, user_id)
+        if row is None:
+            return None
+        if row.until <= now:
+            s.delete(row)
+            s.commit()
+            return None
+        return row.until
+
+
+def mutes(db: Database, *, now: datetime | None = None) -> list[dict[str, Any]]:
+    """The mutes holding now, the soonest to end first: the account, the name it last spoke
+    under, until when, who muted it and why."""
+    now = now or utcnow()
+    with db.session() as s:
+        rows = s.scalars(
+            select(ChatMute).where(ChatMute.until > now).order_by(ChatMute.until).limit(200)
+        ).all()
+        out = []
+        for r in rows:
+            name = s.scalar(
+                select(ChatMessage.name)
+                .where(ChatMessage.user_id == r.user_id)
+                .order_by(ChatMessage.id.desc())
+                .limit(1)
+            )
+            out.append(
+                {
+                    "user_id": r.user_id,
+                    "name": name or f"#{r.user_id}",
+                    "until": r.until,
+                    "by": r.by_user_id,
+                    "reason": r.reason,
+                }
+            )
+        return out
+
+
+def author(db: Database, message_id: int) -> int | None:
+    """The account behind a message (None: no such message, or none behind it)."""
+    with db.session() as s:
+        m = s.get(ChatMessage, message_id)
+        return m.user_id if m is not None else None

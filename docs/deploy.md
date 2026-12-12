@@ -28,7 +28,8 @@ docker compose run --rm app nest auth create-user /src/app you@example.ro --role
 |---|---|
 | `NEST_SECRET_KEY` | required in production, 32+ characters: signs sessions and forms |
 | `NEST_ALLOWED_HOSTS` | the hosts it answers (`example.org,www.example.org`); others get 400 |
-| `NEST_TRUSTED_PROXIES` | whose `X-Forwarded-*` headers are believed (`*` only when the port is reachable from the proxy alone) |
+| `NEST_TRUSTED_PROXIES` | whose `X-Forwarded-*` headers are believed: the proxy's own hop (`127.0.0.1,::1` and the docker network's subnet), never `*` (it believes what a visitor writes) |
+| `NEST_SMTP_URL`, `NEST_MAIL_FROM` | the mail server (`smtp://user:password@host:587`, `smtps://…:465`) and the sender of the mail the site sends (`nest.mail`); unset, none is sent |
 | `PORT`, `NEST_WORKERS`, `NEST_LOG_LEVEL` | the port, processes, log level |
 
 ## Workers: nest serve

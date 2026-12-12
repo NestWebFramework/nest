@@ -220,8 +220,10 @@ other role.
 
 > [!TIP]
 > Registration is closed by default (the `auth` module's `allow_registration`
-> setting), but the very first account can always register on the site itself, at
-> `/account/register` here, and it becomes the administrator.
+> setting). In development the very first account may also register on the site
+> itself, at `/account/register` here, and it becomes the administrator. In
+> production it may not (the `first_account_admin` setting, `auto` by default):
+> there the administrator is always made with `nest auth create-user`.
 
 ## The admin panel
 

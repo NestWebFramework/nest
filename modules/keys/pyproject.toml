@@ -1,6 +1,6 @@
 [project]
 name = "nest-keys"
-version = "0.3.2"
+version = "0.4.0"
 description = "Accounts without email or password: a device's session, the account's key (a link), passkeys and a device PIN."
 requires-python = ">=3.12"
 license = "MIT"
@@ -8,6 +8,9 @@ dependencies = ["nest-core>=0.4.7", "nest-db>=0.2", "nest-auth>=0.5", "webauthn>
 
 [project.entry-points."nest.modules"]
 keys = "nest_keys"
+
+[project.entry-points."nest.commands"]
+keys = "nest_keys.cli:register"
 
 [build-system]
 requires = ["uv_build>=0.9,<0.14"]

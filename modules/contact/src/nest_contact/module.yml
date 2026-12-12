@@ -7,7 +7,9 @@
 # keeper is told how many are new; they are deleted after keep_days. Plain text only.
 # Robots meet a honeypot, a minimum time between showing and sending the form, a limit
 # per address (kept only as a keyed hash) and a limit on links; no captcha service, no
-# third party. An email relay may come later, as its own module; this one keeps them.
+# third party. When the site sets forward_to (an address no page shows) and mail is said in
+# the environment (NEST_SMTP_URL, NEST_MAIL_FROM: nest.mail), each new message is also mailed
+# there (the form never shows it), its Reply-To the writer's email; it is kept all the same.
 #
 # With nest.storage bound and the media module there, a visitor may send a few photos
 # with a message (photos): each read whole and written again without its metadata (no
@@ -21,7 +23,7 @@ module:
   id: nest.module.contact
   type: module
   title: Contact
-  version: 0.2.1
+  version: 0.3.0
   description: A contact form whose messages are kept for the site's admins, with spam defences and no captcha service.
   license: MIT
   created: "2026-11-29"
@@ -101,6 +103,11 @@ settings:
     type: int
     default: 365
     description: Messages older than this are deleted (they hold personal data).
+  forward_to:
+    label: Mail new messages to
+    type: str
+    default: ""
+    description: "An address each new message is also mailed to (never shown on the site's pages; the administrators see it here), when mail is set in the environment (NEST_SMTP_URL, NEST_MAIL_FROM). Empty: the messages are only kept here."
 
 locales:
   - {locale: ro, file: locales/ro.json}

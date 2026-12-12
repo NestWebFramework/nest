@@ -3,9 +3,10 @@
 {% block head %}<script src="{{ asset('keys', 'keys.js') }}" defer></script>{% endblock %}
 {% block content %}
 <section class="card narrow stack keys-start">
+  {% if deleted|default(false) %}<p class="notice" role="status">{{ _("Your account is deleted, with everything of it.") }}</p>{% endif %}
   {% if error == "many" %}<p class="notice danger" role="alert">{{ _("Too many new characters from this network today. Try again tomorrow, or come back with your key.") }}</p>{% endif %}
-  <p><a class="button" href="{{ play }}">{{ _("Start playing") }}</a></p>
-  <h2>{{ _("I already have a character") }}</h2>
+  {% if opens|default(true) %}<p><a class="button" href="{{ play }}">{{ _("Start playing") }}</a></p>
+  <h2>{{ _("I already have a character") }}</h2>{% endif %}
   {% include "keys/_passkeys_open.html" %}
     <p><button type="button" data-passkey-enter hidden>{{ _("Fingerprint, face or the device's PIN") }}</button></p>
     <p class="notice danger" data-passkey-say hidden role="alert"></p>

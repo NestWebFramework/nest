@@ -195,8 +195,20 @@ def _form_page(request: Request, template: str, status: int, **values: Any) -> R
     )
 
 
+def _first_admin(request: Request, db: Any) -> bool:
+    """Whether the next account registered here is the site's first and becomes its
+    administrator: only where ``first_account_admin`` lets it (``auto``: in development,
+    never in production, where the administrator is made from the command line)."""
+    if sessions.count_users(db) != 0:
+        return False
+    mode = str(_state(request)["first_account_admin"] or "auto").lower()
+    if mode == "auto":
+        return not request.app.state.nest.production
+    return mode == "yes"
+
+
 def _can_register(request: Request, db: Any) -> bool:
-    return bool(_state(request)["allow_registration"]) or sessions.count_users(db) == 0
+    return bool(_state(request)["allow_registration"]) or _first_admin(request, db)
 
 
 @router.get("/login")
@@ -376,7 +388,7 @@ def register_page(request: Request, db: Database = bound(Database)):
         email="",
         name="",
         error=None,
-        first=sessions.count_users(db) == 0,
+        first=_first_admin(request, db),
     )
 
 
@@ -391,7 +403,7 @@ def register(
     if not _can_register(request, db):
         raise HTTPException(404)
     state = _state(request)
-    first = sessions.count_users(db) == 0
+    first = _first_admin(request, db)
     client = request.client.host if request.client else "-"
     tries = (state["register_throttle"], f"register|{client}")
     if not first and tries[0].blocked(tries[1]):
@@ -451,7 +463,14 @@ def handoff_sign_in(request: Request, t: str = "", next: str = "/admin/", db: Da
     except IntegrityError:
         raise HTTPException(403, "This sign-in link was already used.") from None
     managed = {r.strip() for r in str(settings.get("auth.handoff_roles") or "").split(",") if r.strip()}
-    user = sessions.handoff_account(db, str(body["e"]), str(body.get("n") or ""), set(body.get("r") or ()), managed)
+    try:
+        user = sessions.handoff_account(db, str(body["e"]), str(body.get("n") or ""), set(body.get("r") or ()), managed)
+    except sessions.HandoffRefused:
+        log.warning("hand-off refused: an account with that email was not made by a hand-off "
+                    "(nest auth allow-handoff APP EMAIL, if it is to be)")
+        raise HTTPException(
+            403, "An account with this email exists on this site and was not made by a hand-off: it cannot be signed in this way."
+        ) from None
     if user is None:
         raise HTTPException(403, "This account may not sign in.")
     log.info("hand-off sign-in: account %s, roles %s", user.id, ",".join(sorted(user.roles)))

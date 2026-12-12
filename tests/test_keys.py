@@ -373,3 +373,50 @@ def test_an_account_with_an_email_may_keep_a_passkey_too(game):
     assert "data-passkey-register" in page.text and "Amprentă, față sau PIN" in page.text
     assert "data-key-new" not in page.text and "Cheia personajului" not in page.text
     assert "Email și parolă" in page.text and 'href="/cont/' in page.text
+
+
+def _app(tmp_path, config: str):
+    root = tmp_path / "game"
+    root.mkdir()
+    app_text = textwrap.dedent(APP).replace("{play: /joc, after: /joc, new_accounts_per_day: 3}", config)
+    app_text = app_text.replace("modules:\n", "modules:\n  - {name: admin, route: /admin}\n", 1)
+    (root / "module.yml").write_text(app_text, encoding="utf-8")
+    return create_app(root, environ={"NEST_APP_WORKSPACE": str(tmp_path / "ws")})
+
+
+@pytest.mark.parametrize("config", ["{play: /joc, new_accounts: false}", "{play: /joc, new_accounts_per_day: 0}"])
+def test_a_site_that_makes_no_accounts_here_only_signs_in(tmp_path, config):
+    """new_accounts off (a site of email and password adding passkeys), or none a day: no
+    "Start playing", /nou refused, keys.starter refuses (a TooMany); a passkey and a key still sign in."""
+    from nest_keys import Closed, TooMany, service
+
+    app = _app(tmp_path, config)
+    with TestClient(app) as c:
+        page = c.get("/intrare/").text
+        assert "Începe jocul" not in page and 'href="/joc"' not in page
+        assert "data-passkey-enter" in page and "data-key-form" in page
+        assert post(c, "/intrare/nou", nume="Ion").status_code == 403
+        db = app.state.nest.bindings.get("nest.db")
+        _user, code = service.start(db, "vechi")  # one made before: it still comes back
+        assert post(c, "/intrare/cheie", cod=code).status_code == 303
+        starter = app.state.nest.lookup("keys.starter", None)
+        assert issubclass(Closed, TooMany)
+        with pytest.raises(TooMany):
+            starter(type("R", (), {"app": app, "client": None})(), db, "Ion")
+
+
+def test_an_account_with_an_email_gets_no_key(tmp_path):
+    """Its way back is its email and password: no key from the admin panel, none of its own."""
+    from nest_auth.sessions import create_user
+
+    app = _app(tmp_path, "{play: /joc}")
+    db = app.state.nest.bindings.get("nest.db")
+    create_user(db, "root@example.ro", "correct horse battery", roles=("admin",))
+    member = create_user(db, "ana@example.ro", "correct horse battery")
+    with TestClient(app) as c:
+        c.get("/healthz")
+        c.post("/cont/login", data={"csrf_token": c.cookies["nest_csrf"], "email": "root@example.ro",
+                                    "password": "correct horse battery"})
+        assert post(c, f"/admin/keys/{member.id}/new-key").status_code == 404
+        refused = c.post("/intrare/cheie/noua.json", headers={"X-CSRF-Token": c.cookies["nest_csrf"]})
+        assert refused.status_code == 403

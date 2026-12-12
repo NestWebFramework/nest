@@ -7,14 +7,16 @@
 # Microsoft) or with its key, downloaded as a small file (a link and its code; kept as its
 # SHA-256), and comes back on any device with either. Accounts never kept go after
 # unprotected_days without play, all after inactive_days; the modules holding their data
-# hear account.forget first.
+# hear account.forget first. Its owner may download what the site keeps of an account (the
+# modules answering account.export add theirs) and delete it (gone as the purge does it). A
+# one-time invitation (nest keys invite, or the admin panel) makes an account with a role.
 #
 module:
   name: keys
   id: nest.module.keys
   type: module
   title: Keys and devices
-  version: 0.3.2
+  version: 0.4.0
   description: Accounts without email or password - kept by a passkey or a downloaded key, on any device.
   license: MIT
   created: "2026-11-25"
@@ -39,7 +41,7 @@ db:
 
 provides:
   import: nest_keys
-  exports: [start_account, key_link, TooMany]
+  exports: [start_account, key_link, TooMany, Closed]
 
 settings:
   play:
@@ -54,10 +56,14 @@ settings:
     type: int
     default: 365
     description: A device stays signed in this many days without use (sliding).
+  new_accounts:
+    type: bool
+    default: true
+    description: "Whether this module makes new accounts (Start playing, a game's first step). Off: it only signs in with a passkey or a key, the accounts being made otherwise (a site of email and password adding passkeys)."
   new_accounts_per_day:
     type: int
     default: 3
-    description: New accounts one address may make in a day (no email makes them free; this keeps scripts out).
+    description: New accounts one address may make in a day (no email makes them free; this keeps scripts out). 0, none.
   unprotected_days:
     type: int
     default: 14
@@ -66,6 +72,26 @@ settings:
     type: int
     default: 365
     description: Any account without email goes after this many days without use (GDPR, storage limitation).
+  account_actions_per_hour:
+    type: int
+    default: 10
+    description: Downloads of one's data and tries at deleting one's account an account may make in an hour.
+  after_delete:
+    type: str
+    default: ""
+    description: Where a browser goes once its account is deleted (a path, told so); empty, this module's first page, which says so.
+  invite_roles:
+    type: str
+    default: "tester"
+    description: The roles a one-time invitation may give (separated by commas); the command line and the admin panel refuse others.
+  invite_days:
+    type: int
+    default: 7
+    description: Days an invitation stays good when none are said.
+  public_url:
+    type: str
+    default: ""
+    description: The site's address as visitors reach it (https://alfa.example.org), for the links the command line prints; the admin panel uses the address it is reached at.
 
 schedule:
   - name: cleanup
@@ -79,7 +105,7 @@ admin:
   title: Keys
   order: 91
   role: admin
-  description: The accounts kept by a key; a new key for a player who lost theirs.
+  description: The accounts kept by a key; a new key for a player who lost theirs; one-time invitations.
 
 locales:
   - {locale: ro, file: locales/ro.json}

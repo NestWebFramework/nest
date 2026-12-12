@@ -1,0 +1,9 @@
+# nest-watch: this server's own watch over its sites (see nest-watch's head; ETC/watch.conf says
+# where alerts go). Run by nest-watch.timer every 2 minutes.
+[Unit]
+Description=Ask this server's Nest sites how they are, and say the ones down
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/nest-watch check

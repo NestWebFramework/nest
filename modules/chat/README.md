@@ -3,7 +3,7 @@
 
 Live chat rooms and talks between two, with their history and moderation.
 
-**Version 0.1.0** · module · works with Nest `>=0.2,<1` · licence MIT
+**Version 0.2.0** · module · works with Nest `>=0.2,<1` · licence MIT
 
 | | |
 |---|---|
@@ -30,6 +30,8 @@ modules:
 | `per_minute` | int | `12` |
 | `keep_days` | int | `7` |
 | `history` | int | `50` |
+| `mute_hours` | str | `1,24,168` |
+| `timezone` | str | `UTC` |
 
 What each does: the reference page, or the admin panel's Settings.
 <!-- /nest:readme -->
@@ -49,3 +51,11 @@ room with a form; new messages arrive live (`chat.room.<key>`).
 
 Settings: `max_length` (characters a message), `per_minute` (messages a member may send),
 `keep_days` (a room's history; talks between two are kept), `history` (messages shown).
+
+**A timed mute.** A moderator keeps a member from writing for one of `mute_hours` (hours:
+1, 24, 168 by default) from the admin panel's *Chat* page (a reported message's writer; the
+mutes holding now, each to lift) or from a message's menu (`POST /<route>/mute/<message id>`
+with `{"hours": N}`, `POST /<route>/unmute/<account id>`; role moderator). The mute is kept
+in `service.say` itself, so an application's own routes refuse a muted member too: a
+`ChatError` with code `muted` and `until` (in `timezone`, "12.12.2026 18:00") and `until_iso`
+(UTC) for its own words. A new mute replaces an older one; an ended one is forgotten.

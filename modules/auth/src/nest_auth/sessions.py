@@ -543,10 +543,16 @@ def find_person(nest: Any, db: Any, who: str) -> CurrentUser | None:
     return find_user(db, who)
 
 
+class HandoffRefused(AccountError):
+    """A hand-off naming an account it did not make: refused, never given its roles."""
+
+
 def handoff_account(db: Any, email: str, name: str, roles: set[str], managed: set[str]) -> CurrentUser | None:
-    """The account a hand-off signs in (made at the first, with no password): its roles among
-    ``managed`` (those hand-offs may give) become ``roles``, the others it holds are kept. None
-    when the account exists and is not active."""
+    """The account a hand-off signs in (made at the first, with no password, and marked as the
+    hand-off's): its roles among ``managed`` (those hand-offs may give) become ``roles``, the
+    others it holds are kept. None when the account exists and is not active; HandoffRefused
+    when an account with that email was made otherwise (registered, made from the command
+    line): a hand-off never takes it over (``nest auth allow-handoff`` lets it, on purpose)."""
     email = normalize_email(email)
     if not _EMAIL.match(email) or len(email) > 254:
         return None
@@ -554,8 +560,10 @@ def handoff_account(db: Any, email: str, name: str, roles: set[str], managed: se
         user = s.scalar(select(User).where(User.email == email))
         if user is None:
             user = User(email=email, name=(name or "").strip()[:120], password_hash=None, roles="",
-                        active=True, created_at=utcnow())
+                        active=True, created_at=utcnow(), via_handoff=True)
             s.add(user)
+        elif not user.via_handoff:
+            raise HandoffRefused("An account with this email was not made by a hand-off.")
         elif not user.active:
             return None
         kept = {r for r in (user.roles or "").split(",") if r and r not in managed}
@@ -563,5 +571,18 @@ def handoff_account(db: Any, email: str, name: str, roles: set[str], managed: se
         if name and not user.name:
             user.name = name.strip()[:120]
         user.last_login_at = utcnow()
+        _forget()  # its roles may have changed: asked again of the database
+        s.flush()
+        return _current(user)
+
+
+def allow_handoff(db: Any, email: str, on: bool = True) -> CurrentUser:
+    """Mark an account made otherwise as the hand-offs' (or no longer): whoever runs the site
+    says a keeper may sign it in and give it roles. AccountError when there is none."""
+    with db.session() as s, s.begin():
+        user = s.scalar(select(User).where(User.email == normalize_email(email)))
+        if user is None:
+            raise AccountError("no such account")
+        user.via_handoff = bool(on)
         s.flush()
         return _current(user)

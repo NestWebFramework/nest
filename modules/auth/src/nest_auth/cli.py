@@ -3,6 +3,7 @@
 nest auth create-user APP EMAIL [--name NAME] [--role admin] [--password-stdin]
 nest auth set-password APP EMAIL [--password-stdin]      a forgotten password set anew (its sessions end)
 nest auth sign-out-everywhere APP EMAIL
+nest auth allow-handoff APP EMAIL [--off]   a keeper's hand-off may sign in an account made otherwise
 """
 
 from __future__ import annotations
@@ -85,6 +86,20 @@ def _sign_out(args: argparse.Namespace) -> int:
     return 0
 
 
+def _allow_handoff(args: argparse.Namespace) -> int:
+    from nest_auth.sessions import AccountError, allow_handoff
+
+    _nest, db = _db(args.app)
+    try:
+        user = allow_handoff(db, args.email, not args.off)
+    except AccountError as e:
+        print(f"✗ {e}")
+        return 1
+    said = "no longer signed in by a keeper's hand-off" if args.off else "a keeper's hand-off may sign it in and give it roles"
+    print(f"✓ {user.email}: {said}")
+    return 0
+
+
 def register(sub: Any) -> None:
     auth = sub.add_parser("auth", help="accounts")
     actions = auth.add_subparsers(dest="auth_command", required=True)
@@ -106,3 +121,9 @@ def register(sub: Any) -> None:
     p.add_argument("app")
     p.add_argument("email")
     p.set_defaults(func=_sign_out)
+
+    p = actions.add_parser("allow-handoff", help="let a keeper's hand-off sign in an account made otherwise")
+    p.add_argument("app")
+    p.add_argument("email")
+    p.add_argument("--off", action="store_true", help="no longer")
+    p.set_defaults(func=_allow_handoff)

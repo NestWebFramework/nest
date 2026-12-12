@@ -1,6 +1,6 @@
 [project]
 name = "nest-chat"
-version = "0.1.0"
+version = "0.2.0"
 description = "Live chat rooms and talks between two, with their history and moderation."
 requires-python = ">=3.12"
 license = "MIT"

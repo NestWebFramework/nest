@@ -1,5 +1,6 @@
 /* keys.js: the keys pages' buttons, with the browser's own APIs (no library).
-   - /cheie: the code after # (never sent to the server) fills the form and is sent once;
+   - /cheie and /invitatie: the code after # (never sent to the server) fills the form and
+     is sent once;
    - the key page: download the key as a small file, or copy its link;
    - the account: "Download a key" makes a new one and downloads it at once;
    - passkeys: sign in (data-passkey-enter) or keep the account with this device
@@ -8,7 +9,8 @@
 (function () {
   // inside a page that drives these buttons itself (the game's book): nothing to do here
   if (document.querySelector("[data-keys-own]")) return;
-  var form = document.querySelector("[data-key-form]");
+  // the key's form, or an invitation's (/invitatie#code): the same way in
+  var form = document.querySelector("[data-key-form], [data-invite-form]");
   if (form && location.hash.length > 1) {
     var code = decodeURIComponent(location.hash.slice(1));
     history.replaceState(null, "", location.pathname + location.search);

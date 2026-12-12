@@ -18,5 +18,8 @@
   {% if with_email and auth and auth.account %}<p class="muted small">{{ _("This account also has an email and a password: they are only for signing in with the email (the site's administration). On this device, the fingerprint, face or PIN is enough.") }}
     <a href="{{ auth.account }}">{{ _("Email and password") }}</a></p>{% endif %}
   <form method="post" action="{{ base }}/dispozitive/iesire-toate">{{ csrf_field }}<button type="submit" class="link">{{ _("Sign out every other device") }}</button></form>
+  <h2>{{ _("Your data") }}</h2>
+  <form method="post" action="{{ base }}/cont/date">{{ csrf_field }}<button type="submit" class="secondary">{{ _("Download my data") }}</button></form>
+  {% if not is_admin %}<p><a class="danger" href="{{ base }}/cont/sterge">{{ _("Delete my account") }}</a></p>{% endif %}
 </section>
 {% endblock %}

@@ -3,7 +3,7 @@
 
 A contact form whose messages are kept for the site's admins, with spam defences and no captcha service.
 
-**Version 0.2.1** · module · works with Nest `>=0.4,<1` · licence MIT
+**Version 0.3.0** · module · works with Nest `>=0.4,<1` · licence MIT
 
 | | |
 |---|---|
@@ -39,6 +39,7 @@ modules:
 | `album` | str | `fotografii-vizitatori` |
 | `album_title` | str | `Visitors' photos` |
 | `keep_days` | int | `365` |
+| `forward_to` | str |  |
 
 What each does: the reference page, or the admin panel's Settings.
 <!-- /nest:readme -->

@@ -1,6 +1,6 @@
 [project]
 name = "nest-contact"
-version = "0.2.1"
+version = "0.3.0"
 description = "A contact form: visitors' messages kept for the site's admins, spam turned away without a captcha service."
 requires-python = ">=3.12"
 license = "MIT"

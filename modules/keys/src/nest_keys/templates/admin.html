@@ -10,6 +10,13 @@
   <p>{{ _("Or as a link that signs in at once:") }} <code>{{ link }}</code></p>
   <p><a href="{{ base }}/">← {{ _("Keys") }}</a></p>
 </section>
+{% elif invited %}
+<section class="card">
+  <h2>{{ _("An invitation") }}: {{ invited.role }}{% if invited.name %} · {{ invited.name }}{% endif %}</h2>
+  <p>{{ _("Send this link now: it is shown only once, makes one account, and ends in {n} days.", n=invited.days) }}</p>
+  <p><code>{{ invited.link }}</code></p>
+  <p><a href="{{ base }}/">← {{ _("Keys") }}</a></p>
+</section>
 {% else %}
 <p class="muted">{{ _("The accounts kept by a key (no email, no password). A player who lost their key gets a new one here; the old one stops working.") }}</p>
 <form method="get" action="{{ base }}/" class="row">
@@ -22,5 +29,17 @@
   <td>{% if r.used %}{{ r.used.strftime("%d.%m.%Y %H:%M") }}{% elif r.key %}<span class="muted">{{ _("never") }}</span>{% else %}<span class="muted">{{ _("no key") }}</span>{% endif %}</td>
   <td><form method="post" action="{{ base }}/{{ r.id }}/new-key">{{ csrf_field }}<button class="secondary">{{ _("A new key") }}</button></form></td></tr>{% endfor %}</tbody>
 </table>{% else %}<p class="muted">{{ _("No account found.") }}</p>{% endif %}
+{% if roles %}<section class="card">
+  <h2>{{ _("A one-time invitation") }}</h2>
+  <p class="muted">{{ _("A link that makes one account with a role (a tester's), signed in on the browser that opens it.") }}</p>
+  {% if error == "role" %}<p class="notice danger" role="alert">{{ _("That role may not be given by an invitation.") }}</p>
+  {% elif error == "days" %}<p class="notice danger" role="alert">{{ _("An invitation lasts at least a day.") }}</p>{% endif %}
+  <form method="post" action="{{ base }}/invite" class="row">{{ csrf_field }}
+    <label>{{ _("Role") }} <select name="role">{% for r in roles %}<option>{{ r }}</option>{% endfor %}</select></label>
+    <label>{{ _("Days") }} <input name="days" type="number" min="1" value="{{ days }}"></label>
+    <label>{{ _("Name") }} <input name="name" maxlength="120"></label>
+    <button class="secondary">{{ _("Make an invitation") }}</button>
+  </form>
+</section>{% endif %}
 {% endif %}
 {% endblock %}

@@ -448,3 +448,69 @@ def test_a_role_includes_the_roles_it_implies():
         assert not m.has("gamemaster")
     finally:
         IMPLIES.clear()
+
+
+PRODUCTION = {"NEST_ENV": "production", "NEST_SECRET_KEY": "k" * 40, "NEST_MIGRATE": "auto"}
+
+
+def test_in_production_the_first_to_register_is_no_administrator(site, tmp_path):
+    """A fresh site in production: nobody becomes its administrator by registering first
+    (registration off: no page at all; on: an ordinary account); the command line makes one.
+    Where first_account_admin says yes, the first registered administers it, as in development."""
+    with TestClient(create_app(site, environ={"NEST_APP_WORKSPACE": str(tmp_path / "ws"), **PRODUCTION}),
+                    base_url="https://testserver") as c:
+        assert c.get("/auth/register").status_code == 404
+        assert register(c).status_code == 404
+        assert c.app.state.nest.bindings.get("nest.db") is not None
+    env = {"NEST_APP_WORKSPACE": str(tmp_path / "ws2"), **PRODUCTION, "NEST_SITE__AUTH__ALLOW_REGISTRATION": "true"}
+    with TestClient(create_app(site, environ=env), base_url="https://testserver") as c:
+        page = c.get("/auth/register").text
+        assert "This is the first account" not in page
+        assert register(c).status_code == 303
+        assert c.get("/private/admin", follow_redirects=False).status_code == 403  # a member, no more
+    env = {"NEST_APP_WORKSPACE": str(tmp_path / "ws3"), **PRODUCTION, "NEST_SITE__AUTH__FIRST_ACCOUNT_ADMIN": "yes"}
+    with TestClient(create_app(site, environ=env), base_url="https://testserver") as c:
+        assert register(c).status_code == 303
+        assert c.get("/private/admin").json() == {"admin": "ana@example.ro"}
+        post(c, "/auth/logout")
+        assert c.get("/auth/register").status_code == 404  # the first only
+
+
+def test_in_development_first_account_admin_no_closes_it_too(site, tmp_path):
+    with client_for(site, tmp_path / "ws", NEST_SITE__AUTH__FIRST_ACCOUNT_ADMIN="no") as c:
+        assert c.get("/auth/register").status_code == 404
+
+
+def test_a_handoff_never_takes_over_an_account_it_did_not_make(site, tmp_path, monkeypatch, capsys):
+    """An account registered (or made from the command line) with the keeper's email is not
+    signed in by a hand-off, nor given its roles; nest auth allow-handoff lets it, on purpose."""
+    from nest_auth import handoff
+    from nest_auth.models import User
+    from sqlalchemy import select
+
+    from nest.cli import main
+
+    env = {"NEST_SITE__AUTH__HANDOFF_KEY": KEY, "NEST_SITE__AUTH__ALLOW_REGISTRATION": "true",
+           "NEST_SITE__AUTH__FIRST_ACCOUNT_ADMIN": "no"}
+    with client_for(site, tmp_path / "ws", **env) as c:
+        register(c, email="owner@example.ro")  # someone registered the keeper's email first
+        post(c, "/auth/logout")
+        t = handoff.make(KEY, "owner@example.ro", roles=["admin"])
+        r = c.get(f"/auth/handoff?t={t}&next=/private/admin", follow_redirects=False)
+        assert r.status_code == 403 and "not made by a hand-off" in r.text
+        db = c.app.state.nest.bindings.get("nest.db")
+        with db.session() as s:
+            assert s.scalar(select(User.roles).where(User.email == "owner@example.ro")) == ""  # no role given
+        t = handoff.make(KEY, "new@example.ro", roles=["admin"])  # one the hand-off makes: marked as its own
+        assert c.get(f"/auth/handoff?t={t}", follow_redirects=False).status_code == 303
+        with db.session() as s:
+            assert s.scalar(select(User.via_handoff).where(User.email == "new@example.ro")) is True
+    monkeypatch.setenv("NEST_APP_WORKSPACE", str(tmp_path / "ws"))
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    assert main(["auth", "allow-handoff", str(site), "owner@example.ro"]) == 0
+    assert "hand-off may sign it in" in capsys.readouterr().out
+    with client_for(site, tmp_path / "ws", **env) as c:
+        t = handoff.make(KEY, "owner@example.ro", roles=["admin"])
+        assert c.get(f"/auth/handoff?t={t}", follow_redirects=False).status_code == 303
+        assert c.get("/private/admin").json() == {"admin": "owner@example.ro"}

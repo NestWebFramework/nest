@@ -15,5 +15,22 @@
   "Write something first.": "Write something first.",
   "Too many messages; wait a moment.": "Too many messages; wait a moment.",
   "Reported messages, to hide or keep.": "Reported messages, to hide or keep.",
-  "At most {n} characters.": "At most {n} characters."
+  "At most {n} characters.": "At most {n} characters.",
+  "A moderator has kept you from writing in the chat until {until}.": "A moderator has kept you from writing in the chat until {until}.",
+  "Mute its writer for": "Mute its writer for",
+  "Mute": "Mute",
+  "Muted": "Muted",
+  "Member": "Member",
+  "Until": "Until",
+  "Unmute": "Unmute",
+  "Nobody is muted.": "Nobody is muted.",
+  "{n} hour": [
+    "{n} hour",
+    "{n} hours"
+  ],
+  "{n} day": [
+    "{n} day",
+    "{n} days"
+  ],
+  "Reported messages, to hide or keep; the members muted for a while.": "Reported messages, to hide or keep; the members muted for a while."
 }

@@ -24,6 +24,7 @@ def setup(host: ModuleHost) -> None:
     base = "" if host.route in (None, "/") else host.route
     max_length, per_minute = host.live("max_length", int), host.live("per_minute", int)
     keep_days, shown = host.live("keep_days", int), host.live("history", int)
+    timezone, mute_hours = host.live("timezone", str), host.live("mute_hours", str)
 
     def limits() -> Limits:
         return Limits(
@@ -31,6 +32,7 @@ def setup(host: ModuleHost) -> None:
             per_minute=per_minute.read(),
             keep_days=keep_days.read(),
             history=shown.read(),
+            timezone=timezone.read() or "UTC",
         )
 
     def names(request: Any, ids: list[int]) -> dict[int, str]:
@@ -55,7 +57,12 @@ def setup(host: ModuleHost) -> None:
 
     host.realtime.topic("chat.room.*", authorize=may_follow_room)
     host.realtime.topic("chat.inbox.*", authorize=may_follow_inbox)
-    host.state.update(base=base, realtime=host.realtime, limits=limits)
+    host.state.update(
+        base=base,
+        realtime=host.realtime,
+        limits=limits,
+        mute_hours=lambda: service.hour_choices(mute_hours.read()),
+    )
 
     def waiting(_key: object) -> dict[str, int] | None:  # reported messages, for a moderator
         n = service.waiting(db)

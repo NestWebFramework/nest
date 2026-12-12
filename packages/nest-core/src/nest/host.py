@@ -503,6 +503,11 @@ class Nest:
         Where ``lookup`` wants one record, ``gather`` collects from all: the maps
         module gathers "map.points" from every module that has places to show.
         """
+        return [answer for _owner, answer in self.gather_named(name, key)]
+
+    def gather_named(self, name: str, key: Any = None) -> list[tuple[str, Any]]:
+        """As ``gather``, each answer with the name of the module that gave it: what a module
+        keeps apart by its owner (the keys module's export of an account, a part per module)."""
         found = []
         for owner, fn in self._lookups.get(name, []):
             try:
@@ -511,7 +516,7 @@ class Nest:
                 log.exception("%s failed to answer %s", owner, name)
                 continue
             if answer is not None:
-                found.append(answer)
+                found.append((owner, answer))
         return found
 
     def theme_setting(self, name: str, default: Any = "") -> Any:
@@ -893,6 +898,10 @@ class ModuleHost:
         """Every module's answer to ``name`` (see Nest.gather); also how a module tells the
         others something happened ("translations.changed")."""
         return self._nest.gather(name, key)
+
+    def gather_named(self, name: str, key: Any = None) -> list[tuple[str, Any]]:
+        """Every module's answer to ``name`` with the module's name (see Nest.gather_named)."""
+        return self._nest.gather_named(name, key)
 
     def answer(self, name: str, fn: Callable[[Any], Any]) -> Callable[[Any], Any]:
         """Answer a lookup other modules may ask (see Nest.lookup)."""

@@ -424,8 +424,9 @@ echo 'a long password' | sudo docker exec -i nest-keeper nest auth create-user /
 ```
 
 > [!IMPORTANT]
-> Make your account before the domain points at the keeper. Registration is off, but the
-> first account of a fresh keeper may always be made, since it becomes the administrator.
+> Make your account with the command above. In production nobody becomes the
+> administrator by registering first (the auth module's `first_account_admin`), so the
+> command line is the way.
 
 Then turn on the domain in ISPConfig with `nginx.conf`, sign in, and watch your sites. The
 keeper reaches them at their public addresses. With the host helper bound to the Docker

@@ -1,0 +1,20 @@
+{% extends "layout.html" %}
+{% block title %}{{ _("Delete my account") }} · {{ app.title }}{% endblock %}
+{% block content %}
+<section class="card narrow stack keys-delete">
+  <h1>{{ _("Delete my account") }}</h1>
+  {% if is_admin %}<p class="notice danger" role="alert">{{ _("An administrator's account cannot be deleted from here. Another administrator takes its role away first.") }}</p>
+  {% else %}
+  {% if error == "word" %}<p class="notice danger" role="alert">{{ _("The word is not the one asked. Nothing was deleted.") }}</p>
+  {% elif error.startswith("wait:") %}<p class="notice danger" role="alert">{{ _("Too many tries. Wait {n} minutes.", n=error[5:]) }}</p>{% endif %}
+  <p>{{ _("The account goes at once, with everything of it on this site (a game's character too). It cannot be brought back.") }}</p>
+  <form method="post" action="{{ base }}/cont/sterge" class="stack">
+    {{ csrf_field }}
+    <label for="cuvant">{{ _("To confirm, type {word}", word=_("DELETE")) }}</label>
+    <input id="cuvant" name="cuvant" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+    <button type="submit" class="danger">{{ _("Delete my account") }}</button>
+  </form>
+  {% endif %}
+  <p><a href="{{ base }}/cont">← {{ _("Your account") }}</a></p>
+</section>
+{% endblock %}
