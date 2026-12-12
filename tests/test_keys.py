@@ -358,3 +358,18 @@ def test_an_administrator_gives_a_player_who_lost_their_key_a_new_one(tmp_path):
         assert post(other, "/intrare/cheie", cod=fresh).status_code == 303  # the new one signs in
     with TestClient(app) as stranger:  # not an administrator
         assert stranger.get("/admin/keys/", follow_redirects=False).status_code in (302, 303, 401, 403)
+
+
+def test_an_account_with_an_email_may_keep_a_passkey_too(game):
+    """An account made with an email and a password (an administrator's) sees the same account page:
+    a passkey to add, no character's key (its way back is the email), the password named for what it is."""
+    from nest_auth.sessions import create_user
+
+    create_user(game.db, "root@example.ro", "correct horse battery", roles=("admin",))
+    game.get("/healthz")
+    game.post("/cont/login", data={"csrf_token": game.cookies["nest_csrf"], "email": "root@example.ro", "password": "correct horse battery"})
+    page = game.get("/intrare/cont")
+    assert page.status_code == 200
+    assert "data-passkey-register" in page.text and "Amprentă, față sau PIN" in page.text
+    assert "data-key-new" not in page.text and "Cheia personajului" not in page.text
+    assert "Email și parolă" in page.text and 'href="/cont/' in page.text

@@ -51,5 +51,7 @@
  "no key": "fără cheie",
  "A new key": "O cheie nouă",
  "No account found.": "Niciun cont găsit.",
- "keys@admin.title": "Chei"
+ "keys@admin.title": "Chei",
+ "This account also has an email and a password: they are only for signing in with the email (the site's administration). On this device, the fingerprint, face or PIN is enough.": "Contul acesta are și email și parolă: ele sunt doar pentru intrarea cu emailul (administrarea site-ului). Pe acest dispozitiv ajung amprenta, fața sau PIN-ul.",
+ "Email and password": "Email și parolă"
 }

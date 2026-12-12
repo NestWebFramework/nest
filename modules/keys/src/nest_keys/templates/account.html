@@ -7,14 +7,16 @@
   {% if signed_out %}<p class="notice" role="status">{{ _("Every other device is signed out.") }}</p>{% endif %}
   <ul class="keys-status">
     <li>{% if passkeys %}<span class="ok">✓</span> {{ _("Fingerprint, face or PIN: set") }}{% else %}<span class="no">–</span> {{ _("Fingerprint, face or PIN: not yet") }}{% endif %}</li>
-    <li>{% if key_kept %}<span class="ok">✓</span> {{ _("The character's key: downloaded") }}{% else %}<span class="no">–</span> {{ _("The character's key: not downloaded") }}{% endif %}</li>
+    {% if not with_email %}<li>{% if key_kept %}<span class="ok">✓</span> {{ _("The character's key: downloaded") }}{% else %}<span class="no">–</span> {{ _("The character's key: not downloaded") }}{% endif %}</li>{% endif %}
   </ul>
   {% include "keys/_passkeys_open.html" %}
     <p><button type="button" data-passkey-register hidden>{{ _("Use this device's fingerprint, face or PIN") }}</button></p>
-    <p><button type="button" class="secondary" data-key-new data-file="{{ _('character-key') }}.txt" data-text="{{ _('Your character\'s key on {site}. Open the link to come back to your character:', site=app.title) }}">{{ _("Download a key") }}</button>
-      <span class="muted small">{{ _("(a new one: an older key stops working)") if key_kept else "" }}</span></p>
+    {% if not with_email %}<p><button type="button" class="secondary" data-key-new data-file="{{ _('character-key') }}.txt" data-text="{{ _('Your character\'s key on {site}. Open the link to come back to your character:', site=app.title) }}">{{ _("Download a key") }}</button>
+      <span class="muted small">{{ _("(a new one: an older key stops working)") if key_kept else "" }}</span></p>{% endif %}
     <p class="notice danger" data-passkey-say hidden role="alert"></p>
   </div>
+  {% if with_email and auth and auth.account %}<p class="muted small">{{ _("This account also has an email and a password: they are only for signing in with the email (the site's administration). On this device, the fingerprint, face or PIN is enough.") }}
+    <a href="{{ auth.account }}">{{ _("Email and password") }}</a></p>{% endif %}
   <form method="post" action="{{ base }}/dispozitive/iesire-toate">{{ csrf_field }}<button type="submit" class="link">{{ _("Sign out every other device") }}</button></form>
 </section>
 {% endblock %}

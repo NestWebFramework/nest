@@ -50,5 +50,7 @@
  "never": "never",
  "no key": "no key",
  "A new key": "A new key",
- "No account found.": "No account found."
+ "No account found.": "No account found.",
+ "This account also has an email and a password: they are only for signing in with the email (the site's administration). On this device, the fingerprint, face or PIN is enough.": "This account also has an email and a password: they are only for signing in with the email (the site's administration). On this device, the fingerprint, face or PIN is enough.",
+ "Email and password": "Email and password"
 }

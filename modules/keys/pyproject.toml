@@ -1,6 +1,6 @@
 [project]
 name = "nest-keys"
-version = "0.3.1"
+version = "0.3.2"
 description = "Accounts without email or password: a device's session, the account's key (a link), passkeys and a device PIN."
 requires-python = ">=3.12"
 license = "MIT"

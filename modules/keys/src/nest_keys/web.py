@@ -184,6 +184,7 @@ def account(request: Request, db: Database = bound(Database)):
         "keys/account.html",
         key_kept=bool(key and key.saved),
         passkeys=len(passkeys.of(db, user.id)),
+        with_email=bool(getattr(user, "email", None)),  # an account with an email and a password (one made by hand)
         signed_out=request.query_params.get("iesit") == "1",
         base=_base(request),
     )
