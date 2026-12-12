@@ -11,6 +11,11 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **keys 0.3.2: an account with an email may keep a passkey too.** The account page (`/cont` of the keys' route)
+  shows an account made with an email and a password (an administrator's) the same fingerprint, face or PIN
+  button; no character's key (its way back is the email); a line saying the password is only for signing in with
+  the email, with a link to it.
+
 - **nest-core: the form token's cookie lasts a year** (`Max-Age`, as long as a sign-in may), no longer the browser's
   session: a phone that ends the browser in the background keeps the sign-in (its cookie lasts days) but dropped the
   token's, so a page it brought back had every form and change refused until reloaded.
