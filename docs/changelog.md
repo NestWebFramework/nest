@@ -11,6 +11,10 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **keys 0.6.0: a group's invitation kept and counted.** A group's code is kept (its link is public: shown again), the
+  accounts each invitation made are kept (`accounts`, migration `keys_0007`), and an invitation may be deleted (its link
+  no longer works; its accounts stay): `keys.invite_delete`.
+
 - **keys 0.5.0: a group's invitation.** An invitation may be good for many (`uses`, migration `keys_0006`: one account
   for each who opens it, till its places or its days end; `nest keys invite … --uses N`, the admin's "how many
   people", nest-host's `uses`, `nest-site account SITE --invite ROLE DAYS USES [NAME]`). Its page asks the age first

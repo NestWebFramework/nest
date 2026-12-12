@@ -74,5 +74,6 @@ def setup(host: ModuleHost) -> None:
 
     host.answer("keys.invite_make", invite_make)
     host.answer("keys.invites", lambda _key=None: service.list_invites(db()))
+    host.answer("keys.invite_delete", lambda data: service.delete_invite(db(), str(data.get("id") or "")))
     host.answer("keys.invite_extend", lambda data: service.extend_invite(
         db(), str(data.get("id") or ""), uses=int(data.get("uses") or 0), days=int(data.get("days") or 0)))

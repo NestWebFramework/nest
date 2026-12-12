@@ -6,7 +6,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from nest_db import model_base
-from sqlalchemy import DateTime, Integer, LargeBinary, String
+from sqlalchemy import DateTime, Integer, LargeBinary, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 Base = model_base("keys")
@@ -74,3 +74,5 @@ class Invite(Base):
     used_by: Mapped[int | None] = mapped_column(Integer, nullable=True)  # the account it made (its last)
     uses: Mapped[int] = mapped_column(Integer, default=1, server_default="1")  # how many it may make (a group's: many)
     used: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # how many it made
+    code: Mapped[str | None] = mapped_column(String(64), nullable=True)  # a group's: kept (its link is public), shown again
+    accounts: Mapped[str] = mapped_column(Text, default="", server_default="")  # the accounts it made, ids by spaces

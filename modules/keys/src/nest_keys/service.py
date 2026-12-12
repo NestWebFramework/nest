@@ -277,7 +277,8 @@ def new_invite(db: Any, role: str, days: int, name: str = "", *, allowed: list[s
     now = utcnow()
     with db.session() as s, s.begin():
         s.add(Invite(id=digest(clean(code)), role=role, name=(name or "").strip()[:120],
-                     created_at=now, expires_at=now + timedelta(days=days), uses=int(uses), used=0))
+                     created_at=now, expires_at=now + timedelta(days=days), uses=int(uses), used=0,
+                     code=code if int(uses) > 1 else None))  # a group's link is public: kept, to show again
     return code
 
 
@@ -296,7 +297,21 @@ def list_invites(db: Any, *, most: int = 200) -> list[dict[str, Any]]:
             "created_at": r.created_at.isoformat(timespec="minutes"), "expires_at": r.expires_at.isoformat(timespec="minutes"),
             "used_at": r.used_at.isoformat(timespec="minutes") if r.used_at else None,
             "ended": r.expires_at < now, "full": int(r.used or 0) >= int(r.uses or 1),
+            "code": r.code,  # a group's (its link public); a one-person invitation's is never kept
+            "accounts": [int(x) for x in (r.accounts or "").split() if x.isdigit()],
         } for r in rows]
+
+
+def delete_invite(db: Any, invite_id: str) -> bool:
+    """An invitation taken back: its link no longer works (the accounts it made stay)."""
+    from nest_keys.models import Invite
+
+    with db.session() as s, s.begin():
+        r = s.get(Invite, str(invite_id))
+        if r is None:
+            return False
+        s.delete(r)
+    return True
 
 
 def extend_invite(db: Any, invite_id: str, *, uses: int = 0, days: int = 0) -> dict[str, Any] | None:
@@ -359,5 +374,8 @@ def use_invite(db: Any, code: str, *, allowed: list[str]) -> CurrentUser:
     user = create_keyless(db, name)
     update_account(db, user.id, roles=[role], active=True, by=user.id)
     with db.session() as s, s.begin():
-        s.execute(update(Invite).where(Invite.id == digest(plain)).values(used_by=user.id))
+        row = s.get(Invite, digest(plain))
+        if row is not None:
+            row.used_by = user.id
+            row.accounts = f"{row.accounts or ''} {user.id}".strip()[-12000:]
     return active_user(db, user.id) or user
