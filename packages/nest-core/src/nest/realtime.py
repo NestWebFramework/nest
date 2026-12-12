@@ -274,7 +274,7 @@ class Broker:
                 except TimeoutError:
                     if await request.is_disconnected():
                         break
-                    yield ": ping\n\n"
+                    yield "event: ping\ndata: {}\n\n"  # an event the page sees: it knows the stream lives
                     continue
                 yield format_event(event, data)
         finally:

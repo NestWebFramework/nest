@@ -138,6 +138,24 @@ def test_stream_sends_snapshot_then_live_events_and_drops_slow_clients():
     asyncio.run(scenario())
 
 
+def test_a_quiet_stream_pings_as_an_event_the_page_sees(monkeypatch):
+    """Nothing to say for PING_SECONDS: a ping the page's script hears (an event, not a comment),
+    so a page can tell a living stream from one dead without saying so."""
+    from nest import realtime
+
+    monkeypatch.setattr(realtime, "PING_SECONDS", 0.01)
+
+    async def scenario():
+        broker = Broker()
+        broker.register("t", "m", public=True)
+        gen = broker.stream(FakeRequest(), ["t"])
+        assert await gen.__anext__() == "retry: 3000\n\n"
+        assert await gen.__anext__() == "event: ping\ndata: {}\n\n"
+        await gen.aclose()
+
+    asyncio.run(scenario())
+
+
 def test_a_setting_changed_by_another_process_is_seen(tmp_path, monkeypatch):
     import nest.settings as st
     from nest.manifest import SettingSpec

@@ -11,6 +11,10 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **nest-core: the event stream's keep-alive is an event** (`event: ping` every `PING_SECONDS`, 15), no longer a
+  comment: a page's script hears it, so it can tell a living stream from one dead without saying so (a phone whose
+  network changed) and open it anew.
+
 - **deploy: a site stopped on purpose is not said to be down.** `nest-site upgrade|retag|restart|stop|restore|rollback`
   writes `/var/lib/nest-site/watch/SITE.maint` (the time, in epoch seconds, its alerts are held till): while it runs,
   `NEST_MAINT_MAX_MINUTES` (60) ahead, in case it is cut short; once it ends, done or failed,
