@@ -67,6 +67,10 @@
 # RUN=docker in a .conf runs it as a plain container with a restart policy, without systemd
 # (a machine without the unit installed, a developer's); LOCAL=1 takes REPO:TAG as built here
 # (nest-images build), never pulled. KIND (site, world) is what the keeper shows it as.
+#
+# A site stopped on purpose (upgrade, retag, restart, stop, restore, rollback) is in maintenance for
+# nest-watch while it lasts and NEST_MAINT_GRACE_MINUTES (5) after: STATE/watch/SITE.maint holds the
+# time (epoch seconds) its alerts are held till; NEST_MAINT_MAX_MINUTES (60) if the run is cut short.
 set -euo pipefail
 
 die() { echo "nest-site: $*" >&2; exit 1; }
@@ -123,6 +127,20 @@ fi
 NAME=nest-$SITE
 UNIT=nest-site@$SITE.service
 UID_NEST=10001                       # the user the image runs as
+
+maint_for() {  # nest-watch holds the site's alerts for so many minutes from now (never failing the command)
+  { install -d -m 0755 "$STATE/watch" && echo $(( $(date +%s) + $1 * 60 )) >"$STATE/watch/$SITE.maint"; } 2>/dev/null || true
+}
+case $CMD in
+  upgrade|retag|restart|stop|restore|rollback)
+    if [[ -n $SITE && ${NEST_MAINT_HELD:-} != "$SITE" ]]; then  # a nested run for the same site leaves it to this one
+      export NEST_MAINT_HELD=$SITE
+      MAINT_GRACE=${NEST_MAINT_GRACE_MINUTES:-5}; [[ $MAINT_GRACE =~ ^[0-9]{1,4}$ ]] || MAINT_GRACE=5
+      MAINT_MAX=${NEST_MAINT_MAX_MINUTES:-60}; [[ $MAINT_MAX =~ ^[0-9]{1,4}$ ]] || MAINT_MAX=60
+      maint_for "$MAINT_MAX"
+      trap 'maint_for "$MAINT_GRACE"' EXIT  # over (done or failed): its grace
+    fi ;;
+esac
 
 trusted_proxies() {  # the proxy's hop as the container sees it: the loopback, and the gateway
   # of the docker network it joins (docker-proxy and NAT reach it from there, never from

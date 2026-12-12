@@ -11,6 +11,13 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **deploy: a site stopped on purpose is not said to be down.** `nest-site upgrade|retag|restart|stop|restore|rollback`
+  writes `/var/lib/nest-site/watch/SITE.maint` (the time, in epoch seconds, its alerts are held till): while it runs,
+  `NEST_MAINT_MAX_MINUTES` (60) ahead, in case it is cut short; once it ends, done or failed,
+  `NEST_MAINT_GRACE_MINUTES` (5) ahead. `nest-watch` neither asks a site whose flag holds a time to come nor counts
+  its failures (its count begins again after); `nest-watch status` says *in maintenance till*. A nested run for the
+  same site (retag's upgrade, an upgrade's rollback) leaves the flag to the outer one.
+
 - **deploy: a watchdog on the server, invitations, a safer restore.** `deploy/site/nest-watch` (with its systemd
   service and timer): every two minutes each site of the server is asked (a world's `/joc/status.json`, a site's
   `/healthz`) on its local port; one down twice running is told once by ntfy and/or mail (its `/etc/nest/watch.conf`),

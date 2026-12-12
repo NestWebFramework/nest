@@ -22,7 +22,9 @@
 #   MAIL_FROM=alerts@example.org MAIL_TO=admin@example.org (several: spaces between)
 # With neither NTFY_URL nor SMTP_URL nothing is sent (the state is still kept).
 #
-# What it remembers: STATE/watch/SITE (failed checks running, when the alert was said).
+# What it remembers: STATE/watch/SITE (failed checks running, when the alert was said). A site whose
+# STATE/watch/SITE.maint (written by nest-site around an upgrade, retag, restart, stop, restore)
+# holds a time still to come is in maintenance: not asked, its failures not counted till then.
 set -euo pipefail
 
 ETC=${NEST_ETC:-/etc/nest}
@@ -90,6 +92,12 @@ send() {  # title, text, kind (down, again, up, test): 0 when some channel took 
   return $took
 }
 
+held_till() {  # the time a site is in maintenance till (nest-site's flag), 0 when none
+  local till=0
+  [[ -f $STATE/watch/$1.maint ]] && { read -r till <"$STATE/watch/$1.maint"; } 2>/dev/null || true
+  [[ $till =~ ^[0-9]{1,12}$ ]] && echo "$till" || echo 0
+}
+
 check_one() {  # one site asked; its state read, the alert said if due, the state written
   local site=$1 port kind fails=0 sent=0 now said file
   read -r port kind <<<"$(conf_of "$site")"
@@ -98,6 +106,10 @@ check_one() {  # one site asked; its state read, the alert said if due, the stat
   # shellcheck source=/dev/null
   [[ -f $file ]] && source "$file"
   now=$(date +%s)
+  if (( $(held_till "$site") > now )); then  # stopped on purpose (nest-site): its count begins again after
+    printf 'fails=0\nsent=%d\n' "$sent" >"$file.tmp" && mv "$file.tmp" "$file"
+    return 0
+  fi
   if said=$(ask "$port" "$kind"); then
     if ((sent > 0)); then
       send "$site on $HOST answers again" "$site ($kind, port $port) on $HOST answers again." up || true
@@ -132,7 +144,8 @@ case $CMD in
       fails=0 sent=0
       # shellcheck source=/dev/null
       [[ -f $STATE/watch/$site ]] && source "$STATE/watch/$site"
-      echo "$site: $fails failed check(s) running$( ((sent > 0)) && echo ", alert said $(date -d "@$sent" '+%F %T')")"
+      till=$(held_till "$site")
+      echo "$site: $fails failed check(s) running$( ((sent > 0)) && echo ", alert said $(date -d "@$sent" '+%F %T')")$( ((till > $(date +%s))) && echo ", in maintenance till $(date -d "@$till" '+%F %T')")"
     done
     ;;
   *) die "nest-watch check | test | status" ;;

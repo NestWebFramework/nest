@@ -141,3 +141,63 @@ def test_a_test_message_goes_on_every_channel(watch):
     run, _state, mails = watch
     done = run("test")
     assert done.returncode == 0 and len(Topic.posted) == 1 and len(mails) == 1 and "a test" in Topic.posted[0][0]["Title"]
+
+
+def test_a_site_in_maintenance_is_not_asked_and_its_failures_not_counted(watch):
+    """nest-site's flag (STATE/watch/SITE.maint, a time to come): the site stopped on purpose is not
+    asked, nothing said; once the time has passed its failures count again from nothing."""
+    import time
+
+    run, state, _mails = watch
+    flag = state.parent / "alfa.maint"
+    World.up = False
+    run("check")  # one failure before the upgrade
+    flag.write_text(f"{int(time.time()) + 300}\n")
+    for _ in range(3):
+        assert run("check").returncode == 0
+    assert not Topic.posted and state.read_text() == "fails=0\nsent=0\n"
+    assert "in maintenance till" in run("status").stdout
+    flag.write_text(f"{int(time.time()) - 1}\n")  # its grace over, still down
+    run("check")
+    assert not Topic.posted  # counted from then: one is not yet an alert
+    run("check")
+    assert len(Topic.posted) == 1 and "does not answer" in Topic.posted[0][0]["Title"]
+    flag.write_text("not a time\n")
+    run("check")
+    assert len(Topic.posted) == 1  # a flag it cannot read holds nothing (said once already)
+
+
+def test_nest_site_flags_a_site_in_maintenance_while_it_stops_it_and_a_grace_after(tmp_path):
+    """nest-site stop/restart/upgrade/retag/restore/rollback: the flag holds nest-watch off while it
+    runs (NEST_MAINT_MAX_MINUTES) and NEST_MAINT_GRACE_MINUTES after it ends, done or failed."""
+    import time
+
+    script = Path(__file__).resolve().parents[1] / "deploy/site/nest-site"
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    # docker, a stand-in that says what the flag held while nest-site was at work
+    (bin_ / "docker").write_text('#!/bin/sh\ncat "$NEST_STATE/watch/alfa.maint" >> "$LOG" 2>/dev/null\nexit 0\n')
+    (bin_ / "docker").chmod(0o755)
+    etc, state = tmp_path / "etc", tmp_path / "state"
+    etc.mkdir()
+    (etc / "alfa.conf").write_text(f"KIND=world\nPULL=miraur/nest-sites\nTAG=t\nPORT=8601\nRUN=docker\nDATA={tmp_path / 'data'}\n")
+    env = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "NEST_ETC": str(etc), "NEST_STATE": str(state),
+           "LOG": str(tmp_path / "log"), "NEST_MAINT_GRACE_MINUTES": "7", "NEST_MAINT_MAX_MINUTES": "45"}
+    env.pop("NEST_MAINT_HELD", None)
+
+    def run(*args):
+        return subprocess.run([str(script), *args], env=env, capture_output=True, text=True,
+                              timeout=60, check=False)
+
+    begun = time.time()
+    assert run("stop", "alfa").returncode == 0
+    held = [int(x) for x in (tmp_path / "log").read_text().split()]
+    assert held and all(begun + 45 * 60 - 5 <= t <= time.time() + 45 * 60 for t in held)  # while it runs
+    till = int((state / "watch" / "alfa.maint").read_text())
+    assert begun + 7 * 60 - 5 <= till <= time.time() + 7 * 60  # its grace after
+    (state / "watch" / "alfa.maint").unlink()
+    failed = run("restore", "alfa", str(tmp_path / "no-such.tar.gz"))
+    assert failed.returncode != 0 and (state / "watch" / "alfa.maint").exists()  # failed: its grace all the same
+    (state / "watch" / "alfa.maint").unlink()
+    run("backup", "alfa")  # a backup does not stop it: no flag
+    assert not (state / "watch" / "alfa.maint").exists()
