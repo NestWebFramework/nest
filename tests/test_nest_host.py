@@ -350,8 +350,11 @@ def test_a_world_is_made_given_its_game_master_and_retired_when_allowed(
     assert post(f"{base}/v1/sites/alfa/account", token, {"email": "nobody"})[0] == 400
     # a tester's one-time link (nest keys invite): no email; its days and name checked, never an option
     code, job = post(f"{base}/v1/sites/alfa/account", token, {"invite": True, "role": "tester", "days": 5, "name": "Ana P."})
-    assert code == 202 and "nest-site account alfa --invite tester 5 Ana P." in wait(base, token, job["id"])["output"]
-    for bad in ({"days": 0}, {"days": "7"}, {"days": True}, {"name": "--role admin"}, {"name": "x;rm"}, {"role": "Admin!"}):
+    assert code == 202 and "nest-site account alfa --invite tester 5 1 Ana P." in wait(base, token, job["id"])["output"]
+    code, job = post(f"{base}/v1/sites/alfa/account", token, {"invite": True, "role": "tester", "days": 14, "uses": 40})
+    assert code == 202 and "nest-site account alfa --invite tester 14 40" in wait(base, token, job["id"])["output"]  # a group's
+    for bad in ({"days": 0}, {"days": "7"}, {"days": True}, {"name": "--role admin"}, {"name": "x;rm"}, {"role": "Admin!"},
+                {"uses": 0}, {"uses": 5000}, {"uses": "9"}):
         assert post(f"{base}/v1/sites/alfa/account", token, {"invite": True, "role": "tester", "days": 7, **bad})[0] == 400, bad
     code, job = post(f"{base}/v1/sites/alfa/retire", token, {})
     assert code == 202 and "nest-site retire alfa" in wait(base, token, job["id"])["output"]

@@ -53,17 +53,20 @@ def invite(
     role: str = Form(""),
     days: str = Form(""),
     name: str = Form(""),
+    uses: str = Form("1"),
     user: CurrentUser = Depends(owner),
     db: Database = bound(Database),
 ):
-    """A one-time invitation with a role among those allowed: its link shown once."""
+    """An invitation with a role among those allowed (one account, or a group's: so many): its link
+    shown once."""
     st = module_state(request, "keys")
     span = int(days) if days.strip().isdigit() else int(st["invite_days"] or 7)
     try:
-        code = service.new_invite(db, role, span, name, allowed=service.roles_allowed(st["invite_roles"]))
+        many = int(uses) if uses.strip().isdigit() else 1
+        code = service.new_invite(db, role, span, name, allowed=service.roles_allowed(st["invite_roles"]), uses=many)
     except service.InviteError as e:
         return _page(request, rows=_found(db, ""), error=e.code)
-    return _page(request, invited={"role": role, "days": span, "name": name.strip(),
+    return _page(request, invited={"role": role, "days": span, "name": name.strip(), "uses": many,
                                    "link": invite_link(request, code)})
 
 

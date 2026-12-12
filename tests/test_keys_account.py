@@ -127,14 +127,14 @@ def test_an_invitation_makes_an_account_with_its_role_once(game):  # noqa: F811
     assert link.startswith("https://alfa.example.ro/intrare/invitatie#")
     code = link.split("#", 1)[1]
     assert "data-invite-form" in game.get("/intrare/invitatie").text
-    came = post(game, "/intrare/invitatie", cod=code)
+    came = post(game, "/intrare/invitatie", cod=code, adult="1")
     assert came.status_code == 303 and came.headers["location"] == "/joc" and signed_in(game)
     with game.db.session() as s:
         (u,) = s.query(User).all()
         assert u.roles == "tester" and u.name == "Maria" and u.email is None and u.password_hash is None
-    again = post(browser(game), "/intrare/invitatie", cod=link)  # the whole link pasted
-    assert again.status_code == 400 and "deja folosită" in again.text
-    unknown = post(browser(game), "/intrare/invitatie", cod="aaaa-bbbb-cccc-dddd-eeee")
+    again = post(browser(game), "/intrare/invitatie", cod=link, adult="1")  # the whole link pasted
+    assert again.status_code == 400 and "a fost folosită" in again.text
+    unknown = post(browser(game), "/intrare/invitatie", cod="aaaa-bbbb-cccc-dddd-eeee", adult="1")
     assert unknown.status_code == 400 and "nu e cunoscută" in unknown.text
 
 
@@ -153,11 +153,11 @@ def test_an_invitation_ends_and_gives_only_the_roles_allowed(game):  # noqa: F81
     with game.db.session() as s, s.begin():
         for x in s.query(Invite):
             x.expires_at = utcnow() - timedelta(minutes=1)
-    ended = post(game, "/intrare/invitatie", cod=link.split("#")[1])
+    ended = post(game, "/intrare/invitatie", cod=link.split("#")[1], adult="1")
     assert ended.status_code == 400 and "a expirat" in ended.text and not signed_in(game)
     # an invitation made for a role no longer allowed: refused when used
     code = service.new_invite(game.db, "editor", 3, allowed=["editor"])
-    refused = post(browser(game), "/intrare/invitatie", cod=code)
+    refused = post(browser(game), "/intrare/invitatie", cod=code, adult="1")
     assert refused.status_code == 400 and "nu mai e bună" in refused.text
 
 
@@ -192,6 +192,36 @@ def test_an_administrator_makes_an_invitation_in_the_panel(tmp_path):
         link = re.search(r"<code>(http://testserver/intrare/invitatie#[a-z2-9-]{24})</code>", made.text).group(1)
         assert "expiră în 3 zile" in made.text
     with TestClient(app) as tester:
-        assert post(tester, "/intrare/invitatie", cod=link.split("#")[1]).headers["location"] == "/joc"
+        assert post(tester, "/intrare/invitatie", cod=link.split("#")[1], adult="1").headers["location"] == "/joc"
     with TestClient(app) as stranger:
         assert post(stranger, "/admin/keys/invite", role="tester").status_code in (302, 303, 401, 403)
+
+
+def test_a_group_s_invitation_makes_an_account_for_each_till_its_places_are_taken(game):  # noqa: F811
+    """A group's invitation (posted, say): an account of their own for each who opens it, up to its
+    places; the age said first; extended (more places, more days) by its keeper; each use counted
+    against the network's new accounts of the day, as a start is."""
+    from nest_keys import service
+    from nest_keys.cli import invite
+
+    nest = game.app_.state.nest
+    link = invite(nest, "tester", uses=2, name="Grupul de pe Facebook")
+    code = link.split("#")[1]
+    young = post(browser(game), "/intrare/invitatie", cod=code)  # the age not said
+    assert young.status_code == 400 and "vârsta" in young.text
+    first, second = browser(game), browser(game)
+    assert post(first, "/intrare/invitatie", cod=code, adult="1").status_code == 303
+    assert post(second, "/intrare/invitatie", cod=code, adult="1").status_code == 303
+    third = post(browser(game), "/intrare/invitatie", cod=code, adult="1")
+    assert third.status_code == 400 and "toate locurile" in third.text  # its two places taken
+    (row,) = service.list_invites(game.db)
+    assert (row["uses"], row["used"], row["full"], row["name"]) == (2, 2, True, "Grupul de pe Facebook")
+    more = service.extend_invite(game.db, row["id"], uses=1, days=3)
+    assert (more["uses"], more["full"]) == (3, False)
+    with pytest.raises(service.InviteError):
+        service.extend_invite(game.db, row["id"])  # nothing added
+    # the network's new accounts of the day (3 here): two used already by this network
+    assert post(browser(game), "/intrare/invitatie", cod=code, adult="1").status_code == 303
+    four = invite(nest, "tester", uses=5).split("#")[1]
+    blocked = post(browser(game), "/intrare/invitatie", cod=four, adult="1")
+    assert blocked.status_code == 429 and "Prea multe conturi noi" in blocked.text

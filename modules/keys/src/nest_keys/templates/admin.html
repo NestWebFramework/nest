@@ -13,7 +13,7 @@
 {% elif invited %}
 <section class="card">
   <h2>{{ _("An invitation") }}: {{ invited.role }}{% if invited.name %} · {{ invited.name }}{% endif %}</h2>
-  <p>{{ _("Send this link now: it is shown only once, makes one account, and ends in {n} days.", n=invited.days) }}</p>
+  <p>{% if invited.uses > 1 %}{{ _("Copy this link now: it is shown only once, makes up to {u} accounts (one each who opens it), and ends in {n} days.", u=invited.uses, n=invited.days) }}{% else %}{{ _("Send this link now: it is shown only once, makes one account, and ends in {n} days.", n=invited.days) }}{% endif %}</p>
   <p><code>{{ invited.link }}</code></p>
   <p><a href="{{ base }}/">← {{ _("Keys") }}</a></p>
 </section>
@@ -33,10 +33,12 @@
   <h2>{{ _("A one-time invitation") }}</h2>
   <p class="muted">{{ _("A link that makes one account with a role (a tester's), signed in on the browser that opens it.") }}</p>
   {% if error == "role" %}<p class="notice danger" role="alert">{{ _("That role may not be given by an invitation.") }}</p>
-  {% elif error == "days" %}<p class="notice danger" role="alert">{{ _("An invitation lasts at least a day.") }}</p>{% endif %}
+  {% elif error == "days" %}<p class="notice danger" role="alert">{{ _("An invitation lasts at least a day.") }}</p>
+  {% elif error == "uses" %}<p class="notice danger" role="alert">{{ _("An invitation is for 1 to 1000 people.") }}</p>{% endif %}
   <form method="post" action="{{ base }}/invite" class="row">{{ csrf_field }}
     <label>{{ _("Role") }} <select name="role">{% for r in roles %}<option>{{ r }}</option>{% endfor %}</select></label>
     <label>{{ _("Days") }} <input name="days" type="number" min="1" value="{{ days }}"></label>
+    <label>{{ _("How many people") }} <input name="uses" type="number" min="1" max="1000" value="1"></label>
     <label>{{ _("Name") }} <input name="name" maxlength="120"></label>
     <button class="secondary">{{ _("Make an invitation") }}</button>
   </form>

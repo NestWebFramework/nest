@@ -43,6 +43,7 @@ def setup(host: ModuleHost) -> None:
         ),
         after_delete=host.live("after_delete", str),
         invite_roles=host.live("invite_roles", str),
+        adult_age=host.live("adult_age", int),
         invite_days=host.live("invite_days", int),
         export=lambda uid: host.gather_named("account.export", uid),
         forget=lambda uid: host.gather("account.forget", uid),
@@ -61,3 +62,17 @@ def setup(host: ModuleHost) -> None:
     host.answer("keys.discard", lambda uid: service.discard(db(), int(uid)))
     host.answer("keys.protected", lambda uid: service.protected(db(), int(uid)))
     host.answer("keys.pages", lambda _key=None: host.state["base"] or "/")
+
+    def invite_make(data: dict) -> dict:
+        """keys.invite_make: an invitation made for another module (the game keeper's): its code and
+        the path of its page, to show once. Raises service.InviteError."""
+        allowed = service.roles_allowed(str(settings.get("invite_roles") or ""))
+        days = int(data.get("days") or settings.get("invite_days") or 7)
+        code = service.new_invite(db(), str(data.get("role") or ""), days, str(data.get("name") or ""),
+                                  allowed=allowed, uses=int(data.get("uses") or 1))
+        return {"code": code, "path": f"{(host.state['base'] or '').rstrip('/')}/invitatie", "days": days}
+
+    host.answer("keys.invite_make", invite_make)
+    host.answer("keys.invites", lambda _key=None: service.list_invites(db()))
+    host.answer("keys.invite_extend", lambda data: service.extend_invite(
+        db(), str(data.get("id") or ""), uses=int(data.get("uses") or 0), days=int(data.get("days") or 0)))

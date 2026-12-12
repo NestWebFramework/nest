@@ -60,9 +60,9 @@
 #   nest-site account SITE EMAIL [ROLE]
 #                                    an account in it (a game master, an admin: ROLE, admin by
 #                                    default) with a password made here, said once
-#   nest-site account SITE --invite ROLE [DAYS] [NAME]
-#                                    a one-time link to an account without email, with ROLE
-#                                    (nest keys invite: a tester), said once
+#   nest-site account SITE --invite ROLE [DAYS] [USES] [NAME]
+#                                    an invitation's link to an account without email, with ROLE
+#                                    (nest keys invite: a tester; USES: a group's, so many), said once
 #
 # RUN=docker in a .conf runs it as a plain container with a restart policy, without systemd
 # (a machine without the unit installed, a developer's); LOCAL=1 takes REPO:TAG as built here
@@ -439,11 +439,12 @@ case $CMD in
     "$0" restart "$SITE"
     ;;
   account)
-    if [[ ${1:-} == --invite ]]; then  # a one-time link to an account without email, with ROLE
-      role=${2:-}; days=${3:-7}; name=${4:-}
+    if [[ ${1:-} == --invite ]]; then  # an invitation's link to an account without email, with ROLE (USES: a group's)
+      role=${2:-}; days=${3:-7}; uses=${4:-1}; name=${5:-}
       [[ $role =~ ^[a-z][a-z_-]*$ ]] || die "account --invite: a role is a word (tester)"
       [[ $days =~ ^[0-9]{1,2}$ ]] || die "account --invite: good for how many days?"
-      in_site keys invite "$(app_dir)" --role "$role" --days "$days" ${name:+--name "$name"}
+      [[ $uses =~ ^[0-9]{1,4}$ ]] || die "account --invite: for how many people?"
+      in_site keys invite "$(app_dir)" --role "$role" --days "$days" --uses "$uses" ${name:+--name "$name"}
       exit 0
     fi
     email=${1:-}; role=${2:-admin}

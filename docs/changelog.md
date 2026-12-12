@@ -11,6 +11,12 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **keys 0.5.0: a group's invitation.** An invitation may be good for many (`uses`, migration `keys_0006`: one account
+  for each who opens it, till its places or its days end; `nest keys invite … --uses N`, the admin's "how many
+  people", nest-host's `uses`, `nest-site account SITE --invite ROLE DAYS USES [NAME]`). Its page asks the age first
+  (`adult_age`, 16); a group's counts each account it makes against the network's new accounts of the day. Listed and
+  extended for other modules (`keys.invites`, `keys.invite_make`, `keys.invite_extend`: more people, more days).
+
 - **nest-core: a PostgreSQL backup put back as it was.** `nest restore` drops the tables of the database the dump does not
   hold before putting it back: an older backup restored under newer code no longer leaves the newer tables behind with
   the older migration marks ("relation … already exists" at the next start).

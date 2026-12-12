@@ -76,5 +76,13 @@
  "An invitation lasts at least a day.": "An invitation lasts at least a day.",
  "Role": "Role",
  "Days": "Days",
- "Make an invitation": "Make an invitation"
+ "Make an invitation": "Make an invitation",
+ "First say that you have reached the age asked (or have a parent's consent).": "First say that you have reached the age asked (or have a parent's consent).",
+ "Too many new accounts from this network today. Try again tomorrow, or from another network.": "Too many new accounts from this network today. Try again tomorrow, or from another network.",
+ "This invitation was already used (all its places are taken). Ask for a new one.": "This invitation was already used (all its places are taken). Ask for a new one.",
+ "I am at least {n} (or have a parent's consent).": "I am at least {n} (or have a parent's consent).",
+ "No email or password: your account is made on this device. Once in, keep it: in Settings, download your character's key or set your phone's fingerprint, face or PIN.": "No email or password: your account is made on this device. Once in, keep it: in Settings, download your character's key or set your phone's fingerprint, face or PIN.",
+ "Copy this link now: it is shown only once, makes up to {u} accounts (one each who opens it), and ends in {n} days.": "Copy this link now: it is shown only once, makes up to {u} accounts (one each who opens it), and ends in {n} days.",
+ "An invitation is for 1 to 1000 people.": "An invitation is for 1 to 1000 people.",
+ "How many people": "How many people"
 }

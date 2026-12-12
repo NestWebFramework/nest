@@ -16,7 +16,7 @@ module:
   id: nest.module.keys
   type: module
   title: Keys and devices
-  version: 0.4.0
+  version: 0.5.0
   description: Accounts without email or password - kept by a passkey or a downloaded key, on any device.
   license: MIT
   created: "2026-11-25"
@@ -80,6 +80,10 @@ settings:
     type: str
     default: ""
     description: Where a browser goes once its account is deleted (a path, told so); empty, this module's first page, which says so.
+  adult_age:
+    type: int
+    default: 16
+    description: "The age an invited player says they have reached (or a parent's consent), on the invitation's page (Romania: 16)."
   invite_roles:
     type: str
     default: "tester"

@@ -291,7 +291,8 @@ def invite_link(request: Request, code: str) -> str:
 
 
 def _invite_page(request: Request, error: str = "", status: int = 200) -> Response:
-    return render(request, "keys/invite.html", status_code=status, base=_base(request), error=error)
+    return render(request, "keys/invite.html", status_code=status, base=_base(request), error=error,
+                  adult_age=int(_st(request)["adult_age"] or 16))
 
 
 @router.get("/invitatie")
@@ -300,18 +301,29 @@ def invite_page(request: Request):
 
 
 @router.post("/invitatie")
-def invited(request: Request, cod: str = Form(""), db: Database = bound(Database)):
+def invited(request: Request, cod: str = Form(""), adult: str = Form(""), db: Database = bound(Database)):
     """The invitation used: a new account with its role, signed in on this browser as a
-    device, then to the play page as a new player goes."""
+    device, then to the play page as a new player goes. Its player says first they are of age;
+    a group's invitation (good for many) counts against the address's new accounts of the day,
+    as a start does, so a link posted anywhere is not a door for one machine's many accounts."""
     if wait := _tried(request):
         return _invite_page(request, f"wait:{wait // 60 or 1}", 429)
     st = _st(request)
+    if not adult:
+        return _invite_page(request, "adult", 400)
+    invite = service.invite_of(db, cod.split("#")[-1])
+    group = invite is not None and int(invite.uses or 1) > 1
+    key = f"new|{_client(request)}"
+    if group and st["new_accounts"].blocked(key):
+        return _invite_page(request, "too_many", 429)
     try:
         user = service.use_invite(db, cod.split("#")[-1], allowed=service.roles_allowed(st["invite_roles"]))
     except service.InviteError as e:
         if e.code == "unknown":
             _failed(request)
         return _invite_page(request, e.code, 400)
+    if group:  # an account made by a group's link: one of the network's new accounts of the day
+        st["new_accounts"].fail(key)
     log.info("invitation used: account %s, role %s", user.id, ",".join(sorted(user.roles)))
     response = RedirectResponse(str(st["play"] or "/"), status_code=303)
     _device(request, response, user)

@@ -262,26 +262,76 @@ def roles_allowed(text: str) -> list[str]:
     return [r.strip() for r in (text or "").split(",") if r.strip()]
 
 
-def new_invite(db: Any, role: str, days: int, name: str = "", *, allowed: list[str]) -> str:
-    """A one-time invitation giving ``role`` (one of ``allowed``), good ``days``; its code,
-    to show once."""
+def new_invite(db: Any, role: str, days: int, name: str = "", *, allowed: list[str], uses: int = 1) -> str:
+    """An invitation giving ``role`` (one of ``allowed``), good ``days``, for ``uses`` accounts (one
+    by default; a group's: many); its code, to show once."""
     from nest_keys.models import Invite
 
     if role not in allowed:
         raise InviteError("role")
     if days <= 0:
         raise InviteError("days")
+    if not 1 <= int(uses) <= 1000:
+        raise InviteError("uses")
     code = new_code()
     now = utcnow()
     with db.session() as s, s.begin():
         s.add(Invite(id=digest(clean(code)), role=role, name=(name or "").strip()[:120],
-                     created_at=now, expires_at=now + timedelta(days=days)))
+                     created_at=now, expires_at=now + timedelta(days=days), uses=int(uses), used=0))
     return code
 
 
+def list_invites(db: Any, *, most: int = 200) -> list[dict[str, Any]]:
+    """The invitations, the newest first: for whom, its role, how many it may make and has made,
+    when it ends, its last use (never its code: only its hash names it)."""
+    from sqlalchemy import select  # noqa: PLC0415
+
+    from nest_keys.models import Invite
+
+    now = utcnow()
+    with db.session() as s:
+        rows = s.execute(select(Invite).order_by(Invite.created_at.desc()).limit(most)).scalars().all()
+        return [{
+            "id": r.id, "role": r.role, "name": r.name, "uses": int(r.uses or 1), "used": int(r.used or 0),
+            "created_at": r.created_at.isoformat(timespec="minutes"), "expires_at": r.expires_at.isoformat(timespec="minutes"),
+            "used_at": r.used_at.isoformat(timespec="minutes") if r.used_at else None,
+            "ended": r.expires_at < now, "full": int(r.used or 0) >= int(r.uses or 1),
+        } for r in rows]
+
+
+def extend_invite(db: Any, invite_id: str, *, uses: int = 0, days: int = 0) -> dict[str, Any] | None:
+    """An invitation given more places (``uses``: added to how many it may make) and/or more days
+    (added to its end, counted from now when it has ended). None: no such invitation."""
+    from nest_keys.models import Invite
+
+    if not (0 <= int(uses) <= 1000 and 0 <= int(days) <= 90) or not (uses or days):
+        raise InviteError("extend")
+    with db.session() as s, s.begin():
+        r = s.get(Invite, str(invite_id))
+        if r is None:
+            return None
+        if int(r.uses or 1) + int(uses) > 1000:
+            raise InviteError("uses")
+        r.uses = int(r.uses or 1) + int(uses)
+        if days:
+            r.expires_at = max(r.expires_at, utcnow()) + timedelta(days=int(days))
+    return next((x for x in list_invites(db) if x["id"] == invite_id), None)
+
+
+def invite_of(db: Any, code: str) -> Any:
+    """An invitation by its code (None: unknown): what its page says (a group's, how many left)."""
+    from nest_keys.models import Invite
+
+    plain = clean(code)
+    if len(plain.replace("-", "")) != CODE_LENGTH:
+        return None
+    with db.session() as s:
+        return s.get(Invite, digest(plain))
+
+
 def use_invite(db: Any, code: str, *, allowed: list[str]) -> CurrentUser:
-    """The invitation used, once: a new account (no email, no password) with its role. Raises
-    InviteError: unknown, used, expired, or role (no longer among those allowed)."""
+    """The invitation used, once more: a new account (no email, no password) with its role. Raises
+    InviteError: unknown, used (all its uses taken), expired, or role (no longer allowed)."""
     from nest_auth.sessions import update_account
 
     from nest_keys.models import Invite
@@ -294,15 +344,16 @@ def use_invite(db: Any, code: str, *, allowed: list[str]) -> CurrentUser:
         invite = s.get(Invite, digest(plain))
         if invite is None:
             raise InviteError("unknown")
-        if invite.used_at is not None:
+        if int(invite.used or 0) >= int(invite.uses or 1):
             raise InviteError("used")
         if invite.expires_at < now:
             raise InviteError("expired")
         if invite.role not in allowed:
             raise InviteError("role")
         role, name = invite.role, invite.name
-        # taken before the account is made, and only if nobody took it meanwhile: two at once make one
-        taken = s.execute(update(Invite).where(Invite.id == invite.id, Invite.used_at.is_(None)).values(used_at=now))
+        # a use taken before the account is made, and only while one is left: two at once never pass its count
+        taken = s.execute(update(Invite).where(Invite.id == invite.id, Invite.used < Invite.uses)
+                          .values(used=Invite.used + 1, used_at=now))
         if taken.rowcount != 1:
             raise InviteError("used")
     user = create_keyless(db, name)

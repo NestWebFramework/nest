@@ -77,5 +77,13 @@
  "An invitation lasts at least a day.": "O invitație ține cel puțin o zi.",
  "Role": "Rol",
  "Days": "Zile",
- "Make an invitation": "Fă o invitație"
+ "Make an invitation": "Fă o invitație",
+ "First say that you have reached the age asked (or have a parent's consent).": "Spune întâi că ai împlinit vârsta cerută (sau că ai învoirea unui părinte).",
+ "Too many new accounts from this network today. Try again tomorrow, or from another network.": "Prea multe conturi noi din rețeaua aceasta azi. Încearcă mâine sau din altă rețea.",
+ "This invitation was already used (all its places are taken). Ask for a new one.": "Invitația aceasta a fost folosită (toate locurile ei sunt luate). Cere una nouă.",
+ "I am at least {n} (or have a parent's consent).": "Am cel puțin {n} ani (sau învoirea unui părinte).",
+ "No email or password: your account is made on this device. Once in, keep it: in Settings, download your character's key or set your phone's fingerprint, face or PIN.": "Fără email și fără parolă: contul se face pe dispozitivul acesta. După ce intri, păstrează-l: în Setări, descarcă cheia personajului sau pune amprenta, fața ori PIN-ul telefonului.",
+ "Copy this link now: it is shown only once, makes up to {u} accounts (one each who opens it), and ends in {n} days.": "Copiază linkul acum: se arată o singură dată, face cel mult {u} conturi (câte unul fiecăruia care îl deschide) și expiră în {n} zile.",
+ "An invitation is for 1 to 1000 people.": "O invitație e pentru 1 până la 1000 de oameni.",
+ "How many people": "Câți oameni"
 }

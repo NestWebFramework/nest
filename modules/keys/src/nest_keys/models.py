@@ -60,8 +60,8 @@ class Challenge(Base):
 
 
 class Invite(Base):
-    """A one-time invitation (a tester's): a link that makes an account with a role, once,
-    until it ends. Kept as its code's SHA-256."""
+    """An invitation (a tester's, or a group's): a link that makes an account with a role, so many
+    times (once, by default), until it ends. Kept as its code's SHA-256."""
 
     __tablename__ = "keys_invite"
 
@@ -70,5 +70,7 @@ class Invite(Base):
     name: Mapped[str] = mapped_column(String(120), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     expires_at: Mapped[datetime] = mapped_column(DateTime, index=True)
-    used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    used_by: Mapped[int | None] = mapped_column(Integer, nullable=True)  # the account it made
+    used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # (its last use)
+    used_by: Mapped[int | None] = mapped_column(Integer, nullable=True)  # the account it made (its last)
+    uses: Mapped[int] = mapped_column(Integer, default=1, server_default="1")  # how many it may make (a group's: many)
+    used: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # how many it made
