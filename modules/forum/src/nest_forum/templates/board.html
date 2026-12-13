@@ -26,9 +26,9 @@
   <tr{% if t.hidden %} class="muted"{% endif %}>
     <td>{% if t.pinned %}<span class="badge">{{ _("Pinned") }}</span> {% endif %}{% if t.archived %}<span class="badge">{{ _("Archived") }}</span> {% elif t.locked %}<span class="badge">{{ _("Closed") }}</span> {% endif %}
       <a href="{{ base }}/t/{{ t.id }}/{{ t.slug }}"><strong>{{ t.title }}</strong></a><br>
-      <span class="muted">{{ names[t.author_id].label if t.author_id in names else "?" }} · {{ t.created_at.strftime("%d.%m.%Y") }}</span></td>
+      <span class="muted">{{ names[t.author_id].label if t.author_id in names else "?" }} · {{ t.created_at|local("%d.%m.%Y") }}</span></td>
     <td>{{ t.posts - 1 }}</td><td>{{ t.views }}</td>
-    <td><a href="{{ base }}/t/{{ t.id }}/{{ t.slug }}?last=1">{{ t.last_post_at.strftime("%d.%m.%Y %H:%M") }}</a><br>
+    <td><a href="{{ base }}/t/{{ t.id }}/{{ t.slug }}?last=1">{{ t.last_post_at|local("%d.%m.%Y %H:%M") }}</a><br>
       <span class="muted">{{ names[t.last_author_id].label if t.last_author_id in names else "" }}</span></td>
   </tr>
   {% else %}<tr><td colspan="4" class="muted">{{ _("No topics yet.") }}</td></tr>{% endfor %}

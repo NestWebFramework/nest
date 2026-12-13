@@ -64,7 +64,7 @@ from nest.security import (
 )
 from nest.settings import Namespaced, SettingsStore
 from nest.shortcodes import Shortcodes
-from nest.templating import is_htmx, make_environment, render_block
+from nest.templating import is_htmx, local_time, local_zone, make_environment, render_block
 from nest.workspace import environment, is_production, resolve_workspace, secret_key
 
 log = logging.getLogger("nest")
@@ -290,6 +290,11 @@ class Nest:
         self.templates = make_environment(
             plan.app.root, theme_dirs, module_dirs, reload=not self.production
         )
+        self.timezone = local_zone(
+            str(self.environ.get("NEST_TIMEZONE") or (application.timezone if application else "UTC"))
+        )
+        self.templates.globals["site_timezone"] = self.timezone.key  # (a client tells its times in it)
+        self.templates.filters["local"] = lambda when, fmt="%d.%m.%Y %H:%M": local_time(when, self.timezone, fmt)
         languages = application.languages if application else ["en"]
         default = (application.default_language if application else None) or languages[0]
         self.site_languages = list(languages)

@@ -309,6 +309,9 @@ class Application(_Section):
     command: str | None = None
     languages: list[str] = Field(default_factory=lambda: ["en"])
     default_language: str | None = None
+    # the time zone its pages show times in (Europe/Bucharest); times are kept in UTC.
+    # NEST_TIMEZONE wins
+    timezone: str = "UTC"
     # the languages its admin panel can be read in (empty: the site's)
     admin_languages: list[str] = Field(default_factory=list)
     # whether the site speaks the browser's language before a visitor chooses (False: its

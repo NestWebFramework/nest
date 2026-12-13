@@ -14,7 +14,7 @@
   {% for c in comments %}
   {% block row scoped %}
   <tr id="mod-{{ c.id }}">
-    <td><strong>{{ c.author_name }}</strong> <span class="muted">{{ c.created_at.strftime("%d.%m.%Y %H:%M") }}</span>
+    <td><strong>{{ c.author_name }}</strong> <span class="muted">{{ c.created_at|local("%d.%m.%Y %H:%M") }}</span>
       <div>{{ c.body | plain }}</div></td>
     <td class="muted">{{ c.subject }}</td>
     <td><form class="row" method="post" action="{{ action }}/{{ c.id }}/status" hx-post="{{ action }}/{{ c.id }}/status" hx-target="#mod-{{ c.id }}" hx-swap="outerHTML">

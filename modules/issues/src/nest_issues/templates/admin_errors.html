@@ -7,8 +7,8 @@
 <nav class="row">{% for s, label in [("open", _("Open")), ("fixed", _("Fixed")), ("ignored", _("Ignored")), ("all", _("All"))] %}
   <a href="?status={{ s }}"{% if s == status %} aria-current="page"{% endif %}>{{ label }}{% if error_counts.get(s) %} ({{ error_counts[s] }}){% endif %}</a>{% endfor %}</nav>
 {% for e in errors %}<details class="card issues-error">
-  <summary><b>{{ e.kind }}</b> {{ e.message[:160] }} <span class="muted">· {{ e.source }} · ×{{ e.count }} · {{ e.last_at.strftime("%d.%m %H:%M") }}</span></summary>
-  <p class="muted">{{ e.location or "—" }} · {{ _("since") }} {{ e.first_at.strftime("%d.%m.%Y") }} · {{ loads(e.versions, []) | join(", ") }}</p>
+  <summary><b>{{ e.kind }}</b> {{ e.message[:160] }} <span class="muted">· {{ e.source }} · ×{{ e.count }} · {{ e.last_at|local("%d.%m %H:%M") }}</span></summary>
+  <p class="muted">{{ e.location or "—" }} · {{ _("since") }} {{ e.first_at|local("%d.%m.%Y") }} · {{ loads(e.versions, []) | join(", ") }}</p>
   <pre class="issues-context">{{ loads(e.samples, []) | tojson(indent=2) }}</pre>
   <form method="post" action="{{ action }}/errors/{{ e.id }}" class="row">{{ csrf_field }}
     <input name="fixed_in" placeholder="{{ _('Fixed in (version)') }}" value="{{ e.fixed_in }}" maxlength="80">

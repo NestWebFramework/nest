@@ -44,7 +44,7 @@
           <tr><td><a href="{{ admin_root }}/content/{{ type_name }}/{{ e.id }}">{{ e.title }}</a></td>{% for name in filters %}{% set v = (e.fields or {}).get(name) or "" %}<td>{{ filter_labels[name].get(v, v) }}</td>{% endfor %}<td>{{ _(e.status) }}</td>
               <td><a href="{{ e.path }}">{{ e.path }}</a></td>
               {% if tr_states %}<td>{% for lang, state in (tr_states.get(e.id) or {}).items() %}<a class="tr-state tr-{{ state }}" href="{{ admin_root }}/translations/content.entry/{{ e.id }}?lang={{ lang }}" title="{{ _(state) }}">{{ lang | upper }}</a> {% endfor %}</td>{% endif %}
-              <td>{{ e.updated_at.strftime("%d.%m.%Y %H:%M") }}</td></tr>
+              <td>{{ e.updated_at|local("%d.%m.%Y %H:%M") }}</td></tr>
           {% else %}<tr><td colspan="{{ (5 if tr_states else 4) + filters|length }}" class="muted">{{ _("Nothing here yet.") }}</td></tr>{% endfor %}
         </tbody>
       </table>

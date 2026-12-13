@@ -15,7 +15,7 @@
 {% if folder == "blocked" %}
 <ul id="inbox" class="inbox">
   {% for b in blocks %}
-  <li><span><strong>{{ b.name or "?" }}</strong> <span class="muted">{{ _("since") }} {{ b.created_at.strftime("%d.%m.%Y") }}</span></span>
+  <li><span><strong>{{ b.name or "?" }}</strong> <span class="muted">{{ _("since") }} {{ b.created_at|local("%d.%m.%Y") }}</span></span>
     <form method="post" action="{{ base }}/block">{{ csrf_field }}<input type="hidden" name="user" value="{{ b.blocked_id }}"><input type="hidden" name="on" value="0">
       <input type="hidden" name="back" value="{{ base }}/?folder=blocked"><button class="secondary">{{ _("Take their messages again") }}</button></form></li>
   {% else %}<li class="muted">{{ _("You take messages from everyone.") }}</li>{% endfor %}
@@ -30,7 +30,7 @@
       {% if r.last %}<span class="muted"> — {{ (r.last.body | plain_text if editor_on is defined else r.last.body) | truncate(80) }}</span>{% endif %}
     </a>
     {% set at = r.last.created_at if (folder == "sent" and r.last) else r.conversation.last_message_at %}
-    <time class="muted" datetime="{{ at.isoformat() }}">{{ at.strftime("%d.%m.%Y %H:%M") }}</time>
+    <time class="muted" datetime="{{ at.isoformat() }}">{{ at|local("%d.%m.%Y %H:%M") }}</time>
   </li>
   {% else %}<li class="muted">{{ _("Nothing sent yet.") if folder == "sent" else _("No conversations.") }}</li>{% endfor %}
 </ul>

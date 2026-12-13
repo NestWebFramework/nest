@@ -14,7 +14,7 @@
 {% endif %}
 {% if copy_of is defined and copy_of %}
 <div class="notice info version-copy" role="status">
-  <p>{{ _("You are working on a copy of the version until {when}. Saving makes it the current one (the current one is kept among the earlier versions); leaving changes nothing.", when=copy_of.created_at.strftime("%d.%m.%Y %H:%M")) }}</p>
+  <p>{{ _("You are working on a copy of the version until {when}. Saving makes it the current one (the current one is kept among the earlier versions); leaving changes nothing.", when=copy_of.created_at|local("%d.%m.%Y %H:%M")) }}</p>
   <p><a href="{{ admin_root }}/content/{{ type_name }}/{{ entry.id }}">{{ _("Back to the current version") }}</a></p>
 </div>
 {% endif %}
@@ -89,7 +89,7 @@
     <thead><tr><th>{{ _("Current until") }}</th><th>{{ _("Replaced by") }}</th><th>{{ _("Title") }}</th><th>{{ _("Status") }}</th><th></th></tr></thead>
     <tbody>
     {% for r in revisions %}
-      <tr><td>{{ r.created_at.strftime("%d.%m.%Y %H:%M") }}</td>
+      <tr><td>{{ r.created_at|local("%d.%m.%Y %H:%M") }}</td>
         <td>{{ authors.get(r.author_id, "—") if authors is defined else "—" }}</td>
         <td>{{ r.data.title }}</td><td>{{ _(r.data.status or "") }}</td>
         <td><a href="{{ admin_root }}/content/{{ type_name }}/{{ entry.id }}/versions/{{ r.id }}">{{ _("Open") }}</a></td></tr>

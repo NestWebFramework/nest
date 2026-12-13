@@ -428,3 +428,50 @@ def test_an_account_with_no_name_shows_as_the_application_knows_it(app):
         nameless.post(f"/forum/{b.slug}/new", data={"title": "Hi", "body": "first"}, headers=csrf(nameless))
         page = TestClient(app).get(f"/forum/{b.slug}/").text
         assert "Ion Lupu" in page and f"#{nameless.uid}" not in page
+
+
+def test_a_forum_tells_its_times_in_the_site_s_zone(tmp_path):
+    """Times kept in UTC are shown in the application's time zone (NEST_TIMEZONE, or its
+    manifest's timezone): a post at 12:00 UTC in December reads 14:00 in Bucharest."""
+    from datetime import datetime
+
+    app = create_app(HELLO, environ={"NEST_APP_WORKSPACE": str(tmp_path / "ws"), "NEST_TIMEZONE": "Europe/Bucharest"})
+    nest = app.state.nest
+    assert nest.timezone.key == "Europe/Bucharest"
+    local = nest.templates.filters["local"]
+    assert local(datetime(2026, 12, 13, 12, 0)) == "13.12.2026 14:00"
+    assert local(datetime(2026, 7, 1, 21, 30), "%d.%m %H:%M") == "02.07 00:30"  # summer: +3, the next day
+    assert local(None) == ""
+    db = nest.bindings.get("nest.db")
+    with TestClient(app):
+        b = forum.ensure_board(db, "General")
+        ana = signed_in(app, "ana@example.org", name="Ana")
+        ana.post(f"/forum/{b.slug}/new", data={"title": "Hello", "body": "first"}, headers=csrf(ana))
+        (t,), _ = forum.topics(db, b.id, page=1, per_page=10)
+        page = TestClient(app).get(f"/forum/{b.slug}/").text
+        assert local(t.last_post_at) in page
+
+
+def test_an_unknown_zone_is_utc(tmp_path):
+    from datetime import datetime
+
+    app = create_app(HELLO, environ={"NEST_APP_WORKSPACE": str(tmp_path / "ws"), "NEST_TIMEZONE": "Mars/Base"})
+    assert app.state.nest.templates.filters["local"](datetime(2026, 12, 13, 12, 0)) == "13.12.2026 12:00"
+
+
+def test_one_s_own_reply_comes_back_with_the_answer(app):
+    """A reply sent through htmx brings the post back itself (out of band, onto the list), so it
+    shows at once even where the live stream is not running (a page shown in a game's book)."""
+    db = app.state.nest.bindings.get("nest.db")
+    with TestClient(app):
+        b = forum.ensure_board(db, "General")
+        ana = signed_in(app, "ana@example.org", name="Ana")
+        ana.post(f"/forum/{b.slug}/new", data={"title": "Hello", "body": "first"}, headers=csrf(ana))
+        (t,), _ = forum.topics(db, b.id, page=1, per_page=10)
+        r = ana.post(f"/forum/t/{t.id}/reply", data={"body": "the second word"},
+                     headers={**csrf(ana), "HX-Request": "true"})
+        assert r.status_code == 200
+        assert 'hx-swap-oob="beforeend:#posts"' in r.text and "the second word" in r.text
+        assert 'id="reply"' in r.text  # the form, emptied
+        page = ana.get(f"/forum/t/{t.id}/{t.slug}").text
+        assert "forum.js" in page  # (its guard against the same post twice, in the page's own content)

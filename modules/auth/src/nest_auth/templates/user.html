@@ -19,5 +19,5 @@
   <button>{{ _("Save") }}</button>
 </form>
 <form method="post" action="{{ base }}/{{ acct.id }}/sign-out" class="danger-zone">{{ csrf_field }}<button class="secondary">{{ _("Sign out everywhere") }}</button></form>
-<p class="muted">{{ _("Since") }} {{ acct.created_at.strftime("%d.%m.%Y") }}{% if acct.last_login_at %} · {{ _("last sign-in") }} {{ acct.last_login_at.strftime("%d.%m.%Y %H:%M") }}{% endif %}</p>
+<p class="muted">{{ _("Since") }} {{ acct.created_at|local("%d.%m.%Y") }}{% if acct.last_login_at %} · {{ _("last sign-in") }} {{ acct.last_login_at|local("%d.%m.%Y %H:%M") }}{% endif %}</p>
 {% endblock %}

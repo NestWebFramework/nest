@@ -14,8 +14,8 @@
 <div class="table-wrap"><table>
   <thead><tr><th>{{ _("Name") }}</th><th>{{ _("It may") }}</th><th>{{ _("Token") }}</th><th>{{ _("Made") }}</th><th>{{ _("Last used") }}</th><th></th></tr></thead>
   <tbody>{% for t in tokens %}<tr>
-    <td>{{ t.name }}</td><td>{{ t.scopes|join(", ") }}</td><td><code>{{ t.prefix }}…</code></td><td class="muted">{{ t.created_at.strftime("%d.%m.%Y %H:%M") }}</td>
-    <td class="muted">{{ t.last_used_at.strftime("%d.%m.%Y %H:%M") if t.last_used_at else "—" }}</td>
+    <td>{{ t.name }}</td><td>{{ t.scopes|join(", ") }}</td><td><code>{{ t.prefix }}…</code></td><td class="muted">{{ t.created_at|local("%d.%m.%Y %H:%M") }}</td>
+    <td class="muted">{{ t.last_used_at|local("%d.%m.%Y %H:%M") if t.last_used_at else "—" }}</td>
     <td>{% if t.revoked %}<span class="worse">{{ _("revoked") }}</span>{% else %}<form method="post" action="{{ base }}/tokens/{{ t.id }}/revoke">{{ csrf_field }}<button class="secondary">{{ _("Revoke") }}</button></form>{% endif %}</td>
   </tr>{% else %}<tr><td colspan="6" class="muted">{{ _("No token yet.") }}</td></tr>{% endfor %}</tbody>
 </table></div>

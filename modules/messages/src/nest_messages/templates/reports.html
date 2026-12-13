@@ -12,7 +12,7 @@
   <tbody>
   {% for r in rows %}{% set m = r.message %}
   <tr>
-    <td><strong>{{ m.sender_name or "?" }}</strong> <span class="muted">{{ m.created_at.strftime("%d.%m.%Y %H:%M") }}</span>{% if m.hidden %} <span class="muted">({{ _("hidden") }})</span>{% endif %}
+    <td><strong>{{ m.sender_name or "?" }}</strong> <span class="muted">{{ m.created_at|local("%d.%m.%Y %H:%M") }}</span>{% if m.hidden %} <span class="muted">({{ _("hidden") }})</span>{% endif %}
       <div>{{ m.body }}</div>{% for why in r.reasons %}<div class="muted small">“{{ why }}”</div>{% endfor %}</td>
     
     <td>{{ r.count }}</td>

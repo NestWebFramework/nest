@@ -15,7 +15,7 @@ module:
   id: nest.module.scheduler
   type: module
   title: Scheduler
-  version: 0.1.1
+  version: 0.1.2
   description: Jobs at set times or intervals, declared in the packages' manifests, run once across the workers.
   license: MIT
   created: "2026-11-21"

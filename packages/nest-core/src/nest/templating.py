@@ -14,8 +14,10 @@ template: the whole page, or one ``{% block %}`` of it for htmx.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import Request
 from fastapi.responses import HTMLResponse
@@ -59,6 +61,25 @@ def make_environment(
         auto_reload=reload,
         cache_size=1000,
     )
+
+
+def local_zone(name: str) -> ZoneInfo:
+    """The time zone named (Europe/Bucharest); UTC when it is not known."""
+    try:
+        return ZoneInfo(name or "UTC")
+    except (ZoneInfoNotFoundError, ValueError):
+        return ZoneInfo("UTC")
+
+
+def local_time(when: datetime | None, zone: ZoneInfo, fmt: str = "%d.%m.%Y %H:%M") -> str:
+    """A time kept in UTC (naive, as the database keeps it, or aware), told in the site's zone."""
+    if when is None or when == "":
+        return ""
+    if not isinstance(when, datetime):  # a date (a day has no hour to move)
+        return when.strftime(fmt)
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=UTC)
+    return when.astimezone(zone).strftime(fmt)
 
 
 # A page asked with this header answers only one of its blocks (``content`` by default), so

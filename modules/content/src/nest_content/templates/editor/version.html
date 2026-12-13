@@ -1,7 +1,7 @@
 {% extends "admin/layout.html" %}
 {#- One earlier version of an entry: what changed from it to the current one, how it
     looked, and what can be done with it. -#}
-{% set when = rev.created_at.strftime("%d.%m.%Y %H:%M") %}
+{% set when = rev.created_at|local("%d.%m.%Y %H:%M") %}
 {% block title %}{{ _("The version until {when}", when=when) }} · {{ entry.title }}{% endblock %}
 {% block nav %}{% include "auth/status.html" %}{% endblock %}
 {% block admin_content %}
@@ -11,8 +11,8 @@
 <p class="muted">{% if author %}{{ _("Replaced by {who}.", who=author) }} {% endif %}{{ _("The current version is the one being edited now.") }}</p>
 
 <nav class="row between version-nav" aria-label="{{ _('Versions') }}">
-  {% if older %}<a href="{{ older.id }}">← {{ _("Older") }} ({{ older.created_at.strftime("%d.%m.%Y %H:%M") }})</a>{% else %}<span></span>{% endif %}
-  {% if newer %}<a href="{{ newer.id }}">{{ _("Newer") }} ({{ newer.created_at.strftime("%d.%m.%Y %H:%M") }}) →</a>{% endif %}
+  {% if older %}<a href="{{ older.id }}">← {{ _("Older") }} ({{ older.created_at|local("%d.%m.%Y %H:%M") }})</a>{% else %}<span></span>{% endif %}
+  {% if newer %}<a href="{{ newer.id }}">{{ _("Newer") }} ({{ newer.created_at|local("%d.%m.%Y %H:%M") }}) →</a>{% endif %}
 </nav>
 
 {% if not in_trash %}

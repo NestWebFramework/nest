@@ -4,7 +4,7 @@
 {% if rows %}
 <h2>{{ _("Latest in the forum") }}</h2>
 <ul class="block-list">{% for t, b in rows %}
-  <li><a href="{{ base }}/t/{{ t.id }}/{{ t.slug }}?last=1">{{ t.title }}</a> <small class="muted">{{ b.title }} · {{ t.last_post_at.strftime("%d.%m.%Y") }}</small></li>
+  <li><a href="{{ base }}/t/{{ t.id }}/{{ t.slug }}?last=1">{{ t.title }}</a> <small class="muted">{{ b.title }} · {{ t.last_post_at|local("%d.%m.%Y") }}</small></li>
 {% endfor %}</ul>
 <p><a href="{{ base }}/">{{ _("The whole forum") }} →</a></p>
 {% endif %}

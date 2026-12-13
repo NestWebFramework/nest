@@ -2,7 +2,7 @@
 {% macro node(n, level) %}
 <li id="comment-{{ n.comment.id }}" class="comment">
   <p class="comment-meta"><strong>{{ n.comment.author_name }}</strong>
-    <time class="muted" datetime="{{ n.comment.created_at.isoformat() }}">{{ n.comment.created_at.strftime("%d.%m.%Y %H:%M") }}</time></p>
+    <time class="muted" datetime="{{ n.comment.created_at.isoformat() }}">{{ n.comment.created_at|local("%d.%m.%Y %H:%M") }}</time></p>
   <div class="comment-body">{{ n.comment.body | plain }}</div>
   {% if can_post and level + 1 < max_depth %}
   <details class="comment-reply"><summary>{{ _("Reply") }}</summary>{{ form(n.comment.id) }}</details>

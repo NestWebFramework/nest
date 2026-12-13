@@ -18,7 +18,7 @@ module:
   id: nest.module.registry
   type: module
   title: Registry
-  version: 0.1.2
+  version: 0.1.3
   description: A registry of Nest packages, a Python package index for uv and pip, and a catalog of what each package is.
   license: MIT
   created: "2026-11-20"

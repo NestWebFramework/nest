@@ -2,7 +2,7 @@
 {% block head %}{% include "htmx/sse.html" %}{% endblock %}
 {% block title %}{{ topic.title }} · {{ board.title }}{% endblock %}
 {% block nav %}{% if theme_setting is defined and theme_setting("menu") %}{{ super() }}{% elif menu is defined %}{% include "content/menu.html" %}{% endif %}{% include "auth/status.html" %}{% endblock %}
-{% block content %}
+{% block content %}<script src="{{ asset('forum', 'forum.js') }}" defer></script>
 {% if editor_on is defined %}{% include "editor/script.html" %}{% endif %}
 <p class="muted forum-trail"><a href="{{ base }}/">{{ _("Forum") }}</a>{% for p in trail %} › <a href="{{ base }}/{{ p.slug }}/">{{ p.title }}</a>{% endfor %} › <a href="{{ base }}/{{ board.slug }}/">{{ board.title }}</a></p>
 <h1>{{ topic.title }}{% if topic.archived %} <span class="badge">{{ _("Archived") }}</span>{% elif topic.locked %} <span class="badge">{{ _("Closed") }}</span>{% endif %}</h1>
@@ -20,7 +20,7 @@
     {% for p in posts %}{% block post scoped %}
     <li id="post-{{ p.id }}" class="post{% if p.hidden %} muted{% endif %}">
       <p class="post-meta"><strong>{{ names[p.author_id].label if p.author_id in names else "?" }}</strong>
-        <a class="muted" href="#post-{{ p.id }}"><time datetime="{{ p.created_at.isoformat() }}">{{ p.created_at.strftime("%d.%m.%Y %H:%M") }}</time></a>
+        <a class="muted" href="#post-{{ p.id }}"><time datetime="{{ p.created_at.isoformat() }}">{{ p.created_at|local("%d.%m.%Y %H:%M") }}</time></a>
         {% if p.edited_at %}<span class="muted">· {{ _("edited") }}</span>{% endif %}
         {% if may_edit(p) %}<a href="{{ base }}/p/{{ p.id }}/edit" hx-get="{{ base }}/p/{{ p.id }}/edit" hx-target="#post-{{ p.id }}" hx-swap="outerHTML">{{ _("Edit") }}</a>{% endif %}
         {% if moderating %}<form class="inline" method="post" action="{{ base }}/p/{{ p.id }}/hide">{{ csrf_field }}<input type="hidden" name="hidden" value="{{ '0' if p.hidden else '1' }}"><button class="link">{{ _("Show") if p.hidden else _("Hide") }}</button></form>{% endif %}
@@ -44,6 +44,7 @@
   <div class="field"><label for="reply-body">{{ _("Reply") }}</label><textarea id="reply-body" name="body" rows="5" required{% if editor_on is defined %} data-rich{% endif %}>{{ body }}</textarea></div>
   <button type="submit">{{ _("Send") }}</button>
 </form>
+{% if sent is defined and sent %}<div hx-swap-oob="beforeend:#posts">{{ sent }}</div>{% endif %}
 {% endblock %}
 {% elif not user %}<p class="muted">{{ _("Sign in to reply.") }}</p>{% endif %}
 {% endblock %}

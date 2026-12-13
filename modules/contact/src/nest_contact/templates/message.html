@@ -4,7 +4,7 @@
 <p><a href="{{ action }}/">← {{ _("Contact") }}</a></p>
 <h1>{{ _(topics.get(m.topic, m.topic)) or _("Message") }}</h1>
 <dl class="stats">
-  <div><dt>{{ _("When") }}</dt><dd>{{ m.created_at.strftime("%d.%m.%Y %H:%M") }}</dd></div>
+  <div><dt>{{ _("When") }}</dt><dd>{{ m.created_at|local("%d.%m.%Y %H:%M") }}</dd></div>
   <div><dt>{{ _("From") }}</dt><dd>{{ m.name or "—" }}</dd></div>
   <div><dt>{{ _("Email") }}</dt><dd>{% if m.email %}<a href="mailto:{{ m.email }}?subject={{ (_(topics.get(m.topic, m.topic)) ~ ' · ' ~ app.title)|urlencode }}">{{ m.email }}</a>{% else %}—{% endif %}</dd></div>
   {% if m.about %}<div><dt>{{ _("About the page") }}</dt><dd><a href="{{ m.about }}" target="_blank" rel="noopener">{{ m.about }}</a></dd></div>{% endif %}

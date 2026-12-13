@@ -18,7 +18,7 @@ module:
   id: nest.module.keys
   type: module
   title: Keys and devices
-  version: 0.7.1
+  version: 0.7.2
   description: Accounts without email or password - kept by a passkey or by its key (a link, a QR code), on any device.
   license: MIT
   created: "2026-11-25"

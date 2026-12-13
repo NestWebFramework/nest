@@ -11,7 +11,7 @@
   <tbody>
   {% for e in entries %}
     <tr><td><a href="{{ admin_root }}/content/{{ type_name }}/{{ e.id }}">{{ e.title }}</a></td><td>{{ e.path }}</td>
-      <td>{{ e.updated_at.strftime("%d.%m.%Y %H:%M") }}</td>
+      <td>{{ e.updated_at|local("%d.%m.%Y %H:%M") }}</td>
       <td class="row">
         <form method="post" action="{{ admin_root }}/content/{{ type_name }}/{{ e.id }}/untrash">{{ csrf_field }}<button type="submit">{{ _("Bring it back") }}</button></form>
         <form method="post" action="{{ admin_root }}/content/{{ type_name }}/{{ e.id }}/purge">{{ csrf_field }}<button type="submit" class="secondary">{{ _("Delete for good") }}</button></form>

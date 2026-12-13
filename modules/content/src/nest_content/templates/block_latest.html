@@ -4,6 +4,6 @@
 {% if items %}
 <h2>{{ _("Newest articles") }}</h2>
 <ul class="block-list">{% for e in items %}
-  <li><a href="{{ e.path }}">{{ e.title }}</a>{% if e.published_at %} <small class="muted">{{ e.published_at.strftime("%d.%m.%Y") }}</small>{% endif %}</li>
+  <li><a href="{{ e.path }}">{{ e.title }}</a>{% if e.published_at %} <small class="muted">{{ e.published_at|local("%d.%m.%Y") }}</small>{% endif %}</li>
 {% endfor %}</ul>
 {% endif %}

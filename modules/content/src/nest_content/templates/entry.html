@@ -15,7 +15,7 @@
   <header>
     <h1>{{ entry.title }}</h1>
     {% if spec.taxonomies and entry.published_at %}
-    <p class="muted"><time datetime="{{ entry.published_at.isoformat() }}">{{ entry.published_at.strftime("%d.%m.%Y") }}</time>
+    <p class="muted"><time datetime="{{ entry.published_at.isoformat() }}">{{ entry.published_at|local("%d.%m.%Y") }}</time>
       {% for t in terms.get("category", []) %} · <a href="{{ t.path }}">{{ t.name }}</a>{% endfor %}</p>
     {% endif %}
     {% if user and user.has("editor") and admin_root is defined and admin_root is not none %}<p><a class="button secondary" href="{{ admin_root }}/content/{{ entry.type }}/{{ entry.id }}">{{ _("Edit") }}</a></p>{% endif %}

@@ -36,8 +36,8 @@ nest publish --all</code></pre>
   <tbody>
   {% for t in tokens %}
   <tr>
-    <td>{{ t.name }}</td><td><code>{{ t.prefix }}…</code></td><td>{{ t.created_at.strftime("%Y-%m-%d") }}</td>
-    <td>{{ t.last_used_at.strftime("%Y-%m-%d %H:%M") if t.last_used_at else "—" }}</td>
+    <td>{{ t.name }}</td><td><code>{{ t.prefix }}…</code></td><td>{{ t.created_at|local("%Y-%m-%d") }}</td>
+    <td>{{ t.last_used_at|local("%Y-%m-%d %H:%M") if t.last_used_at else "—" }}</td>
     <td>{% if t.revoked %}<span class="badge">{{ _("revoked") }}</span>{% else %}<form method="post" action="{{ base }}/tokens/{{ t.id }}/revoke">{{ csrf_field }}<button type="submit" class="secondary">{{ _("Revoke") }}</button></form>{% endif %}</td>
   </tr>
   {% endfor %}
@@ -63,7 +63,7 @@ nest publish --all</code></pre>
     {% if keys %}
     <table class="registry-table">
       <thead><tr><th>{{ _("Name") }}</th><th>{{ _("Fingerprint") }}</th><th>{{ _("Made") }}</th><th></th></tr></thead>
-      <tbody>{% for k in keys %}<tr><td>{{ k.name }}</td><td><code>{{ k.fingerprint }}</code></td><td>{{ k.created_at.strftime("%Y-%m-%d") }}</td>
+      <tbody>{% for k in keys %}<tr><td>{{ k.name }}</td><td><code>{{ k.fingerprint }}</code></td><td>{{ k.created_at|local("%Y-%m-%d") }}</td>
         <td>{% if k.revoked %}<span class="badge">{{ _("revoked") }}</span>{% else %}<form method="post" action="{{ base }}/keys/{{ k.id }}/revoke">{{ csrf_field }}<button type="submit" class="secondary">{{ _("Revoke") }}</button></form>{% endif %}</td></tr>{% endfor %}</tbody>
     </table>
     {% endif %}

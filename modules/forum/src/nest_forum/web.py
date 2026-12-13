@@ -9,6 +9,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
+from markupsafe import Markup
 from nest_auth import CurrentUser, current_user, known_as, require_role, require_user, users_by_ids
 from nest_db import Database
 from starlette.concurrency import run_in_threadpool
@@ -354,6 +355,7 @@ async def reply(
             error=None,
             body="",
             base=state["base"],
+            sent=Markup(html),  # (one's own post at once, whether or not the stream is up)
         )
     return RedirectResponse(f"{topic_url(state['base'], t)}?last=1#post-{p.id}", status_code=303)
 

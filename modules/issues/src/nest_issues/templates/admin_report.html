@@ -4,7 +4,7 @@
 <p><a href="{{ action }}/">← {{ _("Issues") }}</a></p>
 <h1>#{{ r.id }} · {{ _(kinds.get(r.kind, r.kind)) }}</h1>
 <dl class="stats">
-  <div><dt>{{ _("When") }}</dt><dd>{{ r.created_at.strftime("%d.%m.%Y %H:%M") }}</dd></div>
+  <div><dt>{{ _("When") }}</dt><dd>{{ r.created_at|local("%d.%m.%Y %H:%M") }}</dd></div>
   <div><dt>{{ _("From") }}</dt><dd>{{ r.user_name or "—" }}{% if r.user_id %} <span class="muted">(#{{ r.user_id }})</span>{% endif %}</dd></div>
   <div><dt>{{ _("Version") }}</dt><dd>{{ r.version or "—" }}</dd></div>
   <div><dt>{{ _("Status") }}</dt><dd>{% include "issues/_status.html" %}{% if r.duplicate_of %} <a href="{{ action }}/{{ r.duplicate_of }}">#{{ r.duplicate_of }}</a>{% endif %}</dd></div>
@@ -15,7 +15,7 @@
 {% if r.screenshot_key %}<p><a href="{{ action }}/{{ r.id }}/screenshot" target="_blank" rel="noopener"><img class="issues-shot" src="{{ action }}/{{ r.id }}/screenshot" alt="{{ _('The screenshot') }}" loading="lazy"></a></p>{% endif %}
 <details open><summary>{{ _("Context") }}</summary><pre class="issues-context">{{ context }}</pre></details>
 {% for n in notes %}<div class="card issues-note{% if n.staff %} staff{% endif %}{% if n.internal %} internal{% endif %}">
-  <p class="muted">{% if n.internal %}{{ _("Internal note") }}{% elif n.staff %}{{ _("Answer") }}{% else %}{{ _("The writer added") }}{% endif %} · {{ n.name }} · {{ n.created_at.strftime("%d.%m.%Y %H:%M") }}</p>
+  <p class="muted">{% if n.internal %}{{ _("Internal note") }}{% elif n.staff %}{{ _("Answer") }}{% else %}{{ _("The writer added") }}{% endif %} · {{ n.name }} · {{ n.created_at|local("%d.%m.%Y %H:%M") }}</p>
   <div class="issues-body">{{ n.body }}</div></div>{% endfor %}
 {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
 <section class="card"><h2>{{ _("On the board") }}</h2>
