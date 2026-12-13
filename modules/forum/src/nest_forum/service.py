@@ -84,16 +84,36 @@ def boards(db: Any, *, scoped: bool = False, parent_id: int | None = None) -> li
                 .group_by(Topic.board_id)
             ).all()
         )
+        # a board counts the boards in it, to any depth (of its own kind: a public board never
+        # shows what a scoped one under it holds), and its latest is theirs when newer
+        every = list(s.execute(select(Board.id, Board.parent_id, Board.scope)).all())
+        children: dict[int, list[tuple[int, Any]]] = {}
+        for bid, parent, scope in every:
+            if parent is not None:
+                children.setdefault(parent, []).append((bid, scope))
+
+        def tree(b: Board) -> list[int]:
+            ids, stack, seen = [b.id], [b.id], {b.id}
+            while stack:
+                for cid, scope in children.get(stack.pop(), []):
+                    if cid not in seen and scope == b.scope:
+                        seen.add(cid)
+                        ids.append(cid)
+                        stack.append(cid)
+            return ids
+
         out = []
         for b in rows:
+            ids = tree(b)
             last = s.scalar(
                 select(Topic)
-                .where(Topic.board_id == b.id, Topic.hidden.is_(False))
+                .where(Topic.board_id.in_(ids), Topic.hidden.is_(False))
                 .order_by(Topic.last_post_at.desc())
                 .limit(1)
             )
-            topics, posts = stats.get(b.id, (0, 0))
-            out.append(BoardRow(b, topics, int(posts), last))
+            topics = sum(stats.get(i, (0, 0))[0] for i in ids)
+            posts = sum(int(stats.get(i, (0, 0))[1]) for i in ids)
+            out.append(BoardRow(b, topics, posts, last))
         return out
 
 

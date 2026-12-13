@@ -475,3 +475,20 @@ def test_one_s_own_reply_comes_back_with_the_answer(app):
         assert 'id="reply"' in r.text  # the form, emptied
         page = ana.get(f"/forum/t/{t.id}/{t.slug}").text
         assert "forum.js" in page  # (its guard against the same post twice, in the page's own content)
+
+
+def test_a_board_shows_the_latest_of_the_boards_in_it(app):
+    """A topic started in a board within a board counts in the one above, to any depth, and is
+    its latest: the index never hides where the talk is."""
+    db = app.state.nest.bindings.get("nest.db")
+    with TestClient(app):
+        top = forum.ensure_board(db, "Joc")
+        mid = forum.ensure_board(db, "Meserii", slug="meserii", parent=top)
+        deep = forum.ensure_board(db, "Fierarii", slug="fierarii", parent=mid)
+        ana = signed_in(app, "ana@example.org", name="Ana")
+        ana.post(f"/forum/{deep.slug}/new", data={"title": "Nicovala cea noua", "body": "first"}, headers=csrf(ana))
+        (row,) = [r for r in forum.boards(db) if r.board.id == top.id]
+        assert (row.topics, row.posts) == (1, 1) and row.last is not None and row.last.title == "Nicovala cea noua"
+        (inner,) = [r for r in forum.boards(db, parent_id=top.id) if r.board.id == mid.id]
+        assert inner.last is not None and inner.topics == 1
+        assert "Nicovala cea noua" in TestClient(app).get("/forum/").text
