@@ -57,13 +57,15 @@ def signed_in(c) -> bool:
 def test_a_new_account_its_key_and_coming_back_on_another_browser(game):
     page = game.get("/intrare/").text
     assert "Începe jocul" in page and "Am deja un personaj" in page and 'href="/joc"' in page
-    assert "sau cheia personajului" in page  # the key's field, right there
+    assert "sau cheia personajului: lipește-i linkul" in page  # the key's field, right there
     made = post(game, "/intrare/nou", nume="Ion")
     assert made.status_code == 200 and "nest_session" in made.headers.get("set-cookie", "")
     code = re.search(r"data-key-code>([a-z2-9-]{24})<", made.text).group(1)
     assert f"/intrare/cheie#{code}" in made.text  # the code only after #
     assert signed_in(game)
-    assert "Cheia personajului: nedescărcată" in game.get("/intrare/cont").text
+    assert 'class="keys-qr-code"' in made.text  # the key's QR code, shown with it
+    assert made.headers["cache-control"] == "no-store"
+    assert "Cheia personajului: încă nepăstrată" in game.get("/intrare/cont").text
     other = browser(game)
     assert not signed_in(other)
     wrong = post(other, "/intrare/cheie", cod="aaaa-bbbb-cccc-dddd-eeee")
@@ -92,7 +94,12 @@ def test_a_new_key_from_the_account_and_the_other_devices_signed_out(game):
     ).json()
     assert re.fullmatch(r"[a-z2-9]{4}(-[a-z2-9]{4}){4}", fresh["code"]) and fresh["code"] != old
     assert fresh["link"].endswith(f"/intrare/cheie#{fresh['code']}")
-    assert "Cheia personajului: descărcată" in game.get("/intrare/cont").text  # downloaded: kept
+    assert fresh["qr"].startswith("<svg") and "</svg>" in fresh["qr"]  # the link as a QR code
+    # made is not kept: only once its player says so (or copied, sent or downloaded it)
+    assert "Cheia personajului: încă nepăstrată" in game.get("/intrare/cont").text
+    kept = game.post("/intrare/cheie/salvata.json", headers={"X-CSRF-Token": game.cookies["nest_csrf"]})
+    assert kept.json() == {"ok": True}
+    assert "Cheia personajului: păstrată" in game.get("/intrare/cont").text
     third = browser(game)
     assert post(third, "/intrare/cheie", cod=old).status_code == 400  # the old one: no more
     assert post(third, "/intrare/cheie", cod=fresh["code"]).status_code == 303
@@ -420,3 +427,74 @@ def test_an_account_with_an_email_gets_no_key(tmp_path):
         assert post(c, f"/admin/keys/{member.id}/new-key").status_code == 404
         refused = c.post("/intrare/cheie/noua.json", headers={"X-CSRF-Token": c.cookies["nest_csrf"]})
         assert refused.status_code == 403
+
+
+def test_the_account_page_shows_a_new_key_with_its_qr_code_only_to_its_owner(game):
+    post(game, "/intrare/nou", nume="Ion")
+    page = game.get("/intrare/cont").text
+    assert "data-key-new" in page and "data-kept" not in page  # no kept key: no word first
+    assert "data-key-panel" in page and "Copiază linkul" in page and "Descarcă fișierul" in page
+    game.post("/intrare/cheie/salvata.json", headers={"X-CSRF-Token": game.cookies["nest_csrf"]})
+    assert "data-kept" in game.get("/intrare/cont").text  # a kept key: the word that it stops working
+    fresh = game.post("/intrare/cheie/noua.json", headers={"X-CSRF-Token": game.cookies["nest_csrf"]})
+    assert fresh.headers["cache-control"] == "no-store"
+    import segno  # noqa: PLC0415
+
+    assert fresh.json()["qr"] == segno.make(fresh.json()["link"], error="m").svg_inline(
+        scale=5, border=3, dark="#000", light="#fff", svgclass="keys-qr-code")
+    # nobody else: a stranger, or without the form's token
+    stranger = browser(game)
+    stranger.get("/healthz")
+    assert stranger.post("/intrare/cheie/noua.json", headers={"X-CSRF-Token": stranger.cookies["nest_csrf"]}).status_code == 403
+    assert stranger.post("/intrare/cheie/salvata.json", headers={"X-CSRF-Token": stranger.cookies["nest_csrf"]}).status_code == 403
+    assert game.post("/intrare/cheie/noua.json").status_code in (400, 403)
+
+
+def test_the_key_s_field_takes_the_code_its_link_or_the_whole_file():
+    from nest_keys import service  # noqa: PLC0415
+
+    code = "abcd-efgh-jkmn-pqrs-tuvw"
+    assert service.code_in(code) == code
+    assert service.code_in(f"https://joc.ro/intrare/cheie#{code}") == code
+    whole = f"Cheia personajului tău pe Joc. Deschide linkul:\n\nhttps://joc.ro/intrare/cheie#{code}\n\n{code}\n"
+    assert service.code_in(whole) == code
+    assert service.clean(service.code_in("ABCD EFGH JKMN PQRS TUVW")) == code  # typed by hand
+
+
+FACEBOOK_ANDROID = ("Mozilla/5.0 (Linux; Android 14; SM-A546B Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) "
+                    "Version/4.0 Chrome/131.0.6778.135 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/494.0.0.48.79;]")
+FACEBOOK_IPHONE = ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 "
+                   "[FBAN/FBIOS;FBAV/490.0.0.32.106;FBBV/650000000;FBDV/iPhone15,2;FBMD/iPhone;FBSN/iOS;FBSV/18.1;FBSS/3;FBCR/;FBID/phone;FBLC/ro_RO;FBOP/5]")
+INSTAGRAM = ("Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 "
+             "Instagram 350.0.0.0.0 (iPhone14,5; iOS 17_5; ro_RO; ro; scale=3.00; 1170x2532; 640000000)")
+TIKTOK = ("Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0 Mobile Safari/537.36 "
+          "trill_350000 JsSdk/1.0 NetType/WIFI Channel/googleplay AppName/musical_ly app_version/35.0.0 ByteLocale/ro BytedanceWebview/d8a21c6")
+CHROME_ANDROID = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+SAFARI_IPAD = "Mozilla/5.0 (iPad; CPU OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"
+FIREFOX_LINUX = "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0"
+
+
+@pytest.mark.parametrize("ua", [FACEBOOK_ANDROID, FACEBOOK_IPHONE, INSTAGRAM, TIKTOK])
+def test_a_social_app_s_browser_is_told(ua):
+    from nest_keys import service  # noqa: PLC0415
+
+    assert service.in_app(ua)
+
+
+@pytest.mark.parametrize("ua", [CHROME_ANDROID, SAFARI_IPAD, FIREFOX_LINUX, ""])
+def test_a_plain_browser_is_not(ua):
+    from nest_keys import service  # noqa: PLC0415
+
+    assert not service.in_app(ua)
+
+
+def test_the_start_and_account_pages_warn_in_a_social_app_s_browser(game):
+    plain = game.get("/intrare/").text
+    assert "data-in-app-note hidden" in plain  # there for the page's script, not shown
+    start = game.get("/intrare/", headers={"User-Agent": FACEBOOK_ANDROID}).text
+    assert "data-in-app-note hidden" not in start and "Deschide în browser" in start
+    game.headers["User-Agent"] = FACEBOOK_IPHONE
+    post(game, "/intrare/nou", nume="Ion")
+    account = game.get("/intrare/cont").text
+    assert "Fă mai jos o cheie" in account and "data-in-app-note hidden" not in account
+    assert "data-key-download" not in account  # files do not download there: not offered
