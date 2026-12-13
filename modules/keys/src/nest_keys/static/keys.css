@@ -4,3 +4,10 @@
 .keys-status .ok { color: #2e7d32; font-weight: 700; }
 .keys-status .no { color: #b71c1c; font-weight: 700; }
 button.link { background: none; border: 0; padding: 0; color: var(--link, inherit); text-decoration: underline; cursor: pointer; }
+.keys-panel { border: 1px solid var(--border, #ccc); border-radius: 6px; padding: .8rem 1rem; }
+.keys-panel h2 { margin-top: 0; }
+.keys-link { width: 100%; font-family: ui-monospace, monospace; font-size: .9rem; }
+.keys-acts { display: flex; flex-wrap: wrap; gap: .5rem; }
+.keys-qr svg { display: block; max-width: 100%; height: auto; background: #fff; }
+.keys-in-app { border-left: 3px solid #b26a00; }
+.keys-account [hidden], .keys-keep [hidden], .keys-start [hidden] { display: none !important; }

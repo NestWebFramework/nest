@@ -5,13 +5,7 @@
 <section class="card narrow stack keys-keep">
   <h1>{{ _("Keep your character's key") }}</h1>
   <p>{{ _("With this key you reach your character from any phone or computer. Without it, if this browser forgets you, the character is lost.") }}</p>
-  <div data-key>
-    <p><button type="button" data-key-download data-file="{{ _('character-key') }}.txt" data-text="{{ _('Your character\'s key on {site}. Open the link to come back to your character:', site=app.title) }}">{{ _("Download the key") }}</button></p>
-    <p><button type="button" class="link" data-key-copy>{{ _("or copy the link") }}</button></p>
-    <p class="keys-code muted"><code data-key-code>{{ code }}</code></p>
-    <a href="{{ link }}" data-key-link rel="nofollow" hidden>{{ link }}</a>
-  </div>
-  <p class="muted small">{{ _("Do not give it to anyone: whoever has it can play your character.") }}</p>
-  <form method="post" action="{{ base }}/cheie/salvata">{{ csrf_field }}<button type="submit">{{ _("I kept it") }}</button></form>
+  {% with in_app_say = "account" %}{% include "keys/_in_app.html" %}{% endwith %}
+  {% with kept_form = true %}{% include "keys/_key_panel.html" %}{% endwith %}
 </section>
 {% endblock %}

@@ -16,7 +16,7 @@
     <label for="cod">{{ _("The invitation's code (or paste the whole link)") }}</label>
     <input id="cod" name="cod" autocomplete="off" autocapitalize="none" spellcheck="false" required placeholder="abcd-efgh-jkmn-pqrs-tuvw">
     <label class="row"><input type="checkbox" name="adult" value="1" required> {{ _("I am at least {n} (or have a parent's consent).", n=adult_age or 16) }}</label>
-    <p class="muted small">{{ _("No email or password: your account is made on this device. Once in, keep it: in Settings, download your character's key or set your phone's fingerprint, face or PIN.") }}</p>
+    <p class="muted small">{{ _("No email or password: your account is made on this device. Once in, keep it: in Settings, make your character's key (a link to open on another device) or set your phone's fingerprint, face or PIN.") }}</p>
     <button type="submit">{{ _("Come in") }}</button>
   </form>
 </section>

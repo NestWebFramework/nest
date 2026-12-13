@@ -4,6 +4,8 @@
                  the key
 /cheie           the key's link lands here (the code after # is read by the page, never
                  sent in the address); the code typed or pasted
+/cheie/noua.json a new key for the account page to show (link, QR code, code), then
+                 /cheie/salvata.json once its player kept it
 /nou             a new account, for a site without its own first step (a name)
 /cont            the account: how one comes back, a passkey, a new key, the other devices,
                  one's data downloaded (/cont/date), the account deleted (/cont/sterge)
@@ -66,6 +68,11 @@ def _after(request: Request) -> str:
     return str(_st(request)["after"] or "/")
 
 
+def _in_app(request: Request) -> bool:
+    """A social app's own browser (Facebook, Instagram…): its pages say how to keep the account."""
+    return service.in_app(request.headers.get("user-agent", ""))
+
+
 # --- start, and coming back with the key ------------------------------------------------
 
 
@@ -82,6 +89,7 @@ def start(request: Request):
         error="",
         deleted=request.query_params.get("sters") == "1",
         opens=opens_accounts(request),
+        in_app=_in_app(request),
     )
 
 
@@ -100,7 +108,7 @@ def enter_key(request: Request, cod: str = Form(""), db: Database = bound(Databa
             base=_base(request),
             error=f"wait:{wait // 60 or 1}",
         )
-    user = service.by_key(db, cod.split("#")[-1])  # the code, or the whole link pasted
+    user = service.by_key(db, service.code_in(cod))  # the code, the whole link or the key's file pasted
     if user is None:
         _failed(request)
         return render(
@@ -154,14 +162,19 @@ def starter(request: Request, db: Any, name: str = "") -> dict:
 
 
 def show_key(request: Request, code: str, status: int = 200) -> Response:
-    return render(
+    link = key_link(request, code)
+    page = render(
         request,
         "keys/key.html",
         status_code=status,
         code=code,
-        link=key_link(request, code),
+        link=link,
+        qr=service.qr_svg(link),
         base=_base(request),
+        in_app=_in_app(request),
     )
+    page.headers["Cache-Control"] = "no-store"  # the key, shown once: never kept by a cache
+    return page
 
 
 @router.post("/nou")
@@ -183,6 +196,7 @@ def new_account(request: Request, nume: str = Form(""), db: Database = bound(Dat
             play=str(_st(request)["play"] or "/"),
             error="many",
             opens=True,
+            in_app=_in_app(request),
         )
     page = show_key(request, code)
     for header, value in response.raw_headers:
@@ -211,6 +225,7 @@ def account(request: Request, db: Database = bound(Database)):
         signed_out=request.query_params.get("iesit") == "1",
         is_admin="admin" in user.roles,
         base=_base(request),
+        in_app=_in_app(request),
     )
 
 
@@ -332,15 +347,29 @@ def invited(request: Request, cod: str = Form(""), adult: str = Form(""), db: Da
 
 @router.post("/cheie/noua.json")
 def new_key_json(request: Request, db: Database = bound(Database)):
-    """A new key, for the page to download at once (the old one stops working); being
-    downloaded, it counts as kept. Never for an account with an email (it comes back by its
-    email and password)."""
+    """A new key, for the page to show (its link, a QR code of it for another device's camera,
+    the code; a file to download besides); the old one stops working. It counts as kept only
+    once its player says so (/cheie/salvata.json: "I kept it", or the link copied, sent or
+    downloaded), not by being made. Only for the signed-in owner, behind the form token; never
+    for an account with an email (it comes back by its email and password)."""
     user = current_user(request)
     if user is None or getattr(user, "email", ""):
         raise HTTPException(403)
     code = service.new_key(db, user.id)
+    link = key_link(request, code)
+    return JSONResponse({"code": code, "link": link, "qr": service.qr_svg(link)},
+                        headers={"Cache-Control": "no-store"})
+
+
+@router.post("/cheie/salvata.json")
+def key_saved_json(request: Request, db: Database = bound(Database)):
+    """The key shown is kept (its player said so, or copied, sent or downloaded it): for the
+    page's script, which stays where it is."""
+    user = current_user(request)
+    if user is None:
+        raise HTTPException(403)
     service.mark_saved(db, user.id)
-    return {"code": code, "link": key_link(request, code)}
+    return {"ok": True}
 
 
 @router.post("/cheie/salvata")

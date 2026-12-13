@@ -5,7 +5,8 @@
 <section class="card narrow stack keys-start">
   {% if deleted|default(false) %}<p class="notice" role="status">{{ _("Your account is deleted, with everything of it.") }}</p>{% endif %}
   {% if error == "many" %}<p class="notice danger" role="alert">{{ _("Too many new characters from this network today. Try again tomorrow, or come back with your key.") }}</p>{% endif %}
-  {% if opens|default(true) %}<p><a class="button" href="{{ play }}">{{ _("Start playing") }}</a></p>
+  {% if opens|default(true) %}{% with in_app_say = "start" %}{% include "keys/_in_app.html" %}{% endwith %}
+  <p><a class="button" href="{{ play }}">{{ _("Start playing") }}</a></p>
   <h2>{{ _("I already have a character") }}</h2>{% endif %}
   {% include "keys/_passkeys_open.html" %}
     <p><button type="button" data-passkey-enter hidden>{{ _("Fingerprint, face or the device's PIN") }}</button></p>
@@ -13,7 +14,7 @@
   </div>
   <form method="post" action="{{ base }}/cheie" class="stack" data-key-form>
     {{ csrf_field }}
-    <label for="cod">{{ _("or your character's key") }}</label>
+    <label for="cod">{{ _("or your character's key: paste its link, or type its code") }}</label>
     <input id="cod" name="cod" autocomplete="off" autocapitalize="none" spellcheck="false" required placeholder="abcd-efgh-jkmn-pqrs-tuvw">
     <button type="submit" class="secondary">{{ _("Come back") }}</button>
   </form>

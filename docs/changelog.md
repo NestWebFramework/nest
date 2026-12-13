@@ -11,6 +11,15 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **keys 0.7.0: the key shown, not only downloaded.** *Make a new key* on the account page (a word first when a kept
+  key would stop working) shows the key in a panel: its link to copy (the clipboard, else the field selected) or send
+  oneself (`navigator.share`), a QR code of it (an inline SVG, `segno`, a new dependency) for the other device's camera,
+  the code, and the file as a second way (its link put in the page while clicked, no reload after it). The key counts
+  as kept only once its player says so or has copied, sent or downloaded it (`/cheie/salvata.json`), no longer by
+  being made. A social app's own browser (Facebook, Instagram, Messenger, TikTok…: `service.in_app`) is told on the
+  start and account pages that files do not download there and the account stays in that app. The key's field takes
+  the code, its link, or the whole file pasted.
+
 - **keys 0.6.0: a group's invitation kept and counted.** A group's code is kept (its link is public: shown again), the
   accounts each invitation made are kept (`accounts`, migration `keys_0007`), and an invitation may be deleted (its link
   no longer works; its accounts stay): `keys.invite_delete`.

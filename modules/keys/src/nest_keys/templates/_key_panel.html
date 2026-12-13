@@ -1,0 +1,25 @@
+{# The character's key shown: its link (to copy, or to send oneself), a QR code of it for the
+   other device's camera, the code to type by hand, a file to download besides. Filled here when
+   the key is known (right after an account is made), or by the page's script (keys.js, the
+   game's book) once a new key is made. Never shown to anyone but the signed-in owner. #}
+<div class="keys-panel stack" data-key-panel data-base="{{ base }}" data-csrf="{{ csrf_token }}"{% if not code|default("") %} hidden{% endif %}
+     data-file="{{ _('character-key') }}.txt" data-text="{{ _('Your character\'s key on {site}. Open the link to come back to your character:', site=app.title) }}"
+     data-title="{{ _('Your character\'s key on {site}', site=app.title) }}"
+     data-msg-copied="{{ _('Copied.') }}" data-msg-select="{{ _('Copying did not work here: the link is selected, copy it by hand.') }}"
+     data-msg-saved="{{ _('Downloaded (look in your downloads).') }}"{% if in_app|default(false) %} data-in-app{% endif %}>
+  <h2>{{ _("Your character's key") }}</h2>
+  <p>{{ _("Open this link on the other device (phone, tablet, computer): it takes you straight to your character there.") }}</p>
+  <input class="keys-link" type="text" data-key-url readonly value="{{ link|default('') }}" aria-label="{{ _('The key\'s link') }}" autocomplete="off" spellcheck="false">
+  <p class="row keys-acts">
+    <button type="button" data-key-copy>{{ _("Copy the link") }}</button>
+    <button type="button" class="secondary" data-key-share hidden>{{ _("Send it") }}</button>
+  </p>
+  <p class="small" data-key-said role="status" hidden></p>
+  <p class="muted small">{{ _("Or scan this code with the other device's camera:") }}</p>
+  <div class="keys-qr" data-key-qr role="img" aria-label="{{ _('The key\'s link as a QR code') }}">{{ qr|default('')|safe }}</div>
+  <p class="keys-code">{{ _("The code, to type by hand:") }} <code data-key-code>{{ code|default('') }}</code></p>
+  {% if not in_app|default(false) %}<p><button type="button" class="link" data-key-download>{{ _("Download the file") }}</button></p>{% endif %}
+  <p class="muted small">{{ _("Do not give it to anyone: whoever has it can play your character.") }}</p>
+  {% if kept_form|default(false) %}<form method="post" action="{{ base }}/cheie/salvata">{{ csrf_field }}<button type="submit">{{ _("I kept it") }}</button></form>
+  {% else %}<p><button type="button" data-key-kept>{{ _("I kept it") }}</button></p>{% endif %}
+</div>

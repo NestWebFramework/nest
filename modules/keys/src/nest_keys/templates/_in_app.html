@@ -1,0 +1,9 @@
+{# A social app's own browser (Facebook, Instagram…): files do not download there and the account
+   stays in that app's browser; how to keep it. ``in_app_say`` picks the words: before an account
+   ("start") or on the account's page ("account"). Hidden unless the server saw such a browser; the
+   page's script shows it too when the browser says so itself (a request the server saw otherwise:
+   a service worker's, a proxy's). #}
+<p class="notice keys-in-app" role="note" data-in-app-note{% if not in_app|default(false) %} hidden{% endif %}>
+  {% if in_app_say == "start" %}{{ _("You are in an app's browser (Facebook, Instagram…): a character made here stays only in this app, and files do not download. Better open the game in Chrome or Safari first: the ⋯ menu → “Open in browser”.") }}
+  {% else %}{{ _("You are in an app's browser (Facebook, Instagram…): files do not download here, and your character stays only in this app. Make a key below, copy its link or scan its code with another device; then open the game in Chrome or Safari (the ⋯ menu → “Open in browser”) and come in with the link.") }}{% endif %}
+</p>

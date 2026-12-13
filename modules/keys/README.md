@@ -1,9 +1,9 @@
 <!-- nest:readme -->
 # Keys and devices
 
-Accounts without email or password - kept by a passkey or a downloaded key, on any device.
+Accounts without email or password - kept by a passkey or by its key (a link, a QR code), on any device.
 
-**Version 0.6.0** · module · works with Nest `>=0.4.7,<1` · licence MIT
+**Version 0.7.0** · module · works with Nest `>=0.4.7,<1` · licence MIT
 
 | | |
 |---|---|
@@ -41,6 +41,18 @@ modules:
 
 What each does: the reference page, or the admin panel's Settings.
 <!-- /nest:readme -->
+## The key, shown
+
+The account page's *Make a new key* (after a word that the kept key stops working) asks
+`POST <route>/cheie/noua.json` (the signed-in owner only, behind the form token; the answer
+`no-store`): `{code, link, qr}`, the link with the code after `#` and the same link as an
+inline SVG QR code (`segno`), shown in a panel to copy (the clipboard, else the field
+selected), send oneself (`navigator.share`), scan with another device's camera or download
+as a small file. The key counts as kept (`POST <route>/cheie/salvata.json`) only when its
+player says *I kept it* or has copied, sent or downloaded it. A page embedded elsewhere (a
+game's book, `[data-keys-own]`) drives the same markup (`data-key-panel`) itself. In a social
+app's own browser (`service.in_app`: Facebook, Instagram, Messenger, TikTok…), the start and
+account pages say that files do not download there and the account stays in that app.
 ## The account's own data, and invitations
 
 The account page (`<route>/cont`) downloads what the site keeps of the account as JSON

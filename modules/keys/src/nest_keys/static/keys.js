@@ -1,22 +1,34 @@
 /* keys.js: the keys pages' buttons, with the browser's own APIs (no library).
    - /cheie and /invitatie: the code after # (never sent to the server) fills the form and
      is sent once;
-   - the key page: download the key as a small file, or copy its link;
-   - the account: "Download a key" makes a new one and downloads it at once;
+   - the key shown (data-key-panel: right after an account is made, or a new one made on the
+     account's page): its link copied or sent, a QR code of it, a small file; kept (told to the
+     server) once its player says so or has copied, sent or downloaded it;
+   - the account: "Make a new key" (a word first when a kept one would stop working) shows it;
    - passkeys: sign in (data-passkey-enter) or keep the account with this device
      (data-passkey-register); the box (data-passkeys) carries the module's address, the
      form token and the words to say. */
 (function () {
   // inside a page that drives these buttons itself (the game's book): nothing to do here
   if (document.querySelector("[data-keys-own]")) return;
+  // a social app's own browser (Facebook, Instagram…), as it names itself: its word shown, no file
+  // offered (none downloads there), even when the server saw the page asked otherwise
+  if (/FBAN\/|FBAV\/|FB_IAB|FBIOS|FB4A|Instagram|Messenger|musical_ly|TikTok|BytedanceWebview| Line\/|Snapchat|LinkedInApp|Pinterest\/|Twitter for/.test(navigator.userAgent || "")) {
+    document.querySelectorAll("[data-in-app-note]").forEach(function (n) { n.hidden = false; });
+    document.querySelectorAll("[data-key-download]").forEach(function (b) { b.parentNode.hidden = true; });
+  }
   // the key's form, or an invitation's (/invitatie#code): the same way in
   var form = document.querySelector("[data-key-form], [data-invite-form]");
-  if (form && location.hash.length > 1) {
+  function fromHash() {
+    if (!form || location.hash.length <= 1) return;
     var code = decodeURIComponent(location.hash.slice(1));
     history.replaceState(null, "", location.pathname + location.search);
     form.querySelector("input[name=cod]").value = code;
     form.submit();
   }
+  fromHash();
+  // another link opened in this same tab changes only what follows # (no new page): sent too
+  window.addEventListener("hashchange", fromHash);
 
   var box = document.querySelector("[data-passkeys]");
   var base = box ? box.dataset.base : "";
@@ -37,42 +49,106 @@
     }).then(function (r) { return r.json(); });
   }
   function saveFile(name, text) {
+    // the anchor in the page while it is clicked (some phones ignore a detached one); its
+    // address freed later, never right away (that could cancel the download)
     var a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
     a.download = name;
+    a.rel = "noopener";
+    a.hidden = true;
     document.body.appendChild(a);
     a.click();
-    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 60000);
   }
   function done(button) {
     if (button.textContent.indexOf("✓") < 0) button.textContent += " ✓";
   }
+  // the text copied: the clipboard, else the old way (the field selected, "copy"); false when
+  // neither works (the field stays selected, to copy by hand)
+  function copy(text, field) {
+    function old() {
+      if (!field) return false;
+      field.focus({ preventScroll: true });
+      field.select();
+      field.setSelectionRange(0, text.length);
+      try { return document.execCommand("copy"); } catch (e) { return false; }
+    }
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text).then(function () { return true; }, old);
+    }
+    return Promise.resolve(old());
+  }
 
-  // the key page: the key shown, to download or copy
-  var link = document.querySelector("[data-key-link]");
-  var url = link ? link.getAttribute("href") : "";
-  document.querySelectorAll("[data-key-download]").forEach(function (b) {
-    b.addEventListener("click", function () {
-      var code = (document.querySelector("[data-key-code]") || {}).textContent || "";
-      saveFile(b.dataset.file || "key.txt", b.dataset.text + "\n\n" + url + "\n\n" + code + "\n");
-      done(b);
+  // the key shown (just after an account is made, or a new key made on the account's page):
+  // its link copied, sent, scanned as a QR code, downloaded; kept once its player says so or
+  // has copied, sent or downloaded it
+  var panel = document.querySelector("[data-key-panel]");
+  function keptNow() {
+    if (!panel || panel.dataset.keptSaid) return Promise.resolve();
+    panel.dataset.keptSaid = "1";
+    return fetch(panel.dataset.base + "/cheie/salvata.json", {
+      method: "POST", credentials: "same-origin", headers: { "X-CSRF-Token": panel.dataset.csrf },
+    }).catch(function () { panel.dataset.keptSaid = ""; });
+  }
+  if (panel) {
+    var field = panel.querySelector("[data-key-url]");
+    var said = panel.querySelector("[data-key-said]");
+    var shown = function (text) { said.textContent = text; said.hidden = !text; };
+    var link = function () { return field.value; };
+    var share = panel.querySelector("[data-key-share]");
+    if (share && navigator.share) share.hidden = false;
+    field.addEventListener("focus", function () { field.select(); });
+    panel.querySelector("[data-key-copy]").addEventListener("click", function (e) {
+      var b = e.currentTarget;
+      copy(link(), field).then(function (ok) {
+        shown(ok ? panel.dataset.msgCopied : panel.dataset.msgSelect);
+        if (ok) { done(b); keptNow(); }
+      });
     });
-  });
-  document.querySelectorAll("[data-key-copy]").forEach(function (b) {
-    b.addEventListener("click", function () {
-      if (navigator.clipboard) navigator.clipboard.writeText(url).then(function () { done(b); });
+    if (share) share.addEventListener("click", function () {
+      navigator.share({ title: panel.dataset.title, text: panel.dataset.text, url: link() })
+        .then(function () { done(share); keptNow(); }, function () { /* closed: nothing sent */ });
     });
-  });
-  // the account: a new key, downloaded at once
+    var down = panel.querySelector("[data-key-download]");
+    if (down) down.addEventListener("click", function () {
+      var code = panel.querySelector("[data-key-code]").textContent;
+      saveFile(panel.dataset.file || "key.txt", panel.dataset.text + "\n\n" + link() + "\n\n" + code + "\n");
+      done(down);
+      shown(panel.dataset.msgSaved);
+      keptNow();
+    });
+    var kept = panel.querySelector("[data-key-kept]");
+    if (kept) kept.addEventListener("click", function () {
+      kept.disabled = true;
+      keptNow().then(function () { location.reload(); });
+    });
+  }
+
+  // the account: a new key made (after a word that the kept one stops working), then shown
+  var confirmBox = document.querySelector("[data-key-confirm]");
+  function makeKey(b) {
+    b.disabled = true;
+    if (confirmBox) confirmBox.hidden = true;
+    post("/cheie/noua.json").then(function (k) {
+      if (!k || !k.code) throw new Error("refused"); // refused (signed out, an old page)
+      panel.querySelector("[data-key-url]").value = k.link;
+      panel.querySelector("[data-key-code]").textContent = k.code;
+      panel.querySelector("[data-key-qr]").innerHTML = k.qr || ""; // the server's own SVG
+      panel.dataset.keptSaid = "";
+      panel.hidden = false;
+      b.hidden = true;
+      panel.scrollIntoView({ block: "start", behavior: "smooth" });
+    }).catch(function () { b.disabled = false; tell("refused"); });
+  }
   document.querySelectorAll("[data-key-new]").forEach(function (b) {
     b.addEventListener("click", function () {
-      b.disabled = true;
-      post("/cheie/noua.json").then(function (k) {
-        if (!k || !k.code) throw new Error("refused"); // refused (signed out, an old page): no file
-        saveFile(b.dataset.file || "key.txt", (b.dataset.text || "") + "\n\n" + k.link + "\n\n" + k.code + "\n");
-        location.reload();
-      }).catch(function () { b.disabled = false; tell("refused"); });
+      if (b.hasAttribute("data-kept") && confirmBox) { confirmBox.hidden = false; return; }
+      makeKey(b);
     });
+    if (confirmBox) {
+      confirmBox.querySelector("[data-key-sure]").addEventListener("click", function () { makeKey(b); });
+      confirmBox.querySelector("[data-key-cancel]").addEventListener("click", function () { confirmBox.hidden = true; });
+    }
   });
 
   // passkeys

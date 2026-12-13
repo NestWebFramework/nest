@@ -4,8 +4,10 @@
 # A site's own first step makes the account (a game, as the character is named:
 # keys.starter), signed in on that browser for a year (sliding). The player keeps it with a
 # passkey (fingerprint, face, the device's PIN or password; synced by Apple, Google,
-# Microsoft) or with its key, downloaded as a small file (a link and its code; kept as its
-# SHA-256), and comes back on any device with either. Accounts never kept go after
+# Microsoft) or with its key (a link and its code, kept as its SHA-256), shown on the account's
+# page to copy, send oneself, scan as a QR code or download as a small file, and comes back on
+# any device with either. In a social app's own browser (Facebook, Instagram…) its pages say
+# that files do not download there and the account stays in that app. Accounts never kept go after
 # unprotected_days without play, all after inactive_days; the modules holding their data
 # hear account.forget first. Its owner may download what the site keeps of an account (the
 # modules answering account.export add theirs) and delete it (gone as the purge does it). A
@@ -16,8 +18,8 @@ module:
   id: nest.module.keys
   type: module
   title: Keys and devices
-  version: 0.6.0
-  description: Accounts without email or password - kept by a passkey or a downloaded key, on any device.
+  version: 0.7.0
+  description: Accounts without email or password - kept by a passkey or by its key (a link, a QR code), on any device.
   license: MIT
   created: "2026-11-25"
   category: admin

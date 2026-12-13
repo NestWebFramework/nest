@@ -10,6 +10,7 @@ downloaded, no passkey) go after `unprotected_days` without play, every account 
 from __future__ import annotations
 
 import hashlib
+import re
 import secrets
 from datetime import datetime, timedelta
 from typing import Any
@@ -37,6 +38,36 @@ def clean(code: str) -> str:
     plain = "".join(c for c in (code or "").lower() if c.isalnum())
     plain = plain.replace("0", "o").replace("1", "l")  # a hand that wrote them anyway
     return "-".join(plain[i : i + 4] for i in range(0, len(plain), 4))
+
+
+def code_in(text: str) -> str:
+    """The code in what was pasted: the code itself, the key's link (the code after #), or the
+    whole key file (its words, the link and the code) pasted at once."""
+    plain = (text or "").strip()
+    if "#" in plain:
+        plain = plain.rsplit("#", 1)[-1]
+    found = re.search(r"[a-z0-9]{4}(?:-[a-z0-9]{4}){4}", plain.lower())
+    return found.group(0) if found else plain
+
+
+def qr_svg(link: str) -> str:
+    """The key's link as a QR code (an inline SVG, dark on white), for another device's camera
+    to open. Only ever made for the signed-in owner, in the answer that carries the key."""
+    import segno  # noqa: PLC0415
+
+    return segno.make(link, error="m").svg_inline(scale=5, border=3, dark="#000", light="#fff", svgclass="keys-qr-code")
+
+
+# The in-app browsers of the social apps (where an invitation's link opens): files do not
+# download there, and what the page keeps stays in that app's own browser.
+IN_APP = ("FBAN/", "FBAV/", "FB_IAB", "FBIOS", "FB4A", "Instagram", "Messenger", "musical_ly", "TikTok",
+          "BytedanceWebview", " Line/", "Snapchat", "LinkedInApp", "Pinterest/", "Twitter for")
+
+
+def in_app(user_agent: str) -> bool:
+    """Whether a browser is a social app's own (Facebook, Instagram, Messenger, TikTok…)."""
+    ua = user_agent or ""
+    return any(mark in ua for mark in IN_APP)
 
 
 # --- the account and its key ---------------------------------------------------------

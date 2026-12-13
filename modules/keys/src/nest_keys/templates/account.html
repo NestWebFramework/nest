@@ -5,14 +5,19 @@
 <section class="card stack keys-account">
   <h1>{{ _("Your account") }}</h1>
   {% if signed_out %}<p class="notice" role="status">{{ _("Every other device is signed out.") }}</p>{% endif %}
+  {% if not with_email %}{% with in_app_say = "account" %}{% include "keys/_in_app.html" %}{% endwith %}{% endif %}
   <ul class="keys-status">
     <li>{% if passkeys %}<span class="ok">✓</span> {{ _("Fingerprint, face or PIN: set") }}{% else %}<span class="no">–</span> {{ _("Fingerprint, face or PIN: not yet") }}{% endif %}</li>
-    {% if not with_email %}<li>{% if key_kept %}<span class="ok">✓</span> {{ _("The character's key: downloaded") }}{% else %}<span class="no">–</span> {{ _("The character's key: not downloaded") }}{% endif %}</li>{% endif %}
+    {% if not with_email %}<li>{% if key_kept %}<span class="ok">✓</span> {{ _("The character's key: kept") }}{% else %}<span class="no">–</span> {{ _("The character's key: not kept yet") }}{% endif %}</li>{% endif %}
   </ul>
   {% include "keys/_passkeys_open.html" %}
     <p><button type="button" data-passkey-register hidden>{{ _("Use this device's fingerprint, face or PIN") }}</button></p>
-    {% if not with_email %}<p><button type="button" class="secondary" data-key-new data-file="{{ _('character-key') }}.txt" data-text="{{ _('Your character\'s key on {site}. Open the link to come back to your character:', site=app.title) }}">{{ _("Download a key") }}</button>
-      <span class="muted small">{{ _("(a new one: an older key stops working)") if key_kept else "" }}</span></p>{% endif %}
+    {% if not with_email %}<p><button type="button" class="secondary" data-key-new{% if key_kept %} data-kept{% endif %}>{{ _("Make a new key") }}</button></p>
+    <div class="notice" data-key-confirm hidden role="alertdialog" aria-label="{{ _('Make a new key') }}">
+      <p>{{ _("The key you kept stops working once a new one is made (the devices already signed in stay signed in).") }}</p>
+      <p class="row"><button type="button" data-key-sure>{{ _("Make a new one") }}</button> <button type="button" class="link" data-key-cancel>{{ _("Cancel") }}</button></p>
+    </div>
+    {% include "keys/_key_panel.html" %}{% endif %}
     <p class="notice danger" data-passkey-say hidden role="alert"></p>
   </div>
   {% if with_email and auth and auth.account %}<p class="muted small">{{ _("This account also has an email and a password: they are only for signing in with the email (the site's administration). On this device, the fingerprint, face or PIN is enough.") }}
