@@ -90,11 +90,20 @@ def names_for(request: Request, db: Any, b: Any, ids: list[int]) -> dict[int, An
     account (never their emails); else as the application knows its people."""
     nest = request.app.state.nest
     if (b is None or b.scope is None) and _state(request).get("public_names") == "account":
+        found = users_by_ids(db, ids)
+        unnamed = [uid for uid, u in found.items() if not (u.name or "").strip()]
+        known = known_as(nest, db, unnamed) if unnamed else {}  # no name of its own: as the application knows it
         return {
-            uid: replace(u, name=u.name or f"#{uid}", email="")
-            for uid, u in users_by_ids(db, ids).items()
+            uid: replace(u, name=u.name or _label(known.get(uid)) or f"#{uid}", email="")
+            for uid, u in found.items()
         }
     return known_as(nest, db, ids)
+
+
+def _label(u: Any) -> str:
+    """The application's name for a person, if it has one ("?": none)."""
+    name = (getattr(u, "name", "") or "").strip()
+    return "" if name == "?" else name
 
 
 def topic_url(base: str, t: Any) -> str:

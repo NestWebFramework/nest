@@ -413,3 +413,18 @@ def test_the_admin_panel_edits_a_board_and_deletes_a_topic(tmp_path):
         moderator.post(f"/admin/forum/topics/{topic_id}/delete", headers=csrf(moderator))
         assert forum.topic(db, topic_id) is None
         assert member.get(topic).status_code == 404
+
+
+def test_an_account_with_no_name_shows_as_the_application_knows_it(app):
+    """On a board of the accounts' own names, one with no name of its own shows as the application
+    knows its person (a player's character), not as a number."""
+    db = app.state.nest.bindings.get("nest.db")
+    with TestClient(app):
+        app.state.nest.settings.set("forum.public_names", "account")
+        b = forum.ensure_board(db, "General")
+        nameless = signed_in(app, "ion@example.org")
+        app.state.nest._lookups.setdefault("people.label", []).append(  # noqa: SLF001
+            ("test", lambda uid: "Ion Lupu" if uid == nameless.uid else None))
+        nameless.post(f"/forum/{b.slug}/new", data={"title": "Hi", "body": "first"}, headers=csrf(nameless))
+        page = TestClient(app).get(f"/forum/{b.slug}/").text
+        assert "Ion Lupu" in page and f"#{nameless.uid}" not in page

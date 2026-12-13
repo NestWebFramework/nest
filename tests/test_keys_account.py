@@ -225,3 +225,14 @@ def test_a_group_s_invitation_makes_an_account_for_each_till_its_places_are_take
     four = invite(nest, "tester", uses=5).split("#")[1]
     blocked = post(browser(game), "/intrare/invitatie", cod=four, adult="1")
     assert blocked.status_code == 429 and "Prea multe conturi noi" in blocked.text
+
+
+def test_a_group_s_invitation_names_no_account_after_itself(game):  # noqa: F811
+    """A group's invitation's name is its label (where it was posted), never its accounts' names;
+    an invitation made for one person still names that person's account."""
+    from nest_keys import service
+
+    group = service.new_invite(game.db, "tester", 3, "Facebook 2", allowed=["tester"], uses=5)
+    one = service.new_invite(game.db, "tester", 3, "Maria", allowed=["tester"])
+    assert service.use_invite(game.db, group, allowed=["tester"]).name == ""
+    assert service.use_invite(game.db, one, allowed=["tester"]).name == "Maria"

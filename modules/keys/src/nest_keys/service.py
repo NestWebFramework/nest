@@ -396,7 +396,8 @@ def use_invite(db: Any, code: str, *, allowed: list[str]) -> CurrentUser:
             raise InviteError("expired")
         if invite.role not in allowed:
             raise InviteError("role")
-        role, name = invite.role, invite.name
+        role = invite.role
+        name = invite.name if int(invite.uses or 1) <= 1 else ""  # a group's name is its label, never its accounts'
         # a use taken before the account is made, and only while one is left: two at once never pass its count
         taken = s.execute(update(Invite).where(Invite.id == invite.id, Invite.used < Invite.uses)
                           .values(used=Invite.used + 1, used_at=now))
