@@ -33,6 +33,24 @@ def setup(host: ModuleHost) -> None:
 
     host.answer("admin.waiting", waiting_count)  # the panel shows how many are new
 
+    def add_report(item: dict) -> int | None:
+        """issues.add: a report filed by another module for one of its members (a writing reported
+        on a game's porch): kept like one sent from the form, by the site's limits (IssueError
+        when refused). ``item``: kind, body, page, user_id, user_name, context."""
+        from nest_issues.web import _int  # noqa: PLC0415
+
+        settings = host.settings
+        return service.add(
+            db, kind=str(item.get("kind") or "other"), body=str(item.get("body") or ""),
+            context=dict(item.get("context") or {}), page=str(item.get("page") or ""),
+            user_id=item.get("user_id"), user_name=str(item.get("user_name") or ""), address=str(item.get("address") or ""),
+            allowed_kinds=[k for k, _ in service.kinds(settings.get("kinds"))],
+            max_length=_int(settings, "max_length", 4000), max_links=_int(settings, "max_links", 5),
+            per_hour=_int(settings, "per_hour", 6),
+        )
+
+    host.answer("issues.add", add_report)  # (another module's report: the porch's)
+
     def attention(_key: object = None) -> list[dict]:
         """For the keeper (agent.attention): new reports, and errors seen in the last day."""
         n, oldest = service.waiting(db)
