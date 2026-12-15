@@ -145,3 +145,24 @@ def test_no_admin_page_answers_a_role_that_does_not_hold_it(site):
             allowed = bool(roles & page.roles())
             if not allowed:
                 assert status(site, path) != 200, f"{email} reached {path}"
+
+
+def test_what_waits_shows_on_the_home_to_whoever_may_open_its_page(site):
+    """A reported message waits for the moderators: a tile on their panel's home, linked to its page."""
+    from nest_auth.models import User  # noqa: PLC0415
+    from nest_messages import service as messages  # noqa: PLC0415
+    from sqlalchemy import select  # noqa: PLC0415
+
+    with site.db.session() as s:
+        ids = {e: s.scalar(select(User.id).where(User.email == e)) for e in ("nobody@example.ro", "ed@example.ro")}
+    messages.start(site.db, ids["nobody@example.ro"], [ids["ed@example.ro"]], "Bună", "vorbe urâte")
+    from nest_messages.models import Message  # noqa: PLC0415
+
+    with site.db.session() as s:
+        mid = s.scalar(select(Message.id).order_by(Message.id.desc()))
+    assert messages.report(site.db, mid, ids["ed@example.ro"], "urât")
+    sign_in(site, "mod@example.ro")
+    home = site.get("/admin/").text
+    assert "/admin/messages/" in home and "tile" in home
+    sign_in(site, "ed@example.ro")  # an editor does not judge messages: no tile
+    assert 'href="/admin/messages/"' not in site.get("/admin/").text

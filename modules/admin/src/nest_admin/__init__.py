@@ -211,12 +211,21 @@ def home(request: Request, user: CurrentUser = Depends(require_user)):
             waiting.update({k: int(v) for k, v in answer.items() if v})
     from nest_admin.dashboard import panels  # noqa: PLC0415
 
+    pages = visible_pages(request, user)
+    found = panels(request, user)
+    by_module = {p.module: p for p in pages}
+    tiles = [{"value": n, "label": by_module[m].title, "href": by_module[m].base + "/", "warn": True}
+             for m, n in sorted(waiting.items()) if m in by_module and n]
+    if tiles:  # what waits for someone, a tile a module (those whose pages this user opens)
+        from nest.i18n import translator  # noqa: PLC0415
+
+        found.insert(0, {"title": translator(request)("Waiting for someone"), "order": 0, "tiles": tiles})
     return render(
         request,
         "admin/home.html",
-        pages=visible_pages(request, user),
+        pages=pages,
         waiting=waiting,
-        panels=panels(request, user),
+        panels=found,
     )
 
 
