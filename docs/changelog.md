@@ -9,7 +9,23 @@ Nest's version is nest-core's (written once, in `packages/nest-core/pyproject.to
 a version of its own, in its `module.yml` and its README; the reference pages show them.
 This documentation is for **Nest %NEST_VERSION%**.
 
-## Unreleased
+## 0.5.0
+
+- **What waits, on the panel's home (admin 0.6.0).** A tile a module with something waiting (reported messages, chat
+  reports, new issues, contact messages: `admin.waiting`), linked to its page, shown to whoever may open that page.
+
+- **Live dashboards (admin 0.6.0).** A dashboard panel may follow a topic (`live_topic`); its tiles marked `live` take
+  the topic's `tiles` events (`{key: value}`) as they come (`live.js`, one event stream a topic, Nest's
+  `/_nest/events`, paused while the tab is hidden); a tile may carry a short curve (`spark`). A panel may be shown to a
+  permission's holders (`permission`) instead of a role.
+
+- **The panel's own frame is a dashboard (admin 0.6.0).** On a desktop a rail at the left (the brand, a module's
+  switcher (`admin.switcher`: a keeper's games, a game's worlds), the menu, the site's link, the language, who is
+  signed in) and a bar above the work (where one is, from the menu; a bell with what waits, `admin.waiting`); below
+  64rem the rail is a sheet the Menu button opens; on a phone a bar of the main sections at the bottom (the first
+  groups, "More" for the rest). No script. Pieces for any admin page: `.tiles`/`.tile` (a figure, its label, a
+  warning), `.cards`, `.state-dot`, `.danger-zone`, `.cards-on-phone` tables, `.badge-count`; a dashboard panel may
+  give `tiles` and a `chart` (markup).
 
 - **Permissions and a matrix (nest-core 0.5.0, auth 0.11.0, admin 0.6.0).** A module declares what may be done in
   its `module.yml` (`permissions: name: {label, level: read|write|danger, roles: [...]}`); a route asks for one
@@ -26,6 +42,9 @@ This documentation is for **Nest %NEST_VERSION%**.
   - `user.covers(roles)`: whether a user holds every role of an account (none acts on an account holding a role it
     does not hold itself).
   - A hand-off may give, by default, `keeper, admin, gamemaster, moderator, editor, viewer` (`handoff_roles`).
+  - **Roles in a part only:** a role held in a scope (`auth_grant`: "game:voievodate", "world:alfa"), given and taken
+    on an account's page among the scopes the application offers (`auth.scopes`); `user.can_in(scopes, perm)`,
+    `require_in(perm, scopes_of)`, `require_somewhere(perm)` (a list showing its user's part only).
 - **The community modules' permissions** (forum 0.4.0 `forum.moderate`, chat 0.3.0 `chat.moderate`, comments 0.2.0
   `comments.moderate`, messages 0.7.0 `messages.judge`, rating 0.2.0 `ratings.manage`, issues 0.4.0 `issues.answer`,
   contact 0.4.0 `contact.manage`, content 0.3.0 `content.edit`), their defaults the roles that held them before; the
