@@ -253,3 +253,48 @@ details.danger-zone > summary { cursor: pointer; color: var(--danger, #b42318); 
 .tile.live-changed .tile-value { color: var(--accent); transition: color .9s; }
 @media (prefers-reduced-motion: reduce) { .tile.live-changed .tile-value { transition: none; } }
 @media (max-width: 48rem) { .tile .tile-value { font-size: clamp(1.05rem, 5vw, 1.45rem); } }
+
+/* --- line charts (nest_admin.charts.line, charts.js) -------------------------------------------
+   The series' colours in a fixed order, validated for colour blindness on the panel's surfaces
+   (light #ffffff, dark #1e1d1b: every check passes; in light four sit under 3:1, so each series is
+   named at its end and the table view carries every value). Text wears the text inks. */
+.line-chart { --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600;
+  --series-5: #ee7fac; --series-6: #008a17; --series-7: #6a4ce2; --series-8: #ec4647;
+  position: relative; margin: .5rem 0 1rem; }
+@media (prefers-color-scheme: dark) {
+  .line-chart { --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+    --series-5: #e24d8b; --series-6: #0aac23; --series-7: #9887ef; --series-8: #eb6263; }
+}
+.line-chart > svg { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; }
+.line-chart > svg:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: 2px; border-radius: 4px; }
+.line-chart .grid { stroke: var(--border); stroke-width: 1; }
+.line-chart .axis { fill: var(--muted); font-size: calc(12px / var(--chart-k, 1)); font-variant-numeric: tabular-nums; }
+.line-chart .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.line-chart .mark { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
+.line-chart .dot { stroke: var(--surface); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.line-chart .cross { stroke: var(--muted); stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
+.line-chart .end { fill: var(--text); font-size: calc(12px / var(--chart-k, 1)); font-weight: 600; font-variant-numeric: tabular-nums; }
+.line-chart .end-name { fill: var(--muted); font-weight: 400; }
+.line-chart .series-1 { stroke: var(--series-1); } .line-chart .dot.series-1 { fill: var(--series-1); }
+.line-chart .series-2 { stroke: var(--series-2); } .line-chart .dot.series-2 { fill: var(--series-2); }
+.line-chart .series-3 { stroke: var(--series-3); } .line-chart .dot.series-3 { fill: var(--series-3); }
+.line-chart .series-4 { stroke: var(--series-4); } .line-chart .dot.series-4 { fill: var(--series-4); }
+.line-chart .series-5 { stroke: var(--series-5); } .line-chart .dot.series-5 { fill: var(--series-5); }
+.line-chart .series-6 { stroke: var(--series-6); } .line-chart .dot.series-6 { fill: var(--series-6); }
+.line-chart .series-7 { stroke: var(--series-7); } .line-chart .dot.series-7 { fill: var(--series-7); }
+.line-chart .series-8 { stroke: var(--series-8); } .line-chart .dot.series-8 { fill: var(--series-8); }
+.line-chart .key { width: 16px; height: 4px; flex: none; }
+.line-chart .key line { stroke-width: 2.5; stroke-linecap: round; }
+.chart-legend { display: flex; flex-wrap: wrap; gap: .25rem 1rem; list-style: none; padding: 0; margin: .35rem 0 0; font-size: .85rem; color: var(--muted); }
+.chart-legend li { display: inline-flex; align-items: center; gap: .4rem; }
+.chart-tip { position: absolute; z-index: 5; min-width: 9rem; max-width: 18rem; padding: .45rem .6rem; border: 1px solid var(--border);
+  border-radius: var(--radius, 6px); background: var(--surface); color: var(--text); box-shadow: 0 4px 16px rgb(0 0 0 / .12);
+  font-size: .82rem; pointer-events: none; }
+.chart-tip .tip-when { color: var(--muted); margin-bottom: .2rem; }
+.chart-tip .tip-row { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: .45rem; }
+.chart-tip .tip-row strong { font-variant-numeric: tabular-nums; }
+.chart-tip .tip-row span { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chart-table { margin-top: .35rem; font-size: .85rem; }
+.chart-table summary { cursor: pointer; color: var(--muted); }
+.chart-table table td, .chart-table table th { font-variant-numeric: tabular-nums; }
+@media (max-width: 48rem) { .line-chart .end-name { display: none; } }

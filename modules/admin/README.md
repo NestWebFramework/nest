@@ -3,7 +3,7 @@
 
 One admin shell gathering the admin pages of every module an application includes.
 
-**Version 0.6.0** · module · works with Nest `>=0.4.3,<1` · licence MIT
+**Version 0.7.0** · module · works with Nest `>=0.4.3,<1` · licence MIT
 
 | | |
 |---|---|

@@ -30,7 +30,7 @@ module:
   id: nest.module.keeper
   type: module
   title: Keeper
-  version: 0.10.0
+  version: 0.11.0
   description: The deployed sites Nest watches through their agents, and Nest's applications, their plans and packages.
   license: MIT
   created: "2026-11-14"
@@ -87,6 +87,9 @@ admin:
   role: admin
   description: The deployed sites it watches (uptime, versions, events, actions), and every application Nest knows.
   permission: servers.view
+  pages:
+    - {path: /servers, title: Servers, permission: servers.view}
+    - {path: /, title: Sites, permission: servers.view}
 
 # what may be done here; the matrix (Accounts → Permissions) says which role holds what
 permissions:

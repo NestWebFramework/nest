@@ -681,3 +681,23 @@ def test_a_release_is_pulled_ahead_and_a_world_given_its_memory_and_mirrors(help
     assert "nest-site resources alfa MEMORY=3g NEST_ENGINE_MIRRORS=2" in wait(base, token, job["id"])["output"]
     assert post(f"{base}/v1/sites/alfa/resources", token, {"env": {"PATH": "/tmp"}})[0] == 400
     assert post(f"{base}/v1/sites/alfa/resources", token, {"memory": "lots"})[0] == 400
+
+
+def test_a_worlds_mail_is_set_in_its_environment_and_never_said_back(helper, tmp_path):
+    """The keeper gives a world its game's mail (its SMTP account, its sender, its contact address):
+    nest-site mail writes them and restarts it; a line break or a shell's quote is refused; the
+    job's record never gives its arguments back (the account's password)."""
+    nh, base, token, _state = helper
+    etc = tmp_path / "etc"
+    (etc / "alfa.conf").write_text("KIND=world\nPULL=miraur/nest-sites\nTAG=voievodate-0.80.0\nPORT=8601\nRUN=docker\n")
+    (etc / "host.conf").write_text(f"TOKEN_SHA256={nh.kept(token)}\nBIND=127.0.0.1\nPORT=0\nALLOW=mail\n")
+    nh.Handler.config = nh.Config(str(etc))
+    body = {"smtp_url": "smtp://9a1b2c%40smtp-brevo.com:p%40ss@smtp-relay.brevo.com:587",
+            "mail_from": "Voievodate <admin@voievodate.ro>", "contact": "admin@voievodate.ro"}
+    code, job = post(f"{base}/v1/sites/alfa/mail", token, body)
+    assert code == 202
+    done = wait(base, token, job["id"])
+    assert "args" not in done and "nest-site mail alfa NEST_SMTP_URL=smtp://" in done["output"]  # (the fake echoes them)
+    assert post(f"{base}/v1/sites/alfa/mail", token, {**body, "mail_from": "x\nNEST_EVIL=1"})[0] == 400
+    assert post(f"{base}/v1/sites/alfa/mail", token, {**body, "smtp_url": "smtp://a'$(id)@h"})[0] == 400
+    assert post(f"{base}/v1/sites/alfa/mail", token, {**body, "contact": "not an address"})[0] == 400

@@ -121,7 +121,7 @@ NEST_SITE = os.environ.get("NEST_SITE", "/usr/local/bin/nest-site")
 ACTIONS = (
     "restart", "start", "stop", "backup", "upgrade", "rollback", "retag",
     "restore", "clone", "account", "retire", "create", "issues-token", "setting", "resources", "pull",
-    "download", "self-update", "address", "game-env",
+    "download", "self-update", "address", "game-env", "mail",
 )
 # what replaces a site's data, makes an account, ends a site or makes one, or replaces nest-host
 # and nest-site themselves: only when ALLOW names it
@@ -139,6 +139,8 @@ HOSTNAME = re.compile(r"^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-
 SITE_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 SETTING_KEY = re.compile(r"^[a-z][a-z0-9_-]*\.[a-z][a-z0-9_]*$")  # a module's setting: saga.chapter
 SETTING_VALUE = re.compile(r"^[A-Za-z0-9._:-]{0,100}$")
+MAIL_URL = re.compile(r"^smtps?://[^\s'\"`$\\]{3,400}$")  # a sending account (its login and password percent-encoded)
+MAIL_FROM = re.compile(r"^[^\r\n'\"`$\\]{0,150}$")  # "Name <address>"
 RUN_ENV = re.compile(r"^(NEST_ENGINE_MIRRORS|NEST_WORKERS|NEST_THREADS|SAGA_[A-Z0-9_]+)$")  # how a site runs
 MEMORY = re.compile(r"^[0-9]{1,5}[mg]$")
 ARCHIVE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,100}-\d{8}-\d{6}\.tar\.gz$")
@@ -437,8 +439,8 @@ class Jobs:
 
     def get(self, job_id: str) -> dict | None:
         with self.lock:
-            job = self.items.get(job_id)
-            return dict(job) if job else None
+            job = self.items.get(job_id)  # its arguments never leave (a world's mail account, its keys)
+            return {k: v for k, v in job.items() if k != "args"} if job else None
 
     def of(self, site: str, limit: int = 10) -> list[dict]:
         with self.lock:
@@ -447,7 +449,7 @@ class Jobs:
                 for i in reversed(self.order)
                 if i in self.items and self.items[i]["site"] == site
             ]
-            return [{k: v for k, v in j.items() if k != "output"} for j in found[:limit]]
+            return [{k: v for k, v in j.items() if k not in ("output", "args")} for j in found[:limit]]
 
 
 def magic_packet(mac: str, broadcast: str, port: int = 9) -> None:
@@ -858,6 +860,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
             extra += [f"{k}={v}" for k, v in env.items()]
             if not extra:
                 return self.reply(400, {"error": "what? memory, env"})
+        elif action == "mail":  # its mail: the sending account, the sender, its contact address (then restarted)
+            data = self.body()
+            smtp, sender, contact = data.get("smtp_url", ""), data.get("mail_from", ""), data.get("contact", "")
+            if not all(isinstance(x, str) for x in (smtp, sender, contact)):
+                return self.reply(400, {"error": "smtp_url, mail_from, contact: text"})
+            if smtp and not MAIL_URL.match(smtp):
+                return self.reply(400, {"error": "smtp_url: smtp://user:password@host:587 or smtps://…:465"})
+            if sender and not MAIL_FROM.match(sender):
+                return self.reply(400, {"error": "mail_from: Name <address@example.org>"})
+            if contact and not EMAIL.match(contact):
+                return self.reply(400, {"error": "contact: an address"})
+            extra = [f"NEST_SMTP_URL={smtp}", f"NEST_MAIL_FROM={sender}", f"CONTACT={contact}"]
         elif action == "setting":
             pairs = self.body().get("settings")
             if not isinstance(pairs, dict) or not pairs or len(pairs) > 20:

@@ -188,6 +188,9 @@ class AdminPage:
     pages: tuple[dict[str, str], ...] = ()
     # the permission its pages ask for (admin: permission:), beside the role: who holds it may enter
     permission: str = ""
+    # its module's settings shown as a tab on its pages (admin: settings_tab: false: only in the
+    # panel's Settings, where a module whose pages are about something else keeps them)
+    settings_tab: bool = True
 
     def roles(self) -> set[str]:
         """The roles that may enter at all: its own and its pages' (each route may ask for more)."""
@@ -898,6 +901,7 @@ class ModuleHost:
                 for x in (spec.get("pages") or []) if isinstance(x, dict) and x.get("title")
             ),
             permission=str(spec.get("permission") or ""),
+            settings_tab=bool(spec.get("settings_tab", True)),
         )
         self._nest.admin_pages.append(page)
         return page
@@ -1275,6 +1279,9 @@ def _create_app(
     elif nest.admin_root is not None:
         regroup = {m: title for title, modules in nest.admin_menu for m in modules}
         for page in sorted(nest.admin_pages, key=lambda p: (p.order, p.module)):
+            moved = regroup.get(page.module)
+            if moved is not None:  # its pages move with it (those in its own group)
+                page.pages = tuple({**x, "group": moved} if x.get("group") in ("", page.group) else x for x in page.pages)
             page.group = regroup.get(page.module, page.group)
             page.base = f"{nest.admin_root}/{page.module}"
             guard = [Depends(nest.admin_guard(page))] if nest.admin_guard is not None else []

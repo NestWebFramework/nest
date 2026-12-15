@@ -414,6 +414,31 @@ case $CMD in
     done
     "$0" restart "$SITE"
     ;;
+  mail)
+    # nest-site mail SITE NEST_SMTP_URL=... NEST_MAIL_FROM=... CONTACT=...: how it sends mail (its
+    # account, its sender) and where its contact forms go, in its environment file; then restarted.
+    # An empty value takes its line away.
+    [[ $# -gt 0 ]] || die "mail: NEST_SMTP_URL=smtp://… NEST_MAIL_FROM='Name <a@b>' CONTACT=a@b"
+    touch "$ENVF"
+    app_name=$(docker run --rm --entrypoint cat "nest-$SITE:current" /src/release.json 2>/dev/null \
+      | python3 -c 'import json,sys; print(json.load(sys.stdin).get("application",""))') || app_name=""
+    app_key=$(echo "$app_name" | tr -c 'A-Za-z0-9\n' '_' | tr 'a-z' 'A-Z')
+    for pair in "$@"; do
+      name=${pair%%=*} value=${pair#*=}
+      case $name in
+        NEST_SMTP_URL|NEST_MAIL_FROM) ;;
+        CONTACT) [[ -n $app_key ]] || die "mail: cannot tell the application of nest-$SITE:current"; name="NEST_${app_key}__CONTACT__FORWARD_TO" ;;
+        *) die "mail: NEST_SMTP_URL, NEST_MAIL_FROM or CONTACT, not $name" ;;
+      esac
+      [[ $value != *$'\n'* ]] || die "mail: one line each"
+      grep -v "^${name}=" "$ENVF" >"$ENVF.new" || true
+      [[ -n $value ]] && printf '%s=%s\n' "$name" "$value" >>"$ENVF.new"
+      chmod --reference="$ENVF" "$ENVF.new" 2>/dev/null || chmod 600 "$ENVF.new"
+      mv "$ENVF.new" "$ENVF"
+      if [[ $name == NEST_SMTP_URL ]]; then say "$name: ${value:+set}"; else say "$name: ${value:-(none)}"; fi
+    done
+    "$0" restart "$SITE"
+    ;;
   setting)
     # nest-site setting SITE MODULE.KEY=VALUE [...]: the site's own settings set in its
     # environment file (NEST_<APP>__MODULE__KEY: they win over its workspace's), then restarted

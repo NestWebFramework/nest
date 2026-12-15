@@ -9,6 +9,21 @@ Nest's version is nest-core's (written once, in `packages/nest-core/pyproject.to
 a version of its own, in its `module.yml` and its README; the reference pages show them.
 This documentation is for **Nest %NEST_VERSION%**.
 
+## 0.5.1
+
+- **Line charts with hover (admin 0.7.0).** `nest_admin.charts.line`: a few series on one axis as SVG (2px lines, a
+  hairline grid, round ticks), the series' colours in a fixed order validated for colour blindness in light and dark,
+  a legend for two series or more, each named at its end when four or fewer, the events as dashed lines, a table view
+  of every value; `charts.js`: a crosshair snapping to the nearest point, one tooltip with every series' value there,
+  the arrow keys on a focused chart; the words keep their size however wide it is drawn.
+- **A module's own menu (admin 0.7.0).** `admin.menu`: groups a module gives the menu as they are now (a keeper's
+  games, each its link); a page may keep its module's settings off its tabs (`admin: settings_tab: false`); a module
+  moved to another group by the application takes its pages with it (nest-core 0.5.1).
+- **keeper 0.11.0:** its menu: Servers and Sites.
+- **nest-host: a world's mail** (`POST /v1/sites/<site>/mail`: its SMTP account, its sender, its contact address,
+  written in its environment by `nest-site mail`, then restarted); a job's record never gives its arguments back
+  (a world's keys, its mail account). Servers take it by their scripts' update.
+
 ## 0.5.0
 
 - **What waits, on the panel's home (admin 0.6.0).** A tile a module with something waiting (reported messages, chat

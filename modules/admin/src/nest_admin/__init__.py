@@ -105,6 +105,13 @@ def menu(request: Request, user: Any) -> list[dict[str, Any]]:
                 },
             )
         )
+    try:  # a module's own groups (a keeper's games, each its link), as it says them now
+        for answer in nest.gather("admin.menu", request):
+            for g in answer or []:
+                for link in g.get("links", []):
+                    links.append((g["group"], {"own": False, **link}))
+    except Exception:  # noqa: BLE001 - a module's menu failing leaves the rest
+        pass
     ordered = [group for group, _m in nest.admin_menu]
     out: list[dict[str, Any]] = []
     groups: dict[str, dict[str, Any]] = {}
@@ -143,7 +150,7 @@ def tabs(request: Request, user: Any) -> list[dict[str, Any]]:
         on_page, on_settings = path.startswith(p.base), path == f"{root}/settings/{p.module}"
         role = roles.get(p.module)
         may = user.has("admin") or (role and user.has(role))
-        if (on_page or on_settings) and p.module in owners and may:
+        if (on_page or on_settings) and p.module in owners and may and getattr(p, "settings_tab", True):
             return [
                 {"href": p.base + "/", "title": p.title, "module": p.module, "here": on_page},
                 {"href": f"{root}/settings/{p.module}", "title": "Settings", "here": on_settings},
