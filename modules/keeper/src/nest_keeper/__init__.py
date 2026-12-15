@@ -20,7 +20,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
-from nest_auth import CurrentUser, require_role
+from nest_auth import CurrentUser, require
 from nest_db import Database
 
 from nest import ModuleHost, admin_url, bound, render
@@ -35,7 +35,7 @@ __all__ = ["applications", "probed"]
 
 admin = APIRouter()
 router = APIRouter()
-keeper = require_role("admin")
+keeper = require("servers.manage")  # kept for modules that import it: the servers' changes
 PROBE_SECONDS = 0.3
 
 
@@ -132,7 +132,7 @@ def _folders(request: Request) -> list[Path]:
 
 
 @admin.get("/apps")
-async def index(request: Request, user: CurrentUser = Depends(keeper)):
+async def index(request: Request, user: CurrentUser = Depends(require("servers.view"))):
     apps = await probed(await asyncio.to_thread(applications, _folders(request)))
     return render(
         request,
@@ -145,7 +145,7 @@ async def index(request: Request, user: CurrentUser = Depends(keeper)):
 
 
 @admin.get("/packages")
-def packages(request: Request, user: CurrentUser = Depends(keeper)):
+def packages(request: Request, user: CurrentUser = Depends(require("servers.view"))):
     catalog = Catalog.discover()
     by_type: dict[str, list[Entry]] = {}
     for entry in catalog:
@@ -160,7 +160,7 @@ def packages(request: Request, user: CurrentUser = Depends(keeper)):
 
 
 @admin.get("/app/{name}")
-async def detail(request: Request, name: str, user: CurrentUser = Depends(keeper)):
+async def detail(request: Request, name: str, user: CurrentUser = Depends(require("servers.view"))):
     apps = {a.name: a for a in await asyncio.to_thread(applications, _folders(request))}
     if name not in apps:
         raise HTTPException(404)
@@ -237,7 +237,7 @@ def _packages_page(
 
 @admin.get("/app/{name}/packages")
 async def app_packages(
-    request: Request, name: str, q: str | None = None, user: CurrentUser = Depends(keeper)
+    request: Request, name: str, q: str | None = None, user: CurrentUser = Depends(require("servers.view"))
 ):
     app = await asyncio.to_thread(_app_or_404, request, name)
     return await asyncio.to_thread(lambda: _packages_page(request, app, q=q))
@@ -245,7 +245,7 @@ async def app_packages(
 
 @admin.post("/app/{name}/packages/{package}/{action}")
 async def app_package_change(
-    request: Request, name: str, package: str, action: str, user: CurrentUser = Depends(keeper)
+    request: Request, name: str, package: str, action: str, user: CurrentUser = Depends(require("servers.manage"))
 ):
     """Install a package of this server's registry into the application, or remove it:
     its pyproject.toml and module.yml, then uv sync (nest.packages)."""
@@ -271,7 +271,7 @@ async def app_package_change(
 
 @admin.get("/tokens")
 def token_list(
-    request: Request, user: CurrentUser = Depends(keeper), db: Database = bound(Database)
+    request: Request, user: CurrentUser = Depends(require("servers.view")), db: Database = bound(Database)
 ):
     return render(
         request,
@@ -288,7 +288,7 @@ def token_create(
     request: Request,
     name: str = Form(""),
     scope: str = Form("read"),
-    user: CurrentUser = Depends(keeper),
+    user: CurrentUser = Depends(require("servers.manage")),
     db: Database = bound(Database),
 ):
     try:
@@ -318,7 +318,7 @@ def token_create(
 def token_revoke(
     request: Request,
     token_id: int,
-    user: CurrentUser = Depends(keeper),
+    user: CurrentUser = Depends(require("servers.manage")),
     db: Database = bound(Database),
 ):
     if not tokens.revoke(db, token_id):

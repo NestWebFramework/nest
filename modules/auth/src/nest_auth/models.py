@@ -66,3 +66,35 @@ class Handoff(Base):
 
     nonce: Mapped[str] = mapped_column(String(64), primary_key=True)
     at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class RolePermission(Base):
+    """The matrix's word over a module's default: a role holds a permission (granted) or not.
+    Without a row, the permission's ``roles:`` in its module.yml decide."""
+
+    __tablename__ = "auth_role_permission"
+
+    role: Mapped[str] = mapped_column(String(60), primary_key=True)
+    permission: Mapped[str] = mapped_column(String(120), primary_key=True)
+    granted: Mapped[bool] = mapped_column(Boolean, default=True)
+    changed_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    changed_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class AuditEntry(Base):
+    """What someone did that changed something: who, when, what, to what, why, before and after."""
+
+    __tablename__ = "auth_audit"
+    __table_args__ = (Index("ix_auth_audit_target", "target"), Index("ix_auth_audit_at", "at"))
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    who: Mapped[str] = mapped_column(String(254), default="")  # the account's label then
+    action: Mapped[str] = mapped_column(String(120))  # the permission or a name: "players.orders"
+    target: Mapped[str] = mapped_column(String(200), default="")  # "character:12", "world:alfa", "role:moderator"
+    scope: Mapped[str] = mapped_column(String(120), default="")  # "", "game:voievodate", "world:alfa"
+    level: Mapped[str] = mapped_column(String(12), default="write")  # read, write, danger
+    reason: Mapped[str] = mapped_column(String(500), default="")
+    before: Mapped[str] = mapped_column(String(2000), default="")
+    after: Mapped[str] = mapped_column(String(2000), default="")

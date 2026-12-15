@@ -38,9 +38,12 @@ from nest_auth.sessions import (
 from nest_auth import handoff, sessions  # noqa: E402
 from nest_auth.throttle import make_throttle
 from nest_auth.users import admin
+from nest_auth.permissions import Matrix, record
 from nest_auth.web import (
     AuthMiddleware,
     current_user,
+    guard_page,
+    require,
     require_role,
     require_user,
     router,
@@ -69,6 +72,8 @@ __all__ = [
     "find_user",
     "known_as",
     "hash_password",
+    "record",
+    "require",
     "require_role",
     "require_user",
     "users_by_ids",
@@ -168,3 +173,8 @@ def setup(host: ModuleHost) -> None:
     if host.route is not None:  # sign-in pages; pulled in only as a dependency, it has none
         host.mount(router)
     host.admin(admin)  # accounts and roles, in the admin panel
+    # what may be done (the modules' permissions: declared) and who holds what (the matrix); every
+    # admin page guarded by its role or permission, so one that forgot its own guard is not open
+    host.state["matrix"] = Matrix(declared=host.permissions, implies=sessions.IMPLIES,
+                                  grants=sessions.parse_implies(str(settings.get("grants") or "")))
+    host.guard_admin(guard_page)

@@ -270,7 +270,7 @@ def edit(db: Any, post_id: int, body: str) -> Post:
 def may_edit(p: Post, user: Any, minutes: int) -> bool:
     if user is None:
         return False
-    if user.has("moderator"):
+    if user.can("forum.moderate"):
         return True
     return p.author_id == user.id and utcnow() - p.created_at < timedelta(minutes=minutes)
 

@@ -15,7 +15,7 @@ module:
   id: nest.module.auth
   type: module
   title: Accounts
-  version: 0.10.1
+  version: 0.11.0
   description: >
     Accounts with roles, sign-in and sign-out, server-side sessions on the
     bound database, and the dependencies other modules protect routes with.
@@ -25,13 +25,13 @@ module:
   fits: [any]
 
 # the nest-core versions it works with (a registry refuses a package without)
-nest: ">=0.2,<1"
+nest: ">=0.5,<1"
 
 main: nest_auth
 
 provides:
   import: nest_auth
-  exports: [handoff, CurrentUser, current_user, require_user, require_role, hash_password, verify_password, find_user, find_person, known_as, users_by_ids, active_user, create_keyless, sign_in, session_token, token_id, close_session, close_all_sessions, close_session_id, close_other_sessions, sessions_of, SessionInfo, keyless_accounts, remove_account, make_throttle]
+  exports: [handoff, CurrentUser, current_user, require_user, require_role, require, record, hash_password, verify_password, find_user, find_person, known_as, users_by_ids, active_user, create_keyless, sign_in, session_token, token_id, close_session, close_all_sessions, close_session_id, close_other_sessions, sessions_of, SessionInfo, keyless_accounts, remove_account, make_throttle]
 
 requires:
   interfaces: [nest.db]
@@ -99,6 +99,12 @@ settings:
     type: str
     default: ""
     description: "A role and the roles it includes, separated by semicolons: \"keeper: gamemaster moderator editor\". An administrator has every role."
+  grants:
+    label: Permissions a role holds here
+    restart: true
+    type: str
+    default: ""
+    description: "This site's defaults beyond the modules' own: a role and the permissions it holds, separated by semicolons: \"moderator: issues.answer; gamemaster: issues.answer\". The matrix (Accounts → Permissions) may still change any of them."
   handoff_key:
     label: Hand-off key
     type: str
@@ -107,8 +113,8 @@ settings:
   handoff_roles:
     label: Roles a hand-off may give
     type: str
-    default: "keeper,admin"
-    description: The roles an account signed in by a hand-off may receive (separated by commas); the others it holds are kept.
+    default: "keeper,admin,gamemaster,moderator,editor,viewer"
+    description: The roles an account signed in by a hand-off may receive (separated by commas); each hand-off sets these as the keeper says (a role taken away there is taken away here), the others it holds are kept.
 
 locales:
   - {locale: ro, file: locales/ro.json}
@@ -124,3 +130,14 @@ admin:
   order: 90
   role: admin
   description: Who has an account, their roles, and whether it is active.
+  pages:
+    - {path: /, title: Accounts}
+    - {path: /matrix, title: Permissions, permission: auth.matrix}
+    - {path: /audit, title: Audit log, permission: audit.view}
+
+# what may be done here; the modules of an application add theirs (module.yml permissions:), and
+# the matrix (Accounts → Permissions) says which role holds which, over these defaults
+permissions:
+  auth.accounts: {label: "Accounts: their roles, active or not, signed out", level: danger, roles: []}
+  auth.matrix: {label: "The permission matrix: which role holds what", level: danger, roles: []}
+  audit.view: {label: "The audit log: who changed what", level: read, roles: []}

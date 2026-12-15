@@ -241,5 +241,6 @@
  ],
  "“{name}” is deleted; its entries stay, without it.": "“{name}” is deleted; its entries stay, without it.",
  "“{title}” is back from the trash.": "“{title}” is back from the trash.",
- "“{title}” is in the trash; it can be brought back from there.": "“{title}” is in the trash; it can be brought back from there."
+ "“{title}” is in the trash; it can be brought back from there.": "“{title}” is in the trash; it can be brought back from there.",
+ "Pages, menus, taxonomies and media: write, publish, delete": "Pages, menus, taxonomies and media: write, publish, delete"
 }

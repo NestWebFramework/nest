@@ -11,7 +11,8 @@ from nest_auth import CurrentUser
 from nest_db import Database
 
 from nest import admin_url, bound, render
-from nest_keeper import admin, groups, keeper, sites
+from nest_auth import require
+from nest_keeper import admin, groups, sites
 
 
 def _base(request: Request) -> str:
@@ -24,7 +25,7 @@ def _back(request: Request, said: str = "", to: str = "/groups") -> RedirectResp
 
 
 @admin.get("/groups")
-def group_list(request: Request, user: CurrentUser = Depends(keeper), db: Database = bound(Database)):
+def group_list(request: Request, user: CurrentUser = Depends(require("servers.view")), db: Database = bound(Database)):
     found = groups.tree(db)
     every = sites.listing(db, "")
     count = {g.id: sum(1 for s in every if s.group_id == g.id) for g in found}
@@ -40,7 +41,7 @@ def group_list(request: Request, user: CurrentUser = Depends(keeper), db: Databa
 
 
 @admin.post("/groups/new")
-def group_new(request: Request, name: str = Form(""), parent_id: str = Form(""), user: CurrentUser = Depends(keeper),
+def group_new(request: Request, name: str = Form(""), parent_id: str = Form(""), user: CurrentUser = Depends(require("servers.manage")),
               db: Database = bound(Database)):
     try:
         groups.add(db, name, parent_id or None)
@@ -51,7 +52,7 @@ def group_new(request: Request, name: str = Form(""), parent_id: str = Form(""),
 
 @admin.post("/groups/{group_id:int}/edit")
 def group_edit(request: Request, group_id: int, name: str = Form(""), parent_id: str = Form(""),
-               position: str = Form("0"), user: CurrentUser = Depends(keeper), db: Database = bound(Database)):
+               position: str = Form("0"), user: CurrentUser = Depends(require("servers.manage")), db: Database = bound(Database)):
     try:
         groups.edit(db, group_id, name=name, parent_id=parent_id or None, position=position)
     except sites.SiteError as e:
@@ -60,19 +61,19 @@ def group_edit(request: Request, group_id: int, name: str = Form(""), parent_id:
 
 
 @admin.post("/groups/{group_id:int}/delete")
-def group_delete(request: Request, group_id: int, user: CurrentUser = Depends(keeper), db: Database = bound(Database)):
+def group_delete(request: Request, group_id: int, user: CurrentUser = Depends(require("servers.manage")), db: Database = bound(Database)):
     groups.remove(db, group_id)
     return _back(request)
 
 
 @admin.post("/groups/{group_id:int}/fold")
-def group_fold(request: Request, group_id: int, user: CurrentUser = Depends(keeper), db: Database = bound(Database)):
+def group_fold(request: Request, group_id: int, user: CurrentUser = Depends(require("servers.manage")), db: Database = bound(Database)):
     groups.fold(db, group_id)
     return RedirectResponse(f"{_base(request)}/#g{group_id}", status_code=303)
 
 
 @admin.post("/groups/import")
-def group_import(request: Request, text: str = Form(""), user: CurrentUser = Depends(keeper),
+def group_import(request: Request, text: str = Form(""), user: CurrentUser = Depends(require("servers.manage")),
                  db: Database = bound(Database)):
     try:
         got = groups.import_text(db, text)

@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
-from nest_auth import CurrentUser, require_role
+from nest_auth import CurrentUser, require
 from nest_db import Database
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
@@ -19,7 +19,7 @@ from nest_contact.service import ContactError
 
 router = APIRouter()
 admin = APIRouter()  # the admin panel mounts it at <admin route>/contact
-reader = require_role("admin")
+reader = require("contact.manage")
 
 
 def _state(request: Request) -> dict[str, Any]:

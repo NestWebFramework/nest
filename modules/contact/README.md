@@ -3,7 +3,7 @@
 
 A contact form whose messages are kept for the site's admins, with spam defences and no captcha service.
 
-**Version 0.3.0** · module · works with Nest `>=0.4,<1` · licence MIT
+**Version 0.4.0** · module · works with Nest `>=0.4,<1` · licence MIT
 
 | | |
 |---|---|

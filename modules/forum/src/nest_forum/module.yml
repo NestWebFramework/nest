@@ -15,7 +15,7 @@ module:
   id: nest.module.forum
   type: module
   title: Forum
-  version: 0.3.4
+  version: 0.4.0
   description: Boards, topics and posts with moderation, editing, and replies that arrive live.
   license: MIT
   created: "2026-11-13"
@@ -37,7 +37,7 @@ requires:
 
 deps:
   db: ">=0.2,<1"
-  auth: ">=0.3,<1"
+  auth: ">=0.11,<1"
   htmx: ">=0.1,<1"
 
 db:
@@ -76,3 +76,7 @@ offers:
   menu: {title: "Forum", path: "/"}
   blocks:
     - {name: latest, title: "Latest forum topics", template: forum/block_latest.html, description: "The topics with the newest replies.", settings: {count: "How many (5 by default)"}}
+
+# what may be done here (the matrix, Accounts → Permissions, says which role holds it)
+permissions:
+  forum.moderate: {label: "Moderate the forum: boards, topics, posts (pin, lock, hide, archive, delete)", level: write, roles: [moderator]}

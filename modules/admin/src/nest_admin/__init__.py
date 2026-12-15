@@ -22,11 +22,11 @@ router = APIRouter()
 
 
 def visible_pages(request: Request, user: Any) -> list[AdminPage]:
-    """The admin pages the user's roles open, in their order."""
+    """The admin pages the user's roles or permissions open, in their order."""
     if user is None:
         return []
-    pages = request.app.state.nest.admin_pages
-    return sorted((p for p in pages if user.has(p.role)), key=lambda p: (p.order, p.title))
+    nest = request.app.state.nest
+    return sorted((p for p in nest.admin_pages if p.opens_to(user, nest.permissions)), key=lambda p: (p.order, p.title))
 
 
 SITE = "site"  # the panel's own pages' group (settings, modules, languages, themes)
@@ -86,7 +86,7 @@ def menu(request: Request, user: Any) -> list[dict[str, Any]]:
             from nest.i18n import translator  # noqa: PLC0415
 
             say = translator(request).scoped(p.module)[0]
-            mine = [s for s in p.pages if user.has(s["role"])]
+            mine = [s for s in p.pages if p.page_opens_to(user, s)]
             inside = [s for s in mine if s["path"] != "/" and path.startswith(p.base + s["path"])]
             current = max(inside, key=lambda s: len(s["path"]))["path"] if inside else ("/" if here else None)
             for s in mine:

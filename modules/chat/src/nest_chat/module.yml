@@ -13,7 +13,7 @@ module:
   id: nest.module.chat
   type: module
   title: Chat
-  version: 0.2.0
+  version: 0.3.0
   description: Live chat rooms and talks between two, with their history and moderation.
   license: MIT
   created: "2026-12-01"
@@ -35,7 +35,7 @@ requires:
 
 deps:
   db: ">=0.2,<1"
-  auth: ">=0.3,<1"
+  auth: ">=0.11,<1"
 
 db:
   migrations: migrations
@@ -69,3 +69,7 @@ admin:
   order: 25
   role: moderator
   description: Reported messages, to hide or keep; the members muted for a while.
+
+# what may be done here (the matrix, Accounts → Permissions, says which role holds it)
+permissions:
+  chat.moderate: {label: "Moderate the chat: reported messages hidden or kept, writers muted", level: write, roles: [moderator]}

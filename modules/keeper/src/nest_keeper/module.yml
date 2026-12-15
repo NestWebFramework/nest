@@ -30,7 +30,7 @@ module:
   id: nest.module.keeper
   type: module
   title: Keeper
-  version: 0.9.2
+  version: 0.10.0
   description: The deployed sites Nest watches through their agents, and Nest's applications, their plans and packages.
   license: MIT
   created: "2026-11-14"
@@ -52,7 +52,7 @@ requires:
 
 deps:
   db: ">=0.2,<1"
-  auth: ">=0.2,<1"
+  auth: ">=0.11,<1"
   admin: ">=0.1,<1"
 
 admin_styles: [keeper.css]  # the sites' dashboard
@@ -86,6 +86,12 @@ admin:
   order: 1
   role: admin
   description: The deployed sites it watches (uptime, versions, events, actions), and every application Nest knows.
+  permission: servers.view
+
+# what may be done here; the matrix (Accounts → Permissions) says which role holds what
+permissions:
+  servers.view: {label: "The servers and sites: their state, events, versions, jobs, logs", level: read, roles: []}
+  servers.manage: {label: "The servers and sites changed: added, edited, deleted, restarted, upgraded, restored; tokens, packages", level: danger, roles: []}
 
 locales:
   - {locale: ro, file: locales/ro.json}

@@ -14,7 +14,7 @@ module:
   id: nest.module.content
   type: module
   title: Content
-  version: 0.2.8
+  version: 0.3.0
   description: >
     Pages, posts and any declared content type with custom fields; categories
     and tags; menus; media in nest.storage; revisions; search; a WordPress
@@ -41,7 +41,7 @@ deps:
   search: ">=0.1,<1"
   storage: ">=0.1,<1"
   media: ">=0.1,<1"
-  auth: ">=0.2,<1"
+  auth: ">=0.11,<1"
 
 db:
   migrations: migrations
@@ -151,3 +151,7 @@ offers:
     - {code: "[youtube id=\"…\"]", description: "A YouTube video, played only when asked (no tracking before)."}
   blocks:
     - {name: latest, title: "Newest articles", template: content/block_latest.html, description: "The newest articles, as a list.", settings: {count: "How many (5 by default)", category: "Of one category only (its slug), or all"}}
+
+# what may be done here (the matrix, Accounts → Permissions, says which role holds it)
+permissions:
+  content.edit: {label: "Pages, menus, taxonomies and media: write, publish, delete", level: write, roles: [editor]}

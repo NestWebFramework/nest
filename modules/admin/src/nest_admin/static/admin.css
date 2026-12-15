@@ -145,3 +145,20 @@
 .dashboard-table { width: 100%; table-layout: fixed; font-size: .9rem; margin: 0; }
 .dashboard-table th, .dashboard-table td { overflow-wrap: anywhere; white-space: normal; }
 @media (max-width: 52rem) { .dashboard { grid-template-columns: minmax(0, 1fr); } }
+
+/* the permission matrix (Accounts → Permissions) and the audit log */
+.matrix table { border-collapse: collapse; }
+.matrix th[scope="row"] { position: sticky; left: 0; background: var(--bg, Canvas); text-align: left; font-weight: normal; min-width: 16rem; }
+.matrix td { text-align: center; }
+.matrix tr.group th { text-align: left; padding-top: 1rem; font-weight: 600; }
+.matrix .cell { display: inline-flex; align-items: center; gap: .15rem; }
+.matrix .default, .matrix .through { font-size: .75em; opacity: .6; }
+.level { display: inline-block; font-size: .7em; padding: 0 .35em; border-radius: .3em; border: 1px solid currentColor; opacity: .8; text-transform: uppercase; letter-spacing: .03em; }
+.level-danger.level, tr.level-danger td:first-child { color: #b42318; }
+.level-read.level { opacity: .5; }
+@media (max-width: 48rem) {
+  .cards-on-phone table, .cards-on-phone tbody, .cards-on-phone tr, .cards-on-phone td { display: block; width: 100%; }
+  .cards-on-phone thead { display: none; }
+  .cards-on-phone tr { border: 1px solid color-mix(in srgb, currentColor 15%, transparent); border-radius: .5rem; padding: .5rem; margin-bottom: .5rem; }
+  .cards-on-phone td[data-label]::before { content: attr(data-label) " · "; opacity: .6; }
+}

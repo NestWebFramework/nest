@@ -1,6 +1,6 @@
 [project]
 name = "nest-comments"
-version = "0.1.4"
+version = "0.2.0"
 description = "Comments on anything: threads, moderation, spam defences, WordPress imports."
 requires-python = ">=3.12"
 license = "MIT"

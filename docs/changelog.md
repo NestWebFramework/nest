@@ -11,6 +11,31 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **Permissions and a matrix (nest-core 0.5.0, auth 0.11.0, admin 0.6.0).** A module declares what may be done in
+  its `module.yml` (`permissions: name: {label, level: read|write|danger, roles: [...]}`); a route asks for one
+  (`Depends(require("players.orders"))`), a template too (`user.can(...)`). Which role holds what is the matrix's word
+  over the modules' defaults (Accounts → Permissions: a table of every permission against every role, a tick changed
+  from its default kept in `auth_role_permission`); a site adds its own defaults with auth's `grants` setting
+  (`"moderator: issues.answer"`). Every worker reads the matrix again within 30 seconds of a change.
+  - **Every admin page guarded at its mount:** the panel now mounts each module's pages behind its roles (its own and
+    its pages') or any permission its module declares, so a page that forgot its own guard is no longer open to anyone
+    (as the reported messages and the ratings were). An admin page may name its `permission:` (and each of its
+    `pages:` theirs); the menu shows what a user's roles or permissions open.
+  - **The audit log** (`auth_audit`, Accounts → Audit log): who changed what, to what, before and after, why, where
+    (`nest_auth.record(...)`); a change of an account's roles or of the matrix is kept there.
+  - `user.covers(roles)`: whether a user holds every role of an account (none acts on an account holding a role it
+    does not hold itself).
+  - A hand-off may give, by default, `keeper, admin, gamemaster, moderator, editor, viewer` (`handoff_roles`).
+- **The community modules' permissions** (forum 0.4.0 `forum.moderate`, chat 0.3.0 `chat.moderate`, comments 0.2.0
+  `comments.moderate`, messages 0.7.0 `messages.judge`, rating 0.2.0 `ratings.manage`, issues 0.4.0 `issues.answer`,
+  contact 0.4.0 `contact.manage`, content 0.3.0 `content.edit`), their defaults the roles that held them before; the
+  keeper 0.10.0: `servers.view` (its pages) and `servers.manage` (every change). Tests: `test_permissions.py`.
+
+- **messages 0.6.2, rating 0.1.4: their admin pages guarded.** The admin panel guards nothing by itself (a module's
+  pages guard themselves), and these two did not: anyone, signed in or not, could read the reported messages and hide
+  or keep them (`/admin/messages/`), and close, reset or forget ratings (`/admin/rating/`). The reported messages are
+  now the moderators', the ratings the administrators' (rating now depends on auth). Test: `test_admin_guards.py`.
+
 - **keys 0.7.0: the key shown, not only downloaded.** *Make a new key* on the account page (a word first when a kept
   key would stop working) shows the key in a panel: its link to copy (the clipboard, else the field selected) or send
   oneself (`navigator.share`), a QR code of it (an inline SVG, `segno`, a new dependency) for the other device's camera,

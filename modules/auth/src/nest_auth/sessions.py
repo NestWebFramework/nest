@@ -49,10 +49,21 @@ class CurrentUser:
     email: str
     name: str
     roles: frozenset[str]
+    # the permissions its roles hold, worked out per request from the matrix (nest_auth.permissions)
+    perms: frozenset[str] = frozenset()
 
     @property
     def label(self) -> str:
         return self.name or self.email
+
+    def covers(self, roles: Any) -> bool:
+        """Whether it holds every one of ``roles`` (an account's): none acts on an account
+        holding a role it does not hold itself (kick, suspend, orders); the administrators may."""
+        return "admin" in self.roles or ("admin" not in roles and all(self.has(r) for r in roles))
+
+    def can(self, *permissions: str) -> bool:
+        """Whether it holds one of ``permissions`` (the administrators hold every one)."""
+        return "admin" in self.roles or any(p in self.perms for p in permissions)
 
     def has(self, *roles: str) -> bool:
         if "admin" in self.roles:

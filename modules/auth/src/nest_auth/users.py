@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from nest_db import Database
@@ -15,10 +17,11 @@ from nest_auth.sessions import (
     list_accounts,
     update_account,
 )
-from nest_auth.web import require_role
+from nest_auth.permissions import entries, record
+from nest_auth.web import require
 
 admin = APIRouter()
-administrator = require_role("admin")
+administrator = require("auth.accounts")
 PER_PAGE = 50
 
 
@@ -36,6 +39,9 @@ def known_roles(request: Request) -> list[str]:
             out.add(str(role))
     for head, rest in sessions.IMPLIES.items():
         out |= {head, *rest}
+    matrix = nest.module_state.get("auth", {}).get("matrix")
+    if matrix is not None:  # and those the modules' permissions name
+        out |= set(matrix.roles())
     return ["admin"] + sorted(out - {"admin"})
 
 
@@ -86,10 +92,16 @@ def save(
     user: CurrentUser = Depends(administrator),
     db: Database = bound(Database),
 ):
+    was = account(db, user_id)
     try:
         update_account(
             db, user_id, roles=[*role, *roles.replace(" ", ",").split(",")], active=bool(active), by=user.id
         )
+        now = account(db, user_id)
+        if was is not None and now is not None and (sorted(was.roles) != sorted(now.roles) or was.active != now.active):
+            record(db, user, "auth.accounts", f"account:{user_id}", level="danger",
+                   before=f"{','.join(sorted(was.roles))}{'' if was.active else ' (inactive)'}",
+                   after=f"{','.join(sorted(now.roles))}{'' if now.active else ' (inactive)'}")
     except AccountError as e:
         acct = account(db, user_id)
         if acct is None:
@@ -119,3 +131,72 @@ def sign_out(
         raise HTTPException(404)
     close_all_sessions(db, user_id)
     return RedirectResponse(admin_url(request, "auth", f"{user_id}?signed_out=1"), status_code=303)
+
+
+# --- the permission matrix and the audit log -------------------------------------------------
+
+
+def _matrix(request: Request) -> Any:
+    return request.app.state.nest.module_state["auth"]["matrix"]
+
+
+@admin.get("/matrix")
+def matrix_page(
+    request: Request,
+    user: CurrentUser = Depends(require("auth.matrix")),
+    db: Database = bound(Database),
+):
+    """Every permission the modules declare, by module, against every role: who holds what."""
+    m = _matrix(request)
+    m.load(db)
+    roles = [r for r in known_roles(request) if r != "admin"]
+    by_module: dict[str, list[dict[str, Any]]] = {}
+    tr = translator(request)
+    for name, spec in sorted(m.declared.items(), key=lambda kv: (kv[1].get("module", ""), kv[0])):
+        say = tr.scoped(spec.get("module", ""))[0]  # its label in its own module's words
+        by_module.setdefault(spec.get("module", ""), []).append(
+            {**spec, "label": say(spec.get("label", name)), "cells": [{"role": r, "on": m.granted(r, name), "default": m.default(r, name),
+                                "through": sorted(x for x in m.expand({r}) - {r} if m.granted(x, name))} for r in roles]}
+        )
+    return render(request, "auth/matrix.html", roles=roles, modules=by_module, base=admin_url(request, "auth"),
+                  implies={k: sorted(v) for k, v in m.implies.items()})
+
+
+@admin.post("/matrix")
+async def matrix_save(
+    request: Request,
+    user: CurrentUser = Depends(require("auth.matrix")),
+    db: Database = bound(Database),
+):
+    """The cells ticked: ``cell`` = "role|permission" for each one held; the form lists every
+    role and permission it showed (``shown``), so an unticked box takes a permission away."""
+    form = await request.form()
+    m = _matrix(request)
+    m.load(db)
+    on = {str(x) for x in form.getlist("cell")}
+    changed = 0
+    for cell in {str(x) for x in form.getlist("shown")}:
+        role, _, name = cell.partition("|")
+        want = cell in on
+        if m.granted(role, name) != want and m.set(db, role, name, want, user.id):
+            changed += 1
+            record(db, user, "auth.matrix", f"role:{role}", level="danger",
+                   before=f"{name}: {'yes' if not want else 'no'}", after=f"{name}: {'yes' if want else 'no'}")
+    _ = translator(request)
+    toast(request, _("{n} changed.", n=changed) if changed else _("Nothing changed."))
+    return RedirectResponse(admin_url(request, "auth", "matrix"), status_code=303)
+
+
+@admin.get("/audit")
+def audit_page(
+    request: Request,
+    target: str = "",
+    action: str = "",
+    scope: str = "",
+    before: int = 0,
+    user: CurrentUser = Depends(require("audit.view")),
+    db: Database = bound(Database),
+):
+    rows = entries(db, target=target.strip(), action=action.strip(), scope=scope.strip(), before_id=before, limit=100)
+    return render(request, "auth/audit.html", fragment="rows", rows=rows, target=target, action=action, scope=scope,
+                  base=admin_url(request, "auth"), more=rows[-1].id if len(rows) == 100 else 0)

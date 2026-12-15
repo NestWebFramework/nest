@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 from markupsafe import Markup
-from nest_auth import CurrentUser, current_user, require_role
+from nest_auth import CurrentUser, current_user, require
 from nest_db import Database
 from sqlalchemy import func, select
 from starlette.concurrency import run_in_threadpool
@@ -22,7 +22,7 @@ from nest_comments.service import CommentError
 
 router = APIRouter()
 admin = APIRouter()  # moderation: the admin panel mounts it at <admin route>/comments
-moderator = require_role("moderator")
+moderator = require("comments.moderate")
 
 
 def _state(request: Request) -> dict[str, Any]:
@@ -59,7 +59,7 @@ def thread_html(
 
 def _status_for(state: dict[str, Any], user: CurrentUser | None) -> str:
     mode = state["moderation"]
-    if user is not None and user.has("moderator"):
+    if user is not None and user.can("comments.moderate"):
         return "approved"
     if mode == "all" or (mode == "guests" and user is None):
         return "pending"

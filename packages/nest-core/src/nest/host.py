@@ -186,6 +186,54 @@ class AdminPage:
     # its pages as links of the menu, each its own (admin: pages: [{path, title, group, role}]):
     # a module of many pages shows them in the menu, not as a row of buttons on its first page
     pages: tuple[dict[str, str], ...] = ()
+    # the permission its pages ask for (admin: permission:), beside the role: who holds it may enter
+    permission: str = ""
+
+    def roles(self) -> set[str]:
+        """The roles that may enter at all: its own and its pages' (each route may ask for more)."""
+        return {self.role} | {p.get("role") or self.role for p in self.pages}
+
+    def opens_to(self, user: Any, declared: Mapping[str, Mapping[str, Any]] | None = None) -> bool:
+        """Whether ``user`` may enter its pages: by a role they name, its permission, or any
+        permission its module declares (``declared``: the application's permissions)."""
+        if user is None:
+            return False
+        if user.has(*self.roles()):
+            return True
+        can = getattr(user, "can", None)
+        if can is None:
+            return False
+        if self.permission and can(self.permission):
+            return True
+        return any(spec.get("module") == self.module and can(name) for name, spec in (declared or {}).items())
+
+    def page_opens_to(self, user: Any, page: Mapping[str, str]) -> bool:
+        """One of its pages (admin: pages:): by its role, or its permission."""
+        can = getattr(user, "can", None)
+        return user.has(page.get("role") or self.role) or bool(page.get("permission") and can and can(page["permission"]))
+
+
+LEVELS = ("read", "write", "danger")
+
+
+def declare_permissions(nest: Any, module: str, raw: Any) -> None:
+    """A module's permissions (module.yml ``permissions:``): ``name: {label, level, roles}`` or
+    ``name: "label"`` (a write, the administrators'). The first to declare a name keeps it."""
+    if not isinstance(raw, dict):
+        return
+    for name, spec in raw.items():
+        spec = spec if isinstance(spec, dict) else {"label": str(spec or "")}
+        level = str(spec.get("level") or "write")
+        roles = spec.get("roles") or []
+        roles = roles.replace(",", " ").split() if isinstance(roles, str) else [str(r) for r in roles]
+        nest.permissions.setdefault(str(name), {
+            "name": str(name),
+            "label": str(spec.get("label") or name),
+            "level": level if level in LEVELS else "write",
+            "module": module,
+            "roles": tuple(r for r in roles if r),
+            "description": str(spec.get("description") or ""),
+        })
 
 
 class Nest:
@@ -230,6 +278,12 @@ class Nest:
         self.app: FastAPI | None = None
         self._context: list[Callable[[Request], Mapping[str, Any]]] = []
         self.admin_pages: list[AdminPage] = []  # what modules give the admin panel
+        # what may be done, as the modules declare it (module.yml permissions:): name → its label,
+        # level (read, write, danger), module and the roles that hold it unless the matrix says else
+        self.permissions: dict[str, dict[str, Any]] = {}
+        # the auth module's guard of an admin page (a dependency maker): every admin router is
+        # mounted with it, so a page that forgot its own guard is not open to anyone
+        self.admin_guard: Callable[[AdminPage], Any] | None = None
         self.admin_root: str | None = None  # where the admin panel is (the admin module's route)
         self._fallbacks: list[tuple[int, int, str, Callable[[Request], Any]]] = []
         self._lookups: dict[str, list[tuple[str, Callable[[Any], Any]]]] = {}
@@ -807,6 +861,20 @@ class ModuleHost:
         assert self._nest.app is not None
         self._nest.app.include_router(router, dependencies=[Depends(csrf_protect)])
 
+    @property
+    def permissions(self) -> dict[str, dict[str, Any]]:
+        """Every module's declared permissions (module.yml ``permissions:``), by name."""
+        return self._nest.permissions
+
+    @property
+    def admin_pages(self) -> list[AdminPage]:
+        """The admin panel's pages, every module's."""
+        return self._nest.admin_pages
+
+    def guard_admin(self, maker: Callable[[AdminPage], Any]) -> None:
+        """Guard every admin page with ``maker(page)`` (a dependency): the auth module's, once."""
+        self._nest.admin_guard = maker
+
     def admin(self, router: APIRouter) -> AdminPage:
         """Give the admin panel this module's pages (its manifest's admin: says title, order, role).
 
@@ -825,9 +893,11 @@ class ModuleHost:
             group=str(spec.get("group", "")),
             pages=tuple(
                 {"path": "/" + str(x.get("path") or "").strip("/"), "title": str(x.get("title") or ""),
-                 "group": str(x.get("group") or spec.get("group") or ""), "role": str(x.get("role") or spec.get("role") or "admin")}
+                 "group": str(x.get("group") or spec.get("group") or ""), "role": str(x.get("role") or spec.get("role") or "admin"),
+                 "permission": str(x.get("permission") or "")}
                 for x in (spec.get("pages") or []) if isinstance(x, dict) and x.get("title")
             ),
+            permission=str(spec.get("permission") or ""),
         )
         self._nest.admin_pages.append(page)
         return page
@@ -1178,6 +1248,7 @@ def _create_app(
             if entry.type == "theme" and application is not None:
                 config = application.theme_settings.get(unit.name)  # what the app sets for it
             nest.settings.declare(unit.name, entry.manifest.settings, config)
+            declare_permissions(nest, unit.name, entry.manifest.raw.get("permissions"))
             try:
                 _setup(nest, unit)
             except _OptionalFailed:
@@ -1206,7 +1277,8 @@ def _create_app(
         for page in sorted(nest.admin_pages, key=lambda p: (p.order, p.module)):
             page.group = regroup.get(page.module, page.group)
             page.base = f"{nest.admin_root}/{page.module}"
-            app.include_router(page.router, prefix=page.base, dependencies=[Depends(csrf_protect)])
+            guard = [Depends(nest.admin_guard(page))] if nest.admin_guard is not None else []
+            app.include_router(page.router, prefix=page.base, dependencies=[*guard, Depends(csrf_protect)])
 
     for cls, options in nest._middleware:
         app.add_middleware(cls, **options)

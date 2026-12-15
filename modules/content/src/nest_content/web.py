@@ -19,7 +19,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from markupsafe import Markup
-from nest_auth import CurrentUser, require_role
+from nest_auth import CurrentUser, require
 from nest_db import Database
 from nest_media import media_base, responsive_images
 from nest_search import Search
@@ -34,7 +34,7 @@ from nest_content.service import ContentError, EntryData
 
 router = APIRouter()
 admin = APIRouter()  # the editor: the admin panel mounts it at <admin route>/content
-editor = require_role("editor")
+editor = require("content.edit")
 
 
 def _state(request: Request) -> dict[str, Any]:

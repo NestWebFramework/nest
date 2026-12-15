@@ -13,7 +13,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
-from nest_auth import CurrentUser, require_role
+from nest_auth import CurrentUser, require
 from nest_db import Database
 from sqlalchemy import func, select
 
@@ -23,7 +23,7 @@ from nest_content import service, translated
 from nest_content.models import Entry, Menu, MenuItem, Term
 
 menus = APIRouter()
-editor = require_role("editor")
+editor = require("content.edit")
 
 
 def _here(request: Request) -> str:

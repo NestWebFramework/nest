@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import random
 import time
+from dataclasses import replace
 from http.cookies import SimpleCookie
 from typing import Any
 from urllib.parse import quote
@@ -54,6 +55,8 @@ class AuthMiddleware:
                 user = sessions.from_vouch(scope["nest.vouched"])
             elif not scope["path"].startswith(SKIP_PREFIXES):
                 user = await self.who(scope)
+            if user is not None:
+                user = with_permissions(scope["app"], user)
             scope.setdefault("state", {})["user"] = user
         await self.app(scope, receive, send)
 
@@ -109,6 +112,47 @@ def require_user(request: Request) -> CurrentUser:
     if user is None:
         raise _sign_in_redirect(request)
     return user
+
+
+def with_permissions(app: Any, user: CurrentUser) -> CurrentUser:
+    """The user with the permissions its roles hold (the app's matrix, read again when old)."""
+    nest = getattr(getattr(app, "state", None), "nest", None)
+    auth = nest.module_state.get("auth") if nest is not None else None
+    matrix = auth.get("matrix") if auth else None
+    if matrix is None:
+        return user
+    matrix.fresh(nest.bindings.get("nest.db"))
+    return replace(user, perms=matrix.holds(user.roles))
+
+
+def require(*permissions: str) -> Any:
+    """A dependency: a signed-in user holding one of ``permissions`` (the matrix's word)."""
+
+    def check(user: CurrentUser = Depends(require_user)) -> CurrentUser:
+        if not user.can(*permissions):
+            raise HTTPException(403, "not allowed")
+        return user
+
+    return check
+
+
+def guard_page(page: Any) -> Any:
+    """The admin panel's guard of a module's pages: a signed-in user with one of the roles it and
+    its pages name, or holding its permission or any its module declares (each route may ask
+    for more)."""
+    roles = tuple(sorted(page.roles())) if hasattr(page, "roles") else (getattr(page, "role", "admin"),)
+    permission = getattr(page, "permission", "") or ""
+    module = getattr(page, "module", "")
+
+    def check(request: Request, user: CurrentUser = Depends(require_user)) -> CurrentUser:
+        if user.has(*roles) or (permission and user.can(permission)):
+            return user
+        declared = request.app.state.nest.permissions  # or any permission its module declares
+        if any(spec.get("module") == module for name, spec in declared.items() if name in user.perms):
+            return user
+        raise HTTPException(403, "not allowed")
+
+    return check
 
 
 def require_role(*roles: str) -> Any:

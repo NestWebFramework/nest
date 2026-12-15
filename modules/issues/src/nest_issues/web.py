@@ -8,7 +8,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
-from nest_auth import CurrentUser, require_role, require_user
+from nest_auth import CurrentUser, require, require_user
 from nest_db import Database
 from starlette.concurrency import run_in_threadpool
 
@@ -21,7 +21,7 @@ from nest_issues.service import IssueError
 router = APIRouter()
 keeper = APIRouter()  # the keeper's API, at <route>/_keeper/v1, to a bearer token
 admin = APIRouter()  # the admin panel mounts it at <admin route>/issues
-reader = require_role("admin")
+reader = require("issues.answer")
 
 
 def _state(request: Request) -> dict[str, Any]:

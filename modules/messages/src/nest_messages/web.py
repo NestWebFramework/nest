@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
-from nest_auth import CurrentUser, find_person, known_as, require_role, require_user
+from nest_auth import CurrentUser, find_person, known_as, require, require_user
 from nest_db import Database
 from starlette.concurrency import run_in_threadpool
 
@@ -18,7 +18,7 @@ from nest_messages.service import MessageError
 router = APIRouter()
 # the admin panel mounts it at <admin route>/messages: reported messages, for the moderators only
 # (the panel guards nothing by itself: a page without its own guard was open to anyone)
-admin = APIRouter(dependencies=[Depends(require_role("moderator"))])
+admin = APIRouter(dependencies=[Depends(require("messages.judge"))])
 
 
 def _state(request: Request) -> dict[str, Any]:

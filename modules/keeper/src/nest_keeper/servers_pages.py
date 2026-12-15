@@ -21,7 +21,8 @@ from starlette.concurrency import run_in_threadpool
 
 from nest import admin_url, bound, render
 from nest.host import module_state
-from nest_keeper import admin, host, keeper, sites
+from nest_auth import require
+from nest_keeper import admin, host, sites
 
 
 def _seal(request: Request) -> str:
@@ -43,7 +44,7 @@ async def _ask(h: host.Helper | None, own: dict[str, bytes] | None = None) -> di
 
 @admin.get("/servers")
 async def server_list(
-    request: Request, user: CurrentUser = Depends(keeper), db: Database = bound(Database)
+    request: Request, user: CurrentUser = Depends(require("servers.view")), db: Database = bound(Database)
 ):
     seal = _seal(request)
     found = await run_in_threadpool(host.servers, db, seal)
@@ -79,7 +80,7 @@ def _form(request: Request, *, server: Any = None, error: str = "", values: Any 
 
 
 @admin.get("/servers/new")
-def server_new(request: Request, user: CurrentUser = Depends(keeper)):
+def server_new(request: Request, user: CurrentUser = Depends(require("servers.view"))):
     return _form(request)
 
 
@@ -94,7 +95,7 @@ def server_create(
     wake_via: str = Form(""),
     wake_name: str = Form(""),
     tunnel: str = Form(""),
-    user: CurrentUser = Depends(keeper),
+    user: CurrentUser = Depends(require("servers.manage")),
     db: Database = bound(Database),
 ):
     try:
@@ -134,7 +135,7 @@ def _server_or_404(db: Database, seal: str, server_id: int) -> host.Server:
 def server_edit_form(
     request: Request,
     server_id: int,
-    user: CurrentUser = Depends(keeper),
+    user: CurrentUser = Depends(require("servers.view")),
     db: Database = bound(Database),
 ):
     found = _server_or_404(db, _seal(request), server_id)
@@ -161,7 +162,7 @@ def server_edit(
     wake_via: str = Form(""),
     wake_name: str = Form(""),
     tunnel: str = Form(""),
-    user: CurrentUser = Depends(keeper),
+    user: CurrentUser = Depends(require("servers.manage")),
     db: Database = bound(Database),
 ):
     seal = _seal(request)
@@ -197,7 +198,7 @@ def server_edit(
 def server_delete(
     request: Request,
     server_id: int,
-    user: CurrentUser = Depends(keeper),
+    user: CurrentUser = Depends(require("servers.manage")),
     db: Database = bound(Database),
 ):
     if not host.remove_server(db, server_id):
@@ -209,7 +210,7 @@ def server_delete(
 async def server_wake(
     request: Request,
     server_id: int,
-    user: CurrentUser = Depends(keeper),
+    user: CurrentUser = Depends(require("servers.manage")),
     db: Database = bound(Database),
 ):
     """Wake a server that sleeps: the server beside it sends the magic packet."""
@@ -237,7 +238,7 @@ def _updated(request: Request, answer: Any) -> RedirectResponse:
 async def server_update(
     request: Request,
     server_id: int,
-    user: CurrentUser = Depends(keeper),
+    user: CurrentUser = Depends(require("servers.manage")),
     db: Database = bound(Database),
 ):
     """The server's nest-site and nest-host replaced by the keeper's (its helper restarts)."""
@@ -250,7 +251,7 @@ async def server_update(
 
 
 @admin.post("/servers/settings/update")
-async def settings_update(request: Request, user: CurrentUser = Depends(keeper)):
+async def settings_update(request: Request, user: CurrentUser = Depends(require("servers.manage"))):
     """The same for the helper of the keeper's settings (its own server)."""
     h = host.helper(module_state(request, "keeper")["settings"])
     if h is None:

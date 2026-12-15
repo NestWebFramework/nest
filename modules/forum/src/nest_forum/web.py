@@ -10,7 +10,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 from markupsafe import Markup
-from nest_auth import CurrentUser, current_user, known_as, require_role, require_user, users_by_ids
+from nest_auth import CurrentUser, current_user, known_as, require, require_user, users_by_ids
 from nest_db import Database
 from starlette.concurrency import run_in_threadpool
 
@@ -29,7 +29,7 @@ def _body(request: Request, body: str) -> str:
     if nest.answered("editor.clean") and body.lstrip().startswith("<"):
         return nest.lookup("editor.clean", body) or ""
     return body
-moderator = require_role("moderator")
+moderator = require("forum.moderate")
 
 
 def _state(request: Request) -> dict[str, Any]:
@@ -46,7 +46,7 @@ def access(ask: Any, user: CurrentUser | None, b: Any, public_read: bool) -> tup
     is off), members post. A board with a scope: those the application lets in (its answer
     to forum.access, {"read": .., "post": ..}, asked through ``ask``); no one else.
     Moderators: everywhere."""
-    if user is not None and user.has("moderator"):
+    if user is not None and user.can("forum.moderate"):
         return True, True
     if b.scope is None:
         return (public_read or user is not None), user is not None
@@ -133,7 +133,7 @@ def board_page(request: Request, slug: str, db: Database = bound(Database)):
     b = _board_or_404(request, service.board(db, slug))
     page, per_page = _page(request), _state(request)["topics_per_page"]
     user = current_user(request)
-    moderating = bool(user and user.has("moderator"))
+    moderating = bool(user and user.can("forum.moderate"))
     put_away = request.query_params.get("archived") == "1"
     rows, total = service.topics(
         db, b.id, page=page, per_page=per_page, include_hidden=moderating, archived=put_away
@@ -252,7 +252,7 @@ async def create_topic(
 def topic_page(request: Request, topic_id: int, slug: str = "", db: Database = bound(Database)):
     state = _state(request)
     user = current_user(request)
-    moderating = bool(user and user.has("moderator"))
+    moderating = bool(user and user.can("forum.moderate"))
     t = service.topic(db, topic_id)
     if t is None or (t.hidden and not moderating):
         raise HTTPException(404)

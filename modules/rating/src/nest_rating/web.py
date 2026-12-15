@@ -10,7 +10,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from markupsafe import Markup
-from nest_auth import require_role
+from nest_auth import require
 from nest_db import Database
 
 from nest import bound, is_htmx, render, translator
@@ -20,7 +20,7 @@ from nest_rating import service
 router = APIRouter()
 # the admin panel: the administrators only (the panel guards nothing by itself: a page without
 # its own guard was open to anyone)
-admin = APIRouter(dependencies=[Depends(require_role("admin"))])
+admin = APIRouter(dependencies=[Depends(require("ratings.manage"))])
 _hits: dict[str, list[float]] = {}
 _hits_lock = threading.Lock()
 YEAR = 365 * 86400

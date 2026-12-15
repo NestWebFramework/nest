@@ -10,7 +10,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
-from nest_auth import CurrentUser, require_role, require_user
+from nest_auth import CurrentUser, require, require_user
 from nest_db import Database
 from starlette.concurrency import run_in_threadpool
 
@@ -22,7 +22,7 @@ from nest_chat.service import ChatError
 
 router = APIRouter()
 admin = APIRouter()  # the admin panel mounts it at <admin route>/chat
-moderator = require_role("moderator")  # the panel lists its page by role; its routes say it too
+moderator = require("chat.moderate")  # the panel lists its page by role; its routes say it too
 
 
 def _state(request: Request) -> dict[str, Any]:

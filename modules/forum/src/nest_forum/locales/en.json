@@ -80,5 +80,6 @@
  "{n} topics": "{n} topics",
  "“{what}” will be deleted, and it cannot be undone.": "“{what}” will be deleted, and it cannot be undone.",
  "Latest in the forum": "Latest in the forum",
- "The whole forum": "The whole forum"
+ "The whole forum": "The whole forum",
+ "Moderate the forum: boards, topics, posts (pin, lock, hide, archive, delete)": "Moderate the forum: boards, topics, posts (pin, lock, hide, archive, delete)"
 }

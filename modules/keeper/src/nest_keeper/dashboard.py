@@ -26,7 +26,8 @@ from starlette.concurrency import run_in_threadpool
 
 from nest import admin_url, bound, render
 from nest.host import module_state
-from nest_keeper import admin, copies, host, keeper, sites
+from nest_auth import require
+from nest_keeper import admin, copies, host, sites
 from nest_keeper.groups import tree as groups_tree
 
 
@@ -64,7 +65,7 @@ def _server_id(raw: str) -> int | None:
 
 @admin.get("/")
 def dashboard(
-    request: Request, user: CurrentUser = Depends(keeper), db: Database = bound(Database)
+    request: Request, user: CurrentUser = Depends(require("servers.view")), db: Database = bound(Database)
 ):
     from nest_keeper import groups  # noqa: PLC0415
 
@@ -120,7 +121,7 @@ def _form(
 
 
 @admin.get("/sites/new")
-def site_new(request: Request, user: CurrentUser = Depends(keeper)):
+def site_new(request: Request, user: CurrentUser = Depends(require("servers.view"))):
     return _form(request)
 
 
@@ -135,7 +136,7 @@ async def site_create(
     kind: str = Form("agent"),
     server_id: str = Form(""),
     group_id: str = Form(""),
-    user: CurrentUser = Depends(keeper),
+    user: CurrentUser = Depends(require("servers.manage")),
     db: Database = bound(Database),
 ):
     seal = _seal(request)
@@ -179,7 +180,7 @@ def _site_or_404(db: Database, seal: str, site_id: int) -> sites.Site:
 async def site_detail(
     request: Request,
     site_id: int,
-    user: CurrentUser = Depends(keeper),
+    user: CurrentUser = Depends(require("servers.view")),
     db: Database = bound(Database),
 ):
     seal = _seal(request)
@@ -220,7 +221,7 @@ async def site_detail(
 async def site_check(
     request: Request,
     site_id: int,
-    user: CurrentUser = Depends(keeper),
+    user: CurrentUser = Depends(require("servers.manage")),
     db: Database = bound(Database),
 ):
     seal = _seal(request)
@@ -233,7 +234,7 @@ async def site_check(
 async def site_findings(
     request: Request,
     site_id: int,
-    user: CurrentUser = Depends(keeper),
+    user: CurrentUser = Depends(require("servers.view")),
     db: Database = bound(Database),
 ):
     """What production needs, as the site sees it (its agent runs `nest check`)."""
@@ -257,7 +258,7 @@ async def site_action(
     request: Request,
     site_id: int,
     action: str,
-    user: CurrentUser = Depends(keeper),
+    user: CurrentUser = Depends(require("servers.manage")),
     db: Database = bound(Database),
 ):
     seal = _seal(request)
@@ -292,7 +293,7 @@ async def site_action(
 def site_edit_form(
     request: Request,
     site_id: int,
-    user: CurrentUser = Depends(keeper),
+    user: CurrentUser = Depends(require("servers.view")),
     db: Database = bound(Database),
 ):
     site = _site_or_404(db, _seal(request), site_id)
@@ -324,7 +325,7 @@ def site_edit(
     server_id: str = Form(""),
     group_id: str = Form(""),
     upgrades: str = Form("hand"),
-    user: CurrentUser = Depends(keeper),
+    user: CurrentUser = Depends(require("servers.manage")),
     db: Database = bound(Database),
 ):
     seal = _seal(request)
@@ -362,7 +363,7 @@ def site_edit(
 def site_delete(
     request: Request,
     site_id: int,
-    user: CurrentUser = Depends(keeper),
+    user: CurrentUser = Depends(require("servers.manage")),
     db: Database = bound(Database),
 ):
     if not sites.remove(db, site_id):
@@ -416,7 +417,7 @@ def _server_site(request: Request, db: Database, site_id: int) -> tuple[sites.Si
 async def server_restore_form(
     request: Request,
     site_id: int,
-    user: CurrentUser = Depends(keeper),
+    user: CurrentUser = Depends(require("servers.view")),
     db: Database = bound(Database),
 ):
     site, h = await run_in_threadpool(_server_site, request, db, site_id)
@@ -456,7 +457,7 @@ async def server_restore(
     site_id: int,
     source: str = Form(""),
     confirm: str = Form(""),
-    user: CurrentUser = Depends(keeper),
+    user: CurrentUser = Depends(require("servers.manage")),
     db: Database = bound(Database),
 ):
     """Put an archive back on the site: one on its server, or the keeper's copy (the helper
@@ -512,7 +513,7 @@ async def server_action(
     request: Request,
     site_id: int,
     action: str,
-    user: CurrentUser = Depends(keeper),
+    user: CurrentUser = Depends(require("servers.manage")),
     db: Database = bound(Database),
 ):
     """Ask the host helper to restart (back up, upgrade, roll back...) the site's container."""
@@ -555,7 +556,7 @@ async def server_job(
     request: Request,
     site_id: int,
     job_id: str,
-    user: CurrentUser = Depends(keeper),
+    user: CurrentUser = Depends(require("servers.view")),
     db: Database = bound(Database),
 ):
     site, h = await run_in_threadpool(_server_site, request, db, site_id)
@@ -579,7 +580,7 @@ async def server_logs(
     request: Request,
     site_id: int,
     lines: int = 200,
-    user: CurrentUser = Depends(keeper),
+    user: CurrentUser = Depends(require("servers.view")),
     db: Database = bound(Database),
 ):
     site, h = await run_in_threadpool(_server_site, request, db, site_id)
@@ -603,7 +604,7 @@ async def server_logs(
 async def site_fetch(
     request: Request,
     site_id: int,
-    user: CurrentUser = Depends(keeper),
+    user: CurrentUser = Depends(require("servers.manage")),
     db: Database = bound(Database),
 ):
     """Copy the site's backups to the keeper now, in the background (the page shows it)."""

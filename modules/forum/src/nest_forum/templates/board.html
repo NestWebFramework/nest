@@ -7,7 +7,7 @@
   {% if user and may_post and not board.locked %}<a class="button" href="{{ base }}/{{ board.slug }}/new">{{ _("New topic") }}</a>{% endif %}</div>
 {% if board.description %}<p>{{ board.description }}</p>{% endif %}
 {% if boards %}{% with rows = boards %}{% include "forum/_boards.html" %}{% endwith %}{% endif %}
-{% if user and user.has("moderator") and not archived %}
+{% if user and user.can("forum.moderate") and not archived %}
 <details class="forum-add-board"><summary>{{ _("Add a board here") }}</summary>
   <form class="stack" method="post" action="{{ base }}/{{ board.slug }}/boards">{{ csrf_field }}
     <div class="field"><label for="nb-title">{{ _("Name of the board") }}</label><input id="nb-title" name="title" required maxlength="200"></div>

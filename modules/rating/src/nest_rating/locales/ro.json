@@ -43,5 +43,6 @@
   "{n} voturi până acum",
   "{n} de voturi până acum"
  ],
- "{share}% said yes": "{share}% au spus da"
+ "{share}% said yes": "{share}% au spus da",
+ "Ratings: close, reset, forget a voter": "Evaluări: închise, golite, un votant uitat"
 }

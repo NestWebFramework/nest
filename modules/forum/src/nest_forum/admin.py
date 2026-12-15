@@ -11,7 +11,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
-from nest_auth import CurrentUser, require_role
+from nest_auth import CurrentUser, require
 from nest_db import Database
 
 from nest import admin_url, bound, render, translator
@@ -19,7 +19,7 @@ from nest.host import module_state
 from nest_forum import service
 
 admin = APIRouter()
-keeper = require_role("moderator")  # who may see the boards and change them
+keeper = require("forum.moderate")  # who may see the boards and change them
 
 
 def _as_tree(rows: list) -> list[tuple[int, Any]]:

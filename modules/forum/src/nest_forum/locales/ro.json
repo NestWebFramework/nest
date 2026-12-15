@@ -87,5 +87,6 @@
  "The whole forum": "Tot forumul",
  "@block.latest": "Ultimele subiecte din forum",
  "@block.latest.description": "Subiectele cu cele mai noi răspunsuri.",
- "@block.latest.count": "Câte (5 implicit)"
+ "@block.latest.count": "Câte (5 implicit)",
+ "Moderate the forum: boards, topics, posts (pin, lock, hide, archive, delete)": "Moderarea forumului: secțiuni, subiecte, mesaje (fixate, închise, ascunse, arhivate, șterse)"
 }

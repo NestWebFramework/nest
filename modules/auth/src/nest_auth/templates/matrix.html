@@ -1,0 +1,35 @@
+{% extends "admin/layout.html" %}
+{% block title %}{{ _("Permissions") }}{% endblock %}
+{% block admin_content %}
+<h1>{{ _("Permissions") }}</h1>
+<p class="muted">{{ _("Which role holds what. The modules say who holds each by default (a dot); a tick changed from it is kept. An administrator holds everything. A role also holds what the roles it includes hold.") }}</p>
+{% if implies %}<p class="muted">{% for head, rest in implies.items() %}<b>{{ _(head) }}</b> ⊃ {{ rest|map("string")|join(", ") }}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+<form method="post" action="{{ base }}/matrix" class="stack">
+  {{ csrf_field }}
+  <div class="table-wrap matrix">
+  <table>
+    <thead><tr><th>{{ _("Permission") }}</th>{% for r in roles %}<th scope="col">{{ _(r) }}</th>{% endfor %}</tr></thead>
+    {% for module, perms in modules.items() %}
+    <tbody>
+      <tr class="group"><th colspan="{{ roles|length + 1 }}" scope="rowgroup">{{ module }}</th></tr>
+      {% for p in perms %}
+      <tr>
+        <th scope="row"><span class="level level-{{ p.level }}">{{ _(p.level) }}</span> {{ p.label }}<br><code class="muted">{{ p.name }}</code></th>
+        {% for c in p.cells %}
+        <td>
+          <input type="hidden" name="shown" value="{{ c.role }}|{{ p.name }}">
+          <label class="cell" title="{{ c.role }} · {{ p.name }}{% if c.through %} · {{ _('through') }} {{ c.through|join(', ') }}{% endif %}">
+            <input type="checkbox" name="cell" value="{{ c.role }}|{{ p.name }}"{% if c.on %} checked{% endif %}>{% if c.default %}<span class="default" aria-label="{{ _('default') }}">•</span>{% endif %}{% if c.through %}<span class="through" aria-label="{{ _('through') }}">↑</span>{% endif %}
+          </label>
+        </td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+    {% endfor %}
+  </table>
+  </div>
+  <button>{{ _("Save") }}</button>
+</form>
+<p><a href="{{ base }}/audit?action=auth.matrix">{{ _("What was changed here") }} →</a></p>
+{% endblock %}
