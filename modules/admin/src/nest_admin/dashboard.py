@@ -31,8 +31,12 @@ def panels(request: Request, user: Any) -> list[dict[str, Any]]:
     for answer in nest.gather("admin.dashboard", request):
         for p in answer if isinstance(answer, list) else [answer]:
             if isinstance(p, dict) and p.get("title"):
-                role = p.get("role")
-                if not role or user.has("admin") or user.has(role):
+                role, permission = p.get("role"), p.get("permission")
+                if permission:  # a permission's holders (anywhere: a world's or a game's too)
+                    held = getattr(user, "can_anywhere", None) or getattr(user, "can", None)
+                    if held is not None and held(permission):
+                        found.append(p)
+                elif not role or user.has("admin") or user.has(role):
                     found.append(p)
     if user.has("admin"):
         found.append(application(request))

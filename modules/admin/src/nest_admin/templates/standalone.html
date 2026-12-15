@@ -14,6 +14,7 @@
   {% for href in styles %}<link rel="stylesheet" href="{{ href }}">
   {% endfor %}
   {% include "htmx/head.html" ignore missing %}
+  <script src="{{ asset('admin', 'live.js') }}" defer></script>
   {% block head %}{% endblock %}
 </head>
 <body class="admin-page panel-shell"{% if user is defined and user %} hx-headers='{"X-CSRF-Token": "{{ csrf_token }}"}'{% endif %}>

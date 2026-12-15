@@ -9,11 +9,11 @@
 {% elif panels %}
 <div class="dashboard">
   {% for p in panels %}
-  <section class="card dashboard-panel{% if p.get('wide') %} wide{% endif %}">
+  <section class="card dashboard-panel{% if p.get('wide') %} wide{% endif %}"{% if p.get("live_topic") %} data-live-topic="{{ p.live_topic }}"{% endif %}>
     <h2>{{ p.title }}</h2>
     {% if p.get("tiles") %}<div class="tiles">{% for t in p.tiles %}
       {% if t.get("href") %}<a class="tile{% if t.get('warn') %} warn{% endif %}" href="{{ t.href }}"{% if t.get("live") %} data-live="{{ t.live }}"{% endif %}>{% else %}<div class="tile{% if t.get('warn') %} warn{% endif %}"{% if t.get("live") %} data-live="{{ t.live }}"{% endif %}>{% endif %}
-        <span class="tile-value">{{ t.value }}</span><span class="tile-label">{{ t.label }}</span>{% if t.get("note") %}<span class="tile-note">{{ t.note }}</span>{% endif %}
+        <span class="tile-value">{{ t.value }}</span><span class="tile-label">{{ t.label }}</span>{% if t.get("spark") %}<span class="tile-spark">{{ t.spark }}</span>{% endif %}{% if t.get("note") %}<span class="tile-note">{{ t.note }}</span>{% endif %}
       {% if t.get("href") %}</a>{% else %}</div>{% endif %}
     {% endfor %}</div>{% endif %}
     {% if p.get("chart") %}<div class="panel-chart">{{ p.chart }}</div>{% endif %}
