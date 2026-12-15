@@ -200,7 +200,7 @@ class AdminPage:
             return False
         if user.has(*self.roles()):
             return True
-        can = getattr(user, "can", None)
+        can = getattr(user, "can_anywhere", None) or getattr(user, "can", None)  # a scope's permission too
         if can is None:
             return False
         if self.permission and can(self.permission):
@@ -209,7 +209,7 @@ class AdminPage:
 
     def page_opens_to(self, user: Any, page: Mapping[str, str]) -> bool:
         """One of its pages (admin: pages:): by its role, or its permission."""
-        can = getattr(user, "can", None)
+        can = getattr(user, "can_anywhere", None) or getattr(user, "can", None)
         return user.has(page.get("role") or self.role) or bool(page.get("permission") and can and can(page["permission"]))
 
 

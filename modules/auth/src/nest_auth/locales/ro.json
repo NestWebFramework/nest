@@ -102,5 +102,12 @@
  "read": "citire",
  "through": "prin",
  "write": "schimbare",
- "{n} changed.": "{n} schimbate."
+ "{n} changed.": "{n} schimbate.",
+ "Roles in a part only": "Roluri doar într-o parte",
+ "A role held only in a game or a world: there it does what the role does, elsewhere nothing.": "Un rol doar într-un joc sau într-o lume: acolo face ce face rolul, în rest nimic.",
+ "Take away": "Ia-l",
+ "None.": "Niciunul.",
+ "Role": "Rol",
+ "In": "În",
+ "Give": "Dă"
 }

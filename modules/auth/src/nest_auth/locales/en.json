@@ -98,5 +98,12 @@
  "read": "read",
  "through": "through",
  "write": "write",
- "{n} changed.": "{n} changed."
+ "{n} changed.": "{n} changed.",
+ "Roles in a part only": "Roles in a part only",
+ "A role held only in a game or a world: there it does what the role does, elsewhere nothing.": "A role held only in a game or a world: there it does what the role does, elsewhere nothing.",
+ "Take away": "Take away",
+ "None.": "None.",
+ "Role": "Role",
+ "In": "In",
+ "Give": "Give"
 }

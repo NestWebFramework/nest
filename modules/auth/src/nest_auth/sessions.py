@@ -51,6 +51,9 @@ class CurrentUser:
     roles: frozenset[str]
     # the permissions its roles hold, worked out per request from the matrix (nest_auth.permissions)
     perms: frozenset[str] = frozenset()
+    # roles held in a scope only ("game:voievodate", "world:alfa") and the permissions they give there
+    scoped: tuple[tuple[str, frozenset[str]], ...] = ()
+    scoped_perms: tuple[tuple[str, frozenset[str]], ...] = ()
 
     @property
     def label(self) -> str:
@@ -64,6 +67,32 @@ class CurrentUser:
     def can(self, *permissions: str) -> bool:
         """Whether it holds one of ``permissions`` (the administrators hold every one)."""
         return "admin" in self.roles or any(p in self.perms for p in permissions)
+
+    def can_in(self, scopes: Any, *permissions: str) -> bool:
+        """Whether it holds one of ``permissions`` everywhere, or in one of ``scopes`` (a world's:
+        ("world:alfa", "game:voievodate"))."""
+        if self.can(*permissions):
+            return True
+        wanted = {scopes} if isinstance(scopes, str) else set(scopes or ())
+        return any(sc in wanted and any(p in held for p in permissions) for sc, held in self.scoped_perms)
+
+    def can_anywhere(self, *permissions: str) -> bool:
+        """Whether it holds one of ``permissions`` everywhere or in any scope (who may enter a list
+        it then sees only its part of)."""
+        return self.can(*permissions) or any(any(p in held for p in permissions) for _sc, held in self.scoped_perms)
+
+    def scopes_with(self, permission: str) -> set[str]:
+        """The scopes where it holds ``permission`` (none when it holds it everywhere: ask ``can``)."""
+        return {sc for sc, held in self.scoped_perms if permission in held}
+
+    def roles_in(self, scopes: Any) -> set[str]:
+        """Its roles everywhere and in ``scopes``."""
+        wanted = {scopes} if isinstance(scopes, str) else set(scopes or ())
+        out = set(self.roles)
+        for sc, roles in self.scoped:
+            if sc in wanted:
+                out |= roles
+        return out
 
     def has(self, *roles: str) -> bool:
         if "admin" in self.roles:

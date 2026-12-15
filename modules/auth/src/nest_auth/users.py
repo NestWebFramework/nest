@@ -17,12 +17,25 @@ from nest_auth.sessions import (
     list_accounts,
     update_account,
 )
-from nest_auth.permissions import entries, record
+from nest_auth.permissions import entries, grant, grants_of, record, ungrant
 from nest_auth.web import require
 
 admin = APIRouter()
 administrator = require("auth.accounts")
 PER_PAGE = 50
+
+
+def scope_options(request: Request) -> list[tuple[str, str]]:
+    """The scopes a role may be given in, as the application's modules say (auth.scopes: a keeper's
+    games and worlds): (scope, label)."""
+    nest = request.app.state.nest
+    out: list[tuple[str, str]] = []
+    try:
+        for got in nest.gather("auth.scopes"):
+            out += [(str(a), str(b)) for a, b in (got or [])]
+    except Exception:  # noqa: BLE001 - none answers
+        return []
+    return out
 
 
 def known_roles(request: Request) -> list[str]:
@@ -79,7 +92,7 @@ def edit(
     if acct is None:
         raise HTTPException(404)
     return render(request, "auth/user.html", acct=acct, error=None, base=admin_url(request, "auth"),
-                  known=known_roles(request))
+                  known=known_roles(request), grants=grants_of(db, user_id), scopes=scope_options(request))
 
 
 @admin.post("/{user_id:int}")
@@ -115,6 +128,8 @@ def save(
             error=_(e.message, **e.params),
             base=admin_url(request, "auth"),
             known=known_roles(request),
+            grants=grants_of(db, user_id),
+            scopes=scope_options(request),
         )
     toast(request, translator(request)("Saved."))
     return RedirectResponse(admin_url(request, "auth", f"{user_id}?saved=1"), status_code=303)
@@ -200,3 +215,38 @@ def audit_page(
     rows = entries(db, target=target.strip(), action=action.strip(), scope=scope.strip(), before_id=before, limit=100)
     return render(request, "auth/audit.html", fragment="rows", rows=rows, target=target, action=action, scope=scope,
                   base=admin_url(request, "auth"), more=rows[-1].id if len(rows) == 100 else 0)
+
+
+@admin.post("/{user_id:int}/grant")
+def grant_add(
+    request: Request,
+    user_id: int,
+    role: str = Form(""),
+    scope: str = Form(""),
+    user: CurrentUser = Depends(administrator),
+    db: Database = bound(Database),
+):
+    """A role for the account in a scope only (a game, a world)."""
+    if account(db, user_id) is None:
+        raise HTTPException(404)
+    if grant(db, user_id, role, scope, by=user.id):
+        record(db, user, "auth.accounts", f"account:{user_id}", level="danger", scope=scope.strip(),
+               after=f"{role.strip()} in {scope.strip()}")
+        _matrix(request).forget(user_id)
+    return RedirectResponse(admin_url(request, "auth", f"{user_id}?saved=1"), status_code=303)
+
+
+@admin.post("/{user_id:int}/grant/{grant_id:int}/delete")
+def grant_delete(
+    request: Request,
+    user_id: int,
+    grant_id: int,
+    user: CurrentUser = Depends(administrator),
+    db: Database = bound(Database),
+):
+    row = ungrant(db, grant_id)
+    if row is not None:
+        record(db, user, "auth.accounts", f"account:{row.user_id}", level="danger", scope=row.scope,
+               before=f"{row.role} in {row.scope}", after="taken away")
+        _matrix(request).forget(row.user_id)
+    return RedirectResponse(admin_url(request, "auth", f"{user_id}?saved=1"), status_code=303)

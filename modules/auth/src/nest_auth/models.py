@@ -98,3 +98,18 @@ class AuditEntry(Base):
     reason: Mapped[str] = mapped_column(String(500), default="")
     before: Mapped[str] = mapped_column(String(2000), default="")
     after: Mapped[str] = mapped_column(String(2000), default="")
+
+
+class Grant(Base):
+    """A role held in a scope only (a game, a world: "game:voievodate", "world:alfa"), beside the
+    roles an account holds everywhere (``User.roles``)."""
+
+    __tablename__ = "auth_grant"
+    __table_args__ = (Index("ix_auth_grant_user", "user_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("auth_user.id", ondelete="CASCADE"))
+    role: Mapped[str] = mapped_column(String(60))
+    scope: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    by: Mapped[int | None] = mapped_column(Integer, nullable=True)

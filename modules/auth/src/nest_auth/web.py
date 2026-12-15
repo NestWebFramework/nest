@@ -121,8 +121,11 @@ def with_permissions(app: Any, user: CurrentUser) -> CurrentUser:
     matrix = auth.get("matrix") if auth else None
     if matrix is None:
         return user
-    matrix.fresh(nest.bindings.get("nest.db"))
-    return replace(user, perms=matrix.holds(user.roles))
+    db = nest.bindings.get("nest.db")
+    matrix.fresh(db)
+    scoped = matrix.scoped_of(db, user.id) if db is not None and user.id else ()
+    return replace(user, perms=matrix.holds(user.roles), scoped=scoped,
+                   scoped_perms=tuple((sc, matrix.holds(frozenset(roles | user.roles))) for sc, roles in scoped))
 
 
 def require(*permissions: str) -> Any:
@@ -130,6 +133,33 @@ def require(*permissions: str) -> Any:
 
     def check(user: CurrentUser = Depends(require_user)) -> CurrentUser:
         if not user.can(*permissions):
+            raise HTTPException(403, "not allowed")
+        return user
+
+    return check
+
+
+def require_in(permission: str, scopes_of: Any) -> Any:
+    """A dependency: a signed-in user holding ``permission`` everywhere, or in one of the scopes
+    ``scopes_of(request)`` names (a world's: ("world:alfa", "game:voievodate"))."""
+
+    def check(request: Request, user: CurrentUser = Depends(require_user)) -> CurrentUser:
+        if user.can(permission):
+            return user
+        scopes = scopes_of(request)
+        if scopes and user.can_in(scopes, permission):
+            return user
+        raise HTTPException(403, "not allowed")
+
+    return check
+
+
+def require_somewhere(*permissions: str) -> Any:
+    """A dependency: a signed-in user holding one of ``permissions`` everywhere or in any scope
+    (a list it then sees only its part of)."""
+
+    def check(user: CurrentUser = Depends(require_user)) -> CurrentUser:
+        if not user.can_anywhere(*permissions):
             raise HTTPException(403, "not allowed")
         return user
 
@@ -148,7 +178,8 @@ def guard_page(page: Any) -> Any:
         if user.has(*roles) or (permission and user.can(permission)):
             return user
         declared = request.app.state.nest.permissions  # or any permission its module declares
-        if any(spec.get("module") == module for name, spec in declared.items() if name in user.perms):
+        held = set(user.perms).union(*(p for _sc, p in user.scoped_perms))  # (anywhere: a scope's too)
+        if any(spec.get("module") == module for name, spec in declared.items() if name in held):
             return user
         raise HTTPException(403, "not allowed")
 

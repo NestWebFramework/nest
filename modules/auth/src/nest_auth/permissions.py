@@ -24,7 +24,7 @@ from typing import Any
 
 from sqlalchemy import delete, select
 
-from nest_auth.models import AuditEntry, RolePermission, utcnow
+from nest_auth.models import AuditEntry, Grant, RolePermission, utcnow
 
 REFRESH = 30.0  # seconds a worker keeps the matrix before reading it again
 
@@ -40,6 +40,7 @@ class Matrix:
     overrides: dict[tuple[str, str], bool] = field(default_factory=dict)
     read_at: float = 0.0
     _cache: dict[frozenset[str], frozenset[str]] = field(default_factory=dict)
+    _scoped: dict[int, tuple[float, tuple[tuple[str, frozenset[str]], ...]]] = field(default_factory=dict)
     _lock: threading.Lock = field(default_factory=threading.Lock)
 
     def load(self, db: Any) -> None:
@@ -93,6 +94,29 @@ class Matrix:
         with self._lock:
             self._cache[roles] = out
         return out
+
+    def scoped_of(self, db: Any, user_id: int) -> tuple[tuple[str, frozenset[str]], ...]:
+        """An account's roles held in a scope only, by scope (read again after REFRESH seconds)."""
+        now = time.monotonic()
+        got = self._scoped.get(user_id)
+        if got is not None and now - got[0] <= REFRESH:
+            return got[1]
+        try:
+            with db.session() as s:
+                rows = s.execute(select(Grant.scope, Grant.role).where(Grant.user_id == user_id)).all()
+        except Exception:  # noqa: BLE001 - before its table exists: none
+            rows = []
+        by: dict[str, set[str]] = {}
+        for scope, role in rows:
+            by.setdefault(scope, set()).add(role)
+        out = tuple(sorted((sc, frozenset(r)) for sc, r in by.items()))
+        with self._lock:
+            self._scoped[user_id] = (now, out)
+        return out
+
+    def forget(self, user_id: int) -> None:
+        with self._lock:
+            self._scoped.pop(user_id, None)
 
     def roles(self) -> list[str]:
         """Every role the matrix knows: the declared defaults', the overrides', ``implies``'."""
@@ -163,3 +187,34 @@ def entries(db: Any, *, target: str = "", action: str = "", scope: str = "", lim
         rows = list(s.scalars(q))
         s.expunge_all()
         return rows
+
+
+def grants_of(db: Any, user_id: int) -> list[Grant]:
+    with db.session() as s:
+        rows = list(s.scalars(select(Grant).where(Grant.user_id == user_id).order_by(Grant.scope, Grant.role)))
+        s.expunge_all()
+        return rows
+
+
+def grant(db: Any, user_id: int, role: str, scope: str, by: int | None = None) -> bool:
+    """A role for an account in a scope ("game:<slug>", "world:<slug>"); whether it is new."""
+    role, scope = role.strip(), scope.strip()
+    if not role or ":" not in scope or role == "admin":
+        return False  # an administrator is one everywhere
+    with db.session() as s:
+        if s.scalar(select(Grant.id).where(Grant.user_id == user_id, Grant.role == role, Grant.scope == scope)):
+            return False
+        s.add(Grant(user_id=user_id, role=role, scope=scope, created_at=utcnow(), by=by))
+        s.commit()
+    return True
+
+
+def ungrant(db: Any, grant_id: int) -> Grant | None:
+    with db.session() as s:
+        row = s.get(Grant, grant_id)
+        if row is None:
+            return None
+        s.delete(row)
+        s.commit()
+        s.expunge(row)
+        return row
