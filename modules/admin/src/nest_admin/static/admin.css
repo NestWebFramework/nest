@@ -162,3 +162,83 @@
   .cards-on-phone tr { border: 1px solid color-mix(in srgb, currentColor 15%, transparent); border-radius: .5rem; padding: .5rem; margin-bottom: .5rem; }
   .cards-on-phone td[data-label]::before { content: attr(data-label) " · "; opacity: .6; }
 }
+
+/* --- the panel's own frame (admin_frame: standalone): a dashboard ----------------------------
+   A rail at the left on a desktop; below 64rem it is a sheet the Menu button opens (a checkbox,
+   no script); below 48rem a bar of the main sections at the bottom too. Built on the theme's
+   tokens (--bg, --surface, --border, --text, --muted, --accent, --danger, --radius). */
+.panel-shell { --rail: 16rem; margin: 0; min-height: 100vh; }
+.panel-shell .panel-rail { position: fixed; inset: 0 auto 0 0; width: var(--rail); display: flex; flex-direction: column; gap: .75rem;
+  padding: .75rem .75rem 1rem; background: var(--surface); border-right: 1px solid var(--border); overflow-y: auto; z-index: 30; }
+.panel-shell .panel-rail-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.panel-shell .panel-rail .admin-nav { position: static; flex: 1 1 auto; }
+.panel-shell .panel-rail-foot { display: grid; gap: .5rem; padding-top: .75rem; border-top: 1px solid var(--border); font-size: .9rem; }
+.panel-shell .panel-switcher { display: grid; gap: .25rem; }
+.panel-shell .panel-switcher select { width: 100%; margin: 0; }
+.panel-shell .panel-close, .panel-shell .panel-scrim { display: none; }
+.panel-shell .panel-body { margin-left: var(--rail); min-width: 0; }
+.panel-shell .panel-top { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: .75rem; flex-wrap: nowrap;
+  padding: .5rem clamp(.75rem, 2.5vw, 1.5rem); background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(6px); border-bottom: 1px solid var(--border); }
+.panel-shell .panel-crumbs { display: flex; align-items: center; gap: .4rem; min-width: 0; flex: 1 1 auto; overflow: hidden;
+  white-space: nowrap; text-overflow: ellipsis; font-size: .92rem; }
+.panel-shell .panel-crumbs a { color: var(--muted); text-decoration: none; }
+.panel-shell .panel-crumbs a[aria-current="page"] { color: var(--text); font-weight: 600; }
+.panel-shell .panel-top-end { display: flex; align-items: center; gap: .75rem; }
+.panel-shell .panel-bell { position: relative; text-decoration: none; font-size: 1.1rem; line-height: 1; padding: .35rem; }
+.badge-count { display: inline-block; min-width: 1.2rem; padding: 0 .3rem; border-radius: 999px; font-size: .72rem; font-weight: 600;
+  text-align: center; line-height: 1.2rem; background: var(--danger, #b42318); color: #fff; }
+.panel-shell .panel-bell .badge-count { position: absolute; top: -.2rem; right: -.45rem; }
+.panel-shell .panel-main { max-width: 96rem; margin: 0 auto; padding: 1.25rem clamp(.75rem, 2.5vw, 1.75rem) 4rem; }
+.panel-shell .panel-menu-button { display: none; }
+.panel-shell .panel-bottom { display: none; }
+/* a sheet below 64rem */
+@media (max-width: 64rem) {
+  .panel-shell .panel-body { margin-left: 0; }
+  .panel-shell .panel-rail { transform: translateX(-105%); transition: transform .18s ease-out; width: min(20rem, 86vw);
+    box-shadow: 0 0 2rem rgb(0 0 0 / .25); }
+  .panel-shell .admin-menu-toggle:checked ~ .panel-rail { transform: none; }
+  .panel-shell .admin-menu-toggle:checked ~ .panel-scrim { display: block; position: fixed; inset: 0; z-index: 25; background: rgb(0 0 0 / .35); }
+  .panel-shell .panel-close { display: inline-flex; cursor: pointer; padding: .4rem .6rem; border-radius: var(--radius); }
+  .panel-shell .panel-menu-button { display: inline-flex; }
+  .panel-shell .admin-menu-toggle ~ .panel-rail .admin-nav { display: flex; }
+}
+/* a phone: the main sections at the bottom, the page's own bar above */
+@media (max-width: 48rem) {
+  .panel-shell .panel-bottom { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; position: fixed; inset: auto 0 0 0; z-index: 20;
+    background: var(--surface); border-top: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom); }
+  .panel-shell .panel-bottom a, .panel-shell .panel-bottom label { display: flex; flex-direction: column; align-items: center; gap: .1rem;
+    padding: .45rem .25rem; font-size: .72rem; color: var(--muted); text-decoration: none; cursor: pointer; min-height: 3.25rem; justify-content: center; }
+  .panel-shell .panel-bottom [aria-current="page"] { color: var(--accent); font-weight: 600; }
+  .panel-shell .panel-bottom-icon { font-size: 1.15rem; line-height: 1; }
+  .panel-shell .panel-main { padding-bottom: 6rem; }
+  .panel-shell .panel-top .admin-menu-button { padding: .4rem .6rem; }
+  .panel-shell .panel-crumbs > :not(:last-child):not([aria-current]) { display: none; }  /* the page's own name only */
+}
+
+/* --- the panel's pieces: tiles, cards in a grid, the danger zone, a table read as cards --- */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: .75rem; margin: 0 0 1rem; }
+.tile { display: grid; gap: .15rem; padding: .8rem 1rem; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface); text-decoration: none; color: var(--text); min-width: 0; }
+.tile .tile-value { font-size: 1.6rem; font-weight: 650; line-height: 1.1; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tile .tile-label { font-size: .8rem; color: var(--muted); }
+.tile .tile-note { font-size: .78rem; color: var(--muted); }
+.tile.warn { border-color: color-mix(in srgb, var(--danger, #b42318) 45%, var(--border)); }
+.tile.warn .tile-value { color: var(--danger, #b42318); }
+a.tile:hover { border-color: var(--accent); }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: .75rem; }
+.cards > .card { margin: 0; min-width: 0; }
+.card-head { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
+.card-head h2, .card-head h3 { margin: 0; }
+.state-dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; background: var(--muted); vertical-align: .05em; }
+.state-dot.up { background: #1a7f37; } .state-dot.down { background: var(--danger, #b42318); } .state-dot.held { background: #9a6700; }
+.danger-zone { margin-top: 2rem; border: 1px solid color-mix(in srgb, var(--danger, #b42318) 40%, var(--border)); border-radius: var(--radius); padding: .75rem 1rem; }
+details.danger-zone > summary { cursor: pointer; color: var(--danger, #b42318); font-weight: 600; }
+.danger-zone .danger, button.danger { background: var(--danger, #b42318); border-color: var(--danger, #b42318); color: #fff; }
+@media (max-width: 48rem) {
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cards { grid-template-columns: minmax(0, 1fr); }
+  .admin-main .table-wrap.cards-on-phone { overflow: visible; }
+}
+.panel-shell .panel-rail-head .admin-brand { display: grid; gap: 0; line-height: 1.2; min-height: 0; padding: .25rem .5rem; }
+.panel-shell .panel-rail-head .admin-brand .muted { font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; }

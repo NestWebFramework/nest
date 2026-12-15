@@ -1,11 +1,13 @@
 <!doctype html>
-{#- The admin panel as a page of its own (application.admin_frame: standalone, the default): not the site's theme or its menus, only what working in
-    it needs (the base theme's tokens and shapes, the modules' admin styles). A module's
-    admin page extends "admin/layout.html" and fills admin_content (and title, head). -#}
+{#- The admin panel as a page of its own (application.admin_frame: standalone, the default): a
+    dashboard's frame, not the site's theme. On a desktop a rail at the left (a module's switcher,
+    the menu, who is signed in) and a bar above the work (where one is, what waits); on a phone a
+    bar above, a bar of the main sections below, the whole menu in a sheet. No script needed. A
+    module's admin page extends "admin/layout.html" and fills admin_content (and title, head). -#}
 <html lang="{% block lang %}{{ locale }}{% endblock %}">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
   <meta name="robots" content="noindex, nofollow">
   <title>{% block title %}{{ _("Admin") }} · {{ app.title }}{% endblock %}</title>
@@ -14,22 +16,47 @@
   {% include "htmx/head.html" ignore missing %}
   {% block head %}{% endblock %}
 </head>
-<body class="admin-page"{% if user is defined and user %} hx-headers='{"X-CSRF-Token": "{{ csrf_token }}"}'{% endif %}>
+<body class="admin-page panel-shell"{% if user is defined and user %} hx-headers='{"X-CSRF-Token": "{{ csrf_token }}"}'{% endif %}>
   <a class="skip" href="#admin-main">{{ _("Skip to content") }}</a>
-  <header class="admin-bar">
-    <a class="admin-brand" href="{{ admin_root or '' }}/"><strong>{{ app.title }}</strong> <span class="muted">{{ _("Admin") }}</span></a>
-    <div class="admin-bar-end">
+  <input type="checkbox" id="admin-menu-toggle" class="admin-menu-toggle" aria-label="{{ _('Menu') }}">
+  <aside class="panel-rail" aria-label="{{ _('Admin panel') }}">
+    <div class="panel-rail-head">
+      <a class="admin-brand" href="{{ admin_root or '' }}/"><strong>{{ app.title }}</strong> <span class="muted">{{ _("Admin") }}</span></a>
+      <label for="admin-menu-toggle" class="panel-close" aria-label="{{ _('Close the menu') }}">✕</label>
+    </div>
+    {% if admin_switcher %}<div class="panel-switcher">{{ admin_switcher }}</div>{% endif %}
+    {% block nav_menu %}{% include "admin/_nav.html" %}{% endblock %}
+    <div class="panel-rail-foot">
       <a class="admin-site" href="/">{{ _("Site") }} ↗</a>
       {% set language_scope = "admin" %}{% include "widgets/language.html" ignore missing %}
       {% block nav %}{% include "auth/status.html" ignore missing %}{% endblock %}
     </div>
-  </header>
-  {% block content %}
-  <div class="admin">
-    {% include "admin/_nav.html" %}
-    <main class="admin-main" id="admin-main">{% include "admin/_tabs.html" %}{% block admin_content %}{% endblock %}</main>
+  </aside>
+  <label for="admin-menu-toggle" class="panel-scrim" aria-hidden="true"></label>
+  <div class="panel-body">
+    <header class="admin-bar panel-top">
+      <label for="admin-menu-toggle" class="admin-menu-button panel-menu-button">{{ _("Menu") }}</label>
+      <nav class="panel-crumbs" aria-label="{{ _('Where you are') }}">
+        <a href="{{ admin_root or '' }}/">{{ _("Overview") }}</a>
+        {% for c in admin_crumbs %}<span aria-hidden="true">›</span>
+          {% if c.get("group") is not none and not c.get("href") %}<span class="muted">{{ about("group", c.group, c.group | capitalize) }}</span>
+          {% else %}<a href="{{ c.href }}"{% if loop.last %} aria-current="page"{% endif %}>{{ about(c.module, "admin.title", c.title) if c.get("module") else _(c.title) }}</a>{% endif %}
+        {% endfor %}
+      </nav>
+      <div class="panel-top-end">
+        {% block top_end %}{% endblock %}
+        <a class="panel-bell" href="{{ admin_root or '' }}/" title="{{ _('Waiting for someone') }}" aria-label="{{ _('Waiting for someone') }}: {{ admin_waiting }}">🔔{% if admin_waiting %}<span class="badge-count">{{ admin_waiting }}</span>{% endif %}</a>
+      </div>
+    </header>
+    {% block content %}
+    <main class="admin-main panel-main" id="admin-main">{% include "admin/_tabs.html" %}{% block admin_content %}{% endblock %}</main>
+    {% endblock %}
   </div>
-  {% endblock %}
+  {% if admin_primary %}<nav class="panel-bottom" aria-label="{{ _('Main sections') }}">
+    <a href="{{ admin_root or '' }}/"{% if request.url.path.rstrip('/') == (admin_root or '') %} aria-current="page"{% endif %}><span class="panel-bottom-icon" aria-hidden="true">⌂</span>{{ _("Overview") }}</a>
+    {% for l in admin_primary %}<a href="{{ l.href }}"{% if l.here %} aria-current="page"{% endif %}><span class="panel-bottom-icon" aria-hidden="true">•</span>{{ about("group", l.group, l.group | capitalize) if l.group else _(l.title) }}</a>{% endfor %}
+    <label for="admin-menu-toggle"><span class="panel-bottom-icon" aria-hidden="true">⋯</span>{{ _("More") }}</label>
+  </nav>{% endif %}
   {% include "admin/preview_bar.html" ignore missing %}
   {% include "notifications/region.html" ignore missing %}
 </body>

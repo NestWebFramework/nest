@@ -161,6 +161,48 @@ def bar(request: Request) -> Any:
     return nest.lookup("admin.bar", request)
 
 
+def crumbs(groups: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Where the page shown is: its group, then its link (the menu's own words)."""
+    for g in groups:
+        for link in g["links"]:
+            if link.get("here"):
+                return ([{"group": g["id"]}] if g["id"] else []) + [link]
+    return []
+
+
+def primary(groups: list[dict[str, Any]], most: int = 3) -> list[dict[str, Any]]:
+    """The phone's bottom bar: each of the first groups by its first link (the rest behind "⋯")."""
+    out = []
+    for g in groups:
+        if not g["links"] or g["id"] == SITE:
+            continue
+        first = g["links"][0]
+        out.append({**first, "group": g["id"], "here": g["open"]})
+        if len(out) >= most:
+            break
+    return out
+
+
+def waiting_total(request: Request) -> int:
+    """What waits for someone (admin.waiting, every module's), for the bell."""
+    total = 0
+    try:
+        for answer in request.app.state.nest.gather("admin.waiting"):
+            if isinstance(answer, dict):
+                total += sum(int(v) for v in answer.values() if v)
+    except Exception:  # noqa: BLE001 - a module's count failing hides only the number
+        return 0
+    return total
+
+
+def switcher(request: Request) -> Any:
+    """A module's switcher at the top of the menu (a keeper's games, a game's worlds): markup, or None."""
+    nest = request.app.state.nest
+    if not nest.answered("admin.switcher"):
+        return None
+    return nest.lookup("admin.switcher", request)
+
+
 @router.get("/")
 def home(request: Request, user: CurrentUser = Depends(require_user)):
     waiting: dict[str, int] = {}  # what waits for someone, by module ("admin.waiting")
@@ -185,12 +227,19 @@ def setup(host: ModuleHost) -> None:
     def _panel(request: Request) -> dict[str, Any]:
         root = request.app.state.nest.admin_root
         user = current_user(request)
+        inside = bool(root) and request.url.path.startswith(root)
+        groups = menu(request, user) if user else []
         return {
             "admin_root": root,
             "admin_nav": visible_pages(request, user) if user else [],
-            "admin_menu": menu(request, user) if user else [],
+            "admin_menu": groups,
             "admin_tabs": tabs(request, user) if user else [],
             "admin_bar": bar(request) if user else None,
+            # the panel's frame: where one is, the phone's bottom bar, what waits, a module's switcher
+            "admin_crumbs": crumbs(groups) if inside else [],
+            "admin_primary": primary(groups) if inside else [],
+            "admin_waiting": waiting_total(request) if inside and user else 0,
+            "admin_switcher": switcher(request) if inside and user else None,
         }
 
     from nest_admin.languages import router as languages

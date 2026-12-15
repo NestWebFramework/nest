@@ -11,7 +11,7 @@
     <thead><tr><th>{{ _("Permission") }}</th>{% for r in roles %}<th scope="col">{{ _(r) }}</th>{% endfor %}</tr></thead>
     {% for module, perms in modules.items() %}
     <tbody>
-      <tr class="group"><th colspan="{{ roles|length + 1 }}" scope="rowgroup">{{ module }}</th></tr>
+      <tr class="group"><th colspan="{{ roles|length + 1 }}" scope="rowgroup">{{ about(module, "admin.title", module) }} <span class="muted"><code>{{ module }}</code></span></th></tr>
       {% for p in perms %}
       <tr>
         <th scope="row"><span class="level level-{{ p.level }}">{{ _(p.level) }}</span> {{ p.label }}<br><code class="muted">{{ p.name }}</code></th>
