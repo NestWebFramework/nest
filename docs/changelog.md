@@ -9,6 +9,11 @@ Nest's version is nest-core's (written once, in `packages/nest-core/pyproject.to
 a version of its own, in its `module.yml` and its README; the reference pages show them.
 This documentation is for **Nest %NEST_VERSION%**.
 
+## Unreleased
+
+- **nest-host:** a server whose ALLOW names `setting` allows a world's `mail` too (both write a world's environment
+  and restart it), so a server enrolled before the mail action takes it with its scripts' update.
+
 ## 0.5.1
 
 - **Line charts with hover (admin 0.7.0).** `nest_admin.charts.line`: a few series on one axis as SVG (2px lines, a

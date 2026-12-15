@@ -199,6 +199,8 @@ class Config:
         bad = [a for a in allow if a not in ACTIONS]
         if bad:
             raise SystemExit(f"nest-host: ALLOW names no action {bad[0]!r} ({', '.join(ACTIONS)})")
+        if "setting" in allow and "mail" not in allow:  # a world's mail is of a world's settings' kind
+            allow.append("mail")  # (its environment written, it restarted): who allows one, allows the other
         self.allow = tuple(a for a in ACTIONS if a in allow)
         self.only = set(conf.get("SITES", "").replace(",", " ").split())
         self.create_run = conf.get("CREATE_RUN", "systemd")  # how a site made here runs

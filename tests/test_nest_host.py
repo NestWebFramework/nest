@@ -701,3 +701,13 @@ def test_a_worlds_mail_is_set_in_its_environment_and_never_said_back(helper, tmp
     assert post(f"{base}/v1/sites/alfa/mail", token, {**body, "mail_from": "x\nNEST_EVIL=1"})[0] == 400
     assert post(f"{base}/v1/sites/alfa/mail", token, {**body, "smtp_url": "smtp://a'$(id)@h"})[0] == 400
     assert post(f"{base}/v1/sites/alfa/mail", token, {**body, "contact": "not an address"})[0] == 400
+
+
+def test_a_server_that_allows_settings_allows_a_worlds_mail(helper, tmp_path):
+    """A server enrolled before the mail action (its ALLOW written then, with setting): mail too."""
+    nh, _base, token, _state = helper
+    etc = tmp_path / "etc"
+    (etc / "host.conf").write_text(f"TOKEN_SHA256={nh.kept(token)}\nBIND=127.0.0.1\nPORT=0\nALLOW=restart setting\n")
+    assert "mail" in nh.Config(str(etc)).allow
+    (etc / "host.conf").write_text(f"TOKEN_SHA256={nh.kept(token)}\nBIND=127.0.0.1\nPORT=0\nALLOW=restart\n")
+    assert "mail" not in nh.Config(str(etc)).allow
