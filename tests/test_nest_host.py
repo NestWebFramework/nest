@@ -676,6 +676,11 @@ def test_a_release_is_pulled_ahead_and_a_world_given_its_memory_and_mirrors(help
     assert code == 202
     assert "nest-site pull miraur/nest-sites voievodate-0.81.0" in wait(base, token, job["id"])["output"]
     assert post(f"{base}/v1/pull", token, {"repo": "miraur/nest-sites", "tag": "x; rm -rf /"})[0] == 400
+    code, job = post(f"{base}/v1/forget", token, {"repo": "miraur/nest-sites", "tags": ["voievodate-0.78.1", "voievodate-0.79.0"]})
+    assert code == 202  # older releases taken off its disk: allowed wherever pull is
+    assert "nest-site forget miraur/nest-sites voievodate-0.78.1 voievodate-0.79.0" in wait(base, token, job["id"])["output"]
+    assert post(f"{base}/v1/forget", token, {"repo": "miraur/nest-sites", "tags": ["x; rm -rf /"]})[0] == 400
+    assert post(f"{base}/v1/forget", token, {"repo": "miraur/nest-sites", "tags": []})[0] == 400
     code, job = post(f"{base}/v1/sites/alfa/resources", token, {"memory": "3g", "env": {"NEST_ENGINE_MIRRORS": "2"}})
     assert code == 202
     assert "nest-site resources alfa MEMORY=3g NEST_ENGINE_MIRRORS=2" in wait(base, token, job["id"])["output"]

@@ -11,6 +11,8 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **nest-host forgets old releases.** `POST /v1/forget {repo, tags}` (a job, allowed wherever `pull` is) takes releases no longer wanted off a server's disk with `nest-site forget REPO TAG...`; one an instance runs on is kept (Docker refuses it), and a release let go is pulled again if ever wanted. The saga keeper asks it after each upgrade.
+
 - **nest-host:** a server whose ALLOW names `setting` allows a world's `mail` too (both write a world's environment
   and restart it), so a server enrolled before the mail action takes it with its scripts' update.
 

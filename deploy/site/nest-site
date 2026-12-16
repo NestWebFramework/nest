@@ -49,6 +49,8 @@
 #   nest-site setting SITE MODULE.KEY=VALUE [...]  its settings set in its environment, then restarted
 #   nest-site resources SITE MEMORY=2g NEST_ENGINE_MIRRORS=2 NEST_WORKERS=3  how it runs, then restarted
 #   nest-site pull REPO TAG            a release fetched ahead of its use
+#   nest-site forget REPO TAG...       releases no longer wanted taken off this server (an image an
+#                                    instance runs on is never taken: docker refuses it); pulled again if needed
 #   nest-site release-info REPO TAG    what a release holds (its release.json)
 #   nest-site issues-token SITE HASH the hash of the keeper's token for its issues (sha256:…) set
 #                                    in its .env, the site restarted (the keeper reads its reports)
@@ -82,6 +84,16 @@ SITE=${1:-}; [[ -n $SITE || $CMD == help || $CMD == list ]] || die "which site?"
 if [[ $CMD == releases ]]; then  # REPO, not a site
   [[ $SITE =~ ^[a-z0-9][a-z0-9._/-]*$ ]] || die "releases: which repository?"
   docker images "$SITE" --format '{{.Tag}} {{.CreatedAt}} {{.ID}}' | grep -v '<none>' | sort -r
+  exit 0
+fi
+if [[ $CMD == forget ]]; then  # REPO TAG...: old releases off the disk (any still in use stays)
+  [[ $SITE =~ ^[a-z0-9][a-z0-9._/-]{0,127}$ && $# -ge 3 ]] || die "forget: REPO TAG..."
+  shift 2
+  for tag in "$@"; do
+    [[ $tag =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$ ]] || { echo "· $tag: no such tag"; continue; }
+    if docker image rm "$SITE:$tag" >/dev/null 2>&1; then echo "· $SITE:$tag taken off"; else echo "· $SITE:$tag kept (in use, or not here)"; fi
+  done
+  docker image prune -f >/dev/null 2>&1 || true  # its layers no other image holds
   exit 0
 fi
 if [[ $CMD == pull || $CMD == release-info ]]; then  # REPO TAG, not a site: a release fetched ahead, or what it holds

@@ -51,6 +51,8 @@ nest-site runs, when the keeper asks with its token:
     GET  /v1/releases?repo=REPO        the tags of REPO's images on this server
     GET  /v1/releases/info?repo=&tag=  what a release holds (its release.json)
     POST /v1/pull                      {"repo", "tag"}: a release fetched ahead of its use (a job)
+    POST /v1/forget                    {"repo", "tags": [...]}: releases no longer wanted taken off the
+                                       disk (a job; one in use is kept; allowed wherever pull is)
     POST /v1/sites/SITE/resources      {"memory": "3g", "env": {"NEST_ENGINE_MIRRORS": "2"}}, restarted
                                        (create takes "memory" and "env" too)
     GET  /v1/jobs/ID                   a job: running or done, its exit code, its output
@@ -782,6 +784,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.self_update()
         if len(parts) == 4 and parts[:2] == ["v1", "games"] and parts[3] == "env":
             return self.game_env(parts[2])
+        if parts == ["v1", "forget"]:
+            if "pull" not in self.config.allow:  # (who may fetch a release may let one go)
+                return self.reply(403, {"error": f"'pull' is not allowed here (ALLOW: {' '.join(self.config.allow)})"})
+            data = self.body()
+            repo, tags = data.get("repo"), data.get("tags")
+            if not (isinstance(repo, str) and REPO.match(repo) and isinstance(tags, list) and tags
+                    and all(isinstance(t, str) and TAG.match(t) for t in tags)):
+                return self.reply(400, {"error": "which releases? {repo, tags}"})
+            who = (self.headers.get("X-Nest-Who") or "keeper")[:200]
+            job, running = self.jobs.start(repo, "forget", who, None, list(tags)[:50], None)
+            if job is None:
+                return self.reply(409, {"error": f"{repo} is busy", "job": running})
+            return self.reply(202, {k: v for k, v in job.items() if k != "output"})
         if parts == ["v1", "pull"]:
             if "pull" not in self.config.allow:
                 return self.reply(403, {"error": f"'pull' is not allowed here (ALLOW: {' '.join(self.config.allow)})"})
