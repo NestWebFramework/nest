@@ -391,6 +391,15 @@ def rename(db: Any, user_id: int, name: str) -> None:
         _forget()  # who it is changed: asked again of the database
 
 
+def name_taken(db: Any, name: str, *, but: int | None = None) -> bool:
+    """Whether another account (not ``but``) already goes by this name, whatever its case."""
+    with db.session() as s:
+        q = select(User.id).where(func.lower(User.name) == name.strip().lower())
+        if but is not None:
+            q = q.where(User.id != but)
+        return s.scalar(q.limit(1)) is not None
+
+
 def change_password(db: Any, user_id: int, current: str, new: str, *, min_length: int = 10) -> None:
     """A member's new password, given the one they have."""
     if len(new) < min_length:

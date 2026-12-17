@@ -1,0 +1,13 @@
+{#- the forum's bar on its public pages: the latest activity, what is new to this member, the
+    search, everything marked read -#}
+{% if bar is defined and bar %}
+<div class="forum-bar" role="navigation" aria-label="{{ _('Forum') }}">
+  <a href="{{ base }}/recent">{{ _("Latest activity") }}</a>
+  {% if user %}<a href="{{ base }}/recent?show=new">{{ _("New posts") }}{% if new_count %} <span class="badge new">{{ new_count }}</span>{% endif %}</a>{% endif %}
+  <form class="forum-search" role="search" method="get" action="{{ base }}/search">
+    <input type="search" name="q" value="{{ q if q is defined else '' }}" placeholder="{{ _('Search the forum') }}" aria-label="{{ _('Search the forum') }}" maxlength="200">
+    <button type="submit">{{ _("Search") }}</button>
+  </form>
+  {% if user and new_count %}<form class="inline" method="post" action="{{ base }}/read">{{ csrf_field }}<button class="link">{{ _("Mark everything read") }}</button></form>{% endif %}
+</div>
+{% endif %}

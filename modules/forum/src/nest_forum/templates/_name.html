@@ -1,0 +1,6 @@
+{#- the name a member posts under, asked once, when their account has none -#}
+{% if need_name is defined and need_name %}
+<div class="field forum-name"><label for="forum-name">{{ _("The name you post under") }}</label>
+  <input id="forum-name" name="forum_name" required minlength="3" maxlength="40" autocomplete="nickname" value="{{ forum_name if forum_name is defined and forum_name else '' }}">
+  <small class="muted">{{ _("Everyone sees it beside your posts; you choose it once.") }}</small></div>
+{% endif %}

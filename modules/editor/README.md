@@ -3,7 +3,7 @@
 
 A small rich text editor for what members write, cleaned on the server.
 
-**Version 0.1.0** · module · works with Nest `>=0.2,<1` · licence MIT
+**Version 0.2.0** · module · works with Nest `>=0.2,<1` · licence MIT
 
 | | |
 |---|---|

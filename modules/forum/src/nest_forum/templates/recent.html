@@ -1,0 +1,36 @@
+{% extends "layout.html" %}
+{% block title %}{{ _("Latest activity") }} · {{ _("Forum") }}{% endblock %}
+{% block nav %}{% if theme_setting is defined and theme_setting("menu") %}{{ super() }}{% elif menu is defined %}{% include "content/menu.html" %}{% endif %}{% include "auth/status.html" %}{% endblock %}
+{% block content %}
+<p class="muted forum-trail"><a href="{{ base }}/">{{ _("Forum") }}</a></p>
+{% include "forum/_bar.html" %}
+<h1>{{ _("Latest activity") }}</h1>
+{% set labels = {"latest": _("All topics"), "new": _("New to me"), "unanswered": _("No reply yet"), "mine": _("Where I wrote")} %}
+<div class="forum-tabs" role="navigation" aria-label="{{ _('Latest activity') }}">
+  {% for s in shows %}{% if s in ("latest", "unanswered") or user %}<a href="?show={{ s }}"{% if s == show %} aria-current="page"{% endif %}>{{ labels[s] }}</a>{% endif %}{% endfor %}
+</div>
+{% block topics %}
+<div id="topics" class="table-wrap"><table class="forum forum-topics">
+  <thead><tr><th>{{ _("Topic") }}</th><th>{{ _("Board") }}</th><th>{{ _("Replies") }}</th><th>{{ _("Latest") }}</th></tr></thead>
+  <tbody>
+  {% for t, b in rows %}
+  <tr{% if t.id in unread %} class="unread"{% endif %}>
+    <td>{% if t.id in unread %}<a class="badge new" href="{{ base }}/t/{{ t.id }}/{{ t.slug }}?unread=1" title="{{ _('To the first new post') }}">{{ _("new") }}</a> {% endif %}{% if t.locked %}<span class="badge">{{ _("Closed") }}</span> {% endif %}
+      <a href="{{ base }}/t/{{ t.id }}/{{ t.slug }}"><strong>{{ t.title }}</strong></a><br>
+      <span class="muted">{{ names[t.author_id].label if t.author_id in names else "?" }} · {{ t.created_at|local("%d.%m.%Y") }}</span></td>
+    <td data-label="{{ _('Board') }}"><a href="{{ base }}/{{ b.slug }}/">{{ b.title }}</a></td>
+    <td data-label="{{ _('Replies') }}">{{ t.posts - 1 }}</td>
+    <td data-label="{{ _('Latest') }}"><a href="{{ base }}/t/{{ t.id }}/{{ t.slug }}?last=1">{{ t.last_post_at|local("%d.%m.%Y %H:%M") }}</a><br>
+      <span class="muted">{{ names[t.last_author_id].label if t.last_author_id in names else "" }}</span></td>
+  </tr>
+  {% else %}<tr><td colspan="4" class="muted">{{ _("Nothing here for now.") }}</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% if pages > 1 %}<nav class="row between pager" aria-label="{{ _('Pages') }}">
+  {% if page > 1 %}<a href="?show={{ show }}&page={{ page - 1 }}">← {{ _("Newer") }}</a>{% else %}<span></span>{% endif %}
+  <span class="muted">{{ page }} / {{ pages }}</span>
+  {% if page < pages %}<a href="?show={{ show }}&page={{ page + 1 }}">{{ _("Older") }} →</a>{% endif %}
+</nav>{% endif %}
+</div>
+{% endblock %}
+{% endblock %}

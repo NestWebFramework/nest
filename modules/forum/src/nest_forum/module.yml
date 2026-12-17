@@ -7,15 +7,18 @@
 # Another module makes such a board when it is first wanted (lookup forum.board). A new
 # reply is pushed over SSE (topic family forum.topic.*) to everyone reading
 # its topic; without JavaScript the form posts and the page reloads at the new
-# post. Posts are plain text. Moderators pin, lock and hide; authors edit for
-# edit_minutes. Members may post posts_per_minute at most.
+# post. Posts are plain text, or the editor's cleaned HTML. Members see what is new to
+# them, quote a post into their reply, search the public boards (through nest.search when
+# the application has it) and post on them under a name of their own, chosen once.
+# Moderators pin, lock and hide; authors edit for edit_minutes. Members may post
+# posts_per_minute at most.
 #
 module:
   name: forum
   id: nest.module.forum
   type: module
   title: Forum
-  version: 0.4.0
+  version: 0.5.0
   description: Boards, topics and posts with moderation, editing, and replies that arrive live.
   license: MIT
   created: "2026-11-13"
@@ -37,7 +40,7 @@ requires:
 
 deps:
   db: ">=0.2,<1"
-  auth: ">=0.11,<1"
+  auth: ">=0.12,<1"
   htmx: ">=0.1,<1"
 
 db:

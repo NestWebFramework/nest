@@ -2,10 +2,14 @@
 {% block title %}{{ board.title }} · {{ _("Forum") }}{% endblock %}
 {% block nav %}{% if theme_setting is defined and theme_setting("menu") %}{{ super() }}{% elif menu is defined %}{% include "content/menu.html" %}{% endif %}{% include "auth/status.html" %}{% endblock %}
 {% block content %}
-<p class="muted forum-trail"><a href="{{ base }}/">{{ _("Forum") }}</a>{% for p in trail %} › <a href="{{ base }}/{{ p.slug }}/">{{ p.title }}</a>{% endfor %}</p>
+{#- a board with a scope (an assembly, in the game's book) never leads out to the public forum -#}
+{% if not board.scope or trail %}<p class="muted forum-trail">{% if not board.scope %}<a href="{{ base }}/">{{ _("Forum") }}</a>{% endif %}{% for p in trail %}{% if not loop.first or not board.scope %} › {% endif %}<a href="{{ base }}/{{ p.slug }}/">{{ p.title }}</a>{% endfor %}</p>{% endif %}
+{% include "forum/_bar.html" %}
 <div class="row between"><h1>{{ board.title }}{% if archived %} <span class="badge">{{ _("Archived") }}</span>{% endif %}</h1>
   {% if user and may_post and not board.locked %}<a class="button" href="{{ base }}/{{ board.slug }}/new">{{ _("New topic") }}</a>{% endif %}</div>
 {% if board.description %}<p>{{ board.description }}</p>{% endif %}
+{% if user and not may_post and board.scope and not archived %}<p class="muted forum-readonly">{{ _("You may read here; only some of its members may write.") }}</p>{% endif %}
+{% if user and unread %}<form class="inline forum-markboard" method="post" action="{{ base }}/{{ board.slug }}/read">{{ csrf_field }}<button class="link">{{ _("Mark this board read") }}</button></form>{% endif %}
 {% if boards %}{% with rows = boards %}{% include "forum/_boards.html" %}{% endwith %}{% endif %}
 {% if user and user.can("forum.moderate") and not archived %}
 <details class="forum-add-board"><summary>{{ _("Add a board here") }}</summary>
@@ -23,12 +27,12 @@
   <thead><tr><th>{{ _("Topic") }}</th><th>{{ _("Replies") }}</th><th>{{ _("Views") }}</th><th>{{ _("Latest") }}</th></tr></thead>
   <tbody>
   {% for t in topics %}
-  <tr{% if t.hidden %} class="muted"{% endif %}>
-    <td>{% if t.pinned %}<span class="badge">{{ _("Pinned") }}</span> {% endif %}{% if t.archived %}<span class="badge">{{ _("Archived") }}</span> {% elif t.locked %}<span class="badge">{{ _("Closed") }}</span> {% endif %}
+  <tr class="{{ 'muted' if t.hidden }}{{ ' unread' if t.id in unread }}">
+    <td>{% if t.id in unread %}<a class="badge new" href="{{ base }}/t/{{ t.id }}/{{ t.slug }}?unread=1" title="{{ _('To the first new post') }}">{{ _("new") }}</a> {% endif %}{% if t.pinned %}<span class="badge">{{ _("Pinned") }}</span> {% endif %}{% if t.archived %}<span class="badge">{{ _("Archived") }}</span> {% elif t.locked %}<span class="badge">{{ _("Closed") }}</span> {% endif %}
       <a href="{{ base }}/t/{{ t.id }}/{{ t.slug }}"><strong>{{ t.title }}</strong></a><br>
       <span class="muted">{{ names[t.author_id].label if t.author_id in names else "?" }} · {{ t.created_at|local("%d.%m.%Y") }}</span></td>
-    <td>{{ t.posts - 1 }}</td><td>{{ t.views }}</td>
-    <td><a href="{{ base }}/t/{{ t.id }}/{{ t.slug }}?last=1">{{ t.last_post_at|local("%d.%m.%Y %H:%M") }}</a><br>
+    <td data-label="{{ _('Replies') }}">{{ t.posts - 1 }}</td><td data-label="{{ _('Views') }}">{{ t.views }}</td>
+    <td data-label="{{ _('Latest') }}"><a href="{{ base }}/t/{{ t.id }}/{{ t.slug }}?last=1">{{ t.last_post_at|local("%d.%m.%Y %H:%M") }}</a><br>
       <span class="muted">{{ names[t.last_author_id].label if t.last_author_id in names else "" }}</span></td>
   </tr>
   {% else %}<tr><td colspan="4" class="muted">{{ _("No topics yet.") }}</td></tr>{% endfor %}

@@ -2,6 +2,7 @@
 
 nest forum add-board APP TITLE [--description D] [--slug S] [--parent SLUG]
 nest forum boards APP
+nest forum reindex APP   (every post into the application's search index again)
 """
 
 from __future__ import annotations
@@ -42,6 +43,22 @@ def _boards(args: argparse.Namespace) -> int:
     return 0
 
 
+def _reindex(args: argparse.Namespace) -> int:
+    from nest.host import create_app
+    from nest_forum import finding
+
+    nest = create_app(args.app, environ={**os.environ}).state.nest
+    try:
+        index = nest.bindings.get("nest.search")
+    except LookupError:
+        print("✗ the application has no search index (nest.search)")
+        return 1
+    base = nest.module_state.get("forum", {}).get("base", "")
+    n = finding.reindex(index, nest.bindings.get("nest.db"), base)
+    print(f"✓ {n} posts indexed")
+    return 0
+
+
 def register(sub: Any) -> None:
     f = sub.add_parser("forum", help="the forum's boards")
     actions = f.add_subparsers(dest="forum_command", required=True)
@@ -55,3 +72,6 @@ def register(sub: Any) -> None:
     p = actions.add_parser("boards", help="list the boards")
     p.add_argument("app")
     p.set_defaults(func=_boards)
+    p = actions.add_parser("reindex", help="every post into the search index again")
+    p.add_argument("app")
+    p.set_defaults(func=_reindex)

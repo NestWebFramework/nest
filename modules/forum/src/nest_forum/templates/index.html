@@ -3,5 +3,6 @@
 {% block nav %}{% if theme_setting is defined and theme_setting("menu") %}{{ super() }}{% elif menu is defined %}{% include "content/menu.html" %}{% endif %}{% include "auth/status.html" %}{% endblock %}
 {% block content %}
 <h1>{{ _("Forum") }}</h1>
+{% include "forum/_bar.html" %}
 {% include "forum/_boards.html" %}
 {% endblock %}

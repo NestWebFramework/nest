@@ -732,7 +732,7 @@ source = { editable = "interfaces/ai" }
 
 [[package]]
 name = "nest-auth"
-version = "0.11.0"
+version = "0.12.0"
 source = { editable = "modules/auth" }
 dependencies = [
     { name = "nest-core" },
@@ -962,7 +962,7 @@ requires-dist = [
 
 [[package]]
 name = "nest-editor"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "modules/editor" }
 dependencies = [
     { name = "nest-core" },
@@ -988,7 +988,7 @@ requires-dist = [{ name = "nest-core", editable = "packages/nest-core" }]
 
 [[package]]
 name = "nest-forum"
-version = "0.4.0"
+version = "0.5.0"
 source = { editable = "modules/forum" }
 dependencies = [
     { name = "nest-auth" },

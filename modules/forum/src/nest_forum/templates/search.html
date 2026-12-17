@@ -1,0 +1,23 @@
+{% extends "layout.html" %}
+{% block title %}{{ _("Search") }}{% if q %}: {{ q }}{% endif %} · {{ _("Forum") }}{% endblock %}
+{% block nav %}{% if theme_setting is defined and theme_setting("menu") %}{{ super() }}{% elif menu is defined %}{% include "content/menu.html" %}{% endif %}{% include "auth/status.html" %}{% endblock %}
+{% block content %}
+<p class="muted forum-trail"><a href="{{ base }}/">{{ _("Forum") }}</a></p>
+{% include "forum/_bar.html" %}
+<h1>{{ _("Search") }}</h1>
+{% if q %}<p class="muted">{{ _("Posts found: {n}", n=total) }}</p>{% else %}<p class="muted">{{ _("Write a few words: every one must be in the post (or its topic's title).") }}</p>{% endif %}
+{% if found %}
+<ol class="forum-found">
+  {% for f in found %}
+  <li><a href="{{ base }}/p/{{ f.post_id }}"><strong>{{ f.topic.title }}</strong></a> <span class="muted">· {{ f.board.title }}</span>
+    <p class="forum-snippet">{{ f.snippet }}</p>
+    <p class="muted">{{ names[f.author_id].label if f.author_id in names else "?" }} · {{ f.created_at|local("%d.%m.%Y %H:%M") }}</p></li>
+  {% endfor %}
+</ol>
+{% elif q %}<p>{{ _("Nothing found. Try fewer words, or other ones.") }}</p>{% endif %}
+{% if pages > 1 %}<nav class="row between pager" aria-label="{{ _('Pages') }}">
+  {% if page > 1 %}<a href="?q={{ q|urlencode }}&page={{ page - 1 }}">← {{ _("Previous") }}</a>{% else %}<span></span>{% endif %}
+  <span class="muted">{{ page }} / {{ pages }}</span>
+  {% if page < pages %}<a href="?q={{ q|urlencode }}&page={{ page + 1 }}">{{ _("Next") }} →</a>{% endif %}
+</nav>{% endif %}
+{% endblock %}

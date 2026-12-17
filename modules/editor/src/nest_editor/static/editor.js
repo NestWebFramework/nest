@@ -1,6 +1,7 @@
 // The editor: a form's <textarea data-rich> becomes a small toolbar over an editable area (bold,
 // italic, underline, struck, a heading, lists, a quote, a link); what it holds goes back into the
 // textarea as HTML, which the server cleans. Without this script the textarea stays as it is.
+// Another script puts HTML in through a "nest:insert" event on the textarea (a forum's quote).
 // It starts on the page, on what htmx puts in, and on a page an application embeds
 // (the "nest:embedded" event, its root given).
 (() => {
@@ -98,6 +99,18 @@
       }
     }, true);
     ta.form?.addEventListener("htmx:afterRequest", () => { if (!ta.value) area.innerHTML = ""; });
+    // what another script puts in (a forum's quote): at the end, the caret after it
+    ta.addEventListener("nest:insert", (e) => {
+      area.insertAdjacentHTML("beforeend", String(e.detail || ""));
+      area.focus();
+      const r = document.createRange();
+      r.selectNodeContents(area);
+      r.collapse(false);
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(r);
+      sync();
+    });
     box.append(bar, area);
     ta.after(box);
   }

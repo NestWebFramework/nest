@@ -16,7 +16,8 @@ from nest_db import Database
 
 from nest import admin_url, bound, render, translator
 from nest.host import module_state
-from nest_forum import service
+from nest_forum import finding, service
+from nest_forum.web import search_index
 
 admin = APIRouter()
 keeper = require("forum.moderate")  # who may see the boards and change them
@@ -198,7 +199,9 @@ def delete_board(
 ):
     """The board, every board in it, their topics and posts: gone."""
     b = _board(db, slug)
+    gone = finding.posts_in(db, board_ids=service.subtree(db, b.id))
     service.delete_board(db, b.id)
+    finding.forget_posts(search_index(request), gone)  # found no more
     up = service.board_by_id(db, b.parent_id) if b.parent_id else None
     to = f"{_here(request)}/boards/{up.slug}" if up is not None else f"{_here(request)}/"
     return RedirectResponse(to, status_code=303)
@@ -255,6 +258,8 @@ def delete_topic(
     db: Database = bound(Database),
 ):
     t = _topic(db, topic_id)
+    gone = finding.posts_in(db, topic_id=t.id)
     service.delete_topic(db, t.id)
+    finding.forget_posts(search_index(request), gone)  # found no more
     b = service.board_by_id(db, t.board_id)
     return RedirectResponse(f"{_here(request)}/boards/{b.slug}", status_code=303)

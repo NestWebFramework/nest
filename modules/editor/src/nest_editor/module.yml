@@ -13,7 +13,7 @@ module:
   id: nest.module.editor
   type: module
   title: Editor
-  version: 0.1.0
+  version: 0.2.0
   description: A small rich text editor for what members write, cleaned on the server.
   license: MIT
   created: "2026-12-11"
@@ -27,7 +27,7 @@ styles: [editor.css]
 
 provides:
   import: nest_editor
-  exports: [clean, rich_text, is_html]
+  exports: [clean, rich_text, is_html, plain]
 
 locales:
   - {locale: ro, file: locales/ro.json}

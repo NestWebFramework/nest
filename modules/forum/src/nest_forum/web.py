@@ -10,13 +10,22 @@ from urllib.parse import quote
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 from markupsafe import Markup
-from nest_auth import CurrentUser, current_user, known_as, require, require_user, users_by_ids
+from nest_auth import (
+    CurrentUser,
+    current_user,
+    known_as,
+    name_taken,
+    rename,
+    require,
+    require_user,
+    users_by_ids,
+)
 from nest_db import Database
 from starlette.concurrency import run_in_threadpool
 
 from nest import admin_url, bound, is_htmx, render, translator
 from nest.host import module_state
-from nest_forum import service
+from nest_forum import finding, reading, service
 from nest_forum.service import ForumError
 
 router = APIRouter()
@@ -88,23 +97,61 @@ def _board_or_404(request: Request, b: Any, *, post: bool = False) -> Any:
 
 def names_for(request: Request, db: Any, b: Any, ids: list[int]) -> dict[int, Any]:
     """The names posts show: on a public board, the accounts' own when public_names is
-    account (never their emails); else as the application knows its people."""
+    account (never their emails, never what the application calls them: a player's character
+    stays apart from what its player writes; an account with no name, "A player #12");
+    else as the application knows its people."""
     nest = request.app.state.nest
     if (b is None or b.scope is None) and _state(request).get("public_names") == "account":
         found = users_by_ids(db, ids)
-        unnamed = [uid for uid, u in found.items() if not (u.name or "").strip()]
-        known = known_as(nest, db, unnamed) if unnamed else {}  # no name of its own: as the application knows it
+        nameless = translator(request)("A player")
         return {
-            uid: replace(u, name=u.name or _label(known.get(uid)) or f"#{uid}", email="")
+            uid: replace(u, name=(u.name or "").strip() or f"{nameless} #{uid}", email="")
             for uid, u in found.items()
         }
     return known_as(nest, db, ids)
 
 
-def _label(u: Any) -> str:
-    """The application's name for a person, if it has one ("?": none)."""
-    name = (getattr(u, "name", "") or "").strip()
-    return "" if name == "?" else name
+NAME_MIN, NAME_MAX = 3, 40
+
+
+def needs_name(request: Request, b: Any, user: Any) -> bool:
+    """Whether this member must choose the name they post under first (a public board shows
+    the accounts' own names, and theirs has none)."""
+    return bool(
+        user is not None
+        and (b is None or b.scope is None)
+        and _state(request).get("public_names") == "account"
+        and not (user.name or "").strip()
+    )
+
+
+def take_name(db: Any, user: Any, given: str) -> str:
+    """The name a member chose to post under, kept as their account's (ForumError: not one)."""
+    name = " ".join(str(given or "").split())
+    if not name:
+        raise ForumError("Choose the name you post under first.")
+    if not NAME_MIN <= len(name) <= NAME_MAX:
+        raise ForumError("A name has {a} to {b} characters.", a=NAME_MIN, b=NAME_MAX)
+    if "@" in name or "://" in name:
+        raise ForumError("A name is neither an email nor an address.")
+    if name_taken(db, name, but=user.id):
+        raise ForumError("Someone already posts under this name.")
+    rename(db, user.id, name)
+    return name
+
+
+def search_index(request: Request) -> Any:
+    """The application's search index, if it has one."""
+    try:
+        return request.app.state.nest.bindings.get("nest.search")
+    except LookupError:
+        return None
+
+
+def bar(request: Request, db: Any) -> dict[str, Any]:
+    """What the forum's bar shows on its public pages: how many topics are new to this member."""
+    user = current_user(request)
+    return {"bar": True, "new_count": len(reading.new_topics(db, user.id)) if user else 0}
 
 
 def topic_url(base: str, t: Any) -> str:
@@ -118,6 +165,109 @@ def _page(request: Request) -> int:
         return 1
 
 
+@router.get("/recent")
+def recent(request: Request, db: Database = bound(Database)):
+    """The latest activity on the public boards: every topic, those new to this member, those
+    nobody has answered, those they wrote in."""
+    _readable(request)
+    user = current_user(request)
+    show = request.query_params.get("show", "latest")
+    if show not in finding.SHOWS or (show in ("new", "mine") and user is None):
+        show = "latest"
+    page, per_page = _page(request), _state(request)["topics_per_page"]
+    new_ids = reading.new_topics(db, user.id) if user else []
+    rows, total = finding.activity(
+        db, show, user_id=user.id if user else None, page=page, per_page=per_page, new_ids=new_ids
+    )
+    topics = [t for t, _b in rows]
+    names = names_for(
+        request, db, None, [t.author_id for t in topics] + [t.last_author_id for t in topics if t.last_author_id]
+    )
+    return render(
+        request,
+        "forum/recent.html",
+        fragment="topics",
+        rows=rows,
+        names=names,
+        show=show,
+        shows=finding.SHOWS,
+        unread=set(new_ids) & {t.id for t in topics},
+        page=page,
+        pages=max(1, math.ceil(total / per_page)),
+        base=_state(request)["base"],
+        bar=True,
+        new_count=len(new_ids),
+    )
+
+
+@router.get("/search")
+def search(request: Request, db: Database = bound(Database)):
+    """The posts of the public boards these words are in."""
+    _readable(request)
+    q = request.query_params.get("q", "").strip()[:200]
+    page, per_page = _page(request), 20
+    found, total = finding.search(
+        search_index(request), db, _state(request)["base"], q, page=page, per_page=per_page
+    )
+    names = names_for(request, db, None, [f.author_id for f in found])
+    return render(
+        request,
+        "forum/search.html",
+        q=q,
+        found=found,
+        total=total,
+        names=names,
+        page=page,
+        pages=max(1, math.ceil(total / per_page)),
+        base=_state(request)["base"],
+        **bar(request, db),
+    )
+
+
+@router.get("/p/{post_id:int}")
+def permalink(request: Request, post_id: int, db: Database = bound(Database)):
+    """A post's own address: its topic, at the page it is on."""
+    state = _state(request)
+    user = current_user(request)
+    p = service.post(db, post_id)
+    t = service.topic(db, p.topic_id) if p is not None else None
+    moderating = bool(user and user.can("forum.moderate"))
+    if t is None or ((t.hidden or p.hidden) and not moderating):
+        raise HTTPException(404)
+    _board_or_404(request, service.board_by_id(db, t.board_id))
+    page = finding.page_of(db, p, state["posts_per_page"])
+    at = f"?page={page}" if page > 1 else ""
+    return RedirectResponse(f"{topic_url(state['base'], t)}{at}#post-{p.id}", status_code=303)
+
+
+@router.post("/read")
+async def read_all(request: Request, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
+    """Everything in the forum read."""
+    await run_in_threadpool(reading.mark_read, db, user.id)
+    back = request.headers.get("referer") or ""
+    base = _state(request)["base"]
+    return RedirectResponse(back if _ours(request, back) else f"{base}/", status_code=303)
+
+
+@router.post("/{slug}/read")
+async def read_board(
+    request: Request, slug: str, user: CurrentUser = Depends(require_user), db: Database = bound(Database)
+):
+    """Everything in a board (and the boards in it) read."""
+    b = await run_in_threadpool(service.board, db, slug)
+    b = await run_in_threadpool(lambda: _board_or_404(request, b))
+    await run_in_threadpool(reading.mark_read, db, user.id, service.subtree(db, b.id))
+    return RedirectResponse(f"{_state(request)['base']}/{b.slug}/", status_code=303)
+
+
+def _ours(request: Request, url: str) -> bool:
+    """A page of this site (where to go back to after a form)."""
+    from urllib.parse import urlsplit  # noqa: PLC0415
+
+    u = urlsplit(url)
+    return bool(url) and u.netloc in ("", request.url.netloc) and u.path.startswith(_state(request)["base"] + "/")
+
+
 @router.get("/")
 def index(request: Request, db: Database = bound(Database)):
     _readable(request)
@@ -125,7 +275,18 @@ def index(request: Request, db: Database = bound(Database)):
     names = names_for(
         request, db, None, [r.last.last_author_id for r in rows if r.last and r.last.last_author_id]
     )
-    return render(request, "forum/index.html", rows=rows, names=names, base=_state(request)["base"])
+    user = current_user(request)
+    fresh = reading.boards_with_new(db, user.id) if user else set()
+    new_boards = {r.board.id for r in rows if fresh & set(r.ids or [r.board.id])}
+    return render(
+        request,
+        "forum/index.html",
+        rows=rows,
+        names=names,
+        new_boards=new_boards,
+        base=_state(request)["base"],
+        **bar(request, db),
+    )
 
 
 @router.get("/{slug}/")
@@ -154,9 +315,13 @@ def board_page(request: Request, slug: str, db: Database = bound(Database)):
         b,
         [r.last.last_author_id for r in children if r.last and r.last.last_author_id],
     )
+    fresh = reading.boards_with_new(db, user.id) if user and children else set()
     return render(
         request,
         "forum/board.html",
+        **(bar(request, db) if b.scope is None else {}),
+        unread=reading.unread(db, user.id, rows) if user else set(),
+        new_boards={r.board.id for r in children if fresh & set(r.ids or [r.board.id])},
         boards=children,
         trail=service.trail(db, b),
         fragment="topics",
@@ -212,7 +377,14 @@ def new_topic(
 ):
     b = _board_or_404(request, service.board(db, slug), post=True)
     return render(
-        request, "forum/new.html", board=b, values={}, error=None, base=_state(request)["base"]
+        request,
+        "forum/new.html",
+        board=b,
+        values={},
+        error=None,
+        need_name=needs_name(request, b, user),
+        trail=service.trail(db, b),
+        base=_state(request)["base"],
     )
 
 
@@ -226,12 +398,20 @@ async def create_topic(
     b = await run_in_threadpool(service.board, db, slug)
     b = await run_in_threadpool(lambda: _board_or_404(request, b, post=True))
     form = await request.form()
-    values = {"title": str(form.get("title", "")), "body": _body(request, str(form.get("body", "")))}
+    values = {
+        "title": str(form.get("title", "")),
+        "body": _body(request, str(form.get("body", ""))),
+        "forum_name": str(form.get("forum_name", "")),
+    }
     state = _state(request)
+    need_name = needs_name(request, b, user)
     try:
         if await run_in_threadpool(service.recent_posts, db, user.id) >= state["posts_per_minute"]:
             raise ForumError("Slow down a little; try again in a minute.")
-        t, _p = await run_in_threadpool(
+        if need_name:
+            await run_in_threadpool(take_name, db, user, values["forum_name"])
+            need_name = False
+        t, p = await run_in_threadpool(
             service.start_topic, db, b, user.id, values["title"], values["body"]
         )
     except ForumError as e:
@@ -240,10 +420,13 @@ async def create_topic(
             "forum/new.html",
             board=b,
             values=values,
+            need_name=need_name,
+            trail=await run_in_threadpool(service.trail, db, b),
             base=state["base"],
             error=translator(request)(e.message, **e.params),
             status_code=400,
         )
+    await run_in_threadpool(finding.index_posts, search_index(request), db, state["base"], [p.id])
     return RedirectResponse(topic_url(state["base"], t), status_code=303)
 
 
@@ -259,6 +442,11 @@ def topic_page(request: Request, topic_id: int, slug: str = "", db: Database = b
     b = _board_or_404(request, service.board_by_id(db, t.board_id))
     if slug != t.slug:
         return RedirectResponse(topic_url(state["base"], t), status_code=301)
+    if request.query_params.get("unread") and user is not None:  # to the first post not yet read
+        first = reading.first_unread(db, user.id, t)
+        if first is not None:
+            return RedirectResponse(f"{state['base']}/p/{first}", status_code=303)
+        return RedirectResponse(f"{topic_url(state['base'], t)}?last=1", status_code=303)
     per_page = state["posts_per_page"]
     rows, total = service.posts(db, t.id, page=1, per_page=1, include_hidden=moderating)
     pages = max(1, math.ceil(total / per_page))
@@ -271,10 +459,15 @@ def topic_page(request: Request, topic_id: int, slug: str = "", db: Database = b
     )
     rows, _ = service.posts(db, t.id, page=page, per_page=per_page, include_hidden=moderating)
     service.count_view(db, t.id)
+    if user is not None and rows:
+        reading.see(db, user.id, t.id, max(p.created_at for p in rows))
     names = names_for(request, db, b, [p.author_id for p in rows])
     return render(
         request,
         "forum/topic.html",
+        **(bar(request, db) if b.scope is None else {}),
+        first_n=(page - 1) * per_page,
+        need_name=needs_name(request, b, user),
         topic=t,
         board=b,
         posts=rows,
@@ -294,7 +487,7 @@ def topic_page(request: Request, topic_id: int, slug: str = "", db: Database = b
     )
 
 
-def post_html(request: Request, p: Any, *, controls: bool, board: Any = None) -> str:
+def post_html(request: Request, p: Any, *, controls: bool, board: Any = None, n: int = 0) -> str:
     nest = request.app.state.nest
     names = names_for(request, nest.bindings.get("nest.db"), board, [p.author_id])
     user = current_user(request) if controls else None
@@ -308,6 +501,7 @@ def post_html(request: Request, p: Any, *, controls: bool, board: Any = None) ->
         csrf_field="",
         may_edit=lambda x: service.may_edit(x, user, state["edit_minutes"]) if controls else False,
         moderating=False,
+        n=n,
     )
 
 
@@ -326,9 +520,13 @@ async def reply(
         raise HTTPException(404)
     b = await run_in_threadpool(service.board_by_id, db, t.board_id)
     b = await run_in_threadpool(lambda: _board_or_404(request, b, post=True))
+    need_name = needs_name(request, b, user)
     try:
         if await run_in_threadpool(service.recent_posts, db, user.id) >= state["posts_per_minute"]:
             raise ForumError("Slow down a little; try again in a minute.")
+        if need_name:
+            await run_in_threadpool(take_name, db, user, str(form.get("forum_name", "")))
+            need_name = False
         p = await run_in_threadpool(service.reply, db, topic_id, user.id, body)
     except ForumError as e:
         message = translator(request)(e.message, **e.params)
@@ -340,11 +538,17 @@ async def reply(
                 topic=t,
                 error=message,
                 body=body,
+                need_name=need_name,
+                forum_name=str(form.get("forum_name", "")),
                 base=state["base"],
             )
         raise HTTPException(400, message) from None
+    await run_in_threadpool(finding.index_posts, search_index(request), db, state["base"], [p.id])
+    await run_in_threadpool(reading.see, db, user.id, t.id, p.created_at)  # one's own post is read
     # Everyone reading the topic, the poster included, gets the post over SSE.
-    html = await run_in_threadpool(lambda: post_html(request, p, controls=False, board=b))
+    html = await run_in_threadpool(
+        lambda: post_html(request, p, controls=False, board=b, n=t.posts + 1)
+    )
     state["realtime"].publish(f"forum.topic.{topic_id}", "post", html)
     if is_htmx(request):
         return render(
@@ -354,6 +558,7 @@ async def reply(
             topic=t,
             error=None,
             body="",
+            need_name=False,
             base=state["base"],
             sent=Markup(html),  # (one's own post at once, whether or not the stream is up)
         )
@@ -400,6 +605,7 @@ async def save_edit(
         p = await run_in_threadpool(service.edit, db, post_id, _body(request, str(form.get("body", ""))))
     except ForumError as e:
         raise HTTPException(400, translator(request)(e.message, **e.params)) from None
+    await run_in_threadpool(finding.index_posts, search_index(request), db, state["base"], [p.id])
     if is_htmx(request):
         return Response(
             await run_in_threadpool(lambda: post_html(request, p, controls=True, board=b)),
@@ -425,6 +631,10 @@ async def moderate(
         raise HTTPException(400, e.message) from None
     if t is None:
         raise HTTPException(404)
+    if str(form.get("action", "")) in ("hide", "show"):  # found again, or no more
+        await run_in_threadpool(
+            finding.index_topic, search_index(request), db, _state(request)["base"], t.id
+        )
     return RedirectResponse(topic_url(_state(request)["base"], t), status_code=303)
 
 
@@ -439,5 +649,8 @@ async def hide(
     p = await run_in_threadpool(service.hide_post, db, post_id, str(form.get("hidden", "1")) == "1")
     if p is None:
         raise HTTPException(404)
+    await run_in_threadpool(
+        finding.index_posts, search_index(request), db, _state(request)["base"], [p.id]
+    )
     t = await run_in_threadpool(service.topic, db, p.topic_id)
     return RedirectResponse(topic_url(_state(request)["base"], t), status_code=303)

@@ -70,3 +70,35 @@ class Post(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
     edited_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     hidden: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class Read(Base):
+    """How far a member has read a topic: the time of the newest post they were shown."""
+
+    __tablename__ = "forum_read"
+
+    user_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    topic_id: Mapped[int] = mapped_column(
+        ForeignKey("forum_topic.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    seen_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class Mark(Base):
+    """Everything before ``at`` is read: in one board (and the boards in it), or, board 0,
+    in the whole forum (set at a member's first visit, so a newcomer starts with nothing new)."""
+
+    __tablename__ = "forum_mark"
+
+    user_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    board_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class State(Base):
+    """The forum's own small facts (what its search index holds)."""
+
+    __tablename__ = "forum_state"
+
+    key: Mapped[str] = mapped_column(String(60), primary_key=True)
+    value: Mapped[str] = mapped_column(String(200), default="")

@@ -107,17 +107,29 @@ def test_live_replies_reach_only_those_who_may_read(app):
 
 
 def test_public_boards_may_show_the_accounts_own_names(app, tmp_path):
+    """Public boards show the accounts' own names (public_names: account), never their emails:
+    an account with no name chooses one before its first post, kept as its account's; one
+    already taken (whatever its case) is refused, and so is an email."""
     db = app.state.nest.bindings.get("nest.db")
     with TestClient(app):
         app.state.nest.settings.set("forum.public_names", "account")
         b = forum.ensure_board(db, "General")
         named = signed_in(app, "ana@example.org", name="Ana Pop")
         nameless = signed_in(app, "ion@example.org")
-        for c, title in ((named, "Hello"), (nameless, "Hi")):
-            c.post(f"/forum/{b.slug}/new", data={"title": title, "body": "first"}, headers=csrf(c))
+        named.post(f"/forum/{b.slug}/new", data={"title": "Hello", "body": "first"}, headers=csrf(named))
+        form = nameless.get(f"/forum/{b.slug}/new").text
+        assert 'name="forum_name"' in form  # asked once
+        r = nameless.post(f"/forum/{b.slug}/new", data={"title": "Hi", "body": "first"}, headers=csrf(nameless))
+        assert r.status_code == 400 and 'name="forum_name"' in r.text
+        for taken in ("ana pop", "ion@example.org", "Io"):
+            r = nameless.post(f"/forum/{b.slug}/new", data={"title": "Hi", "body": "first", "forum_name": taken}, headers=csrf(nameless))
+            assert r.status_code == 400
+        r = nameless.post(f"/forum/{b.slug}/new", data={"title": "Hi", "body": "first", "forum_name": "  Ion   Lupu "}, headers=csrf(nameless))
+        assert r.status_code == 200, r.text[-500:]
         page = TestClient(app).get(f"/forum/{b.slug}/").text
-        assert "Ana Pop" in page and f"#{nameless.uid}" in page
+        assert "Ana Pop" in page and "Ion Lupu" in page
         assert "@example.org" not in page  # an email never shows
+        assert 'name="forum_name"' not in nameless.get(f"/forum/{b.slug}/new").text  # chosen: never asked again
 
 
 def test_boards_nest_to_any_depth(app):
@@ -415,9 +427,10 @@ def test_the_admin_panel_edits_a_board_and_deletes_a_topic(tmp_path):
         assert member.get(topic).status_code == 404
 
 
-def test_an_account_with_no_name_shows_as_the_application_knows_it(app):
-    """On a board of the accounts' own names, one with no name of its own shows as the application
-    knows its person (a player's character), not as a number."""
+def test_a_public_board_never_shows_what_the_application_calls_a_member(app):
+    """On a board of the accounts' own names, a post of an account with no name (written before
+    names were asked) shows as "A player #id", never as the application knows its person (a
+    player's character): what a player writes stays apart from their character."""
     db = app.state.nest.bindings.get("nest.db")
     with TestClient(app):
         app.state.nest.settings.set("forum.public_names", "account")
@@ -425,9 +438,9 @@ def test_an_account_with_no_name_shows_as_the_application_knows_it(app):
         nameless = signed_in(app, "ion@example.org")
         app.state.nest._lookups.setdefault("people.label", []).append(  # noqa: SLF001
             ("test", lambda uid: "Ion Lupu" if uid == nameless.uid else None))
-        nameless.post(f"/forum/{b.slug}/new", data={"title": "Hi", "body": "first"}, headers=csrf(nameless))
+        forum.start_topic(db, b, nameless.uid, "Hi", "first")
         page = TestClient(app).get(f"/forum/{b.slug}/").text
-        assert "Ion Lupu" in page and f"#{nameless.uid}" not in page
+        assert "Ion Lupu" not in page and f"#{nameless.uid}" in page
 
 
 def test_a_forum_tells_its_times_in_the_site_s_zone(tmp_path):

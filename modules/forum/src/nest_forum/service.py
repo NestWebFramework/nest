@@ -26,6 +26,7 @@ class BoardRow:
     topics: int
     posts: int
     last: Topic | None
+    ids: list[int] | None = None  # the board and the boards in it (of its kind)
 
 
 def ensure_board(
@@ -113,7 +114,7 @@ def boards(db: Any, *, scoped: bool = False, parent_id: int | None = None) -> li
             )
             topics = sum(stats.get(i, (0, 0))[0] for i in ids)
             posts = sum(int(stats.get(i, (0, 0))[1]) for i in ids)
-            out.append(BoardRow(b, topics, posts, last))
+            out.append(BoardRow(b, topics, posts, last, ids))
         return out
 
 
@@ -330,6 +331,12 @@ def _subtree(s: Any, board_id: int) -> list[int]:
         todo = [i for i in todo if i not in out]  # never a loop
         out += todo
     return out
+
+
+def subtree(db: Any, board_id: int) -> list[int]:
+    """A board and every board in it, to any depth."""
+    with db.session() as s:
+        return _subtree(s, board_id)
 
 
 def reach(db: Any, board_id: int) -> dict[str, int]:

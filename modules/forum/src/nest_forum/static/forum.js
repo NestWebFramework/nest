@@ -4,3 +4,52 @@ document.addEventListener("htmx:sseBeforeMessage", (e) => {
   const m = /id="(post-\d+)"/.exec((e.detail && e.detail.data) || "");
   if (m && document.getElementById(m[1])) e.preventDefault();
 });
+
+// Quote: a post's words (those selected in it, else the whole of it, without the quotes it
+// holds) go into the reply, under its author's name and a link back to it. With the editor,
+// as a quote block; without, as lines starting with "> ". Shown only where one may reply.
+(() => {
+  const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const MAX = 600;
+  function wordsOf(post) {
+    const body = post.querySelector(".post-body");
+    if (!body) return "";
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed && body.contains(sel.anchorNode) && body.contains(sel.focusNode)) return sel.toString().trim();
+    const copy = body.cloneNode(true);
+    copy.querySelectorAll("blockquote").forEach((q) => q.remove());  // never a quote of a quote
+    return (copy.innerText || copy.textContent || "").trim();
+  }
+  function show(root) {
+    const reply = document.getElementById("reply-body");
+    (root || document).querySelectorAll(".forum-quote").forEach((b) => { b.hidden = !reply; });
+  }
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest?.(".forum-quote");
+    if (!b) return;
+    const post = b.closest(".post");
+    const ta = document.getElementById("reply-body");
+    if (!post || !ta) return;
+    let text = wordsOf(post);
+    if (text.length > MAX) text = text.slice(0, MAX).replace(/\s+\S*$/, "") + " …";
+    const who = post.querySelector(".post-author")?.textContent.trim() || "";
+    const wrote = document.getElementById("posts")?.dataset.wrote || "wrote";
+    const href = b.dataset.href || "";
+    if (ta.dataset.richOn) {
+      const paras = text.split(/\n\s*\n/).filter(Boolean).map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("");
+      const html = `<blockquote><p><a href="${esc(href)}">${esc(who)}</a> ${esc(wrote)}:</p>${paras}</blockquote><p><br></p>`;
+      ta.dispatchEvent(new CustomEvent("nest:insert", { detail: html }));
+    } else {
+      const lines = [`${who} ${wrote}:`, ...text.split("\n")].map((l) => `> ${l}`).join("\n");
+      ta.value = `${ta.value ? ta.value.replace(/\s*$/, "\n\n") : ""}${lines}\n\n`;
+      ta.focus();
+    }
+    document.getElementById("reply")?.scrollIntoView({ block: "center", behavior: "smooth" });
+  });
+  const start = () => show(document);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
+  document.addEventListener("nest:embedded", (e) => show(e.detail || document));  // in an application's book
+  document.addEventListener("htmx:afterSwap", () => show(document));
+  document.addEventListener("htmx:sseMessage", () => show(document));  // a post arriving live
+})();

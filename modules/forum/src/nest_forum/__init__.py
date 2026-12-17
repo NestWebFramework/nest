@@ -5,8 +5,10 @@ for members (the auth module). A board with a scope is its members' only: the
 application says who they are (forum.access), and another module has such a board
 made when it is first wanted (lookup forum.board: {"scope", "title", "slug"?,
 "description"?} -> {"slug", "url"}). A new reply is pushed over SSE to every open
-copy of its topic. Posts are plain text. Moderators (the "moderator" role)
-pin, lock and hide; authors edit their posts for edit_minutes.
+copy of its topic. Posts are plain text, or the editor's cleaned HTML when the application
+has it. Moderators (the "moderator" role) pin, lock and hide; authors edit their posts for
+edit_minutes. Members see what is new to them (reading), quote a post into their reply, and
+search the public boards (finding: through nest.search when the application has it).
 """
 
 from __future__ import annotations
@@ -74,6 +76,14 @@ def setup(host: ModuleHost) -> None:
         )
         return {"slug": b.slug, "url": f"{host.state['base']}/{b.slug}/"}
 
+    def forget(user_id: Any) -> bool:
+        """account.forget: what a member had read goes with them (their posts stay, as written)."""
+        from nest_forum import reading  # noqa: PLC0415
+
+        reading.forget_member(host.bound("nest.db"), int(user_id))
+        return True
+
+    host.answer("account.forget", forget)
     host.realtime.topic("forum.topic.*", authorize=may_follow)
     host.answer("forum.board", board_for)
     host.state.update(

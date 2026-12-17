@@ -21,7 +21,7 @@ from markupsafe import Markup, escape
 
 from nest import ModuleHost
 
-__all__ = ["clean", "is_html", "rich_text"]
+__all__ = ["clean", "is_html", "plain", "rich_text"]
 
 TAGS = {"p", "br", "strong", "b", "em", "i", "u", "s", "h3", "ul", "ol", "li", "blockquote", "a"}
 ATTRIBUTES = {"a": {"href"}}
