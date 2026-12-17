@@ -25,7 +25,7 @@ from starlette.concurrency import run_in_threadpool
 
 from nest import admin_url, bound, is_htmx, render, translator
 from nest.host import module_state
-from nest_forum import finding, reading, service
+from nest_forum import finding, moderation, reading, service
 from nest_forum.service import ForumError
 
 router = APIRouter()
@@ -149,9 +149,50 @@ def search_index(request: Request) -> Any:
 
 
 def bar(request: Request, db: Any) -> dict[str, Any]:
-    """What the forum's bar shows on its public pages: how many topics are new to this member."""
+    """What the forum's bar shows on its public pages: how many topics are new to this member,
+    and to a moderator how many posts wait for a look."""
     user = current_user(request)
-    return {"bar": True, "new_count": len(reading.new_topics(db, user.id)) if user else 0}
+    reports = None
+    if user is not None:
+        mine = None if user.can("forum.moderate") else moderation.moderated_boards(db, user.id)
+        if mine is None or mine:
+            reports = moderation.count_open(db, mine)
+    return {"bar": True, "new_count": len(reading.new_topics(db, user.id)) if user else 0, "reports": reports}
+
+
+def _moderates(request: Request, db: Any, b: Any) -> bool:
+    """Whether the visitor moderates this board (the forum's moderators, or the board's own)."""
+    return moderation.moderates(db, current_user(request), b)
+
+
+def _local(request: Request, when: Any) -> str:
+    """A time kept in UTC, as the site tells it (its zone)."""
+    from datetime import UTC  # noqa: PLC0415
+
+    tz = getattr(request.app.state.nest, "timezone", None)
+    at = when.replace(tzinfo=UTC)
+    return (at.astimezone(tz) if tz is not None else at).strftime("%d.%m.%Y %H:%M")
+
+
+def _not_muted(request: Request, db: Any, user: Any) -> None:
+    """A member a moderator kept from writing: told until when (ForumError)."""
+    until = moderation.muted_until(db, user.id)
+    if until is not None:
+        raise ForumError("A moderator has kept you from writing in the forum until {until}.", until=_local(request, until))
+
+
+def _topic_and_board(db: Any, topic_id: int) -> tuple[Any, Any]:
+    t = service.topic(db, topic_id)
+    b = service.board_by_id(db, t.board_id) if t is not None else None
+    if t is None or b is None:
+        raise HTTPException(404)
+    return t, b
+
+
+def _sibling_boards(db: Any, b: Any) -> list[Any]:
+    """The boards a topic of this one may be moved to: those of the same scope, not archived."""
+    return [r.board for r in service.boards(db, scoped=True)
+            if r.board.scope == b.scope and not r.board.archived and r.board.id != b.id]
 
 
 def topic_url(base: str, t: Any) -> str:
@@ -231,7 +272,7 @@ def permalink(request: Request, post_id: int, db: Database = bound(Database)):
     user = current_user(request)
     p = service.post(db, post_id)
     t = service.topic(db, p.topic_id) if p is not None else None
-    moderating = bool(user and user.can("forum.moderate"))
+    moderating = moderation.moderates(db, user, service.board_by_id(db, t.board_id) if t is not None else None)
     if t is None or ((t.hidden or p.hidden) and not moderating):
         raise HTTPException(404)
     _board_or_404(request, service.board_by_id(db, t.board_id))
@@ -294,10 +335,13 @@ def board_page(request: Request, slug: str, db: Database = bound(Database)):
     b = _board_or_404(request, service.board(db, slug))
     page, per_page = _page(request), _state(request)["topics_per_page"]
     user = current_user(request)
-    moderating = bool(user and user.can("forum.moderate"))
+    moderating = _moderates(request, db, b)
     put_away = request.query_params.get("archived") == "1"
+    statuses = moderation.statuses_of(b)
+    status = request.query_params.get("status") or None
+    status = status if status in statuses else None
     rows, total = service.topics(
-        db, b.id, page=page, per_page=per_page, include_hidden=moderating, archived=put_away
+        db, b.id, page=page, per_page=per_page, include_hidden=moderating, archived=put_away, status=status
     )
     _rows, archived_topics = service.topics(
         db, b.id, page=1, per_page=1, include_hidden=moderating, archived=True
@@ -321,6 +365,10 @@ def board_page(request: Request, slug: str, db: Database = bound(Database)):
         "forum/board.html",
         **(bar(request, db) if b.scope is None else {}),
         unread=reading.unread(db, user.id, rows) if user else set(),
+        moderating=moderating,
+        may_start=_may(request, b)[1] and (not b.staff_topics or moderating),
+        statuses=statuses,
+        status=status,
         new_boards={r.board.id for r in children if fresh & set(r.ids or [r.board.id])},
         boards=children,
         trail=service.trail(db, b),
@@ -376,6 +424,8 @@ def new_topic(
     db: Database = bound(Database),
 ):
     b = _board_or_404(request, service.board(db, slug), post=True)
+    if b.staff_topics and not _moderates(request, db, b):
+        raise HTTPException(403, translator(request)("Only its moderators start topics here."))
     return render(
         request,
         "forum/new.html",
@@ -397,6 +447,8 @@ async def create_topic(
 ):
     b = await run_in_threadpool(service.board, db, slug)
     b = await run_in_threadpool(lambda: _board_or_404(request, b, post=True))
+    if b.staff_topics and not await run_in_threadpool(_moderates, request, db, b):
+        raise HTTPException(403, translator(request)("Only its moderators start topics here."))
     form = await request.form()
     values = {
         "title": str(form.get("title", "")),
@@ -408,6 +460,7 @@ async def create_topic(
     try:
         if await run_in_threadpool(service.recent_posts, db, user.id) >= state["posts_per_minute"]:
             raise ForumError("Slow down a little; try again in a minute.")
+        await run_in_threadpool(_not_muted, request, db, user)
         if need_name:
             await run_in_threadpool(take_name, db, user, values["forum_name"])
             need_name = False
@@ -435,11 +488,12 @@ async def create_topic(
 def topic_page(request: Request, topic_id: int, slug: str = "", db: Database = bound(Database)):
     state = _state(request)
     user = current_user(request)
-    moderating = bool(user and user.can("forum.moderate"))
     t = service.topic(db, topic_id)
+    b0 = service.board_by_id(db, t.board_id) if t is not None else None
+    moderating = moderation.moderates(db, user, b0)
     if t is None or (t.hidden and not moderating):
         raise HTTPException(404)
-    b = _board_or_404(request, service.board_by_id(db, t.board_id))
+    b = _board_or_404(request, b0)
     if slug != t.slug:
         return RedirectResponse(topic_url(state["base"], t), status_code=301)
     if request.query_params.get("unread") and user is not None:  # to the first post not yet read
@@ -468,6 +522,10 @@ def topic_page(request: Request, topic_id: int, slug: str = "", db: Database = b
         **(bar(request, db) if b.scope is None else {}),
         first_n=(page - 1) * per_page,
         need_name=needs_name(request, b, user),
+        statuses=moderation.statuses_of(b),
+        move_to=_sibling_boards(db, b) if moderating else [],
+        mute_hours=moderation.hour_choices(state.get("mute_hours", "")),
+        may_report=user is not None,
         topic=t,
         board=b,
         posts=rows,
@@ -524,6 +582,7 @@ async def reply(
     try:
         if await run_in_threadpool(service.recent_posts, db, user.id) >= state["posts_per_minute"]:
             raise ForumError("Slow down a little; try again in a minute.")
+        await run_in_threadpool(_not_muted, request, db, user)
         if need_name:
             await run_in_threadpool(take_name, db, user, str(form.get("forum_name", "")))
             need_name = False
@@ -602,6 +661,8 @@ async def save_edit(
     b = await run_in_threadpool(board_of)
     form = await request.form()
     try:
+        await run_in_threadpool(_not_muted, request, db, user)
+        await run_in_threadpool(moderation.keep_edit, db, p, user.id)  # its body as it was: its moderators see it
         p = await run_in_threadpool(service.edit, db, post_id, _body(request, str(form.get("body", ""))))
     except ForumError as e:
         raise HTTPException(400, translator(request)(e.message, **e.params)) from None
@@ -619,9 +680,12 @@ async def save_edit(
 async def moderate(
     request: Request,
     topic_id: int,
-    user: CurrentUser = Depends(moderator),
+    user: CurrentUser = Depends(require_user),
     db: Database = bound(Database),
 ):
+    _t, b = await run_in_threadpool(_topic_and_board, db, topic_id)
+    if not await run_in_threadpool(_moderates, request, db, b):
+        raise HTTPException(403)
     form = await request.form()
     try:
         t = await run_in_threadpool(
@@ -642,9 +706,15 @@ async def moderate(
 async def hide(
     request: Request,
     post_id: int,
-    user: CurrentUser = Depends(moderator),
+    user: CurrentUser = Depends(require_user),
     db: Database = bound(Database),
 ):
+    q = await run_in_threadpool(service.post, db, post_id)
+    if q is None:
+        raise HTTPException(404)
+    _t, b = await run_in_threadpool(_topic_and_board, db, q.topic_id)
+    if not await run_in_threadpool(_moderates, request, db, b):
+        raise HTTPException(403)
     form = await request.form()
     p = await run_in_threadpool(service.hide_post, db, post_id, str(form.get("hidden", "1")) == "1")
     if p is None:
@@ -652,5 +722,158 @@ async def hide(
     await run_in_threadpool(
         finding.index_posts, search_index(request), db, _state(request)["base"], [p.id]
     )
-    t = await run_in_threadpool(service.topic, db, p.topic_id)
+    await run_in_threadpool(moderation.resolve, db, p.id)  # its reports seen to
+    if form.get("back") == "reports":
+        return RedirectResponse(f"{_state(request)['base']}/reports", status_code=303)
+    return RedirectResponse(f"{_state(request)['base']}/p/{p.id}", status_code=303)
+
+
+# --- moderation (F4) ---------------------------------------------------------------------------
+
+
+@router.post("/p/{post_id:int}/report")
+async def report_post(
+    request: Request, post_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)
+):
+    """A member shows a post to the moderators (once; never one's own)."""
+    p = await run_in_threadpool(service.post, db, post_id)
+    if p is None:
+        raise HTTPException(404)
+    _t, b = await run_in_threadpool(_topic_and_board, db, p.topic_id)
+    await run_in_threadpool(lambda: _board_or_404(request, b))
+    form = await request.form()
+    await run_in_threadpool(moderation.report, db, post_id, user.id, str(form.get("reason", "")))
+    said = translator(request)("Thank you: the moderators will look at it.")
+    if is_htmx(request):
+        return Response(f'<span class="muted forum-reported" role="status">{Markup.escape(said)}</span>', media_type="text/html")
+    return RedirectResponse(f"{_state(request)['base']}/p/{post_id}", status_code=303)
+
+
+@router.get("/reports")
+def reports_page(request: Request, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
+    """The posts reported, for the moderators (a board's own see their boards')."""
+    mine = None if user.can("forum.moderate") else moderation.moderated_boards(db, user.id)
+    if mine is not None and not mine:
+        raise HTTPException(403)
+    rows = moderation.open_reports(db, mine)
+    names = names_for(request, db, None, [r["post"].author_id for r in rows])
+    return render(request, "forum/reports.html", rows=rows, names=names, mutes=moderation.mutes(db),
+                  mute_names=users_by_ids(db, [m.user_id for m in moderation.mutes(db)]),
+                  base=_state(request)["base"], **bar(request, db))
+
+
+@router.post("/reports/{post_id:int}/keep")
+async def report_keep(
+    request: Request, post_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)
+):
+    """A reported post kept as it is (its reports seen to)."""
+    p = await run_in_threadpool(service.post, db, post_id)
+    if p is None:
+        raise HTTPException(404)
+    _t, b = await run_in_threadpool(_topic_and_board, db, p.topic_id)
+    if not await run_in_threadpool(_moderates, request, db, b):
+        raise HTTPException(403)
+    await run_in_threadpool(moderation.resolve, db, post_id)
+    return RedirectResponse(f"{_state(request)['base']}/reports", status_code=303)
+
+
+@router.post("/t/{topic_id:int}/status")
+async def topic_status(
+    request: Request, topic_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)
+):
+    _t, b = await run_in_threadpool(_topic_and_board, db, topic_id)
+    if not await run_in_threadpool(_moderates, request, db, b):
+        raise HTTPException(403)
+    form = await request.form()
+    try:
+        t = await run_in_threadpool(moderation.set_status, db, topic_id, str(form.get("status", "")))
+    except ForumError as e:
+        raise HTTPException(400, translator(request)(e.message, **e.params)) from None
     return RedirectResponse(topic_url(_state(request)["base"], t), status_code=303)
+
+
+@router.post("/t/{topic_id:int}/move")
+async def topic_move(
+    request: Request, topic_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)
+):
+    """A topic moved to another board of the same kind (the moderator moderating both)."""
+    _t, b = await run_in_threadpool(_topic_and_board, db, topic_id)
+    form = await request.form()
+    to = await run_in_threadpool(service.board, db, str(form.get("to", "")))
+    if to is None or to.scope != b.scope:
+        raise HTTPException(400, translator(request)("Choose a board to move it to."))
+    if not (await run_in_threadpool(_moderates, request, db, b) and await run_in_threadpool(_moderates, request, db, to)):
+        raise HTTPException(403)
+    t = await run_in_threadpool(moderation.move, db, topic_id, to.id)
+    await run_in_threadpool(finding.index_topic, search_index(request), db, _state(request)["base"], topic_id)
+    return RedirectResponse(topic_url(_state(request)["base"], t), status_code=303)
+
+
+@router.post("/t/{topic_id:int}/merge")
+async def topic_merge(
+    request: Request, topic_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)
+):
+    """A topic's posts moved into another (given by its number or its address) and the topic gone."""
+    import re  # noqa: PLC0415
+
+    _t, b = await run_in_threadpool(_topic_and_board, db, topic_id)
+    form = await request.form()
+    m = re.search(r"(?:/t/)?(\d+)", str(form.get("into", "")))
+    if m is None:
+        raise HTTPException(400, translator(request)("Give the topic to merge it into (its address or number)."))
+    into, to = await run_in_threadpool(_topic_and_board, db, int(m.group(1)))
+    if to.scope != b.scope:
+        raise HTTPException(400, translator(request)("A topic is merged only into one of the same kind of board."))
+    if not (await run_in_threadpool(_moderates, request, db, b) and await run_in_threadpool(_moderates, request, db, to)):
+        raise HTTPException(403)
+    try:
+        t = await run_in_threadpool(moderation.merge, db, topic_id, into.id)
+    except ForumError as e:
+        raise HTTPException(400, translator(request)(e.message, **e.params)) from None
+    await run_in_threadpool(finding.index_topic, search_index(request), db, _state(request)["base"], into.id)
+    return RedirectResponse(topic_url(_state(request)["base"], t), status_code=303)
+
+
+@router.post("/u/{user_id:int}/mute")
+async def mute_member(
+    request: Request, user_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)
+):
+    """A member kept from writing in the forum for a while (from one of their posts: its board's
+    moderators; anywhere: the forum's)."""
+    form = await request.form()
+    p = await run_in_threadpool(service.post, db, int(str(form.get("post", "0")) or 0))
+    b = (await run_in_threadpool(_topic_and_board, db, p.topic_id))[1] if p is not None and p.author_id == user_id else None
+    if not (user.can("forum.moderate") or (b is not None and await run_in_threadpool(_moderates, request, db, b))):
+        raise HTTPException(403)
+    if user_id == user.id:
+        raise HTTPException(400, translator(request)("Not oneself."))
+    try:
+        hours = int(str(form.get("hours", "0")) or 0)
+    except ValueError:
+        hours = 0
+    if hours not in moderation.hour_choices(_state(request).get("mute_hours", "")):
+        raise HTTPException(400, translator(request)("Choose how long."))
+    await run_in_threadpool(moderation.mute, db, user_id, hours, user.id, str(form.get("reason", "")))
+    back = f"{_state(request)['base']}/p/{p.id}" if p is not None else f"{_state(request)['base']}/reports"
+    return RedirectResponse(back, status_code=303)
+
+
+@router.post("/u/{user_id:int}/unmute")
+async def unmute_member(
+    request: Request, user_id: int, user: CurrentUser = Depends(moderator), db: Database = bound(Database)
+):
+    await run_in_threadpool(moderation.unmute, db, user_id)
+    return RedirectResponse(f"{_state(request)['base']}/reports", status_code=303)
+
+
+@router.get("/p/{post_id:int}/history")
+def post_history(request: Request, post_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
+    """A post's bodies before each edit, for its board's moderators."""
+    p = service.post(db, post_id)
+    if p is None:
+        raise HTTPException(404)
+    t, b = _topic_and_board(db, p.topic_id)
+    if not _moderates(request, db, b):
+        raise HTTPException(403)
+    return render(request, "forum/history.html", p=p, topic=t, board=b, edits=moderation.history(db, post_id),
+                  base=_state(request)["base"])

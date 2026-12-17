@@ -146,10 +146,13 @@ def topics(
     per_page: int,
     include_hidden: bool = False,
     archived: bool = False,
+    status: str | None = None,
 ) -> tuple[list[Topic], int]:
     with db.session() as s:
         q = select(Topic).where(Topic.board_id == board_id)
         q = q.where(Topic.archived.is_(archived))  # the open topics, or those put away
+        if status:  # those of one status (a board's own: received, done...)
+            q = q.where(Topic.status == status)
         if not include_hidden:
             q = q.where(Topic.hidden.is_(False))
         total = s.scalar(select(func.count()).select_from(q.subquery())) or 0
@@ -364,7 +367,8 @@ def archive_board(db: Any, board_id: int, archived: bool = True) -> Board | None
 
 
 def update_board(
-    db: Any, board_id: int, *, title: str, description: str, position: int | None = None
+    db: Any, board_id: int, *, title: str, description: str, position: int | None = None,
+    staff_topics: bool | None = None, statuses: str | None = None,
 ) -> Board | None:
     with db.session() as s, s.begin():
         b = s.get(Board, board_id)
@@ -372,6 +376,10 @@ def update_board(
             b.title, b.description = title, description
             if position is not None:
                 b.position = position
+            if staff_topics is not None:  # only its moderators start topics (announcements)
+                b.staff_topics = staff_topics
+            if statuses is not None:  # the states its topics may be given, separated by commas
+                b.statuses = ",".join(x.strip()[:60] for x in statuses.split(",") if x.strip())[:500]
         return b
 
 

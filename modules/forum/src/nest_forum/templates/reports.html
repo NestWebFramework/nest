@@ -1,0 +1,25 @@
+{% extends "layout.html" %}
+{% block title %}{{ _("Reports") }} · {{ _("Forum") }}{% endblock %}
+{% block nav %}{% if theme_setting is defined and theme_setting("menu") %}{{ super() }}{% elif menu is defined %}{% include "content/menu.html" %}{% endif %}{% include "auth/status.html" %}{% endblock %}
+{% block content %}
+<p class="muted forum-trail"><a href="{{ base }}/">{{ _("Forum") }}</a></p>
+{% include "forum/_bar.html" %}
+<h1>{{ _("Reports") }}</h1>
+{% for r in rows %}
+<section class="card forum-reportrow">
+  <p class="muted"><a href="{{ base }}/p/{{ r.post.id }}">{{ r.topic.title }}</a> · {{ r.board.title }} · {{ names[r.post.author_id].label if r.post.author_id in names else "?" }} · {{ r.post.created_at|local("%d.%m.%Y %H:%M") }}
+    · <strong>{{ _("reported {n} times", n=r.count) }}</strong>{% if r.post.hidden %} · <span class="badge">{{ _("Hidden") }}</span>{% endif %}</p>
+  <div class="post-body">{{ r.post.body | forum_text }}</div>
+  {% if r.reasons %}<ul class="muted">{% for why in r.reasons %}<li>{{ why }}</li>{% endfor %}</ul>{% endif %}
+  <div class="row">
+    <form class="inline" method="post" action="{{ base }}/p/{{ r.post.id }}/hide">{{ csrf_field }}<input type="hidden" name="hidden" value="1"><input type="hidden" name="back" value="reports"><button>{{ _("Hide it") }}</button></form>
+    <form class="inline" method="post" action="{{ base }}/reports/{{ r.post.id }}/keep">{{ csrf_field }}<button class="secondary">{{ _("Keep it") }}</button></form>
+  </div>
+</section>
+{% else %}<p class="muted">{{ _("No report waits.") }}</p>{% endfor %}
+{% if mutes and user.can("forum.moderate") %}
+<h2>{{ _("Kept from writing") }}</h2>
+<ul>{% for m in mutes %}<li>{{ mute_names[m.user_id].name if m.user_id in mute_names and mute_names[m.user_id].name else "#" ~ m.user_id }} · {{ _("until {until}", until=m.until|local("%d.%m.%Y %H:%M")) }}{% if m.reason %} · <span class="muted">{{ m.reason }}</span>{% endif %}
+  <form class="inline" method="post" action="{{ base }}/u/{{ m.user_id }}/unmute">{{ csrf_field }}<button class="link">{{ _("Let them write") }}</button></form></li>{% endfor %}</ul>
+{% endif %}
+{% endblock %}

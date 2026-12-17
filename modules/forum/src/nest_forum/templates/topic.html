@@ -6,7 +6,7 @@
 {% if editor_on is defined %}{% include "editor/script.html" %}{% endif %}
 <p class="muted forum-trail">{% if not board.scope %}<a href="{{ base }}/">{{ _("Forum") }}</a> › {% endif %}{% for p in trail %}<a href="{{ base }}/{{ p.slug }}/">{{ p.title }}</a> › {% endfor %}<a href="{{ base }}/{{ board.slug }}/">{{ board.title }}</a></p>
 {% include "forum/_bar.html" %}
-<h1>{{ topic.title }}{% if topic.archived %} <span class="badge">{{ _("Archived") }}</span>{% elif topic.locked %} <span class="badge">{{ _("Closed") }}</span>{% endif %}</h1>
+<h1>{{ topic.title }}{% if topic.status %} <span class="badge forum-status">{{ topic.status }}</span>{% endif %}{% if topic.archived %} <span class="badge">{{ _("Archived") }}</span>{% elif topic.locked %} <span class="badge">{{ _("Closed") }}</span>{% endif %}</h1>
 {% if moderating %}
 <form class="row" method="post" action="{{ base }}/t/{{ topic.id }}/moderate">{{ csrf_field }}
   <button class="secondary" name="action" value="{{ 'unpin' if topic.pinned else 'pin' }}">{{ _("Unpin") if topic.pinned else _("Pin") }}</button>
@@ -15,6 +15,17 @@
   <button class="secondary" name="action" value="{{ 'unarchive' if topic.archived else 'archive' }}">{{ _("Take out of the archive") if topic.archived else _("Archive") }}</button>
   {% if admin %}<a class="button secondary" href="{{ admin }}/topics/{{ topic.id }}/delete">{{ _("Delete…") }}</a>{% endif %}
 </form>
+<details class="forum-modtools"><summary>{{ _("More for the moderators") }}</summary>
+  {% if statuses %}<form class="row" method="post" action="{{ base }}/t/{{ topic.id }}/status">{{ csrf_field }}
+    <label for="t-status">{{ _("Status") }}</label><select id="t-status" name="status"><option value="">—</option>{% for s in statuses %}<option{% if s == topic.status %} selected{% endif %}>{{ s }}</option>{% endfor %}</select>
+    <button class="secondary">{{ _("Set") }}</button></form>{% endif %}
+  {% if move_to %}<form class="row" method="post" action="{{ base }}/t/{{ topic.id }}/move">{{ csrf_field }}
+    <label for="t-move">{{ _("Move to") }}</label><select id="t-move" name="to">{% for mb in move_to %}<option value="{{ mb.slug }}">{{ mb.title }}</option>{% endfor %}</select>
+    <button class="secondary">{{ _("Move") }}</button></form>{% endif %}
+  <form class="row" method="post" action="{{ base }}/t/{{ topic.id }}/merge">{{ csrf_field }}
+    <label for="t-merge">{{ _("Merge into the topic") }}</label><input id="t-merge" name="into" placeholder="{{ _('its address or number') }}" required>
+    <button class="secondary">{{ _("Merge") }}</button></form>
+</details>
 {% endif %}
 <div{% if live %} hx-ext="sse" sse-connect="/_nest/events?topic=forum.topic.{{ topic.id }}"{% endif %}>
   <ol id="posts" class="posts" data-wrote="{{ _('wrote') }}"{% if live %} sse-swap="post" hx-swap="beforeend"{% endif %}>
@@ -27,6 +38,14 @@
         <button type="button" class="link forum-quote" hidden data-post="{{ p.id }}" data-href="{{ base }}/p/{{ p.id }}">{{ _("Quote it") }}</button>
         {% if num %}<a class="muted post-n" href="{{ base }}/p/{{ p.id }}">#{{ num }}</a>{% endif %}
         {% if may_edit(p) %}<a href="{{ base }}/p/{{ p.id }}/edit" hx-get="{{ base }}/p/{{ p.id }}/edit" hx-target="#post-{{ p.id }}" hx-swap="outerHTML">{{ _("Edit") }}</a>{% endif %}
+        {% if moderating and p.edited_at %}<a class="muted" href="{{ base }}/p/{{ p.id }}/history">{{ _("Earlier versions") }}</a>{% endif %}
+        {% if may_report is defined and may_report and user and p.author_id != user.id %}<details class="forum-report"><summary class="link">{{ _("Report") }}</summary>
+          <form method="post" action="{{ base }}/p/{{ p.id }}/report" hx-post="{{ base }}/p/{{ p.id }}/report" hx-target="closest details" hx-swap="outerHTML">{{ csrf_field }}
+            <input name="reason" maxlength="300" placeholder="{{ _('What is wrong with it (optional)') }}" aria-label="{{ _('What is wrong with it (optional)') }}"> <button class="secondary">{{ _("Show it to the moderators") }}</button></form></details>{% endif %}
+        {% if moderating and user and p.author_id != user.id %}<details class="forum-mute"><summary class="link">{{ _("Keep from writing") }}</summary>
+          <form method="post" action="{{ base }}/u/{{ p.author_id }}/mute">{{ csrf_field }}<input type="hidden" name="post" value="{{ p.id }}">
+            <select name="hours" aria-label="{{ _('For how long') }}">{% for hh in mute_hours %}<option value="{{ hh }}">{{ _("{n} h", n=hh) }}</option>{% endfor %}</select>
+            <input name="reason" maxlength="300" placeholder="{{ _('Why (they are told)') }}" aria-label="{{ _('Why (they are told)') }}"> <button class="secondary">{{ _("Keep from writing") }}</button></form></details>{% endif %}
         {% if moderating %}<form class="inline" method="post" action="{{ base }}/p/{{ p.id }}/hide">{{ csrf_field }}<input type="hidden" name="hidden" value="{{ '0' if p.hidden else '1' }}"><button class="link">{{ _("Show") if p.hidden else _("Hide") }}</button></form>{% endif %}
       </p>
       <div class="post-body">{{ p.body | forum_text }}</div>

@@ -11,12 +11,12 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
-from nest_auth import CurrentUser, require
+from nest_auth import CurrentUser, find_person, require, users_by_ids
 from nest_db import Database
 
 from nest import admin_url, bound, render, translator
 from nest.host import module_state
-from nest_forum import finding, service
+from nest_forum import finding, moderation, service
 from nest_forum.web import search_index
 
 admin = APIRouter()
@@ -130,6 +130,7 @@ def board_page(
         archived=service.archived_in(db, b),
         children=service.boards(db, parent_id=b.id),
         topics=open_topics + put_away,
+        moderators=users_by_ids(db, moderation.board_moderators(db, b.id)),
         base=_base(request),
         here=_here(request),
         error=error,
@@ -143,6 +144,8 @@ def save_board(
     title: str = Form(""),
     description: str = Form(""),
     position: str = Form(""),
+    staff_topics: str = Form(""),
+    statuses: str = Form(""),
     user: CurrentUser = Depends(keeper),
     db: Database = bound(Database),
 ):
@@ -155,7 +158,30 @@ def save_board(
         at = int(position) if position.strip() else None
     except ValueError:
         at = None
-    service.update_board(db, b.id, title=title, description=description.strip()[:2000], position=at)
+    service.update_board(db, b.id, title=title, description=description.strip()[:2000], position=at,
+                         staff_topics=staff_topics == "1", statuses=statuses)
+    return RedirectResponse(f"{_here(request)}/boards/{b.slug}", status_code=303)
+
+
+@admin.post("/boards/{slug}/moderators")
+def board_moderator(
+    request: Request,
+    slug: str,
+    who: str = Form(""),
+    remove: str = Form(""),
+    user: CurrentUser = Depends(keeper),
+    db: Database = bound(Database),
+):
+    """A board's own moderator added (by name or email) or taken off."""
+    _ = translator(request)
+    b = _board(db, slug)
+    if remove.strip().isdigit():
+        moderation.remove_moderator(db, b.id, int(remove))
+        return RedirectResponse(f"{_here(request)}/boards/{b.slug}", status_code=303)
+    person = find_person(request.app.state.nest, db, who.strip()) if who.strip() else None
+    if person is None:
+        return board_page(request, slug, user, db, error=_("No member by that name or email."))
+    moderation.add_moderator(db, b.id, person.id)
     return RedirectResponse(f"{_here(request)}/boards/{b.slug}", status_code=303)
 
 

@@ -1,0 +1,11 @@
+{% extends "layout.html" %}
+{% block title %}{{ _("Earlier versions") }} · {{ topic.title }}{% endblock %}
+{% block nav %}{% if theme_setting is defined and theme_setting("menu") %}{{ super() }}{% elif menu is defined %}{% include "content/menu.html" %}{% endif %}{% include "auth/status.html" %}{% endblock %}
+{% block content %}
+<p class="muted forum-trail"><a href="{{ base }}/p/{{ p.id }}">← {{ topic.title }}</a></p>
+<h1>{{ _("Earlier versions") }}</h1>
+<ol class="posts">
+  {% for e in edits %}<li class="post"><p class="post-meta muted"><time datetime="{{ e.edited_at.isoformat() }}">{{ e.edited_at|local("%d.%m.%Y %H:%M") }}</time></p><div class="post-body">{{ e.body | forum_text }}</div></li>{% endfor %}
+  <li class="post"><p class="post-meta"><strong>{{ _("Now") }}</strong></p><div class="post-body">{{ p.body | forum_text }}</div></li>
+</ol>
+{% endblock %}

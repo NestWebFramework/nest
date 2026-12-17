@@ -93,6 +93,7 @@ def setup(host: ModuleHost) -> None:
         posts_per_page=host.live("posts_per_page", int),
         topics_per_page=host.live("topics_per_page", int),
         posts_per_minute=host.live("posts_per_minute", int),
+        mute_hours=host.live("mute_hours", str),
         public_names=host.live("public_names", str),
         realtime=host.realtime,
     )

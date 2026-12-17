@@ -34,6 +34,10 @@ class Board(Base):
     )
     # put away: still read by those who may, written by no one, with every board in it
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
+    # only its moderators start topics (announcements); members reply
+    staff_topics: Mapped[bool] = mapped_column(Boolean, default=False)
+    # the states its topics may be given ("Received,In progress,Done,Declined"); empty: none
+    statuses: Mapped[str] = mapped_column(String(500), default="")
 
 
 class Topic(Base):
@@ -56,6 +60,7 @@ class Topic(Base):
     hidden: Mapped[bool] = mapped_column(Boolean, default=False)
     # put away: read, never written again, listed apart from the board's open topics
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[str | None] = mapped_column(String(60), nullable=True)  # one of its board's statuses
 
 
 class Post(Base):
@@ -102,3 +107,49 @@ class State(Base):
 
     key: Mapped[str] = mapped_column(String(60), primary_key=True)
     value: Mapped[str] = mapped_column(String(200), default="")
+
+
+class Report(Base):
+    """A member shows a post to the moderators (once per post and member); resolved when a
+    moderator hid the post or kept it."""
+
+    __tablename__ = "forum_report"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    post_id: Mapped[int] = mapped_column(ForeignKey("forum_post.id", ondelete="CASCADE"), index=True)
+    reporter_id: Mapped[int] = mapped_column(Integer)
+    reason: Mapped[str] = mapped_column(String(300), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    resolved: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+
+
+class Mute(Base):
+    """A member kept from writing in the forum until ``until`` (a moderator's; a new one replaces it)."""
+
+    __tablename__ = "forum_mute"
+
+    user_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    until: Mapped[datetime] = mapped_column(DateTime)
+    reason: Mapped[str] = mapped_column(String(300), default="")
+    by_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class Moderator(Base):
+    """A member who moderates one board (and the boards in it), beside the forum's moderators."""
+
+    __tablename__ = "forum_moderator"
+
+    board_id: Mapped[int] = mapped_column(ForeignKey("forum_board.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+
+
+class PostEdit(Base):
+    """A post as it was before an edit (its moderators see the history)."""
+
+    __tablename__ = "forum_post_edit"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    post_id: Mapped[int] = mapped_column(ForeignKey("forum_post.id", ondelete="CASCADE"), index=True)
+    body: Mapped[str] = mapped_column(Text)
+    edited_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    editor_id: Mapped[int | None] = mapped_column(Integer, nullable=True)

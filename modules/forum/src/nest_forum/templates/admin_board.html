@@ -12,8 +12,16 @@
   <div class="field"><label for="eb-title">{{ _("Name of the board") }}</label><input id="eb-title" name="title" required maxlength="200" value="{{ board.title }}"></div>
   <div class="field"><label for="eb-about">{{ _("Description") }}</label><input id="eb-about" name="description" maxlength="2000" value="{{ board.description }}"></div>
   <div class="field"><label for="eb-pos">{{ _("Order") }}</label><input id="eb-pos" name="position" type="number" value="{{ board.position }}"></div>
+  <label><input type="checkbox" name="staff_topics" value="1"{% if board.staff_topics %} checked{% endif %}> {{ _("Only its moderators start topics (members reply)") }}</label>
+  <div class="field"><label for="eb-st">{{ _("Its topics' statuses, separated by commas") }}</label><input id="eb-st" name="statuses" maxlength="500" value="{{ board.statuses }}" placeholder="{{ _('e.g. Received, In progress, Done, Declined') }}"></div>
   <button>{{ _("Save") }}</button>
 </form>
+
+<h2>{{ _("Its own moderators") }}</h2>
+<p class="muted">{{ _("Besides the forum's moderators: they pin, close, hide, move and give statuses in this board and the boards in it, and see its reports.") }}</p>
+{% if moderators %}<ul>{% for uid, m in moderators.items() %}<li>{{ m.name or m.email }} <form class="inline" method="post" action="{{ here }}/boards/{{ board.slug }}/moderators">{{ csrf_field }}<input type="hidden" name="remove" value="{{ uid }}"><button class="link">{{ _("Take off") }}</button></form></li>{% endfor %}</ul>{% endif %}
+<form class="row" method="post" action="{{ here }}/boards/{{ board.slug }}/moderators">{{ csrf_field }}
+  <input name="who" required placeholder="{{ _("A member's name or email") }}" aria-label="{{ _("A member's name or email") }}"><button class="secondary">{{ _("Add") }}</button></form>
 
 <div class="row">
   <form class="inline" method="post" action="{{ here }}/boards/{{ board.slug }}/archive">{{ csrf_field }}<input type="hidden" name="back" value="board"><input type="hidden" name="archived" value="{{ '0' if board.archived else '1' }}"><button class="secondary">{{ _("Take out of the archive") if board.archived else _("Archive, with every board in it") }}</button></form>

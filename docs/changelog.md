@@ -11,6 +11,20 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **Forum moderation (forum 0.6.0).** Members report a post (once each, never their own, a reason if they will); the
+  moderators' queue (`/reports`, the bar's count) hides it or keeps it. A moderator keeps a member from writing for a
+  while (`mute_hours`: an hour, a day, a week; told until when). A board has its own moderators (the admin panel: by
+  name or email), for it and the boards in it, beside the forum's. A board where only its moderators start topics
+  (announcements: members reply). A board's statuses (`Received, In progress, Done, Declined`): a topic given one,
+  shown and filtered by. Topics moved to another board of the same kind, merged into another. Each edit keeps the body
+  before it, for the moderators (`/p/<id>/history`).
+- **Forum moderation (forum 0.6.0).** Members report a post (once each, never their own, a reason if they will); the
+  moderators' queue (`/reports`, the bar's count) hides it or keeps it. A moderator keeps a member from writing for a
+  while (`mute_hours`: an hour, a day, a week; told until when). A board has its own moderators (the admin panel: by
+  name or email), for it and the boards in it, beside the forum's. A board where only its moderators start topics
+  (announcements: members reply). A board's statuses (`Received, In progress, Done, Declined`): a topic given one,
+  shown and filtered by. Topics moved to another board of the same kind, merged into another. Each edit keeps the body
+  before it, for the moderators (`/p/<id>/history`).
 - **A fuller forum (forum 0.5.0).** What is new to a member is marked (a topic, its board, the bar's count), up to
   the first post not yet read; a board or the whole forum is marked read at once. Every post has its own address
   (`/p/<id>`, at its page) and its number; "Quote" puts a post's words (those selected, else all, never a quote of
