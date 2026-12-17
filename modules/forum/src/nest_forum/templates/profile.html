@@ -1,0 +1,17 @@
+{% extends "layout.html" %}
+{% block title %}{{ member.label }} · {{ _("Forum") }}{% endblock %}
+{% block nav %}{% if theme_setting is defined and theme_setting("menu") %}{{ super() }}{% elif menu is defined %}{% include "content/menu.html" %}{% endif %}{% include "auth/status.html" %}{% endblock %}
+{% block content %}
+<p class="muted forum-trail"><a href="{{ base }}/">{{ _("Forum") }}</a></p>
+{% include "forum/_bar.html" %}
+<div class="forum-profile">
+  {% if profile.avatar and media_url is defined %}<img class="forum-avatar big" src="{{ media_url(profile.avatar) }}" alt="" width="96" height="96">{% endif %}
+  <div><h1>{{ member.label }}</h1>
+    {% if profile.signature %}<p class="muted">{{ profile.signature }}</p>{% endif %}
+    <p>{{ _("{n} posts", n=stats.posts) }} · {{ _("{n} topics", n=stats.topics) }} · {{ _("thanked {n} times", n=stats.thanked) }}</p>
+    {% if stats.first %}<p class="muted">{{ _("Writing since {when}", when=stats.first|local("%d.%m.%Y")) }}{% if stats.last %} · {{ _("last on {when}", when=stats.last|local("%d.%m.%Y")) }}{% endif %}</p>{% endif %}
+  </div>
+</div>
+{% if topics %}<h2>{{ _("Where they wrote lately") }}</h2>
+<ul>{% for t in topics %}<li><a href="{{ base }}/t/{{ t.id }}/{{ t.slug }}">{{ t.title }}</a> <span class="muted">· {{ t.last_post_at|local("%d.%m.%Y") }}</span></li>{% endfor %}</ul>{% endif %}
+{% endblock %}

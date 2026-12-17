@@ -11,6 +11,18 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **The forum's community side (forum 0.8.0).** A member's profile (`/u/<id>`, on boards of the accounts' own names):
+  a picture, a line under their posts, what they wrote and the thanks they had. "Thanks" on a post (once, never one's
+  own). Pictures with a post (up to 4, through nest.storage, served by media): each made anew as WebP by Pillow, no
+  metadata kept, no SVG, 8 MB and 40 megapixels at most. A poll with a new topic (2 to 8 choices, one each, changed while
+  open, closed by its author or a moderator). Nothing a member writes runs as markup: bodies cleaned by the editor's
+  allow-list, every other word escaped (titles, names, lines, polls, statuses, reasons, searches), tested so.
+- **The forum's community side (forum 0.8.0).** A member's profile (`/u/<id>`, on boards of the accounts' own names):
+  a picture, a line under their posts, what they wrote and the thanks they had. "Thanks" on a post (once, never one's
+  own). Pictures with a post (up to 4, through nest.storage, served by media): each made anew as WebP by Pillow, no
+  metadata kept, no SVG, 8 MB and 40 megapixels at most. A poll with a new topic (2 to 8 choices, one each, changed while
+  open, closed by its author or a moderator). Nothing a member writes runs as markup: bodies cleaned by the editor's
+  allow-list, every other word escaped (titles, names, lines, polls, statuses, reasons, searches), tested so.
 - **Forum notices (forum 0.7.0).** Members follow topics (those they write in, by choice) and boards (their new
   topics); a reply in a topic followed, a new topic in a board followed, one's post quoted (a link to it) and one's name
   mentioned (`@Name`: the accounts' names on public boards, the application's own on a scoped one) make a notice, once

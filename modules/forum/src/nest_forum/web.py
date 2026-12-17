@@ -27,7 +27,7 @@ from starlette.concurrency import run_in_threadpool
 
 from nest import admin_url, bound, is_htmx, render, translator
 from nest.host import module_state
-from nest_forum import finding, moderation, notify, reading, service
+from nest_forum import community, finding, moderation, notify, reading, service
 from nest_forum.service import ForumError
 
 router = APIRouter()
@@ -199,6 +199,35 @@ def tell(request: Request, db: Any, p: Any, t: Any, b: Any, *, new_topic: bool) 
 
     notify.post_written(db, p, t, b, new_topic=new_topic, text=finding.plain(p.body), find=find,
                         may_read=may_read, push=push, said=said)
+
+
+def storage_of(request: Request) -> Any:
+    """The application's storage (pictures), if it has one."""
+    try:
+        return request.app.state.nest.bindings.get("nest.storage")
+    except LookupError:
+        return None
+
+
+async def _pictures(form: Any, field: str = "images") -> list[bytes]:
+    """The pictures sent with a form (empty file inputs left out), checked as pictures."""
+    out = []
+    for f in form.getlist(field) if hasattr(form, "getlist") else []:
+        if hasattr(f, "read"):
+            data = await f.read()
+            if data:
+                out.append(data)
+    if len(out) > community.IMAGES_MOST:
+        raise ForumError("A post has at most {n} pictures.", n=community.IMAGES_MOST)
+    for data in out:
+        await run_in_threadpool(community.encode, data, 16)  # a picture (checked before anything is kept)
+    return out
+
+
+def profiles_shown(request: Request, b: Any) -> bool:
+    """Whether the board's posts show members' profiles (their pictures, a line, a link): a
+    public board of the accounts' own names (never a scoped one: there they are characters)."""
+    return (b is None or b.scope is None) and _state(request).get("public_names") == "account"
 
 
 def _moderates(request: Request, db: Any, b: Any) -> bool:
@@ -475,6 +504,7 @@ def new_topic(
         error=None,
         need_name=needs_name(request, b, user),
         trail=service.trail(db, b),
+        pictures=storage_of(request) is not None,
         base=_state(request)["base"],
     )
 
@@ -502,12 +532,21 @@ async def create_topic(
         if await run_in_threadpool(service.recent_posts, db, user.id) >= state["posts_per_minute"]:
             raise ForumError("Slow down a little; try again in a minute.")
         await run_in_threadpool(_not_muted, request, db, user)
+        pictures = await _pictures(form)
+        question = str(form.get("poll_question", "")).strip()
+        options = [o for o in str(form.get("poll_options", "")).splitlines() if o.strip()]
+        if question and not 2 <= len(options) <= community.OPTIONS_MOST:
+            raise ForumError("A poll has from 2 to {n} choices.", n=community.OPTIONS_MOST)
         if need_name:
             await run_in_threadpool(take_name, db, user, values["forum_name"])
             need_name = False
         t, p = await run_in_threadpool(
             service.start_topic, db, b, user.id, values["title"], values["body"]
         )
+        if pictures:
+            await run_in_threadpool(community.add_images, db, storage_of(request), p.id, pictures)
+        if question:
+            await run_in_threadpool(community.open_poll, db, t.id, question, options)
     except ForumError as e:
         return render(
             request,
@@ -515,6 +554,7 @@ async def create_topic(
             board=b,
             values=values,
             need_name=need_name,
+            pictures=storage_of(request) is not None,
             trail=await run_in_threadpool(service.trail, db, b),
             base=state["base"],
             error=translator(request)(e.message, **e.params),
@@ -570,6 +610,10 @@ def topic_page(request: Request, topic_id: int, slug: str = "", db: Database = b
         mute_hours=moderation.hour_choices(state.get("mute_hours", "")),
         may_report=user is not None,
         following=notify.follows_topic(db, user.id, t.id) if user else False,
+        **_post_extras(request, db, b, rows, user),
+        poll=community.poll(db, t.id, user.id if user else None),
+        pictures=storage_of(request) is not None,
+        may_close_poll=bool(user and (user.id == t.author_id or moderating)),
         topic=t,
         board=b,
         posts=rows,
@@ -589,6 +633,15 @@ def topic_page(request: Request, topic_id: int, slug: str = "", db: Database = b
     )
 
 
+def _post_extras(request: Request, db: Any, b: Any, rows: list[Any], user: Any) -> dict[str, Any]:
+    """What a page of posts shows beside them: their pictures, their thanks, their authors' profiles."""
+    ids = [p.id for p in rows]
+    counts, mine = community.thanks_of(db, ids, user.id if user else None)
+    shown = profiles_shown(request, b)
+    return {"images": community.images_of(db, ids), "thanks": counts, "thanked": mine, "profiles_shown": shown,
+            "profiles": community.profiles(db, [p.author_id for p in rows]) if shown else {}}
+
+
 def post_html(request: Request, p: Any, *, controls: bool, board: Any = None, n: int = 0) -> str:
     nest = request.app.state.nest
     names = names_for(request, nest.bindings.get("nest.db"), board, [p.author_id])
@@ -604,6 +657,7 @@ def post_html(request: Request, p: Any, *, controls: bool, board: Any = None, n:
         may_edit=lambda x: service.may_edit(x, user, state["edit_minutes"]) if controls else False,
         moderating=False,
         n=n,
+        **_post_extras(request, nest.bindings.get("nest.db"), board, [p], None),
     )
 
 
@@ -627,10 +681,13 @@ async def reply(
         if await run_in_threadpool(service.recent_posts, db, user.id) >= state["posts_per_minute"]:
             raise ForumError("Slow down a little; try again in a minute.")
         await run_in_threadpool(_not_muted, request, db, user)
+        pictures = await _pictures(form)
         if need_name:
             await run_in_threadpool(take_name, db, user, str(form.get("forum_name", "")))
             need_name = False
         p = await run_in_threadpool(service.reply, db, topic_id, user.id, body)
+        if pictures:
+            await run_in_threadpool(community.add_images, db, storage_of(request), p.id, pictures)
     except ForumError as e:
         message = translator(request)(e.message, **e.params)
         if is_htmx(request):
@@ -965,15 +1022,32 @@ def settings_page(request: Request, user: CurrentUser = Depends(require_user), d
     topics, boards = notify.followed(db, user.id)
     push_base = (request.app.state.nest.module_state.get("push") or {}).get("base")
     return render(request, "forum/settings.html", prefs=notify.prefs(db, user.id), topics=topics, boards=boards,
+                  profile=community.profile(db, user.id), pictures=storage_of(request) is not None,
+                  error=request.query_params.get("error", ""),
                   push_base=push_base if request.app.state.nest.answered("push.schedule") else None,
                   base=_state(request)["base"], saved=request.query_params.get("saved") == "1", **bar(request, db))
 
 
 @router.post("/settings")
 async def settings_save(request: Request, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
+    from urllib.parse import quote as q  # noqa: PLC0415
+
     form = await request.form()
-    await run_in_threadpool(lambda: notify.save_prefs(db, user.id, auto_follow=form.get("auto_follow") == "1",
-                                                      email_daily=form.get("email_daily") == "1"))
+    if form.get("part") != "profile":  # the choices (their own form)
+        await run_in_threadpool(lambda: notify.save_prefs(db, user.id, auto_follow=form.get("auto_follow") == "1",
+                                                          email_daily=form.get("email_daily") == "1"))
+        return RedirectResponse(f"{_state(request)['base']}/settings?saved=1", status_code=303)
+    await run_in_threadpool(lambda: community.save_profile(db, user.id, signature=str(form.get("signature", ""))))
+    try:
+        if form.get("avatar_off") == "1":
+            await run_in_threadpool(lambda: community.save_profile(db, user.id, avatar=""))
+        else:
+            pics = await _pictures(form, "avatar")
+            if pics:
+                await run_in_threadpool(community.set_avatar, db, storage_of(request), user.id, pics[0])
+    except ForumError as e:
+        said = translator(request)(e.message, **e.params)
+        return RedirectResponse(f"{_state(request)['base']}/settings?error={q(said)}", status_code=303)
     return RedirectResponse(f"{_state(request)['base']}/settings?saved=1", status_code=303)
 
 
@@ -988,3 +1062,64 @@ async def push_device(request: Request, user: CurrentUser = Depends(require_user
     else:
         await run_in_threadpool(notify.add_endpoint, db, user.id, endpoint)
     return Response('{"ok": true}', media_type="application/json")
+
+
+# --- the community side (F3) -------------------------------------------------------------------
+
+
+@router.post("/p/{post_id:int}/thanks")
+async def thank_post(request: Request, post_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
+    """A member thanks a post, or takes it back."""
+    p = await run_in_threadpool(service.post, db, post_id)
+    if p is None:
+        raise HTTPException(404)
+    _t, b = await run_in_threadpool(_topic_and_board, db, p.topic_id)
+    await run_in_threadpool(lambda: _board_or_404(request, b))
+    try:
+        now = await run_in_threadpool(community.thank, db, post_id, user.id)
+    except ForumError as e:
+        raise HTTPException(400, translator(request)(e.message, **e.params)) from None
+    if is_htmx(request):
+        counts, _mine = await run_in_threadpool(community.thanks_of, db, [post_id], user.id)
+        return render(request, "forum/topic.html", fragment="thanks", p=p, thanks=counts, thanked={post_id} if now else set(),
+                      base=_state(request)["base"], user=user, may_report=True)
+    return RedirectResponse(f"{_state(request)['base']}/p/{post_id}", status_code=303)
+
+
+@router.post("/t/{topic_id:int}/vote")
+async def poll_vote(request: Request, topic_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
+    t, b = await run_in_threadpool(_topic_and_board, db, topic_id)
+    await run_in_threadpool(lambda: _board_or_404(request, b, post=True))
+    form = await request.form()
+    try:
+        await run_in_threadpool(community.vote, db, topic_id, user.id, int(str(form.get("option", "0")) or 0))
+    except (ForumError, ValueError) as e:
+        said = translator(request)(e.message, **e.params) if isinstance(e, ForumError) else "?"
+        raise HTTPException(400, said) from None
+    return RedirectResponse(topic_url(_state(request)["base"], t), status_code=303)
+
+
+@router.post("/t/{topic_id:int}/poll")
+async def poll_close(request: Request, topic_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
+    """A poll closed (or opened again) by its topic's author or a moderator."""
+    t, b = await run_in_threadpool(_topic_and_board, db, topic_id)
+    if t.author_id != user.id and not await run_in_threadpool(_moderates, request, db, b):
+        raise HTTPException(403)
+    form = await request.form()
+    await run_in_threadpool(community.close_poll, db, topic_id, str(form.get("closed", "1")) == "1")
+    return RedirectResponse(topic_url(_state(request)["base"], t), status_code=303)
+
+
+@router.get("/u/{user_id:int}")
+def member_page(request: Request, user_id: int, db: Database = bound(Database)):
+    """A member's profile on the forum (where posts show the accounts' own names): their name,
+    picture and line, what they wrote, the thanks they had, their latest topics."""
+    _readable(request)
+    if _state(request).get("public_names") != "account":
+        raise HTTPException(404)
+    found = names_for(request, db, None, [user_id])
+    if user_id not in found:
+        raise HTTPException(404)
+    topics = [t for t, _b in finding.activity(db, "mine", user_id=user_id, page=1, per_page=10)[0]]
+    return render(request, "forum/profile.html", member=found[user_id], profile=community.profile(db, user_id),
+                  stats=community.stats(db, user_id), topics=topics, base=_state(request)["base"], **bar(request, db))

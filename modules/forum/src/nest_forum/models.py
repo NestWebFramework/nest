@@ -208,3 +208,63 @@ class PushEndpoint(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(Integer, index=True)
     endpoint: Mapped[str] = mapped_column(String(1000), unique=True)
+
+
+class Profile(Base):
+    """A member's forum profile: a line under their posts, their picture (a stored key)."""
+
+    __tablename__ = "forum_profile"
+
+    user_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    signature: Mapped[str] = mapped_column(String(200), default="")
+    avatar: Mapped[str] = mapped_column(String(200), default="")
+
+
+class Thanks(Base):
+    """A member thanks a post (once; never their own)."""
+
+    __tablename__ = "forum_thanks"
+
+    post_id: Mapped[int] = mapped_column(ForeignKey("forum_post.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+
+
+class PostImage(Base):
+    """A picture put with a post (stored, re-encoded: no metadata kept)."""
+
+    __tablename__ = "forum_post_image"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    post_id: Mapped[int] = mapped_column(ForeignKey("forum_post.id", ondelete="CASCADE"), index=True)
+    key: Mapped[str] = mapped_column(String(200))
+    width: Mapped[int] = mapped_column(Integer, default=0)
+    height: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class Poll(Base):
+    """A topic's poll: its question, one choice each, closed by its author or a moderator."""
+
+    __tablename__ = "forum_poll"
+
+    topic_id: Mapped[int] = mapped_column(ForeignKey("forum_topic.id", ondelete="CASCADE"), primary_key=True)
+    question: Mapped[str] = mapped_column(String(300))
+    closed: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class PollOption(Base):
+    __tablename__ = "forum_poll_option"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    topic_id: Mapped[int] = mapped_column(ForeignKey("forum_poll.topic_id", ondelete="CASCADE"), index=True)
+    text: Mapped[str] = mapped_column(String(200))
+    position: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class PollVote(Base):
+    """A member's choice in a poll (changed while it is open)."""
+
+    __tablename__ = "forum_poll_vote"
+
+    topic_id: Mapped[int] = mapped_column(ForeignKey("forum_poll.topic_id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    option_id: Mapped[int] = mapped_column(ForeignKey("forum_poll_option.id", ondelete="CASCADE"), index=True)

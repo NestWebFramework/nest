@@ -6,7 +6,7 @@
 {% include "forum/_bar.html" %}
 <h1>{{ _("Settings") }}</h1>
 {% if saved %}<p class="notice" role="status">{{ _("Saved.") }}</p>{% endif %}
-<form class="stack" method="post" action="{{ base }}/settings">{{ csrf_field }}
+<form class="stack" method="post" action="{{ base }}/settings">{{ csrf_field }}<input type="hidden" name="part" value="prefs">
   <label><input type="checkbox" name="auto_follow" value="1"{% if prefs.auto_follow %} checked{% endif %}> {{ _("Follow the topics I write in") }}</label>
   <label><input type="checkbox" name="email_daily" value="1"{% if prefs.email_daily %} checked{% endif %}> {{ _("A mail once a day with what I was not told yet") }}</label>
   <button>{{ _("Save") }}</button>
@@ -20,6 +20,16 @@
   <p class="muted forum-push-said" role="status"></p>
 </section>
 {% endif %}
+<h2>{{ _("My profile") }}</h2>
+{% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
+<form class="stack" method="post" action="{{ base }}/settings" enctype="multipart/form-data">{{ csrf_field }}<input type="hidden" name="part" value="profile">
+  <div class="field"><label for="sig">{{ _("A line under my posts") }}</label><input id="sig" name="signature" maxlength="200" value="{{ profile.signature }}"></div>
+  {% if pictures %}<div class="field"><label for="avatar">{{ _("My picture") }}</label>
+    {% if profile.avatar and media_url is defined %}<img class="forum-avatar big" src="{{ media_url(profile.avatar) }}" alt="" width="64" height="64">
+    <label><input type="checkbox" name="avatar_off" value="1"> {{ _("Take it off") }}</label>{% endif %}
+    <input id="avatar" name="avatar" type="file" accept="image/jpeg,image/png,image/webp"></div>{% endif %}
+  <button>{{ _("Save") }}</button>
+</form>
 <h2>{{ _("What I follow") }}</h2>
 {% if boards %}<h3>{{ _("Boards") }}</h3><ul>{% for b in boards %}<li><a href="{{ base }}/{{ b.slug }}/">{{ b.title }}</a>
   <form class="inline" method="post" action="{{ base }}/{{ b.slug }}/follow">{{ csrf_field }}<input type="hidden" name="on" value="0"><button class="link">{{ _("Stop following") }}</button></form></li>{% endfor %}</ul>{% endif %}

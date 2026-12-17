@@ -27,13 +27,23 @@
     <button class="secondary">{{ _("Merge") }}</button></form>
 </details>
 {% endif %}
+{% if poll %}<section class="card forum-poll"><h2>{{ poll.question }}</h2>
+  {% if user and not poll.closed and may_post %}<form method="post" action="{{ base }}/t/{{ topic.id }}/vote">{{ csrf_field }}
+    {% for o in poll.options %}<label class="forum-poll-option"><input type="radio" name="option" value="{{ o.id }}"{% if o.id == poll.mine %} checked{% endif %} required> {{ o.text }} <span class="muted">· {{ o.votes }}</span>
+      <progress class="forum-poll-bar" max="100" value="{{ o.share }}"></progress></label>{% endfor %}
+    <button class="secondary">{{ _("Change my choice") if poll.mine else _("Choose") }}</button></form>
+  {% else %}{% for o in poll.options %}<p class="forum-poll-option">{{ o.text }} <span class="muted">· {{ o.votes }} ({{ o.share }}%)</span><progress class="forum-poll-bar" max="100" value="{{ o.share }}"></progress></p>{% endfor %}{% endif %}
+  <p class="muted">{{ _("{n} votes", n=poll.total) }}{% if poll.closed %} · {{ _("Closed") }}{% endif %}</p>
+  {% if may_close_poll %}<form class="inline" method="post" action="{{ base }}/t/{{ topic.id }}/poll">{{ csrf_field }}<input type="hidden" name="closed" value="{{ '0' if poll.closed else '1' }}"><button class="link">{{ _("Open the poll again") if poll.closed else _("Close the poll") }}</button></form>{% endif %}
+</section>{% endif %}
 {% if user %}<form class="inline forum-follow" method="post" action="{{ base }}/t/{{ topic.id }}/follow">{{ csrf_field }}<input type="hidden" name="on" value="{{ '0' if following else '1' }}"><button class="secondary">{{ _("Stop following") if following else _("Follow this topic") }}</button></form>{% endif %}
 <div{% if live %} hx-ext="sse" sse-connect="/_nest/events?topic=forum.topic.{{ topic.id }}"{% endif %}>
   <ol id="posts" class="posts" data-wrote="{{ _('wrote') }}"{% if live %} sse-swap="post" hx-swap="beforeend"{% endif %}>
     {% for p in posts %}{% block post scoped %}
     <li id="post-{{ p.id }}" class="post{% if p.hidden %} muted{% endif %}">
       {% if loop is defined and first_n is defined %}{% set num = first_n + loop.index %}{% else %}{% set num = n if n is defined else 0 %}{% endif %}
-      <p class="post-meta"><strong class="post-author">{{ names[p.author_id].label if p.author_id in names else "?" }}</strong>
+      {% set prof = profiles.get(p.author_id) if profiles is defined and profiles else none %}
+      <p class="post-meta">{% if prof and prof.avatar and media_url is defined %}<img class="forum-avatar" src="{{ media_url(prof.avatar) }}" alt="" width="32" height="32" loading="lazy">{% endif %}<strong class="post-author">{% if profiles_shown is defined and profiles_shown %}<a href="{{ base }}/u/{{ p.author_id }}">{{ names[p.author_id].label if p.author_id in names else "?" }}</a>{% else %}{{ names[p.author_id].label if p.author_id in names else "?" }}{% endif %}</strong>
         <a class="muted" href="{{ base }}/p/{{ p.id }}" title="{{ _("Link to this post") }}"><time datetime="{{ p.created_at.isoformat() }}">{{ p.created_at|local("%d.%m.%Y %H:%M") }}</time></a>
         {% if p.edited_at %}<span class="muted">· {{ _("edited") }}</span>{% endif %}
         <button type="button" class="link forum-quote" hidden data-post="{{ p.id }}" data-href="{{ base }}/p/{{ p.id }}">{{ _("Quote it") }}</button>
@@ -50,6 +60,11 @@
         {% if moderating %}<form class="inline" method="post" action="{{ base }}/p/{{ p.id }}/hide">{{ csrf_field }}<input type="hidden" name="hidden" value="{{ '0' if p.hidden else '1' }}"><button class="link">{{ _("Show") if p.hidden else _("Hide") }}</button></form>{% endif %}
       </p>
       <div class="post-body">{{ p.body | forum_text }}</div>
+      {% if images is defined and images.get(p.id) and media_url is defined %}<div class="forum-images">{% for im in images[p.id] %}<a href="{{ media_url(im.key) }}" target="_blank" rel="noopener"><img src="{{ media_url(im.key, 320) }}" alt="" loading="lazy"{% if im.width %} width="{{ [im.width, 320]|min }}"{% endif %}></a>{% endfor %}</div>{% endif %}
+      {% if prof and prof.signature %}<p class="forum-signature muted">{{ prof.signature }}</p>{% endif %}
+      {% block thanks scoped %}<div class="forum-thanks" id="thanks-{{ p.id }}">{% set nthanks = thanks.get(p.id, 0) if thanks is defined else 0 %}
+        {% if may_report is defined and may_report and user is defined and user and p.author_id != user.id %}<form class="inline" method="post" action="{{ base }}/p/{{ p.id }}/thanks" hx-post="{{ base }}/p/{{ p.id }}/thanks" hx-target="#thanks-{{ p.id }}" hx-swap="outerHTML">{{ csrf_field }}<button class="link{% if thanked is defined and p.id in thanked %} on{% endif %}" aria-pressed="{{ 'true' if thanked is defined and p.id in thanked else 'false' }}">{{ _("Thanks") }}{% if nthanks %} · {{ nthanks }}{% endif %}</button></form>
+        {% elif nthanks %}<span class="muted">{{ _("Thanks") }} · {{ nthanks }}</span>{% endif %}</div>{% endblock %}
     </li>
     {% endblock %}{% endfor %}
   </ol>
@@ -61,12 +76,13 @@
 </nav>{% endif %}
 {% if user and may_post and not topic.locked and not topic.archived %}
 {% block reply %}
-<form id="reply" class="stack" method="post" action="{{ base }}/t/{{ topic.id }}/reply"
-      hx-post="{{ base }}/t/{{ topic.id }}/reply" hx-target="#reply" hx-swap="outerHTML">
+<form id="reply" class="stack" method="post" action="{{ base }}/t/{{ topic.id }}/reply" enctype="multipart/form-data"
+      hx-post="{{ base }}/t/{{ topic.id }}/reply" hx-target="#reply" hx-swap="outerHTML" hx-encoding="multipart/form-data">
   {{ csrf_field }}
   {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
   {% include "forum/_name.html" %}
   <div class="field"><label for="reply-body">{{ _("Reply") }}</label><textarea id="reply-body" name="body" rows="5" required{% if editor_on is defined %} data-rich{% endif %}>{{ body }}</textarea></div>
+  {% if pictures is defined and pictures %}<div class="field"><label for="reply-images">{{ _("Pictures (at most 4)") }}</label><input id="reply-images" name="images" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple></div>{% endif %}
   <button type="submit">{{ _("Send") }}</button>
 </form>
 {% if sent is defined and sent %}<div hx-swap-oob="beforeend:#posts">{{ sent }}</div>{% endif %}

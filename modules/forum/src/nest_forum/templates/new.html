@@ -5,12 +5,17 @@
 {% if editor_on is defined %}{% include "editor/script.html" %}{% endif %}
 <p class="muted forum-trail">{% if not board.scope %}<a href="{{ base }}/">{{ _("Forum") }}</a> › {% endif %}{% for p in trail %}<a href="{{ base }}/{{ p.slug }}/">{{ p.title }}</a> › {% endfor %}<a href="{{ base }}/{{ board.slug }}/">{{ board.title }}</a></p>
 <h1>{{ _("New topic") }}</h1>
-<form class="stack" method="post" action="{{ base }}/{{ board.slug }}/new">
+<form class="stack" method="post" action="{{ base }}/{{ board.slug }}/new" enctype="multipart/form-data">
   {{ csrf_field }}
   {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
   {% with forum_name = values.get('forum_name', '') %}{% include "forum/_name.html" %}{% endwith %}
   <div class="field"><label for="title">{{ _("Title") }}</label><input id="title" name="title" required maxlength="200" value="{{ values.get('title', '') }}"></div>
   <div class="field"><label for="body">{{ _("Message") }}</label><textarea id="body" name="body" rows="10" required{% if editor_on is defined %} data-rich{% endif %}>{{ values.get('body', '') }}</textarea></div>
+  {% if pictures %}<div class="field"><label for="images">{{ _("Pictures (at most 4)") }}</label><input id="images" name="images" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple></div>{% endif %}
+  <details class="forum-newpoll"{% if values.get('poll_question') %} open{% endif %}><summary>{{ _("A poll with it") }}</summary>
+    <div class="field"><label for="poll-q">{{ _("The question") }}</label><input id="poll-q" name="poll_question" maxlength="300" value="{{ values.get('poll_question', '') }}"></div>
+    <div class="field"><label for="poll-o">{{ _("The choices, one on each line (2 to 8)") }}</label><textarea id="poll-o" name="poll_options" rows="4">{{ values.get('poll_options', '') }}</textarea></div>
+  </details>
   <button type="submit">{{ _("Start the topic") }}</button>
 </form>
 {% endblock %}

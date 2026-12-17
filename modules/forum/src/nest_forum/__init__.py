@@ -78,9 +78,13 @@ def setup(host: ModuleHost) -> None:
 
     def forget(user_id: Any) -> bool:
         """account.forget: what a member had read goes with them (their posts stay, as written)."""
-        from nest_forum import reading  # noqa: PLC0415
+        from nest_forum import (
+            community,  # noqa: PLC0415
+            reading,  # noqa: PLC0415
+        )
 
         reading.forget_member(host.bound("nest.db"), int(user_id))
+        community.forget_member(host.bound("nest.db"), int(user_id))
         return True
 
     host.answer("account.forget", forget)
