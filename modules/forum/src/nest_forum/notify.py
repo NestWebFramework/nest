@@ -1,0 +1,275 @@
+"""What members are told: topics and boards followed, notices (a reply, a new topic, a quote, a
+mention), on the site, on their device (the push module), in a daily mail (the scheduler's job).
+
+A post written tells, once each (the strongest reason kept): those its body mentions (@Name),
+those whose posts it quotes (a link to /p/<id>), those following its topic (or, a new topic, its
+board). Never its author; never one who may not read its board.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from collections.abc import Callable
+from datetime import UTC
+from typing import Any
+
+from sqlalchemy import delete, func, select, update
+
+from nest_forum.models import (
+    Board,
+    BoardFollow,
+    Notice,
+    Post,
+    Prefs,
+    PushEndpoint,
+    Topic,
+    TopicFollow,
+    utcnow,
+)
+
+log = logging.getLogger("nest.forum")
+
+RANK = {"mention": 3, "quote": 2, "reply": 1, "topic": 1}
+KEEP = 200  # notices kept per member (the oldest read ones go)
+MENTION = re.compile(r"(?<![\w@])@([^\W\d_][\w.\-]*(?: [^\W\d_][\w.\-]*){0,2})", re.UNICODE)
+QUOTED = re.compile(r"/p/(\d+)")
+
+
+# --- choices and follows -----------------------------------------------------------------------
+
+
+def prefs(db: Any, user_id: int) -> Prefs:
+    with db.session() as s:
+        p = s.get(Prefs, user_id)
+        if p is None:
+            return Prefs(user_id=user_id, auto_follow=True, email_daily=False, push=False)
+        s.expunge(p)
+        return p
+
+
+def save_prefs(db: Any, user_id: int, *, auto_follow: bool, email_daily: bool, push: bool | None = None) -> None:
+    with db.session() as s, s.begin():
+        p = s.get(Prefs, user_id)
+        if p is None:
+            p = Prefs(user_id=user_id, push=False)
+            s.add(p)
+        p.auto_follow, p.email_daily = auto_follow, email_daily
+        if push is not None:
+            p.push = push
+
+
+def follows_topic(db: Any, user_id: int, topic_id: int) -> bool:
+    with db.session() as s:
+        return s.get(TopicFollow, (user_id, topic_id)) is not None
+
+
+def follows_board(db: Any, user_id: int, board_id: int) -> bool:
+    with db.session() as s:
+        return s.get(BoardFollow, (user_id, board_id)) is not None
+
+
+def follow_topic(db: Any, user_id: int, topic_id: int, on: bool = True) -> None:
+    with db.session() as s, s.begin():
+        row = s.get(TopicFollow, (user_id, topic_id))
+        if on and row is None:
+            s.add(TopicFollow(user_id=user_id, topic_id=topic_id))
+        elif not on and row is not None:
+            s.delete(row)
+
+
+def follow_board(db: Any, user_id: int, board_id: int, on: bool = True) -> None:
+    with db.session() as s, s.begin():
+        row = s.get(BoardFollow, (user_id, board_id))
+        if on and row is None:
+            s.add(BoardFollow(user_id=user_id, board_id=board_id))
+        elif not on and row is not None:
+            s.delete(row)
+
+
+def followed(db: Any, user_id: int) -> tuple[list[Topic], list[Board]]:
+    """The topics and boards a member follows (their settings page)."""
+    with db.session() as s:
+        topics = list(s.scalars(select(Topic).join(TopicFollow, TopicFollow.topic_id == Topic.id)
+                                .where(TopicFollow.user_id == user_id).order_by(Topic.last_post_at.desc()).limit(200)))
+        boards = list(s.scalars(select(Board).join(BoardFollow, BoardFollow.board_id == Board.id)
+                                .where(BoardFollow.user_id == user_id).order_by(Board.title)))
+        return topics, boards
+
+
+# --- a post written ------------------------------------------------------------------------------
+
+
+def mentioned(text: str, find: Callable[[str], Any]) -> set[int]:
+    """The members a text names (@Name, @Two Names, @Three Names Long): the longest name found."""
+    out: set[int] = set()
+    for m in MENTION.finditer(text or ""):
+        words = m.group(1).split(" ")
+        for n in range(len(words), 0, -1):
+            who = find(" ".join(words[:n]).rstrip(".-"))
+            if who is not None:
+                out.add(int(who.id))
+                break
+    return out
+
+
+def post_written(
+    db: Any,
+    p: Post,
+    t: Topic,
+    b: Board,
+    *,
+    new_topic: bool,
+    text: str,
+    find: Callable[[str], Any],
+    may_read: Callable[[int], bool],
+    push: Callable[[int, dict[str, Any]], None] | None = None,
+    said: Callable[[str, int], dict[str, str]] | None = None,
+) -> dict[int, str]:
+    """Whom a new post tells and why ({member: kind}); its author follows its topic (by choice).
+    ``text``: its words without marks; ``find``: a member by name; ``may_read``: whether a member
+    may read its board; ``push``: a notice sent to a member's devices."""
+    told: dict[int, str] = {}
+
+    def tell(uid: int, kind: str) -> None:
+        if uid == p.author_id:
+            return
+        if RANK[kind] > RANK.get(told.get(uid, ""), 0):
+            told[uid] = kind
+
+    with db.session() as s:
+        followers = list(s.scalars(select(TopicFollow.user_id).where(TopicFollow.topic_id == t.id)))
+        if new_topic:
+            followers += list(s.scalars(select(BoardFollow.user_id).where(BoardFollow.board_id == b.id)))
+        quoted = [int(x) for x in QUOTED.findall(p.body or "")][:20]
+        authors = list(s.scalars(select(Post.author_id).where(Post.id.in_(quoted)))) if quoted else []
+    for uid in followers:
+        tell(uid, "topic" if new_topic else "reply")
+    for uid in authors:
+        tell(uid, "quote")
+    for uid in mentioned(text, find):
+        tell(uid, "mention")
+    told = {uid: k for uid, k in told.items() if may_read(uid)}
+    with db.session() as s, s.begin():
+        for uid, kind in told.items():
+            s.add(Notice(user_id=uid, kind=kind, post_id=p.id, actor_id=p.author_id, created_at=utcnow()))
+        if prefs(db, p.author_id).auto_follow and s.get(TopicFollow, (p.author_id, t.id)) is None:
+            s.add(TopicFollow(user_id=p.author_id, topic_id=t.id))
+    if push is not None and told:
+        wants = _push_wanted(db, list(told))
+        for uid, kind in told.items():
+            if uid in wants:
+                try:
+                    push(uid, {"kind": kind, "post": p.id, "topic": t.title, **(said(kind, uid) if said else {})})
+                except Exception:  # noqa: BLE001 - a device not reached: the notice is kept on the site
+                    log.warning("forum: a notice not pushed to member %s", uid, exc_info=True)
+    return told
+
+
+def _push_wanted(db: Any, ids: list[int]) -> set[int]:
+    with db.session() as s:
+        return set(s.scalars(select(Prefs.user_id).where(Prefs.user_id.in_(ids), Prefs.push.is_(True))))
+
+
+# --- notices -----------------------------------------------------------------------------------
+
+
+def unread_count(db: Any, user_id: int) -> int:
+    with db.session() as s:
+        return s.scalar(select(func.count()).select_from(Notice).where(Notice.user_id == user_id, Notice.read.is_(False))) or 0
+
+
+def notices(db: Any, user_id: int, limit: int = 60) -> list[tuple[Notice, Post, Topic]]:
+    with db.session() as s:
+        rows = s.execute(
+            select(Notice, Post, Topic).join(Post, Post.id == Notice.post_id).join(Topic, Topic.id == Post.topic_id)
+            .where(Notice.user_id == user_id, Post.hidden.is_(False), Topic.hidden.is_(False))
+            .order_by(Notice.created_at.desc(), Notice.id.desc()).limit(limit)
+        ).all()
+        return [(n, p, t) for n, p, t in rows]
+
+
+def mark_read(db: Any, user_id: int, notice_id: int | None = None) -> None:
+    """A member's notices read (one, or all); beyond KEEP, the oldest read ones go."""
+    with db.session() as s, s.begin():
+        q = update(Notice).where(Notice.user_id == user_id)
+        if notice_id is not None:
+            q = q.where(Notice.id == notice_id)
+        s.execute(q.values(read=True))
+        old = list(s.scalars(select(Notice.id).where(Notice.user_id == user_id)
+                             .order_by(Notice.created_at.desc(), Notice.id.desc()).offset(KEEP)))
+        if old:
+            s.execute(delete(Notice).where(Notice.id.in_(old), Notice.read.is_(True)))
+
+
+def read_post(db: Any, user_id: int, post_ids: list[int]) -> None:
+    """A member saw these posts (their topic's page): their notices read."""
+    if post_ids:
+        with db.session() as s, s.begin():
+            s.execute(update(Notice).where(Notice.user_id == user_id, Notice.post_id.in_(post_ids)).values(read=True))
+
+
+# --- push --------------------------------------------------------------------------------------
+
+
+def add_endpoint(db: Any, user_id: int, endpoint: str) -> None:
+    endpoint = str(endpoint or "")[:1000]
+    if not endpoint.startswith("https://"):
+        return
+    with db.session() as s, s.begin():
+        row = s.scalar(select(PushEndpoint).where(PushEndpoint.endpoint == endpoint))
+        if row is None:
+            s.add(PushEndpoint(user_id=user_id, endpoint=endpoint))
+        else:
+            row.user_id = user_id  # the browser now of this member
+        for p in [s.get(Prefs, user_id)]:
+            if p is None:
+                s.add(Prefs(user_id=user_id, auto_follow=True, email_daily=False, push=True))
+            else:
+                p.push = True
+
+
+def remove_endpoint(db: Any, user_id: int, endpoint: str) -> None:
+    with db.session() as s, s.begin():
+        s.execute(delete(PushEndpoint).where(PushEndpoint.user_id == user_id, PushEndpoint.endpoint == endpoint))
+        if not s.scalar(select(func.count()).select_from(PushEndpoint).where(PushEndpoint.user_id == user_id)):
+            p = s.get(Prefs, user_id)
+            if p is not None:
+                p.push = False
+
+
+def endpoints(db: Any, user_id: int) -> list[str]:
+    with db.session() as s:
+        return list(s.scalars(select(PushEndpoint.endpoint).where(PushEndpoint.user_id == user_id)))
+
+
+# --- the daily mail ----------------------------------------------------------------------------
+
+
+def daily(db: Any, *, emails: Callable[[list[int]], dict[int, str]], send: Callable[[str, str, str], bool],
+          words: Callable[[int, list[tuple[Notice, Post, Topic]]], tuple[str, str]]) -> int:
+    """The day's mail to each member who asked for it: their notices not yet read nor mailed, in
+    one message (``words``: its subject and text); how many were sent."""
+    with db.session() as s:
+        wanting = list(s.scalars(select(Prefs.user_id).where(Prefs.email_daily.is_(True))))
+    if not wanting:
+        return 0
+    with db.session() as s:
+        waiting = {uid for uid in s.scalars(select(Notice.user_id).where(
+            Notice.user_id.in_(wanting), Notice.read.is_(False), Notice.mailed.is_(False)).distinct())}
+    sent = 0
+    addresses = emails(sorted(waiting))
+    for uid in sorted(waiting):
+        rows = [r for r in notices(db, uid) if not r[0].read and not r[0].mailed]
+        if not rows or not addresses.get(uid):
+            continue
+        subject, text = words(uid, rows)
+        if send(addresses[uid], subject, text):
+            sent += 1
+            with db.session() as s, s.begin():
+                s.execute(update(Notice).where(Notice.id.in_([n.id for n, _p, _t in rows])).values(mailed=True))
+    return sent
+
+
+def utc(when: Any) -> Any:
+    return when.replace(tzinfo=UTC)

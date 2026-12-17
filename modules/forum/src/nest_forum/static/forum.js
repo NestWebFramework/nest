@@ -53,3 +53,33 @@ document.addEventListener("htmx:sseBeforeMessage", (e) => {
   document.addEventListener("htmx:afterSwap", () => show(document));
   document.addEventListener("htmx:sseMessage", () => show(document));  // a post arriving live
 })();
+
+// Notices on this device (the forum's settings): the browser subscribed with the push module
+// (its service worker shows them), its address given to the forum for this member.
+(() => {
+  const box = document.querySelector(".forum-push");
+  if (!box || !("serviceWorker" in navigator) || !("PushManager" in window)) return;
+  box.hidden = false;
+  const on = box.querySelector(".forum-push-on"), off = box.querySelector(".forum-push-off"), said = box.querySelector(".forum-push-said");
+  const csrf = document.cookie.split("; ").find((c) => c.startsWith("nest_csrf="))?.split("=")[1] || "";
+  const post = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf }, body: JSON.stringify(body), credentials: "same-origin" });
+  const key = (b64) => { const s = atob((b64 + "===".slice((b64.length + 3) % 4)).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(s, (c) => c.charCodeAt(0)); };
+  const show = (sub) => { on.hidden = !!sub; off.hidden = !sub; };
+  navigator.serviceWorker.getRegistration().then((reg) => reg?.pushManager.getSubscription()).then((sub) => show(sub && box.dataset.on ? sub : null)).catch(() => {});
+  on.addEventListener("click", async () => {
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      if ((await Notification.requestPermission()) !== "granted") { said.textContent = "✕"; return; }
+      const k = await (await fetch(`${box.dataset.push}/cheie`)).json();
+      const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key(k.key) }));
+      await post(`${box.dataset.push}/abonare`, sub.toJSON());
+      await post(`${box.dataset.forum}/push`, { endpoint: sub.endpoint });
+      show(sub); said.textContent = "✓";
+    } catch (e) { said.textContent = String(e).slice(0, 120); }
+  });
+  off.addEventListener("click", async () => {
+    const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+    if (sub) await post(`${box.dataset.forum}/push`, { endpoint: sub.endpoint, off: true });
+    show(null); said.textContent = "✓";
+  });
+})();

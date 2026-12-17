@@ -1,0 +1,29 @@
+{% extends "layout.html" %}
+{% block title %}{{ _("Settings") }} · {{ _("Forum") }}{% endblock %}
+{% block nav %}{% if theme_setting is defined and theme_setting("menu") %}{{ super() }}{% elif menu is defined %}{% include "content/menu.html" %}{% endif %}{% include "auth/status.html" %}{% endblock %}
+{% block content %}<script src="{{ asset('forum', 'forum.js') }}" defer></script>
+<p class="muted forum-trail"><a href="{{ base }}/">{{ _("Forum") }}</a></p>
+{% include "forum/_bar.html" %}
+<h1>{{ _("Settings") }}</h1>
+{% if saved %}<p class="notice" role="status">{{ _("Saved.") }}</p>{% endif %}
+<form class="stack" method="post" action="{{ base }}/settings">{{ csrf_field }}
+  <label><input type="checkbox" name="auto_follow" value="1"{% if prefs.auto_follow %} checked{% endif %}> {{ _("Follow the topics I write in") }}</label>
+  <label><input type="checkbox" name="email_daily" value="1"{% if prefs.email_daily %} checked{% endif %}> {{ _("A mail once a day with what I was not told yet") }}</label>
+  <button>{{ _("Save") }}</button>
+</form>
+{% if push_base %}
+<section class="forum-push" data-push="{{ push_base }}" data-forum="{{ base }}" data-on="{{ '1' if prefs.push else '' }}" hidden>
+  <h2>{{ _("On this device") }}</h2>
+  <p class="muted">{{ _("A notice on your phone or computer when someone replies, quotes you or names you.") }}</p>
+  <button type="button" class="secondary forum-push-on">{{ _("Tell me on this device") }}</button>
+  <button type="button" class="secondary forum-push-off" hidden>{{ _("No more on this device") }}</button>
+  <p class="muted forum-push-said" role="status"></p>
+</section>
+{% endif %}
+<h2>{{ _("What I follow") }}</h2>
+{% if boards %}<h3>{{ _("Boards") }}</h3><ul>{% for b in boards %}<li><a href="{{ base }}/{{ b.slug }}/">{{ b.title }}</a>
+  <form class="inline" method="post" action="{{ base }}/{{ b.slug }}/follow">{{ csrf_field }}<input type="hidden" name="on" value="0"><button class="link">{{ _("Stop following") }}</button></form></li>{% endfor %}</ul>{% endif %}
+{% if topics %}<h3>{{ _("Topics") }}</h3><ul>{% for t in topics %}<li><a href="{{ base }}/t/{{ t.id }}/{{ t.slug }}">{{ t.title }}</a>
+  <form class="inline" method="post" action="{{ base }}/t/{{ t.id }}/follow">{{ csrf_field }}<input type="hidden" name="on" value="0"><button class="link">{{ _("Stop following") }}</button></form></li>{% endfor %}</ul>
+{% elif not boards %}<p class="muted">{{ _("Nothing yet.") }}</p>{% endif %}
+{% endblock %}

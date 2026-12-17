@@ -27,6 +27,7 @@
     <button class="secondary">{{ _("Merge") }}</button></form>
 </details>
 {% endif %}
+{% if user %}<form class="inline forum-follow" method="post" action="{{ base }}/t/{{ topic.id }}/follow">{{ csrf_field }}<input type="hidden" name="on" value="{{ '0' if following else '1' }}"><button class="secondary">{{ _("Stop following") if following else _("Follow this topic") }}</button></form>{% endif %}
 <div{% if live %} hx-ext="sse" sse-connect="/_nest/events?topic=forum.topic.{{ topic.id }}"{% endif %}>
   <ol id="posts" class="posts" data-wrote="{{ _('wrote') }}"{% if live %} sse-swap="post" hx-swap="beforeend"{% endif %}>
     {% for p in posts %}{% block post scoped %}

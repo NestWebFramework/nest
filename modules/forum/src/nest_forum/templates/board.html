@@ -9,6 +9,7 @@
   {% if user and may_start and not board.locked %}<a class="button" href="{{ base }}/{{ board.slug }}/new">{{ _("New topic") }}</a>{% endif %}</div>
 {% if board.description %}<p>{{ board.description }}</p>{% endif %}
 {% if user and not may_post and board.scope and not archived %}<p class="muted forum-readonly">{{ _("You may read here; only some of its members may write.") }}</p>{% endif %}
+{% if user %}<form class="inline forum-follow" method="post" action="{{ base }}/{{ board.slug }}/follow">{{ csrf_field }}<input type="hidden" name="on" value="{{ '0' if following else '1' }}"><button class="link">{{ _("Stop following its new topics") if following else _("Be told of its new topics") }}</button></form>{% endif %}
 {% if user and unread %}<form class="inline forum-markboard" method="post" action="{{ base }}/{{ board.slug }}/read">{{ csrf_field }}<button class="link">{{ _("Mark this board read") }}</button></form>{% endif %}
 {% if boards %}{% with rows = boards %}{% include "forum/_boards.html" %}{% endwith %}{% endif %}
 {% if user and user.can("forum.moderate") and not archived %}

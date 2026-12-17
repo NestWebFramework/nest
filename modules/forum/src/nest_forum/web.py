@@ -13,6 +13,8 @@ from markupsafe import Markup
 from nest_auth import (
     CurrentUser,
     current_user,
+    find_person,
+    find_user,
     known_as,
     name_taken,
     rename,
@@ -25,7 +27,7 @@ from starlette.concurrency import run_in_threadpool
 
 from nest import admin_url, bound, is_htmx, render, translator
 from nest.host import module_state
-from nest_forum import finding, moderation, reading, service
+from nest_forum import finding, moderation, notify, reading, service
 from nest_forum.service import ForumError
 
 router = APIRouter()
@@ -157,7 +159,46 @@ def bar(request: Request, db: Any) -> dict[str, Any]:
         mine = None if user.can("forum.moderate") else moderation.moderated_boards(db, user.id)
         if mine is None or mine:
             reports = moderation.count_open(db, mine)
-    return {"bar": True, "new_count": len(reading.new_topics(db, user.id)) if user else 0, "reports": reports}
+    return {"bar": True, "new_count": len(reading.new_topics(db, user.id)) if user else 0, "reports": reports,
+            "notices": notify.unread_count(db, user.id) if user else 0}
+
+
+def tell(request: Request, db: Any, p: Any, t: Any, b: Any, *, new_topic: bool) -> None:
+    """Those a new post concerns told (notify.post_written): on the site, and on their devices."""
+    nest = request.app.state.nest
+    state = _state(request)
+    _ = translator(request)
+    public = b.scope is None and state.get("public_names") == "account"
+    find = (lambda name: find_user(db, name)) if public else (lambda name: find_person(nest, db, name))
+    readers: dict[int, bool] = {}
+
+    def may_read(uid: int) -> bool:
+        if uid not in readers:
+            u = users_by_ids(db, [uid]).get(uid)
+            readers[uid] = u is not None and access(lambda key: nest.lookup("forum.access", key), u, b, state["public_read"])[0]
+        return readers[uid]
+
+    who = names_for(request, db, b, [p.author_id]).get(p.author_id)
+    name = who.label if who is not None else "?"
+    what = {"reply": _("{name} replied in “{topic}”"), "topic": _("{name} began “{topic}”"),
+            "quote": _("{name} quoted you in “{topic}”"), "mention": _("{name} named you in “{topic}”")}
+
+    def said(kind: str, _uid: int) -> dict[str, str]:
+        return {"body": what[kind].format(name=name, topic=t.title)}
+
+    push = None
+    if nest.answered("push.schedule"):
+        from datetime import UTC, datetime  # noqa: PLC0415
+
+        def push(uid: int, data: dict[str, Any]) -> None:
+            for ep in notify.endpoints(db, uid):
+                nest.lookup("push.schedule", {
+                    "endpoint": ep, "ref": f"forum:{p.id}:{uid}", "due": datetime.now(UTC),
+                    "message": {"title": _("Forum"), "body": data.get("body", ""), "url": f"{state['base']}/p/{p.id}",
+                                "tag": f"forum-{t.id}"}})
+
+    notify.post_written(db, p, t, b, new_topic=new_topic, text=finding.plain(p.body), find=find,
+                        may_read=may_read, push=push, said=said)
 
 
 def _moderates(request: Request, db: Any, b: Any) -> bool:
@@ -236,8 +277,7 @@ def recent(request: Request, db: Database = bound(Database)):
         page=page,
         pages=max(1, math.ceil(total / per_page)),
         base=_state(request)["base"],
-        bar=True,
-        new_count=len(new_ids),
+        **bar(request, db),
     )
 
 
@@ -369,6 +409,7 @@ def board_page(request: Request, slug: str, db: Database = bound(Database)):
         may_start=_may(request, b)[1] and (not b.staff_topics or moderating),
         statuses=statuses,
         status=status,
+        following=notify.follows_board(db, user.id, b.id) if user else False,
         new_boards={r.board.id for r in children if fresh & set(r.ids or [r.board.id])},
         boards=children,
         trail=service.trail(db, b),
@@ -480,6 +521,7 @@ async def create_topic(
             status_code=400,
         )
     await run_in_threadpool(finding.index_posts, search_index(request), db, state["base"], [p.id])
+    await run_in_threadpool(lambda: tell(request, db, p, t, b, new_topic=True))
     return RedirectResponse(topic_url(state["base"], t), status_code=303)
 
 
@@ -515,6 +557,7 @@ def topic_page(request: Request, topic_id: int, slug: str = "", db: Database = b
     service.count_view(db, t.id)
     if user is not None and rows:
         reading.see(db, user.id, t.id, max(p.created_at for p in rows))
+        notify.read_post(db, user.id, [p.id for p in rows])
     names = names_for(request, db, b, [p.author_id for p in rows])
     return render(
         request,
@@ -526,6 +569,7 @@ def topic_page(request: Request, topic_id: int, slug: str = "", db: Database = b
         move_to=_sibling_boards(db, b) if moderating else [],
         mute_hours=moderation.hour_choices(state.get("mute_hours", "")),
         may_report=user is not None,
+        following=notify.follows_topic(db, user.id, t.id) if user else False,
         topic=t,
         board=b,
         posts=rows,
@@ -604,6 +648,7 @@ async def reply(
         raise HTTPException(400, message) from None
     await run_in_threadpool(finding.index_posts, search_index(request), db, state["base"], [p.id])
     await run_in_threadpool(reading.see, db, user.id, t.id, p.created_at)  # one's own post is read
+    await run_in_threadpool(lambda: tell(request, db, p, t, b, new_topic=False))
     # Everyone reading the topic, the poster included, gets the post over SSE.
     html = await run_in_threadpool(
         lambda: post_html(request, p, controls=False, board=b, n=t.posts + 1)
@@ -877,3 +922,69 @@ def post_history(request: Request, post_id: int, user: CurrentUser = Depends(req
         raise HTTPException(403)
     return render(request, "forum/history.html", p=p, topic=t, board=b, edits=moderation.history(db, post_id),
                   base=_state(request)["base"])
+
+
+# --- notices, follows, choices (F2) ------------------------------------------------------------
+
+
+@router.post("/t/{topic_id:int}/follow")
+async def follow_topic(request: Request, topic_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
+    t, b = await run_in_threadpool(_topic_and_board, db, topic_id)
+    await run_in_threadpool(lambda: _board_or_404(request, b))
+    form = await request.form()
+    await run_in_threadpool(notify.follow_topic, db, user.id, t.id, str(form.get("on", "1")) == "1")
+    return RedirectResponse(topic_url(_state(request)["base"], t), status_code=303)
+
+
+@router.post("/{slug}/follow")
+async def follow_board(request: Request, slug: str, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
+    b = await run_in_threadpool(service.board, db, slug)
+    b = await run_in_threadpool(lambda: _board_or_404(request, b))
+    form = await request.form()
+    await run_in_threadpool(notify.follow_board, db, user.id, b.id, str(form.get("on", "1")) == "1")
+    return RedirectResponse(f"{_state(request)['base']}/{b.slug}/", status_code=303)
+
+
+@router.get("/notices")
+def notices_page(request: Request, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
+    """A member's notices, the newest first (those not read marked)."""
+    rows = notify.notices(db, user.id)
+    names = names_for(request, db, None, [n.actor_id for n, _p, _t in rows])
+    return render(request, "forum/notices.html", rows=rows, names=names, base=_state(request)["base"], **bar(request, db))
+
+
+@router.post("/notices")
+async def notices_read(request: Request, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
+    await run_in_threadpool(notify.mark_read, db, user.id)
+    return RedirectResponse(f"{_state(request)['base']}/notices", status_code=303)
+
+
+@router.get("/settings")
+def settings_page(request: Request, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
+    """A member's choices (topics followed by writing in them, the daily mail, the device) and what they follow."""
+    topics, boards = notify.followed(db, user.id)
+    push_base = (request.app.state.nest.module_state.get("push") or {}).get("base")
+    return render(request, "forum/settings.html", prefs=notify.prefs(db, user.id), topics=topics, boards=boards,
+                  push_base=push_base if request.app.state.nest.answered("push.schedule") else None,
+                  base=_state(request)["base"], saved=request.query_params.get("saved") == "1", **bar(request, db))
+
+
+@router.post("/settings")
+async def settings_save(request: Request, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
+    form = await request.form()
+    await run_in_threadpool(lambda: notify.save_prefs(db, user.id, auto_follow=form.get("auto_follow") == "1",
+                                                      email_daily=form.get("email_daily") == "1"))
+    return RedirectResponse(f"{_state(request)['base']}/settings?saved=1", status_code=303)
+
+
+@router.post("/push")
+async def push_device(request: Request, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
+    """This browser told of the member's notices (its push address, subscribed with the push
+    module first), or no more."""
+    data = await request.json()
+    endpoint = str((data or {}).get("endpoint") or "")
+    if (data or {}).get("off"):
+        await run_in_threadpool(notify.remove_endpoint, db, user.id, endpoint)
+    else:
+        await run_in_threadpool(notify.add_endpoint, db, user.id, endpoint)
+    return Response('{"ok": true}', media_type="application/json")

@@ -153,3 +153,58 @@ class PostEdit(Base):
     body: Mapped[str] = mapped_column(Text)
     edited_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     editor_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class TopicFollow(Base):
+    """A member follows a topic: told of its replies."""
+
+    __tablename__ = "forum_topic_follow"
+
+    user_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    topic_id: Mapped[int] = mapped_column(ForeignKey("forum_topic.id", ondelete="CASCADE"), primary_key=True, index=True)
+
+
+class BoardFollow(Base):
+    """A member follows a board: told of its new topics."""
+
+    __tablename__ = "forum_board_follow"
+
+    user_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    board_id: Mapped[int] = mapped_column(ForeignKey("forum_board.id", ondelete="CASCADE"), primary_key=True, index=True)
+
+
+class Notice(Base):
+    """What a member is told: a reply in a topic followed, a new topic in a board followed, their
+    post quoted, their name mentioned."""
+
+    __tablename__ = "forum_notice"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, index=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    post_id: Mapped[int] = mapped_column(ForeignKey("forum_post.id", ondelete="CASCADE"), index=True)
+    actor_id: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    read: Mapped[bool] = mapped_column(Boolean, default=False)
+    mailed: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class Prefs(Base):
+    """A member's choices: topics followed by writing in them, a daily mail, notices on the device."""
+
+    __tablename__ = "forum_prefs"
+
+    user_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    auto_follow: Mapped[bool] = mapped_column(Boolean, default=True)
+    email_daily: Mapped[bool] = mapped_column(Boolean, default=False)
+    push: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class PushEndpoint(Base):
+    """A member's browser told of their notices (the push module's subscription, by its address)."""
+
+    __tablename__ = "forum_push_endpoint"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, index=True)
+    endpoint: Mapped[str] = mapped_column(String(1000), unique=True)

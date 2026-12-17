@@ -11,6 +11,20 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **Forum notices (forum 0.7.0).** Members follow topics (those they write in, by choice) and boards (their new
+  topics); a reply in a topic followed, a new topic in a board followed, one's post quoted (a link to it) and one's name
+  mentioned (`@Name`: the accounts' names on public boards, the application's own on a scoped one) make a notice, once
+  each (the strongest reason), never to the author nor to one who may not read the board. Notices on the site
+  (`/notices`, the bar's count, read when their posts are seen), on the member's devices (through the push module, when
+  they asked on `/settings`), and in a daily mail of what they were not told yet (the scheduler's `forum.daily`, 08:00,
+  for those who asked). `/settings`: what one follows, how one is told.
+- **Forum notices (forum 0.7.0).** Members follow topics (those they write in, by choice) and boards (their new
+  topics); a reply in a topic followed, a new topic in a board followed, one's post quoted (a link to it) and one's name
+  mentioned (`@Name`: the accounts' names on public boards, the application's own on a scoped one) make a notice, once
+  each (the strongest reason), never to the author nor to one who may not read the board. Notices on the site
+  (`/notices`, the bar's count, read when their posts are seen), on the member's devices (through the push module, when
+  they asked on `/settings`), and in a daily mail of what they were not told yet (the scheduler's `forum.daily`, 08:00,
+  for those who asked). `/settings`: what one follows, how one is told.
 - **Forum moderation (forum 0.6.0).** Members report a post (once each, never their own, a reason if they will); the
   moderators' queue (`/reports`, the bar's count) hides it or keeps it. A moderator keeps a member from writing for a
   while (`mute_hours`: an hour, a day, a week; told until when). A board has its own moderators (the admin panel: by

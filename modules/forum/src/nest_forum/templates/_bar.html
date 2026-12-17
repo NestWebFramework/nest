@@ -8,6 +8,8 @@
     <input type="search" name="q" value="{{ q if q is defined else '' }}" placeholder="{{ _('Search the forum') }}" aria-label="{{ _('Search the forum') }}" maxlength="200">
     <button type="submit">{{ _("Search") }}</button>
   </form>
+  {% if user %}<a href="{{ base }}/notices">{{ _("Notices") }}{% if notices is defined and notices %} <span class="badge new">{{ notices }}</span>{% endif %}</a>
+  <a href="{{ base }}/settings" title="{{ _('What you follow, how you are told') }}">{{ _("Settings") }}</a>{% endif %}
   {% if reports is defined and reports is not none %}<a href="{{ base }}/reports">{{ _("Reports") }}{% if reports %} <span class="badge">{{ reports }}</span>{% endif %}</a>{% endif %}
   {% if user and new_count %}<form class="inline" method="post" action="{{ base }}/read">{{ csrf_field }}<button class="link">{{ _("Mark everything read") }}</button></form>{% endif %}
 </div>

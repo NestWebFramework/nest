@@ -1,0 +1,16 @@
+{% extends "layout.html" %}
+{% block title %}{{ _("Notices") }} · {{ _("Forum") }}{% endblock %}
+{% block nav %}{% if theme_setting is defined and theme_setting("menu") %}{{ super() }}{% elif menu is defined %}{% include "content/menu.html" %}{% endif %}{% include "auth/status.html" %}{% endblock %}
+{% block content %}
+<p class="muted forum-trail"><a href="{{ base }}/">{{ _("Forum") }}</a></p>
+{% include "forum/_bar.html" %}
+<div class="row between"><h1>{{ _("Notices") }}</h1>
+  {% if notices %}<form method="post" action="{{ base }}/notices">{{ csrf_field }}<button class="link">{{ _("Mark them all read") }}</button></form>{% endif %}</div>
+{% set what = {"reply": _("replied in"), "topic": _("began"), "quote": _("quoted you in"), "mention": _("named you in")} %}
+<ol class="forum-found forum-notices">
+{% for n, p, t in rows %}<li{% if not n.read %} class="unread"{% endif %}>
+  {% if not n.read %}<span class="badge new">{{ _("new") }}</span> {% endif %}<strong>{{ names[n.actor_id].label if n.actor_id in names else "?" }}</strong> {{ what[n.kind] }}
+  <a href="{{ base }}/p/{{ p.id }}">{{ t.title }}</a> <span class="muted">· {{ n.created_at|local("%d.%m.%Y %H:%M") }}</span></li>
+{% else %}<li class="muted">{{ _("Nothing yet: you are told here of replies in the topics you follow, of your posts quoted and of your name.") }}</li>{% endfor %}
+</ol>
+{% endblock %}
