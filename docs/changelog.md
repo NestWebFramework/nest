@@ -11,6 +11,19 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **A fuller forum (forum 0.5.0).** What is new to a member is marked (a topic, its board, the bar's count), up to
+  the first post not yet read; a board or the whole forum is marked read at once. Every post has its own address
+  (`/p/<id>`, at its page) and its number; "Quote" puts a post's words (those selected, else all, never a quote of
+  a quote) into the reply under its author's name. An activity page (`/recent`: every topic, new to me, no reply yet,
+  where I wrote) and a search of the public boards (`/search`: through `nest.search` when the application has it, its
+  index kept as posts come, change, hide or go, `nest forum reindex APP`; else in the posts themselves). On a phone the
+  tables are cards. Public boards with the accounts' own names never show what the application calls a member: an
+  account with no name chooses one before its first post (not taken, not an email). A board with a scope never leads
+  out to the public forum, and says when a member may only read it. Members' read state goes with their account
+  (`account.forget`).
+- **auth 0.12.0:** `name_taken`, `rename` exported. **editor 0.2.0:** `plain` exported; a `nest:insert` event on the
+  textarea puts HTML in at the end (a forum's quote).
+
 - **nest-host forgets old releases.** `POST /v1/forget {repo, tags}` (a job, allowed wherever `pull` is) takes releases no longer wanted off a server's disk with `nest-site forget REPO TAG...`; one an instance runs on is kept (Docker refuses it), and a release let go is pulled again if ever wanted. The saga keeper asks it after each upgrade.
 
 - **nest-host:** a server whose ALLOW names `setting` allows a world's `mail` too (both write a world's environment
