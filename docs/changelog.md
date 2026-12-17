@@ -11,6 +11,14 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **The forum's permissions apart (forum 0.10.0).** `forum.moderate` (pin, close, hide, archive, move, merge, statuses,
+  reports, the edits' history), `forum.mute` (keeping a member from writing) and `forum.boards` (the boards, their
+  settings and their own moderators; the admin panel's forum pages), each its own row in the matrix (moderators hold all
+  three by default).
+- **The forum's permissions apart (forum 0.10.0).** `forum.moderate` (pin, close, hide, archive, move, merge, statuses,
+  reports, the edits' history), `forum.mute` (keeping a member from writing) and `forum.boards` (the boards, their
+  settings and their own moderators; the admin panel's forum pages), each its own row in the matrix (moderators hold all
+  three by default).
 - **The forum as data; pictures by the settings (forum 0.9.0).** `/api/b/<slug>`, `/api/t/<id>`, and their reply,
   new topic and thanks (JSON, the pages' checks: access, mutes, the rate, names, staff topics; bodies as cleaned HTML):
   for an application drawing the forum its own way (a game's assemblies in its book). Pictures as the site can keep

@@ -17,7 +17,7 @@
   </div>
 </section>
 {% else %}<p class="muted">{{ _("No report waits.") }}</p>{% endfor %}
-{% if mutes and user.can("forum.moderate") %}
+{% if mutes and user.can("forum.mute") %}
 <h2>{{ _("Kept from writing") }}</h2>
 <ul>{% for m in mutes %}<li>{{ mute_names[m.user_id].name if m.user_id in mute_names and mute_names[m.user_id].name else "#" ~ m.user_id }} · {{ _("until {until}", until=m.until|local("%d.%m.%Y %H:%M")) }}{% if m.reason %} · <span class="muted">{{ m.reason }}</span>{% endif %}
   <form class="inline" method="post" action="{{ base }}/u/{{ m.user_id }}/unmute">{{ csrf_field }}<button class="link">{{ _("Let them write") }}</button></form></li>{% endfor %}</ul>

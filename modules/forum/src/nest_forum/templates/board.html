@@ -12,7 +12,7 @@
 {% if user %}<form class="inline forum-follow" method="post" action="{{ base }}/{{ board.slug }}/follow">{{ csrf_field }}<input type="hidden" name="on" value="{{ '0' if following else '1' }}"><button class="link">{{ _("Stop following its new topics") if following else _("Be told of its new topics") }}</button></form>{% endif %}
 {% if user and unread %}<form class="inline forum-markboard" method="post" action="{{ base }}/{{ board.slug }}/read">{{ csrf_field }}<button class="link">{{ _("Mark this board read") }}</button></form>{% endif %}
 {% if boards %}{% with rows = boards %}{% include "forum/_boards.html" %}{% endwith %}{% endif %}
-{% if user and user.can("forum.moderate") and not archived %}
+{% if user and user.can("forum.boards") and not archived %}
 <details class="forum-add-board"><summary>{{ _("Add a board here") }}</summary>
   <form class="stack" method="post" action="{{ base }}/{{ board.slug }}/boards">{{ csrf_field }}
     <div class="field"><label for="nb-title">{{ _("Name of the board") }}</label><input id="nb-title" name="title" required maxlength="200"></div>

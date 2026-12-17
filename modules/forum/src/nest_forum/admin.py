@@ -20,7 +20,7 @@ from nest_forum import finding, moderation, service
 from nest_forum.web import search_index
 
 admin = APIRouter()
-keeper = require("forum.moderate")  # who may see the boards and change them
+keeper = require("forum.boards")  # who may see the boards and change them
 
 
 def _as_tree(rows: list) -> list[tuple[int, Any]]:

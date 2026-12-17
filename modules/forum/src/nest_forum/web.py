@@ -478,7 +478,7 @@ def board_page(request: Request, slug: str, db: Database = bound(Database)):
 async def add_board(
     request: Request,
     slug: str,
-    user: CurrentUser = Depends(moderator),
+    user: CurrentUser = Depends(require("forum.boards")),
     db: Database = bound(Database),
 ):
     """A board in this board (moderators): its scope, so its members, are this one's."""
@@ -962,7 +962,7 @@ async def mute_member(
     form = await request.form()
     p = await run_in_threadpool(service.post, db, int(str(form.get("post", "0")) or 0))
     b = (await run_in_threadpool(_topic_and_board, db, p.topic_id))[1] if p is not None and p.author_id == user_id else None
-    if not (user.can("forum.moderate") or (b is not None and await run_in_threadpool(_moderates, request, db, b))):
+    if not (user.can("forum.mute") or (b is not None and await run_in_threadpool(_moderates, request, db, b))):
         raise HTTPException(403)
     if user_id == user.id:
         raise HTTPException(400, translator(request)("Not oneself."))
@@ -979,7 +979,7 @@ async def mute_member(
 
 @router.post("/u/{user_id:int}/unmute")
 async def unmute_member(
-    request: Request, user_id: int, user: CurrentUser = Depends(moderator), db: Database = bound(Database)
+    request: Request, user_id: int, user: CurrentUser = Depends(require("forum.mute")), db: Database = bound(Database)
 ):
     await run_in_threadpool(moderation.unmute, db, user_id)
     return RedirectResponse(f"{_state(request)['base']}/reports", status_code=303)
