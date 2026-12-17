@@ -27,7 +27,7 @@
   {% if pictures %}<div class="field"><label for="avatar">{{ _("My picture") }}</label>
     {% if profile.avatar and media_url is defined %}<img class="forum-avatar big" src="{{ media_url(profile.avatar) }}" alt="" width="64" height="64">
     <label><input type="checkbox" name="avatar_off" value="1"> {{ _("Take it off") }}</label>{% endif %}
-    <input id="avatar" name="avatar" type="file" accept="image/jpeg,image/png,image/webp"></div>{% endif %}
+    <input id="avatar" name="avatar" type="file" accept="{{ limits.types|map("lower")|map("replace", "jpeg", "image/jpeg")|map("replace", "png", "image/png")|map("replace", "webp", "image/webp")|map("replace", "gif", "image/gif")|join(",") }}"></div>{% endif %}
   <button>{{ _("Save") }}</button>
 </form>
 <h2>{{ _("What I follow") }}</h2>

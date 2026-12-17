@@ -209,18 +209,35 @@ def storage_of(request: Request) -> Any:
         return None
 
 
-async def _pictures(form: Any, field: str = "images") -> list[bytes]:
-    """The pictures sent with a form (empty file inputs left out), checked as pictures."""
+def limits_of(request: Request) -> community.Limits:
+    return community.Limits.of(_state(request))
+
+
+def pictures_on(request: Request) -> bool:
+    """Whether members may put pictures with posts here (the setting, and somewhere to keep them)."""
+    return bool(_state(request).get("pictures")) and storage_of(request) is not None
+
+
+def avatars_on(request: Request) -> bool:
+    return bool(_state(request).get("avatars")) and storage_of(request) is not None
+
+
+async def _pictures(request: Request, form: Any, field: str = "images", *, allowed: bool = True) -> list[bytes]:
+    """The pictures sent with a form (empty file inputs left out), checked against the forum's
+    limits before anything is kept; none taken where they are not allowed."""
     out = []
+    limits = limits_of(request)
     for f in form.getlist(field) if hasattr(form, "getlist") else []:
         if hasattr(f, "read"):
-            data = await f.read()
+            data = await f.read(limits.most_bytes + 1)
             if data:
                 out.append(data)
-    if len(out) > community.IMAGES_MOST:
-        raise ForumError("A post has at most {n} pictures.", n=community.IMAGES_MOST)
+    if out and not allowed:
+        raise ForumError("Pictures are not taken here.")
+    if len(out) > limits.per_post:
+        raise ForumError("A post has at most {n} pictures.", n=limits.per_post)
     for data in out:
-        await run_in_threadpool(community.encode, data, 16)  # a picture (checked before anything is kept)
+        await run_in_threadpool(lambda d=data: community.encode(d, 16, limits=limits))  # checked first
     return out
 
 
@@ -504,7 +521,7 @@ def new_topic(
         error=None,
         need_name=needs_name(request, b, user),
         trail=service.trail(db, b),
-        pictures=storage_of(request) is not None,
+        pictures=pictures_on(request), limits=limits_of(request),
         base=_state(request)["base"],
     )
 
@@ -532,7 +549,7 @@ async def create_topic(
         if await run_in_threadpool(service.recent_posts, db, user.id) >= state["posts_per_minute"]:
             raise ForumError("Slow down a little; try again in a minute.")
         await run_in_threadpool(_not_muted, request, db, user)
-        pictures = await _pictures(form)
+        pictures = await _pictures(request, form, allowed=pictures_on(request))
         question = str(form.get("poll_question", "")).strip()
         options = [o for o in str(form.get("poll_options", "")).splitlines() if o.strip()]
         if question and not 2 <= len(options) <= community.OPTIONS_MOST:
@@ -544,7 +561,7 @@ async def create_topic(
             service.start_topic, db, b, user.id, values["title"], values["body"]
         )
         if pictures:
-            await run_in_threadpool(community.add_images, db, storage_of(request), p.id, pictures)
+            await run_in_threadpool(community.add_images, db, storage_of(request), p.id, pictures, limits_of(request))
         if question:
             await run_in_threadpool(community.open_poll, db, t.id, question, options)
     except ForumError as e:
@@ -554,7 +571,7 @@ async def create_topic(
             board=b,
             values=values,
             need_name=need_name,
-            pictures=storage_of(request) is not None,
+            pictures=pictures_on(request), limits=limits_of(request),
             trail=await run_in_threadpool(service.trail, db, b),
             base=state["base"],
             error=translator(request)(e.message, **e.params),
@@ -612,7 +629,7 @@ def topic_page(request: Request, topic_id: int, slug: str = "", db: Database = b
         following=notify.follows_topic(db, user.id, t.id) if user else False,
         **_post_extras(request, db, b, rows, user),
         poll=community.poll(db, t.id, user.id if user else None),
-        pictures=storage_of(request) is not None,
+        pictures=pictures_on(request), limits=limits_of(request),
         may_close_poll=bool(user and (user.id == t.author_id or moderating)),
         topic=t,
         board=b,
@@ -681,13 +698,13 @@ async def reply(
         if await run_in_threadpool(service.recent_posts, db, user.id) >= state["posts_per_minute"]:
             raise ForumError("Slow down a little; try again in a minute.")
         await run_in_threadpool(_not_muted, request, db, user)
-        pictures = await _pictures(form)
+        pictures = await _pictures(request, form, allowed=pictures_on(request))
         if need_name:
             await run_in_threadpool(take_name, db, user, str(form.get("forum_name", "")))
             need_name = False
         p = await run_in_threadpool(service.reply, db, topic_id, user.id, body)
         if pictures:
-            await run_in_threadpool(community.add_images, db, storage_of(request), p.id, pictures)
+            await run_in_threadpool(community.add_images, db, storage_of(request), p.id, pictures, limits_of(request))
     except ForumError as e:
         message = translator(request)(e.message, **e.params)
         if is_htmx(request):
@@ -1022,7 +1039,7 @@ def settings_page(request: Request, user: CurrentUser = Depends(require_user), d
     topics, boards = notify.followed(db, user.id)
     push_base = (request.app.state.nest.module_state.get("push") or {}).get("base")
     return render(request, "forum/settings.html", prefs=notify.prefs(db, user.id), topics=topics, boards=boards,
-                  profile=community.profile(db, user.id), pictures=storage_of(request) is not None,
+                  profile=community.profile(db, user.id), pictures=avatars_on(request), limits=limits_of(request),
                   error=request.query_params.get("error", ""),
                   push_base=push_base if request.app.state.nest.answered("push.schedule") else None,
                   base=_state(request)["base"], saved=request.query_params.get("saved") == "1", **bar(request, db))
@@ -1042,9 +1059,9 @@ async def settings_save(request: Request, user: CurrentUser = Depends(require_us
         if form.get("avatar_off") == "1":
             await run_in_threadpool(lambda: community.save_profile(db, user.id, avatar=""))
         else:
-            pics = await _pictures(form, "avatar")
+            pics = await _pictures(request, form, "avatar", allowed=avatars_on(request))
             if pics:
-                await run_in_threadpool(community.set_avatar, db, storage_of(request), user.id, pics[0])
+                await run_in_threadpool(community.set_avatar, db, storage_of(request), user.id, pics[0], limits_of(request))
     except ForumError as e:
         said = translator(request)(e.message, **e.params)
         return RedirectResponse(f"{_state(request)['base']}/settings?error={q(said)}", status_code=303)
@@ -1123,3 +1140,158 @@ def member_page(request: Request, user_id: int, db: Database = bound(Database)):
     topics = [t for t, _b in finding.activity(db, "mine", user_id=user_id, page=1, per_page=10)[0]]
     return render(request, "forum/profile.html", member=found[user_id], profile=community.profile(db, user_id),
                   stats=community.stats(db, user_id), topics=topics, base=_state(request)["base"], **bar(request, db))
+
+
+# --- a JSON face, for an application drawing the forum its own way (F5: a game's assemblies) ---
+
+
+def _iso(when: Any) -> str:
+    from datetime import UTC  # noqa: PLC0415
+
+    return when.replace(tzinfo=UTC).isoformat() if when is not None else ""
+
+
+@router.get("/api/b/{slug}")
+def api_board(request: Request, slug: str, db: Database = bound(Database)):
+    """A board's topics, as data (the newest first, pinned first); what this member may do."""
+    from fastapi.responses import JSONResponse  # noqa: PLC0415
+
+    b = _board_or_404(request, service.board(db, slug))
+    user = current_user(request)
+    moderating = _moderates(request, db, b)
+    page, per_page = _page(request), _state(request)["topics_per_page"]
+    rows, total = service.topics(db, b.id, page=page, per_page=per_page, include_hidden=moderating)
+    names = names_for(request, db, b, [t.author_id for t in rows] + [t.last_author_id for t in rows if t.last_author_id])
+    unread = reading.unread(db, user.id, rows) if user else set()
+    label = lambda uid: names[uid].label if uid in names else "?"  # noqa: E731
+    may_post = _may(request, b)[1]
+    return JSONResponse({
+        "board": {"slug": b.slug, "title": b.title, "description": b.description, "archived": service.archived_in(db, b)},
+        "may_start": bool(user and may_post and not b.locked and (not b.staff_topics or moderating)),
+        "may_read_only": bool(user and not may_post),
+        "page": page, "pages": max(1, math.ceil(total / per_page)),
+        "topics": [{"id": t.id, "title": t.title, "status": t.status, "pinned": t.pinned, "locked": t.locked,
+                    "replies": max(0, t.posts - 1), "author": label(t.author_id), "last_at": _iso(t.last_post_at),
+                    "last_author": label(t.last_author_id) if t.last_author_id else "", "unread": t.id in unread}
+                   for t in rows],
+    }, headers={"cache-control": "no-store"})
+
+
+@router.get("/api/t/{topic_id:int}")
+def api_topic(request: Request, topic_id: int, db: Database = bound(Database)):
+    """A topic's posts, as data (the page asked, else the last), their bodies as cleaned HTML."""
+    from fastapi.responses import JSONResponse  # noqa: PLC0415
+
+    state = _state(request)
+    user = current_user(request)
+    t, b0 = _topic_and_board(db, topic_id)
+    moderating = moderation.moderates(db, user, b0)
+    if t.hidden and not moderating:
+        raise HTTPException(404)
+    b = _board_or_404(request, b0)
+    per_page = state["posts_per_page"]
+    _r, total = service.posts(db, t.id, page=1, per_page=1, include_hidden=moderating)
+    pages = max(1, math.ceil(total / per_page))
+    page = min(_page(request), pages) if "page" in request.query_params else pages
+    rows, _ = service.posts(db, t.id, page=page, per_page=per_page, include_hidden=moderating)
+    if user is not None and rows:
+        reading.see(db, user.id, t.id, max(p.created_at for p in rows))
+        notify.read_post(db, user.id, [p.id for p in rows])
+    names = names_for(request, db, b, [p.author_id for p in rows])
+    counts, mine = community.thanks_of(db, [p.id for p in rows], user.id if user else None)
+    text = request.app.state.nest.templates.filters["forum_text"]
+    return JSONResponse({
+        "topic": {"id": t.id, "title": t.title, "status": t.status, "locked": t.locked, "archived": t.archived,
+                  "board": b.slug, "board_title": b.title},
+        "may_post": bool(user and _may(request, b)[1] and not t.locked and not t.archived),
+        "page": page, "pages": pages,
+        "posts": [{"id": p.id, "n": (page - 1) * per_page + i + 1, "author": names[p.author_id].label if p.author_id in names else "?",
+                   "mine": bool(user and p.author_id == user.id), "at": _iso(p.created_at), "edited": p.edited_at is not None,
+                   "hidden": p.hidden, "html": str(text(p.body)), "thanks": int(counts.get(p.id, 0)), "thanked": p.id in mine}
+                  for i, p in enumerate(rows)],
+    }, headers={"cache-control": "no-store"})
+
+
+async def _api_json(request: Request) -> dict[str, Any]:
+    try:
+        data = await request.json()
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        raise HTTPException(400)
+    return data
+
+
+def _api_error(request: Request, e: ForumError) -> Response:
+    from fastapi.responses import JSONResponse  # noqa: PLC0415
+
+    return JSONResponse({"error": translator(request)(e.message, **e.params)}, status_code=400)
+
+
+@router.post("/api/t/{topic_id:int}/reply")
+async def api_reply(request: Request, topic_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
+    """A reply, as data (plain text, or the editor's HTML cleaned): the same checks as the page's."""
+    from fastapi.responses import JSONResponse  # noqa: PLC0415
+
+    state = _state(request)
+    data = await _api_json(request)
+    t, b = await run_in_threadpool(_topic_and_board, db, topic_id)
+    b = await run_in_threadpool(lambda: _board_or_404(request, b, post=True))
+    try:
+        if needs_name(request, b, user):
+            raise ForumError("Choose the name you post under first.")
+        if await run_in_threadpool(service.recent_posts, db, user.id) >= state["posts_per_minute"]:
+            raise ForumError("Slow down a little; try again in a minute.")
+        await run_in_threadpool(_not_muted, request, db, user)
+        p = await run_in_threadpool(service.reply, db, topic_id, user.id, _body(request, str(data.get("body", ""))))
+    except ForumError as e:
+        return _api_error(request, e)
+    html = await run_in_threadpool(lambda: post_html(request, p, controls=False, board=b, n=t.posts + 1))
+    state["realtime"].publish(f"forum.topic.{topic_id}", "post", html)
+    await run_in_threadpool(finding.index_posts, search_index(request), db, state["base"], [p.id])
+    await run_in_threadpool(reading.see, db, user.id, t.id, p.created_at)
+    await run_in_threadpool(lambda: tell(request, db, p, t, b, new_topic=False))
+    return JSONResponse({"post": p.id})
+
+
+@router.post("/api/b/{slug}/new")
+async def api_new_topic(request: Request, slug: str, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
+    """A new topic, as data: the same checks as the page's."""
+    from fastapi.responses import JSONResponse  # noqa: PLC0415
+
+    state = _state(request)
+    data = await _api_json(request)
+    b = await run_in_threadpool(service.board, db, slug)
+    b = await run_in_threadpool(lambda: _board_or_404(request, b, post=True))
+    try:
+        if b.staff_topics and not await run_in_threadpool(_moderates, request, db, b):
+            raise ForumError("Only its moderators start topics here.")
+        if needs_name(request, b, user):
+            raise ForumError("Choose the name you post under first.")
+        if await run_in_threadpool(service.recent_posts, db, user.id) >= state["posts_per_minute"]:
+            raise ForumError("Slow down a little; try again in a minute.")
+        await run_in_threadpool(_not_muted, request, db, user)
+        t, p = await run_in_threadpool(service.start_topic, db, b, user.id, str(data.get("title", "")),
+                                       _body(request, str(data.get("body", ""))))
+    except ForumError as e:
+        return _api_error(request, e)
+    await run_in_threadpool(finding.index_posts, search_index(request), db, state["base"], [p.id])
+    await run_in_threadpool(lambda: tell(request, db, p, t, b, new_topic=True))
+    return JSONResponse({"topic": t.id})
+
+
+@router.post("/api/p/{post_id:int}/thanks")
+async def api_thanks(request: Request, post_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
+    from fastapi.responses import JSONResponse  # noqa: PLC0415
+
+    p = await run_in_threadpool(service.post, db, post_id)
+    if p is None:
+        raise HTTPException(404)
+    _t, b = await run_in_threadpool(_topic_and_board, db, p.topic_id)
+    await run_in_threadpool(lambda: _board_or_404(request, b))
+    try:
+        now = await run_in_threadpool(community.thank, db, post_id, user.id)
+    except ForumError as e:
+        return _api_error(request, e)
+    counts, _m = await run_in_threadpool(community.thanks_of, db, [post_id], user.id)
+    return JSONResponse({"thanked": now, "thanks": int(counts.get(post_id, 0))})

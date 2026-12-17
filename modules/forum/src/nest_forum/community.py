@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy import delete, func, select
@@ -19,9 +20,6 @@ from nest_forum.service import ForumError
 
 SIGNATURE_MAX = 200
 AVATAR_PX = 256
-IMAGE_PX = 1600
-IMAGES_MOST = 4
-UPLOAD_MOST = 8 * 1024 * 1024  # bytes a picture sent may have
 OPTIONS_MOST = 8
 
 
@@ -102,11 +100,36 @@ def thanks_of(db: Any, post_ids: list[int], user_id: int | None) -> tuple[dict[i
 # --- pictures ----------------------------------------------------------------------------------
 
 
-def encode(data: bytes, most_px: int, *, square: bool = False) -> tuple[bytes, int, int]:
+@dataclass
+class Limits:
+    """What the forum takes of pictures (its settings): their kinds, weight, size, how many."""
+
+    types: tuple[str, ...] = ("JPEG", "PNG", "WEBP")
+    most_bytes: int = 2 * 1024 * 1024
+    most_px: int = 1280
+    per_post: int = 2
+    member_bytes: int = 10 * 1024 * 1024
+    total_bytes: int = 300 * 1024 * 1024
+
+    @classmethod
+    def of(cls, state: dict[str, Any]) -> Limits:
+        known = {"jpeg": "JPEG", "jpg": "JPEG", "png": "PNG", "webp": "WEBP", "gif": "GIF"}
+        types = tuple(dict.fromkeys(known[x.strip().lower()] for x in str(state.get("picture_types") or "").split(",")
+                                    if x.strip().lower() in known)) or cls.types
+        mb = 1024 * 1024
+        return cls(types=types, most_bytes=max(1, int(state.get("picture_mb") or 2)) * mb,
+                   most_px=min(4000, max(320, int(state.get("picture_px") or 1280))),
+                   per_post=min(10, max(1, int(state.get("pictures_per_post") or 2))),
+                   member_bytes=max(1, int(state.get("pictures_member_mb") or 10)) * mb,
+                   total_bytes=max(1, int(state.get("pictures_total_mb") or 300)) * mb)
+
+
+def encode(data: bytes, most_px: int, *, square: bool = False, limits: Limits | None = None) -> tuple[bytes, int, int]:
     """A picture sent, made anew as WebP (no metadata; at most ``most_px`` on its longer side;
-    ``square``: cut to its middle square). ForumError: not a picture."""
-    if len(data) > UPLOAD_MOST:
-        raise ForumError("A picture has at most {n} MB.", n=UPLOAD_MOST // (1024 * 1024))
+    ``square``: cut to its middle square). ForumError: not a picture, or not one taken here."""
+    limits = limits or Limits()
+    if len(data) > limits.most_bytes:
+        raise ForumError("A picture has at most {n} MB.", n=max(1, limits.most_bytes // (1024 * 1024)))
     try:
         from PIL import Image, ImageOps  # noqa: PLC0415
     except ImportError:
@@ -114,8 +137,8 @@ def encode(data: bytes, most_px: int, *, square: bool = False) -> tuple[bytes, i
     try:
         Image.MAX_IMAGE_PIXELS = 40_000_000
         img = Image.open(io.BytesIO(data))
-        if img.format not in ("JPEG", "PNG", "WEBP", "GIF"):
-            raise ForumError("A picture: JPEG, PNG, WebP or GIF.")
+        if img.format not in limits.types:
+            raise ForumError("A picture of these kinds: {kinds}.", kinds=", ".join(limits.types))
         img = ImageOps.exif_transpose(img)
         img = img.convert("RGBA" if img.mode in ("RGBA", "LA", "P") else "RGB")
         if square:
@@ -124,7 +147,7 @@ def encode(data: bytes, most_px: int, *, square: bool = False) -> tuple[bytes, i
             img = img.crop((left, top, left + side, top + side))
         img.thumbnail((most_px, most_px))
         out = io.BytesIO()
-        img.save(out, "WEBP", quality=82, method=4)
+        img.save(out, "WEBP", quality=80, method=4)
         return out.getvalue(), img.width, img.height
     except ForumError:
         raise
@@ -138,20 +161,36 @@ def store(storage: Any, folder: str, data: bytes) -> str:
     return key
 
 
-def add_images(db: Any, storage: Any, post_id: int, files: list[bytes]) -> list[str]:
-    """Pictures put with a post (at most IMAGES_MOST in all)."""
+def kept_bytes(db: Any, author_id: int | None = None) -> int:
+    """The pictures' bytes kept: one member's, or the whole forum's."""
+    with db.session() as s:
+        q = select(func.coalesce(func.sum(PostImage.size), 0))
+        if author_id is not None:
+            q = q.join(Post, Post.id == PostImage.post_id).where(Post.author_id == author_id)
+        return int(s.scalar(q) or 0)
+
+
+def add_images(db: Any, storage: Any, post_id: int, files: list[bytes], limits: Limits | None = None) -> list[str]:
+    """Pictures put with a post, within the forum's limits (all checked before any is kept)."""
+    limits = limits or Limits()
     if storage is None:
         raise ForumError("Pictures are not taken here.")
     with db.session() as s:
         have = s.scalar(select(func.count()).select_from(PostImage).where(PostImage.post_id == post_id)) or 0
-    if have + len(files) > IMAGES_MOST:
-        raise ForumError("A post has at most {n} pictures.", n=IMAGES_MOST)
-    made = [encode(f, IMAGE_PX) for f in files]  # all checked before any is kept
+        author = s.scalar(select(Post.author_id).where(Post.id == post_id))
+    if have + len(files) > limits.per_post:
+        raise ForumError("A post has at most {n} pictures.", n=limits.per_post)
+    made = [encode(f, limits.most_px, limits=limits) for f in files]
+    size = sum(len(d) for d, _w, _h in made)
+    if kept_bytes(db) + size > limits.total_bytes:
+        raise ForumError("The forum keeps no more pictures for now.")
+    if author is not None and kept_bytes(db, author) + size > limits.member_bytes:
+        raise ForumError("You keep as many pictures here as one may.")
     keys = []
     with db.session() as s, s.begin():
         for data, w, h in made:
             key = store(storage, "posts", data)
-            s.add(PostImage(post_id=post_id, key=key, width=w, height=h))
+            s.add(PostImage(post_id=post_id, key=key, width=w, height=h, size=len(data)))
             keys.append(key)
     return keys
 
@@ -167,10 +206,10 @@ def images_of(db: Any, post_ids: list[int]) -> dict[int, list[PostImage]]:
         return out
 
 
-def set_avatar(db: Any, storage: Any, user_id: int, data: bytes) -> str:
+def set_avatar(db: Any, storage: Any, user_id: int, data: bytes, limits: Limits | None = None) -> str:
     if storage is None:
         raise ForumError("Pictures are not taken here.")
-    body, _w, _h = encode(data, AVATAR_PX, square=True)
+    body, _w, _h = encode(data, AVATAR_PX, square=True, limits=limits)
     key = store(storage, "avatars", body)
     save_profile(db, user_id, avatar=key)
     return key

@@ -18,7 +18,7 @@ module:
   id: nest.module.forum
   type: module
   title: Forum
-  version: 0.8.0
+  version: 0.9.0
   description: Boards, topics and posts with moderation, editing, and replies that arrive live.
   license: MIT
   created: "2026-11-13"
@@ -53,6 +53,14 @@ settings:
   posts_per_page: {type: int, default: 30}
   topics_per_page: {type: int, default: 30}
   posts_per_minute: {type: int, default: 5, description: Posts a member may send per minute.}
+  pictures: {type: bool, default: false, description: "Whether members may put pictures with their posts (each kept on the server's disk)."}
+  avatars: {type: bool, default: true, description: "Whether members may give their profile a picture (small: 256 pixels, a few kilobytes)."}
+  picture_types: {type: str, default: "jpeg,png,webp", description: "The kinds of picture taken, separated by commas (jpeg, png, webp, gif); every one is kept as WebP."}
+  picture_mb: {type: int, default: 2, description: "The most a picture sent may weigh, in MB (before it is made smaller)."}
+  picture_px: {type: int, default: 1280, description: "The longest side a picture is kept at, in pixels (smaller: less disk)."}
+  pictures_per_post: {type: int, default: 2, description: "The most pictures with one post."}
+  pictures_member_mb: {type: int, default: 10, description: "All the pictures one member keeps, at most, in MB."}
+  pictures_total_mb: {type: int, default: 300, description: "All the forum's pictures, at most, in MB: beyond it no new one is taken."}
   mail_language: {type: str, default: ro, choices: [ro, en], description: "The language of the daily mail of notices."}
   mute_hours: {type: str, default: "1,24,168", description: "The mutes a moderator may choose, in hours, separated by commas (an hour, a day, a week): a muted member writes nothing in the forum until it ends."}
   public_names:

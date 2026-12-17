@@ -11,7 +11,7 @@
   {% with forum_name = values.get('forum_name', '') %}{% include "forum/_name.html" %}{% endwith %}
   <div class="field"><label for="title">{{ _("Title") }}</label><input id="title" name="title" required maxlength="200" value="{{ values.get('title', '') }}"></div>
   <div class="field"><label for="body">{{ _("Message") }}</label><textarea id="body" name="body" rows="10" required{% if editor_on is defined %} data-rich{% endif %}>{{ values.get('body', '') }}</textarea></div>
-  {% if pictures %}<div class="field"><label for="images">{{ _("Pictures (at most 4)") }}</label><input id="images" name="images" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple></div>{% endif %}
+  {% if pictures %}<div class="field"><label for="images">{{ _("Pictures (at most {n}, {mb} MB each)", n=limits.per_post, mb=limits.most_bytes // 1048576) }}</label><input id="images" name="images" type="file" accept="{{ limits.types|map("lower")|map("replace", "jpeg", "image/jpeg")|map("replace", "png", "image/png")|map("replace", "webp", "image/webp")|map("replace", "gif", "image/gif")|join(",") }}" multiple></div>{% endif %}
   <details class="forum-newpoll"{% if values.get('poll_question') %} open{% endif %}><summary>{{ _("A poll with it") }}</summary>
     <div class="field"><label for="poll-q">{{ _("The question") }}</label><input id="poll-q" name="poll_question" maxlength="300" value="{{ values.get('poll_question', '') }}"></div>
     <div class="field"><label for="poll-o">{{ _("The choices, one on each line (2 to 8)") }}</label><textarea id="poll-o" name="poll_options" rows="4">{{ values.get('poll_options', '') }}</textarea></div>

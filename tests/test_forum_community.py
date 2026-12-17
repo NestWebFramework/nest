@@ -94,18 +94,21 @@ def test_a_poll_with_a_topic(app):  # noqa: F811
 
 
 def test_pictures_are_made_anew_without_what_they_carried(app, monkeypatch):  # noqa: F811
-    data, w, h = community.encode(_picture(), community.IMAGE_PX)
+    limits = community.Limits()
+    data, w, h = community.encode(_picture(), limits.most_px)
     from PIL import Image
 
     img = Image.open(io.BytesIO(data))
-    assert img.format == "WEBP" and max(img.size) == community.IMAGE_PX
+    assert img.format == "WEBP" and max(img.size) == limits.most_px
     assert not img.getexif() and b"SecretCamera" not in data  # no camera, no place
     with pytest.raises(ForumError):
         community.encode(b'<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>', 100)  # no SVG
     with pytest.raises(ForumError):
         community.encode(b"GIF89a" + b"\x00" * 20, 100)  # not a picture at all
     with pytest.raises(ForumError):
-        community.encode(b"x" * (community.UPLOAD_MOST + 1), 100)
+        community.encode(b"x" * (limits.most_bytes + 1), 100)
+    with pytest.raises(ForumError):
+        community.encode(_picture("GIF", exif=False, size=(20, 20)), 100)  # not a kind taken by default
     db = _db(app)
     shelf = Shelf()
     monkeypatch.setattr(web, "storage_of", lambda request: shelf)
@@ -113,6 +116,10 @@ def test_pictures_are_made_anew_without_what_they_carried(app, monkeypatch):  # 
         b = forum.ensure_board(db, "General")
         ana = signed_in(app, "ana@example.org", name="Ana")
         files = [("images", ("a.jpg", _picture(), "image/jpeg")), ("images", ("b.png", _picture("PNG", exif=False, size=(50, 40)), "image/png"))]
+        r = ana.post(f"/forum/{b.slug}/new", data={"title": "Off", "body": "x"}, files=files, headers=csrf(ana))
+        assert r.status_code == 400  # pictures off by default: none taken, no topic
+        assert forum.topics(db, b.id, page=1, per_page=5)[1] == 0
+        app.state.nest.settings.set("forum.pictures", True)
         r = ana.post(f"/forum/{b.slug}/new", data={"title": "Poze", "body": "x"}, files=files, headers=csrf(ana))
         assert r.status_code in (200, 303), r.text[-300:]
         (t,), _ = forum.topics(db, b.id, page=1, per_page=5)
@@ -163,3 +170,36 @@ def test_nothing_a_member_writes_runs_as_markup(app):  # noqa: F811
             assert "<iframe" not in page and "<style>body" not in page
         topic = pages[0]
         assert "&lt;script&gt;" in topic and 'href="https://ok.example"' in topic and 'rel="nofollow noopener' in topic
+
+
+def test_the_pictures_limits(app, monkeypatch):  # noqa: F811
+    """Each limit of the settings: per post, a member's whole, the forum's whole, the kinds, the weight."""
+    db = _db(app)
+    shelf = Shelf()
+    monkeypatch.setattr(web, "storage_of", lambda request: shelf)
+    with TestClient(app):
+        app.state.nest.settings.set("forum.pictures", True)
+        b = forum.ensure_board(db, "General")
+        ana = signed_in(app, "ana@example.org", name="Ana")
+        t, _p = forum.start_topic(db, b, ana.uid, "Poze", "x")
+        pic = lambda c: ("images", (f"{c}.png", _picture("PNG", exif=False, size=(300 + c, 200)), "image/png"))  # noqa: E731
+        r = ana.post(f"/forum/t/{t.id}/reply", data={"body": "3"}, files=[pic(1), pic(2), pic(3)], headers=csrf(ana))
+        assert r.status_code == 400  # two a post by default
+        app.state.nest.settings.set("forum.picture_types", "png,gif")
+        assert community.Limits.of({"picture_types": "png,gif"}).types == ("PNG", "GIF")
+        r = ana.post(f"/forum/t/{t.id}/reply", data={"body": "jpeg"}, files=[("images", ("a.jpg", _picture(size=(40, 40)), "image/jpeg"))], headers=csrf(ana))
+        assert r.status_code == 400  # not a kind taken now
+        r = ana.post(f"/forum/t/{t.id}/reply", data={"body": "ok"}, files=[pic(4)], headers=csrf(ana))
+        assert r.status_code in (200, 303)
+        kept = community.kept_bytes(db)
+        assert kept > 0 and community.kept_bytes(db, ana.uid) == kept
+        monkeypatch.setattr(community.Limits, "of", classmethod(lambda cls, st: cls(types=("PNG",), member_bytes=kept + 10)))
+        r = ana.post(f"/forum/t/{t.id}/reply", data={"body": "more"}, files=[pic(5)], headers=csrf(ana))
+        assert r.status_code == 400 and "pictures" in r.text.lower()  # her share is full
+        monkeypatch.setattr(community.Limits, "of", classmethod(lambda cls, st: cls(types=("PNG",), total_bytes=kept + 10)))
+        ion = signed_in(app, "ion@example.org", name="Ion")
+        r = ion.post(f"/forum/t/{t.id}/reply", data={"body": "mine"}, files=[pic(6)], headers=csrf(ion))
+        assert r.status_code == 400  # the forum's whole is full
+        monkeypatch.setattr(community.Limits, "of", classmethod(lambda cls, st: cls(types=("PNG",), most_bytes=100)))
+        r = ion.post(f"/forum/t/{t.id}/reply", data={"body": "heavy"}, files=[pic(7)], headers=csrf(ion))
+        assert r.status_code == 400  # heavier than taken

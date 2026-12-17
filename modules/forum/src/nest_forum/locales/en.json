@@ -180,7 +180,6 @@
  "{name} quoted you in “{topic}”": "{name} quoted you in “{topic}”",
  "{name} named you in “{topic}”": "{name} named you in “{topic}”",
  "Thanks": "Thanks",
- "Pictures (at most 4)": "Pictures (at most 4)",
  "Change my choice": "Change my choice",
  "Choose": "Choose",
  "{n} votes": "{n} votes",
@@ -205,5 +204,9 @@
  "A post has at most {n} pictures.": "A post has at most {n} pictures.",
  "A poll has from 2 to {n} choices.": "A poll has from 2 to {n} choices.",
  "No such choice.": "No such choice.",
- "This poll is closed.": "This poll is closed."
+ "This poll is closed.": "This poll is closed.",
+ "Pictures (at most {n}, {mb} MB each)": "Pictures (at most {n}, {mb} MB each)",
+ "A picture of these kinds: {kinds}.": "A picture of these kinds: {kinds}.",
+ "The forum keeps no more pictures for now.": "The forum keeps no more pictures for now.",
+ "You keep as many pictures here as one may.": "You keep as many pictures here as one may."
 }

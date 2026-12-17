@@ -187,7 +187,6 @@
  "{name} quoted you in “{topic}”": "{name} te-a citat în „{topic}”",
  "{name} named you in “{topic}”": "{name} te-a pomenit în „{topic}”",
  "Thanks": "Mulțumesc",
- "Pictures (at most 4)": "Poze (cel mult 4)",
  "Change my choice": "Schimbă alegerea",
  "Choose": "Alege",
  "{n} votes": "{n} voturi",
@@ -212,5 +211,9 @@
  "A post has at most {n} pictures.": "Un mesaj are cel mult {n} poze.",
  "A poll has from 2 to {n} choices.": "Un sondaj are între 2 și {n} variante.",
  "No such choice.": "Nu există varianta aceasta.",
- "This poll is closed.": "Sondajul e închis."
+ "This poll is closed.": "Sondajul e închis.",
+ "Pictures (at most {n}, {mb} MB each)": "Poze (cel mult {n}, câte {mb} MB)",
+ "A picture of these kinds: {kinds}.": "O poză de felul: {kinds}.",
+ "The forum keeps no more pictures for now.": "Forumul nu mai primește poze deocamdată.",
+ "You keep as many pictures here as one may.": "Ai pus deja câte poze se pot pune aici."
 }

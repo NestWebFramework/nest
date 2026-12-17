@@ -82,7 +82,7 @@
   {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
   {% include "forum/_name.html" %}
   <div class="field"><label for="reply-body">{{ _("Reply") }}</label><textarea id="reply-body" name="body" rows="5" required{% if editor_on is defined %} data-rich{% endif %}>{{ body }}</textarea></div>
-  {% if pictures is defined and pictures %}<div class="field"><label for="reply-images">{{ _("Pictures (at most 4)") }}</label><input id="reply-images" name="images" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple></div>{% endif %}
+  {% if pictures is defined and pictures %}<div class="field"><label for="reply-images">{{ _("Pictures (at most {n}, {mb} MB each)", n=limits.per_post, mb=limits.most_bytes // 1048576) }}</label><input id="reply-images" name="images" type="file" accept="{{ limits.types|map("lower")|map("replace", "jpeg", "image/jpeg")|map("replace", "png", "image/png")|map("replace", "webp", "image/webp")|map("replace", "gif", "image/gif")|join(",") }}" multiple></div>{% endif %}
   <button type="submit">{{ _("Send") }}</button>
 </form>
 {% if sent is defined and sent %}<div hx-swap-oob="beforeend:#posts">{{ sent }}</div>{% endif %}

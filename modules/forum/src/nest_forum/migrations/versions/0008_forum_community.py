@@ -40,6 +40,7 @@ def upgrade() -> None:
         sa.Column("key", sa.String(length=200), nullable=False),
         sa.Column("width", sa.Integer(), nullable=False),
         sa.Column("height", sa.Integer(), nullable=False),
+        sa.Column("size", sa.Integer(), nullable=False, server_default="0"),
         sa.ForeignKeyConstraint(["post_id"], ["forum_post.id"], name=op.f("fk_forum_post_image_post_id_forum_post"), ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_forum_post_image")),
     )

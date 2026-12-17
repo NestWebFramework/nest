@@ -239,6 +239,7 @@ class PostImage(Base):
     key: Mapped[str] = mapped_column(String(200))
     width: Mapped[int] = mapped_column(Integer, default=0)
     height: Mapped[int] = mapped_column(Integer, default=0)
+    size: Mapped[int] = mapped_column(Integer, default=0)  # bytes kept (the limits count them)
 
 
 class Poll(Base):

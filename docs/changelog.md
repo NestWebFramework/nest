@@ -11,6 +11,18 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **The forum as data; pictures by the settings (forum 0.9.0).** `/api/b/<slug>`, `/api/t/<id>`, and their reply,
+  new topic and thanks (JSON, the pages' checks: access, mutes, the rate, names, staff topics; bodies as cleaned HTML):
+  for an application drawing the forum its own way (a game's assemblies in its book). Pictures as the site can keep
+  them: `pictures` (off by default) and `avatars`, `picture_types` (jpeg, png, webp; gif if named), `picture_mb` (2),
+  `picture_px` (1280), `pictures_per_post` (2), `pictures_member_mb` (10) and `pictures_total_mb` (300): each stored
+  picture's size kept and counted; none taken past a limit.
+- **The forum as data; pictures by the settings (forum 0.9.0).** `/api/b/<slug>`, `/api/t/<id>`, and their reply,
+  new topic and thanks (JSON, the pages' checks: access, mutes, the rate, names, staff topics; bodies as cleaned HTML):
+  for an application drawing the forum its own way (a game's assemblies in its book). Pictures as the site can keep
+  them: `pictures` (off by default) and `avatars`, `picture_types` (jpeg, png, webp; gif if named), `picture_mb` (2),
+  `picture_px` (1280), `pictures_per_post` (2), `pictures_member_mb` (10) and `pictures_total_mb` (300): each stored
+  picture's size kept and counted; none taken past a limit.
 - **The forum's community side (forum 0.8.0).** A member's profile (`/u/<id>`, on boards of the accounts' own names):
   a picture, a line under their posts, what they wrote and the thanks they had. "Thanks" on a post (once, never one's
   own). Pictures with a post (up to 4, through nest.storage, served by media): each made anew as WebP by Pillow, no
