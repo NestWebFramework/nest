@@ -98,33 +98,42 @@ def _board_or_404(request: Request, b: Any, *, post: bool = False) -> Any:
 
 
 def names_for(request: Request, db: Any, b: Any, ids: list[int]) -> dict[int, Any]:
-    """The names posts show: on a public board, the accounts' own when public_names is
-    account (never their emails, never what the application calls them: a player's character
-    stays apart from what its player writes; an account with no name, "A player #12");
-    else as the application knows its people."""
+    """The names posts show: on a public board, when public_names is account, an account's own
+    name where it has one (its keepers, its moderators), else as the application knows its
+    person (a game: the player's character), else "A player #12"; never an email. Elsewhere,
+    as the application knows its people."""
     nest = request.app.state.nest
     if (b is None or b.scope is None) and _state(request).get("public_names") == "account":
         found = users_by_ids(db, ids)
+        unnamed = [uid for uid, u in found.items() if not (u.name or "").strip()]
+        known = known_as(nest, db, unnamed) if unnamed else {}
         nameless = translator(request)("A player")
         return {
-            uid: replace(u, name=(u.name or "").strip() or f"{nameless} #{uid}", email="")
+            uid: replace(u, name=(u.name or "").strip() or _label(known.get(uid)) or f"{nameless} #{uid}", email="")
             for uid, u in found.items()
         }
     return known_as(nest, db, ids)
+
+
+def _label(u: Any) -> str:
+    """The application's name for a person, if it has one ("?": none)."""
+    name = (getattr(u, "name", "") or "").strip()
+    return "" if name == "?" else name
 
 
 NAME_MIN, NAME_MAX = 3, 40
 
 
 def needs_name(request: Request, b: Any, user: Any) -> bool:
-    """Whether this member must choose the name they post under first (a public board shows
-    the accounts' own names, and theirs has none)."""
-    return bool(
-        user is not None
-        and (b is None or b.scope is None)
-        and _state(request).get("public_names") == "account"
-        and not (user.name or "").strip()
-    )
+    """Whether this member must choose the name they post under first: a public board of the
+    accounts' own names, and an account with no name nor one the application knows it by (a
+    game's player posts under its character's)."""
+    if not (user is not None and (b is None or b.scope is None) and _state(request).get("public_names") == "account"
+            and not (user.name or "").strip()):
+        return False
+    nest = request.app.state.nest
+    db = nest.bindings.get("nest.db")
+    return not _label(known_as(nest, db, [user.id]).get(user.id))
 
 
 def take_name(db: Any, user: Any, given: str) -> str:
@@ -169,7 +178,7 @@ def tell(request: Request, db: Any, p: Any, t: Any, b: Any, *, new_topic: bool) 
     state = _state(request)
     _ = translator(request)
     public = b.scope is None and state.get("public_names") == "account"
-    find = (lambda name: find_user(db, name)) if public else (lambda name: find_person(nest, db, name))
+    find = (lambda name: find_user(db, name) or find_person(nest, db, name)) if public else (lambda name: find_person(nest, db, name))
     readers: dict[int, bool] = {}
 
     def may_read(uid: int) -> bool:

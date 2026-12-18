@@ -427,20 +427,26 @@ def test_the_admin_panel_edits_a_board_and_deletes_a_topic(tmp_path):
         assert member.get(topic).status_code == 404
 
 
-def test_a_public_board_never_shows_what_the_application_calls_a_member(app):
-    """On a board of the accounts' own names, a post of an account with no name (written before
-    names were asked) shows as "A player #id", never as the application knows its person (a
-    player's character): what a player writes stays apart from their character."""
+def test_an_account_with_no_name_shows_as_the_application_knows_it(app):
+    """On a board of the accounts' own names, an account with a name shows it (a keeper, a
+    moderator); one with none shows as the application knows its person (a player's character),
+    is not asked for a name, and is found by it when mentioned; only an account with neither is
+    "A player #id" and asked for one."""
     db = app.state.nest.bindings.get("nest.db")
     with TestClient(app):
         app.state.nest.settings.set("forum.public_names", "account")
         b = forum.ensure_board(db, "General")
         nameless = signed_in(app, "ion@example.org")
+        nobody = signed_in(app, "gol@example.org")
         app.state.nest._lookups.setdefault("people.label", []).append(  # noqa: SLF001
             ("test", lambda uid: "Ion Lupu" if uid == nameless.uid else None))
-        forum.start_topic(db, b, nameless.uid, "Hi", "first")
+        assert 'name="forum_name"' not in nameless.get(f"/forum/{b.slug}/new").text
+        nameless.post(f"/forum/{b.slug}/new", data={"title": "Hi", "body": "first"}, headers=csrf(nameless))
         page = TestClient(app).get(f"/forum/{b.slug}/").text
-        assert "Ion Lupu" not in page and f"#{nameless.uid}" in page
+        assert "Ion Lupu" in page and f"#{nameless.uid}" not in page
+        assert 'name="forum_name"' in nobody.get(f"/forum/{b.slug}/new").text
+        forum.start_topic(db, b, nobody.uid, "Gol", "x")
+        assert f"#{nobody.uid}" in TestClient(app).get(f"/forum/{b.slug}/").text
 
 
 def test_a_forum_tells_its_times_in_the_site_s_zone(tmp_path):

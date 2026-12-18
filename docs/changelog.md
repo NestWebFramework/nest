@@ -11,6 +11,12 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **Names on public boards (forum 0.10.1).** An account with a name of its own shows it (keepers, moderators); one with
+  none shows as the application knows its person (a game: the player's character), is not asked for a forum name and is
+  found by it when mentioned; only an account with neither is "A player #12" and asked for a name.
+- **Names on public boards (forum 0.10.1).** An account with a name of its own shows it (keepers, moderators); one with
+  none shows as the application knows its person (a game: the player's character), is not asked for a forum name and is
+  found by it when mentioned; only an account with neither is "A player #12" and asked for a name.
 - **The forum's permissions apart (forum 0.10.0).** `forum.moderate` (pin, close, hide, archive, move, merge, statuses,
   reports, the edits' history), `forum.mute` (keeping a member from writing) and `forum.boards` (the boards, their
   settings and their own moderators; the admin panel's forum pages), each its own row in the matrix (moderators hold all
