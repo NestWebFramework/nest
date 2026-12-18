@@ -7,7 +7,7 @@
 <h1>{{ _("Latest activity") }}</h1>
 {% set labels = {"latest": _("All topics"), "new": _("New to me"), "unanswered": _("No reply yet"), "mine": _("Where I wrote")} %}
 <div class="forum-tabs" role="navigation" aria-label="{{ _('Latest activity') }}">
-  {% for s in shows %}{% if s in ("latest", "unanswered") or user %}<a href="?show={{ s }}"{% if s == show %} aria-current="page"{% endif %}>{{ labels[s] }}</a>{% endif %}{% endfor %}
+  {% for s in shows %}{% if s in ("latest", "unanswered") or user %}<a class="forum-act" href="?show={{ s }}"{% if s == show %} aria-current="page"{% endif %}>{{ labels[s] }}</a>{% endif %}{% endfor %}
 </div>
 {% block topics %}
 <div id="topics" class="table-wrap"><table class="forum forum-topics">
@@ -27,9 +27,9 @@
   </tbody>
 </table>
 {% if pages > 1 %}<nav class="row between pager" aria-label="{{ _('Pages') }}">
-  {% if page > 1 %}<a href="?show={{ show }}&page={{ page - 1 }}">← {{ _("Newer") }}</a>{% else %}<span></span>{% endif %}
+  {% if page > 1 %}<a class="forum-act" href="?show={{ show }}&page={{ page - 1 }}">← {{ _("Newer") }}</a>{% else %}<span></span>{% endif %}
   <span class="muted">{{ page }} / {{ pages }}</span>
-  {% if page < pages %}<a href="?show={{ show }}&page={{ page + 1 }}">{{ _("Older") }} →</a>{% endif %}
+  {% if page < pages %}<a class="forum-act" href="?show={{ show }}&page={{ page + 1 }}">{{ _("Older") }} →</a>{% endif %}
 </nav>{% endif %}
 </div>
 {% endblock %}

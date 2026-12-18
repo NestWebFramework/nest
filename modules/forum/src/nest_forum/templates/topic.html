@@ -15,7 +15,7 @@
   <button class="secondary" name="action" value="{{ 'unarchive' if topic.archived else 'archive' }}">{{ _("Take out of the archive") if topic.archived else _("Archive") }}</button>
   {% if admin %}<a class="button secondary" href="{{ admin }}/topics/{{ topic.id }}/delete">{{ _("Delete…") }}</a>{% endif %}
 </form>
-<details class="forum-modtools"><summary>{{ _("More for the moderators") }}</summary>
+<details class="forum-modtools"><summary class="forum-act">{{ _("More for the moderators") }}</summary>
   {% if statuses %}<form class="row" method="post" action="{{ base }}/t/{{ topic.id }}/status">{{ csrf_field }}
     <label for="t-status">{{ _("Status") }}</label><select id="t-status" name="status"><option value="">—</option>{% for s in statuses %}<option{% if s == topic.status %} selected{% endif %}>{{ s }}</option>{% endfor %}</select>
     <button class="secondary">{{ _("Set") }}</button></form>{% endif %}
@@ -34,9 +34,9 @@
     <button class="secondary">{{ _("Change my choice") if poll.mine else _("Choose") }}</button></form>
   {% else %}{% for o in poll.options %}<p class="forum-poll-option">{{ o.text }} <span class="muted">· {{ o.votes }} ({{ o.share }}%)</span><progress class="forum-poll-bar" max="100" value="{{ o.share }}"></progress></p>{% endfor %}{% endif %}
   <p class="muted">{{ _("{n} votes", n=poll.total) }}{% if poll.closed %} · {{ _("Closed") }}{% endif %}</p>
-  {% if may_close_poll %}<form class="inline" method="post" action="{{ base }}/t/{{ topic.id }}/poll">{{ csrf_field }}<input type="hidden" name="closed" value="{{ '0' if poll.closed else '1' }}"><button class="link">{{ _("Open the poll again") if poll.closed else _("Close the poll") }}</button></form>{% endif %}
+  {% if may_close_poll %}<form class="inline" method="post" action="{{ base }}/t/{{ topic.id }}/poll">{{ csrf_field }}<input type="hidden" name="closed" value="{{ '0' if poll.closed else '1' }}"><button class="forum-act">{{ _("Open the poll again") if poll.closed else _("Close the poll") }}</button></form>{% endif %}
 </section>{% endif %}
-{% if user %}<form class="inline forum-follow" method="post" action="{{ base }}/t/{{ topic.id }}/follow">{{ csrf_field }}<input type="hidden" name="on" value="{{ '0' if following else '1' }}"><button class="secondary">{{ _("Stop following") if following else _("Follow this topic") }}</button></form>{% endif %}
+{% if user %}<form class="inline forum-follow" method="post" action="{{ base }}/t/{{ topic.id }}/follow">{{ csrf_field }}<input type="hidden" name="on" value="{{ '0' if following else '1' }}"><button class="forum-act">{{ _("Stop following") if following else _("Follow this topic") }}</button></form>{% endif %}
 <div{% if live %} hx-ext="sse" sse-connect="/_nest/events?topic=forum.topic.{{ topic.id }}"{% endif %}>
   <ol id="posts" class="posts" data-wrote="{{ _('wrote') }}"{% if live %} sse-swap="post" hx-swap="beforeend"{% endif %}>
     {% for p in posts %}{% block post scoped %}
@@ -46,33 +46,33 @@
       <p class="post-meta">{% if prof and prof.avatar and media_url is defined %}<img class="forum-avatar" src="{{ media_url(prof.avatar) }}" alt="" width="32" height="32" loading="lazy">{% endif %}<strong class="post-author">{% if profiles_shown is defined and profiles_shown %}<a href="{{ base }}/u/{{ p.author_id }}">{{ names[p.author_id].label if p.author_id in names else "?" }}</a>{% else %}{{ names[p.author_id].label if p.author_id in names else "?" }}{% endif %}</strong>
         <a class="muted" href="{{ base }}/p/{{ p.id }}" title="{{ _("Link to this post") }}"><time datetime="{{ p.created_at.isoformat() }}">{{ p.created_at|local("%d.%m.%Y %H:%M") }}</time></a>
         {% if p.edited_at %}<span class="muted">· {{ _("edited") }}</span>{% endif %}
-        <button type="button" class="link forum-quote" hidden data-post="{{ p.id }}" data-href="{{ base }}/p/{{ p.id }}">{{ _("Quote it") }}</button>
+        <button type="button" class="forum-act forum-quote" hidden data-post="{{ p.id }}" data-href="{{ base }}/p/{{ p.id }}">{{ _("Quote it") }}</button>
         {% if num %}<a class="muted post-n" href="{{ base }}/p/{{ p.id }}">#{{ num }}</a>{% endif %}
-        {% if may_edit(p) %}<a href="{{ base }}/p/{{ p.id }}/edit" hx-get="{{ base }}/p/{{ p.id }}/edit" hx-target="#post-{{ p.id }}" hx-swap="outerHTML">{{ _("Edit") }}</a>{% endif %}
-        {% if moderating and p.edited_at %}<a class="muted" href="{{ base }}/p/{{ p.id }}/history">{{ _("Earlier versions") }}</a>{% endif %}
-        {% if may_report is defined and may_report and user and p.author_id != user.id %}<details class="forum-report"><summary class="link">{{ _("Report") }}</summary>
+        {% if may_edit(p) %}<a class="forum-act" href="{{ base }}/p/{{ p.id }}/edit" hx-get="{{ base }}/p/{{ p.id }}/edit" hx-target="#post-{{ p.id }}" hx-swap="outerHTML">{{ _("Edit") }}</a>{% endif %}
+        {% if moderating and p.edited_at %}<a class="forum-act" href="{{ base }}/p/{{ p.id }}/history">{{ _("Earlier versions") }}</a>{% endif %}
+        {% if may_report is defined and may_report and user and p.author_id != user.id %}<details class="forum-report"><summary class="forum-act">{{ _("Report it") }}</summary>
           <form method="post" action="{{ base }}/p/{{ p.id }}/report" hx-post="{{ base }}/p/{{ p.id }}/report" hx-target="closest details" hx-swap="outerHTML">{{ csrf_field }}
             <input name="reason" maxlength="300" placeholder="{{ _('What is wrong with it (optional)') }}" aria-label="{{ _('What is wrong with it (optional)') }}"> <button class="secondary">{{ _("Show it to the moderators") }}</button></form></details>{% endif %}
-        {% if moderating and user and p.author_id != user.id %}<details class="forum-mute"><summary class="link">{{ _("Keep from writing") }}</summary>
+        {% if moderating and user and p.author_id != user.id %}<details class="forum-mute"><summary class="forum-act">{{ _("Keep from writing") }}</summary>
           <form method="post" action="{{ base }}/u/{{ p.author_id }}/mute">{{ csrf_field }}<input type="hidden" name="post" value="{{ p.id }}">
             <select name="hours" aria-label="{{ _('For how long') }}">{% for hh in mute_hours %}<option value="{{ hh }}">{{ _("{n} h", n=hh) }}</option>{% endfor %}</select>
             <input name="reason" maxlength="300" placeholder="{{ _('Why (they are told)') }}" aria-label="{{ _('Why (they are told)') }}"> <button class="secondary">{{ _("Keep from writing") }}</button></form></details>{% endif %}
-        {% if moderating %}<form class="inline" method="post" action="{{ base }}/p/{{ p.id }}/hide">{{ csrf_field }}<input type="hidden" name="hidden" value="{{ '0' if p.hidden else '1' }}"><button class="link">{{ _("Show") if p.hidden else _("Hide") }}</button></form>{% endif %}
+        {% if moderating %}<form class="inline" method="post" action="{{ base }}/p/{{ p.id }}/hide">{{ csrf_field }}<input type="hidden" name="hidden" value="{{ '0' if p.hidden else '1' }}"><button class="forum-act">{{ _("Show") if p.hidden else _("Hide") }}</button></form>{% endif %}
       </p>
       <div class="post-body">{{ p.body | forum_text }}</div>
       {% if images is defined and images.get(p.id) and media_url is defined %}<div class="forum-images">{% for im in images[p.id] %}<a href="{{ media_url(im.key) }}" target="_blank" rel="noopener"><img src="{{ media_url(im.key, 320) }}" alt="" loading="lazy"{% if im.width %} width="{{ [im.width, 320]|min }}"{% endif %}></a>{% endfor %}</div>{% endif %}
       {% if prof and prof.signature %}<p class="forum-signature muted">{{ prof.signature }}</p>{% endif %}
       {% block thanks scoped %}<div class="forum-thanks" id="thanks-{{ p.id }}">{% set nthanks = thanks.get(p.id, 0) if thanks is defined else 0 %}
-        {% if may_report is defined and may_report and user is defined and user and p.author_id != user.id %}<form class="inline" method="post" action="{{ base }}/p/{{ p.id }}/thanks" hx-post="{{ base }}/p/{{ p.id }}/thanks" hx-target="#thanks-{{ p.id }}" hx-swap="outerHTML">{{ csrf_field }}<button class="link{% if thanked is defined and p.id in thanked %} on{% endif %}" aria-pressed="{{ 'true' if thanked is defined and p.id in thanked else 'false' }}">{{ _("Thanks") }}{% if nthanks %} · {{ nthanks }}{% endif %}</button></form>
+        {% if may_report is defined and may_report and user is defined and user and p.author_id != user.id %}<form class="inline" method="post" action="{{ base }}/p/{{ p.id }}/thanks" hx-post="{{ base }}/p/{{ p.id }}/thanks" hx-target="#thanks-{{ p.id }}" hx-swap="outerHTML">{{ csrf_field }}<button class="forum-act{% if thanked is defined and p.id in thanked %} on{% endif %}" aria-pressed="{{ 'true' if thanked is defined and p.id in thanked else 'false' }}">{{ _("Thanks") }}{% if nthanks %} · {{ nthanks }}{% endif %}</button></form>
         {% elif nthanks %}<span class="muted">{{ _("Thanks") }} · {{ nthanks }}</span>{% endif %}</div>{% endblock %}
     </li>
     {% endblock %}{% endfor %}
   </ol>
 </div>
 {% if pages > 1 %}<nav class="row between pager" aria-label="{{ _('Pages') }}">
-  {% if page > 1 %}<a href="?page={{ page - 1 }}">← {{ _("Previous") }}</a>{% else %}<span></span>{% endif %}
+  {% if page > 1 %}<a class="forum-act" href="?page={{ page - 1 }}">← {{ _("Previous") }}</a>{% else %}<span></span>{% endif %}
   <span class="muted">{{ page }} / {{ pages }}</span>
-  {% if page < pages %}<a href="?page={{ page + 1 }}">{{ _("Next") }} →</a>{% endif %}
+  {% if page < pages %}<a class="forum-act" href="?page={{ page + 1 }}">{{ _("Next") }} →</a>{% endif %}
 </nav>{% endif %}
 {% if user and may_post and not topic.locked and not topic.archived %}
 {% block reply %}

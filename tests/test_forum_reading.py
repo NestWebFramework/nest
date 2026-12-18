@@ -156,7 +156,7 @@ def test_quoting_is_offered_where_one_may_reply(app):  # noqa: F811
         ana = signed_in(app, "ana@example.org", name="Ana")
         t, _ = forum.start_topic(db, b, ana.uid, "Hello", "first")
         page = ana.get(f"/forum/t/{t.id}/{t.slug}").text
-        assert 'class="link forum-quote"' in page and 'id="reply-body"' in page
+        assert 'class="forum-act forum-quote"' in page and 'id="reply-body"' in page
         assert 'data-wrote="wrote"' in page
         assert 'id="reply-body"' not in guest.get(f"/forum/t/{t.id}/{t.slug}").text  # the script shows none
 

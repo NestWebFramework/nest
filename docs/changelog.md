@@ -11,6 +11,10 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **The forum's actions as buttons (forum 0.10.2).** Every action (quote, edit, report, thanks, hide, follow, the bar's
+  entries, tabs, pages) carries `forum-act`: a small button built on the theme's tokens, for a theme to dress.
+- **The forum's actions as buttons (forum 0.10.2).** Every action (quote, edit, report, thanks, hide, follow, the bar's
+  entries, tabs, pages) carries `forum-act`: a small button built on the theme's tokens, for a theme to dress.
 - **Names on public boards (forum 0.10.1).** An account with a name of its own shows it (keepers, moderators); one with
   none shows as the application knows its person (a game: the player's character), is not asked for a forum name and is
   found by it when mentioned; only an account with neither is "A player #12" and asked for a name.

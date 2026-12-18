@@ -16,8 +16,8 @@
 </ol>
 {% elif q %}<p>{{ _("Nothing found. Try fewer words, or other ones.") }}</p>{% endif %}
 {% if pages > 1 %}<nav class="row between pager" aria-label="{{ _('Pages') }}">
-  {% if page > 1 %}<a href="?q={{ q|urlencode }}&page={{ page - 1 }}">← {{ _("Previous") }}</a>{% else %}<span></span>{% endif %}
+  {% if page > 1 %}<a class="forum-act" href="?q={{ q|urlencode }}&page={{ page - 1 }}">← {{ _("Previous") }}</a>{% else %}<span></span>{% endif %}
   <span class="muted">{{ page }} / {{ pages }}</span>
-  {% if page < pages %}<a href="?q={{ q|urlencode }}&page={{ page + 1 }}">{{ _("Next") }} →</a>{% endif %}
+  {% if page < pages %}<a class="forum-act" href="?q={{ q|urlencode }}&page={{ page + 1 }}">{{ _("Next") }} →</a>{% endif %}
 </nav>{% endif %}
 {% endblock %}

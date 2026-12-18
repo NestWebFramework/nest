@@ -9,8 +9,8 @@
   {% if user and may_start and not board.locked %}<a class="button" href="{{ base }}/{{ board.slug }}/new">{{ _("New topic") }}</a>{% endif %}</div>
 {% if board.description %}<p>{{ board.description }}</p>{% endif %}
 {% if user and not may_post and board.scope and not archived %}<p class="muted forum-readonly">{{ _("You may read here; only some of its members may write.") }}</p>{% endif %}
-{% if user %}<form class="inline forum-follow" method="post" action="{{ base }}/{{ board.slug }}/follow">{{ csrf_field }}<input type="hidden" name="on" value="{{ '0' if following else '1' }}"><button class="link">{{ _("Stop following its new topics") if following else _("Be told of its new topics") }}</button></form>{% endif %}
-{% if user and unread %}<form class="inline forum-markboard" method="post" action="{{ base }}/{{ board.slug }}/read">{{ csrf_field }}<button class="link">{{ _("Mark this board read") }}</button></form>{% endif %}
+{% if user %}<form class="inline forum-follow" method="post" action="{{ base }}/{{ board.slug }}/follow">{{ csrf_field }}<input type="hidden" name="on" value="{{ '0' if following else '1' }}"><button class="forum-act">{{ _("Stop following its new topics") if following else _("Be told of its new topics") }}</button></form>{% endif %}
+{% if user and unread %}<form class="inline forum-markboard" method="post" action="{{ base }}/{{ board.slug }}/read">{{ csrf_field }}<button class="forum-act">{{ _("Mark this board read") }}</button></form>{% endif %}
 {% if boards %}{% with rows = boards %}{% include "forum/_boards.html" %}{% endwith %}{% endif %}
 {% if user and user.can("forum.boards") and not archived %}
 <details class="forum-add-board"><summary>{{ _("Add a board here") }}</summary>
@@ -41,9 +41,9 @@
   </tbody>
 </table>
 {% if pages > 1 %}<nav class="row between pager" aria-label="{{ _('Pages') }}">
-  {% if page > 1 %}<a href="?page={{ page - 1 }}{{ "&archived=1" if put_away else "" }}" hx-get="?page={{ page - 1 }}{{ "&archived=1" if put_away else "" }}" hx-target="#topics" hx-swap="outerHTML" hx-push-url="true">← {{ _("Newer") }}</a>{% else %}<span></span>{% endif %}
+  {% if page > 1 %}<a class="forum-act" href="?page={{ page - 1 }}{{ "&archived=1" if put_away else "" }}" hx-get="?page={{ page - 1 }}{{ "&archived=1" if put_away else "" }}" hx-target="#topics" hx-swap="outerHTML" hx-push-url="true">← {{ _("Newer") }}</a>{% else %}<span></span>{% endif %}
   <span class="muted">{{ page }} / {{ pages }}</span>
-  {% if page < pages %}<a href="?page={{ page + 1 }}{{ "&archived=1" if put_away else "" }}" hx-get="?page={{ page + 1 }}{{ "&archived=1" if put_away else "" }}" hx-target="#topics" hx-swap="outerHTML" hx-push-url="true">{{ _("Older") }} →</a>{% endif %}
+  {% if page < pages %}<a class="forum-act" href="?page={{ page + 1 }}{{ "&archived=1" if put_away else "" }}" hx-get="?page={{ page + 1 }}{{ "&archived=1" if put_away else "" }}" hx-target="#topics" hx-swap="outerHTML" hx-push-url="true">{{ _("Older") }} →</a>{% endif %}
 </nav>{% endif %}
 </div>
 {% endblock %}
