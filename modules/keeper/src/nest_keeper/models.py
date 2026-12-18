@@ -102,6 +102,10 @@ class KeeperSite(Base):
     # announced to the keeper's API); the latest release announced, when newer than it runs
     upgrades: Mapped[str] = mapped_column(String(10), default="hand")
     available: Mapped[str] = mapped_column(String(80), default="")
+    # its backups copied to the keeper each night (False: none, the AI box's large ones), and how many
+    # kept (0: the keeper's backup_keep)
+    copy_backups: Mapped[bool] = mapped_column(Boolean, default=True)
+    copies_keep: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class KeeperCheck(Base):

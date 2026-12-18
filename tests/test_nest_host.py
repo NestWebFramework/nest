@@ -8,6 +8,7 @@ import http.server
 import importlib.machinery
 import importlib.util
 import json
+import os
 import threading
 import time
 import urllib.error
@@ -716,3 +717,28 @@ def test_a_server_that_allows_settings_allows_a_worlds_mail(helper, tmp_path):
     assert "mail" in nh.Config(str(etc)).allow
     (etc / "host.conf").write_text(f"TOKEN_SHA256={nh.kept(token)}\nBIND=127.0.0.1\nPORT=0\nALLOW=restart\n")
     assert "mail" not in nh.Config(str(etc)).allow
+
+
+def test_an_old_archive_is_dropped_when_allowed_never_the_newest(helper, tmp_path):
+    """POST /v1/sites/SITE/drop: an old archive deleted from its backups/ (its .sha256 too), only when ALLOW
+    names drop; the newest always stays."""
+    nh, base, token, _state = helper
+    data = tmp_path / "gari-data"
+    (data / "backups").mkdir(parents=True)
+    (tmp_path / "etc" / "gari.conf").write_text(f"PORT=8400\nDATA={data}\n")
+    old, new = "gari-20261201-030000.tar.gz", "gari-20261202-030000.tar.gz"
+    for i, name in enumerate((old, new)):
+        p = data / "backups" / name
+        p.write_bytes(b"x" * 100)
+        os.utime(p, (1_700_000_000 + i * 100, 1_700_000_000 + i * 100))
+    (data / "backups" / f"{old}.sha256").write_text("abc  x\n")
+    code, _ = post(f"{base}/v1/sites/gari/drop", token, {"archive": old})
+    assert code == 403  # not in ALLOW
+    (tmp_path / "etc" / "host.conf").write_text(
+        (tmp_path / "etc" / "host.conf").read_text().replace("ALLOW=restart backup upgrade", "ALLOW=restart backup upgrade drop"))
+    nh.Handler.config = nh.Config(str(tmp_path / "etc"))
+    assert post(f"{base}/v1/sites/gari/drop", token, {"archive": new})[0] == 409  # the newest stays
+    code, said = post(f"{base}/v1/sites/gari/drop", token, {"archive": old})
+    assert code == 200 and said["freed"] == 100
+    assert not (data / "backups" / old).exists() and not (data / "backups" / f"{old}.sha256").exists()
+    assert post(f"{base}/v1/sites/gari/drop", token, {"archive": "../etc-20261201-030000.tar.gz"})[0] == 404

@@ -69,7 +69,8 @@
 {% endif %}
 
 {% if copies and copies.on %}
-<h2>{{ _("Copies at the keeper") }}</h2>
+<h2>{{ _("Copies at the keeper") }} <a class="button secondary small" href="{{ base }}/sites/{{ site.id }}/backups">{{ _("Backups…") }}</a></h2>
+{% if not site.copy_backups %}<p class="muted">{{ _("Not copied: its copies are turned off in its settings.") }}</p>{% endif %}
 <p>{% if site.fetched_at %}{{ _("Last copied") }} {{ site.fetched_at|local("%d.%m.%Y %H:%M") }} UTC{% else %}<span class="muted">{{ _("Not copied yet.") }}</span>{% endif %}
 {% if copies.running %} · <span class="keeper-state warn">{{ _("copying…") }}</span>{% else %}
 <form method="post" action="{{ base }}/sites/{{ site.id }}/fetch" class="inline">{{ csrf_field }}<button class="secondary">{{ _("Copy to the keeper now") }}</button></form>{% endif %}</p>

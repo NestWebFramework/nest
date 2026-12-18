@@ -37,6 +37,7 @@ from nest_keeper import sites
 from nest_keeper.models import KeeperSite, utcnow
 
 log = logging.getLogger("nest.keeper.copies")
+DROPPED = ".deleted"  # next to a copy deleted by hand: not copied again
 
 ARCHIVE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,100}-\d{8}-\d{6}\.tar\.gz$")
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
@@ -173,6 +174,10 @@ def _fetch(db: Any, secret: str, site_id: int, base: Path, keep: int) -> tuple[l
         row = s.get(KeeperSite, site_id)
         if row is None:
             return [], "no such site"
+        if row.copy_backups is False:
+            return [], ""  # its copies turned off: nothing copied
+        if int(row.copies_keep or 0) > 0:
+            keep = int(row.copies_keep)  # its own count
         folder = _folder(s, row, base)
     where = base / folder
     where.mkdir(parents=True, exist_ok=True)
@@ -182,6 +187,8 @@ def _fetch(db: Any, secret: str, site_id: int, base: Path, keep: int) -> tuple[l
         well_formed = isinstance(name, str) and ARCHIVE.match(name) and SHA256.match(digest)
         if well_formed and isinstance(size, int) and size >= 0:
             offered.append((name, size, digest))
+    dropped = {p.name[: -len(DROPPED)] for p in where.glob(f"*{DROPPED}")}  # deleted here by hand: not again
+    offered = [o for o in offered if o[0] not in dropped]
     newest = sorted(offered, key=lambda o: (_when(o[0]), o[0]), reverse=True)[:keep]
     copied, failed = [], []
     for name, size, digest in sorted(newest):
@@ -214,6 +221,25 @@ def _prune(where: Path, keep: int) -> None:
     for stale in where.glob("*.partial"):  # a copy cut short, more than a day ago
         if time.time() - stale.stat().st_mtime > 86400:
             stale.unlink(missing_ok=True)
+    for mark in where.glob(f"*{DROPPED}"):  # a deletion's mark, forgotten after a month
+        if time.time() - mark.stat().st_mtime > 30 * 86400:
+            mark.unlink(missing_ok=True)
+
+
+def delete(base: Path | None, folder: str, name: str) -> int:
+    """One copy deleted by hand (and its .sha256), marked so the nightly copy does not bring it back;
+    the bytes freed (0: no such copy)."""
+    if base is None or not folder or not ARCHIVE.match(name):
+        return 0
+    where = (base / folder).resolve()
+    path = (where / name).resolve()
+    if path.parent != where or not path.is_file() or path.is_symlink():
+        return 0
+    size = path.stat().st_size
+    path.unlink(missing_ok=True)
+    path.with_name(name + ".sha256").unlink(missing_ok=True)
+    (where / (name + DROPPED)).write_text("", encoding="utf-8")
+    return size
 
 
 def fetch_all(db: Any, secret: str, base: Path, keep: int) -> tuple[int, int]:
@@ -224,6 +250,7 @@ def fetch_all(db: Any, secret: str, base: Path, keep: int) -> tuple[int, int]:
                 select(KeeperSite.id).where(
                     KeeperSite.enabled.is_(True),
                     KeeperSite.kind == "agent",
+                    KeeperSite.copy_backups.is_not(False),  # its copies turned off: none
                     KeeperSite.asleep.is_(False),  # copied when it is next awake (jobs.watch)
                 )
             )
@@ -250,6 +277,7 @@ def due_awake(db: Any) -> list[int]:
             s.scalars(
                 select(KeeperSite.id).where(
                     KeeperSite.enabled.is_(True),
+                    KeeperSite.copy_backups.is_not(False),
                     KeeperSite.kind == "agent",
                     KeeperSite.up.is_(True),
                     KeeperSite.server_id.in_(sleepers),

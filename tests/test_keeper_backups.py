@@ -522,3 +522,34 @@ def test_a_ticket_made_by_one_worker_is_redeemed_by_another_once(tmp_path):
     f.write_text(json.dumps({**json.loads(f.read_text()), "until": 0}))
     assert copies.redeem(late) is None  # too old
     assert copies.redeem("../../etc/passwd") is None
+
+
+def test_a_sites_copies_turned_off_kept_by_its_own_count_and_deleted_by_hand(keeper, site):
+    """A site's copies: turned off in its settings (nothing copied), its own count of copies kept, a copy
+    deleted by hand (and not copied again)."""
+    edit = lambda **extra: keeper.post(  # noqa: E731
+        "/admin/keeper/sites/1/edit",
+        data={"name": "Satul Mare", "url": "https://satul.example", "agent": "https://satul.example/_agent",
+              "token": site.control, "enabled": "true", "copies_form": "1", **extra},
+        headers=keeper.h,
+    )
+    keeper.post("/admin/keeper/sites/new", data={"name": "Satul Mare", "url": "https://satul.example", "token": site.read},
+                headers=keeper.h)
+    edit(copies_keep="1")  # copy_backups unticked: off
+    made = [_backup(site)]
+    keeper.post("/admin/keeper/sites/1/fetch", headers=keeper.h)
+    _until(lambda: not copies.running(1))
+    folder = keeper.base / "satul-mare"
+    assert not list(folder.glob("*.tar.gz")) if folder.exists() else True  # turned off: none copied
+    edit(copy_backups="true", copies_keep="1")
+    time.sleep(1.05)
+    made.append(_backup(site))
+    keeper.post("/admin/keeper/sites/1/fetch", headers=keeper.h)
+    _until(lambda: not copies.running(1))
+    kept = sorted(p.name for p in folder.glob("*.tar.gz"))
+    assert kept == sorted(made)[-1:]  # its own count: one
+    r = keeper.post("/admin/keeper/sites/1/backups/delete", data={"source": f"keeper:{kept[0]}"}, headers=keeper.h)
+    assert r.status_code == 200 and "freed" in r.text
+    keeper.post("/admin/keeper/sites/1/fetch", headers=keeper.h)
+    _until(lambda: not copies.running(1))
+    assert kept[0] not in {p.name for p in folder.glob("*.tar.gz")}  # deleted by hand: not copied again

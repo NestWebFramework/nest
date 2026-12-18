@@ -240,6 +240,8 @@ class Site:
     group_id: int | None = None  # its group (keeper_group), or none
     upgrades: str = "hand"  # "hand", or "auto": upgraded when a release is announced
     available: str = ""  # the latest release announced for its application
+    copy_backups: bool = True  # its backups copied to the keeper each night
+    copies_keep: int = 0  # how many copies kept (0: the keeper's backup_keep)
 
     @property
     def running(self) -> str:
@@ -296,6 +298,8 @@ def _site(row: KeeperSite, secret: str) -> Site:
         group_id=row.group_id,
         upgrades=row.upgrades or "hand",
         available=row.available or "",
+        copy_backups=row.copy_backups is not False,
+        copies_keep=int(row.copies_keep or 0),
     )
 
 
@@ -382,6 +386,8 @@ def edit(
     server_id: int | None = None,
     group_id: Any = ...,  # ...: left as it is
     upgrades: Any = ...,
+    copy_backups: Any = ...,
+    copies_keep: Any = ...,
 ) -> None:
     with db.session() as s:
         row = s.get(KeeperSite, site_id)
@@ -404,6 +410,10 @@ def edit(
             row.group_id = _group(s, group_id)
         if upgrades is not ...:
             row.upgrades = "auto" if upgrades == "auto" else "hand"
+        if copy_backups is not ...:
+            row.copy_backups = bool(copy_backups)
+        if copies_keep is not ...:
+            row.copies_keep = max(0, min(365, int(copies_keep or 0)))
         if token:
             row.token, row.scope = seal(secret, token), ""
 

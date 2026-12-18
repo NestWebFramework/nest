@@ -1,0 +1,37 @@
+{% extends "admin/layout.html" %}
+{% from "keeper/_site_macros.html" import mb with context %}
+{% block title %}{{ _("Backups") }} · {{ site.name }}{% endblock %}
+{% block admin_content %}
+<p><a href="{{ base }}/sites/{{ site.id }}">← {{ site.name }}</a></p>
+<h1>{{ _("Backups") }} · {{ site.name }}</h1>
+{% if said %}<p class="notice" role="status">{{ said }}</p>{% endif %}
+{% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
+<h2>{{ _("On its server") }}</h2>
+{% if problem %}<p class="notice danger">{{ _("The host helper did not answer") }}: {{ problem }}</p>
+{% elif not site.host_site %}<p class="muted">{{ _("No name on the server: its helper cannot be asked.") }}</p>
+{% else %}
+{% if not may_drop %}<p class="notice">{{ _("Its server's helper does not allow deleting archives: add drop to ALLOW in its /etc/nest/host.conf (or update nest-host), then restart nest-host.") }}</p>{% endif %}
+{% if on_server %}<div class="table-wrap"><table>
+  <thead><tr><th>{{ _("Archive") }}</th><th>{{ _("Size") }}</th><th></th></tr></thead>
+  <tbody>{% for b in on_server|reverse %}<tr><td><code>{{ b.name }}</code></td><td>{{ mb(b.size) }}</td><td>
+    {% if b.name == newest %}<span class="muted">{{ _("the newest: kept") }}</span>
+    {% elif may_drop %}<form method="post" action="{{ base }}/sites/{{ site.id }}/backups/delete" class="inline">{{ csrf_field }}<input type="hidden" name="source" value="server:{{ b.name }}"><button class="danger small">{{ _("Delete") }}</button></form>{% endif %}
+  </td></tr>{% endfor %}</tbody>
+</table></div>
+<p class="muted">{{ _("In all") }}: {{ mb(on_server|sum(attribute="size")) }}</p>
+{% else %}<p class="muted">{{ _("No backup in its data folder.") }}</p>{% endif %}
+{% endif %}
+<h2>{{ _("At the keeper") }}</h2>
+{% if not copies.on %}<p class="muted">{{ _("The keeper keeps no copies (no backup_dir), or this is a web check.") }}</p>
+{% else %}
+<p class="muted">{% if site.copy_backups %}{{ _("Copied each night") }}; {{ _("kept") }}: {{ site.copies_keep or _("the keeper's setting") }}{% else %}{{ _("Not copied: its copies are turned off in its settings.") }}{% endif %}</p>
+{% if copies.kept %}<div class="table-wrap"><table>
+  <thead><tr><th>{{ _("Archive") }}</th><th>{{ _("Size") }}</th><th></th></tr></thead>
+  <tbody>{% for c in copies.kept|reverse %}<tr><td><code>{{ c.name }}</code></td><td>{{ mb(c.size) }}</td><td>
+    <form method="post" action="{{ base }}/sites/{{ site.id }}/backups/delete" class="inline">{{ csrf_field }}<input type="hidden" name="source" value="keeper:{{ c.name }}"><button class="danger small">{{ _("Delete") }}</button></form>
+  </td></tr>{% endfor %}</tbody>
+</table></div>
+<p class="muted">{{ _("In all") }}: {{ mb(copies.kept|sum(attribute="size")) }}. {{ _("A copy deleted here is not copied again.") }}</p>
+{% else %}<p class="muted">{{ _("No copy at the keeper.") }}</p>{% endif %}
+{% endif %}
+{% endblock %}

@@ -21,6 +21,8 @@ nest-site runs, when the keeper asks with its token:
                                        {"archive": NAME, "ticket": T, "sha256": H}, one the
                                        keeper keeps, downloaded from KEEPER_URL first and
                                        checked against H -> 202 and the job
+    POST /v1/sites/SITE/drop           an old archive deleted from its backups/ (only if ALLOW names
+                                       drop): {"archive": NAME}; never its newest -> 200 {freed}
     POST /v1/sites/SITE/retag          onto another release (an instance pulled from a
                                        registry: a game's world): {"tag": TAG} -> 202
     POST /v1/sites/SITE/clone          another site's data made from SITE's latest backup
@@ -123,7 +125,7 @@ NEST_SITE = os.environ.get("NEST_SITE", "/usr/local/bin/nest-site")
 ACTIONS = (
     "restart", "start", "stop", "backup", "upgrade", "rollback", "retag",
     "restore", "clone", "account", "retire", "create", "issues-token", "setting", "resources", "pull",
-    "download", "self-update", "address", "game-env", "mail",
+    "download", "self-update", "address", "game-env", "mail", "drop",
 )
 # what replaces a site's data, makes an account, ends a site or makes one, or replaces nest-host
 # and nest-site themselves: only when ALLOW names it
@@ -772,6 +774,27 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.reply(200, job) if job else self.reply(404, {"error": "no such job"})
         return self.reply(404, {"error": "not found"})
 
+    def drop(self, site: str) -> None:
+        """POST /v1/sites/SITE/drop {"archive": NAME}: one of its archives deleted (and its .sha256), never
+        the newest one: a site keeps at least one backup."""
+        name = self.body().get("archive")
+        folder = self.config.backups_dir(site)
+        found = archives(folder)
+        if not (isinstance(name, str) and ARCHIVE.match(name)) or name not in {a["name"] for a in found}:
+            return self.reply(404, {"error": f"no archive '{name}'"})
+        newest = max(found, key=lambda a: (a["made"], a["name"]))["name"]
+        if name == newest:
+            return self.reply(409, {"error": "the newest archive stays: a site keeps at least one backup"})
+        path = os.path.join(folder, name)
+        size = os.path.getsize(path)
+        try:
+            os.unlink(path)
+            if os.path.isfile(path + ".sha256") and not os.path.islink(path + ".sha256"):
+                os.unlink(path + ".sha256")
+        except OSError as e:
+            return self.reply(500, {"error": f"could not delete it: {e.strerror}"})
+        return self.reply(200, {"site": site, "dropped": name, "freed": size})
+
     def do_POST(self) -> None:  # noqa: N802
         if not self.allowed():
             return
@@ -821,6 +844,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 403,
                 {"error": f"'{action}' is not allowed here (ALLOW: {' '.join(self.config.allow)})"},
             )
+        if action == "drop":  # an old archive deleted, at once (the newest always stays)
+            return self.drop(site)
         who = (self.headers.get("X-Nest-Who") or "keeper")[:200]
         restore, extra, also = None, None, None
         if action == "restore":

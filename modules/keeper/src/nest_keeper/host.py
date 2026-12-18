@@ -104,6 +104,12 @@ def restore(h: Helper, site: str, who: str, body: dict[str, str]) -> sites.Answe
     return call_host(h, path, method="POST", who=who, body=body)
 
 
+def drop(h: Helper, site: str, who: str, name: str) -> sites.Answer:
+    """An old archive deleted from the site's backups/ on its server (never its newest: the helper
+    refuses it)."""
+    return call_host(h, f"sites/{urllib.parse.quote(site)}/drop", method="POST", who=who, body={"archive": name})
+
+
 def job(h: Helper, job_id: str) -> sites.Answer:
     return call_host(h, f"jobs/{urllib.parse.quote(job_id, safe='')}")
 

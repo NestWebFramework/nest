@@ -308,6 +308,8 @@ def site_edit_form(
             "server_id": "" if site.server_id is None else str(site.server_id),
             "group_id": "" if site.group_id is None else str(site.group_id),
             "upgrades": site.upgrades,
+            "copy_backups": site.copy_backups,
+            "copies_keep": site.copies_keep,
         },
     )
 
@@ -325,11 +327,18 @@ def site_edit(
     server_id: str = Form(""),
     group_id: str = Form(""),
     upgrades: str = Form("hand"),
+    copy_backups: bool = Form(False),
+    copies_keep: str = Form("0"),
+    copies_form: str = Form(""),  # the form showed them (an older form, or a script's post: left as they are)
     user: CurrentUser = Depends(require("servers.manage")),
     db: Database = bound(Database),
 ):
     seal = _seal(request)
     site = _site_or_404(db, seal, site_id)
+    try:
+        keep_n = max(0, min(365, int(copies_keep.strip() or 0)))
+    except ValueError:
+        keep_n = 0
     try:
         sites.edit(
             db,
@@ -344,6 +353,8 @@ def site_edit(
             server_id=_server_id(server_id),
             group_id=group_id.strip() or None,
             upgrades=upgrades,
+            copy_backups=copy_backups if copies_form else ...,
+            copies_keep=keep_n if copies_form else ...,
         )
     except sites.SiteError as e:
         values = {
@@ -598,6 +609,73 @@ async def server_logs(
 
 
 # --- its backups, copied to the keeper, and put back ------------------------------------------
+
+
+@admin.get("/sites/{site_id:int}/backups")
+async def site_backups(
+    request: Request,
+    site_id: int,
+    user: CurrentUser = Depends(require("servers.view")),
+    db: Database = bound(Database),
+):
+    """Its backups: the archives on its server (through its helper) and the keeper's copies, each one
+    deletable (never the server's newest)."""
+    return await _backups_page(request, db, site_id)
+
+
+async def _backups_page(request: Request, db: Database, site_id: int, *, said: str = "", error: str = "",
+                        status_code: int = 200):
+    site = await run_in_threadpool(_site_or_404, db, _seal(request), site_id)
+    h = await run_in_threadpool(_helper, request, db, site) if site.host_site else None
+    on_server, allow, problem = [], [], ""
+    if h is not None:
+        state, listed = await asyncio.gather(
+            run_in_threadpool(host.state, h, site.host_site),
+            run_in_threadpool(host.backups, h, site.host_site),
+        )
+        allow = (state.data or {}).get("allow", []) if isinstance(state.data, dict) else []
+        if listed.code == 200 and isinstance(listed.data, dict):
+            on_server = listed.data.get("backups", [])
+        else:
+            problem = state.problem or listed.problem
+    newest = max(on_server, key=lambda b: (b.get("made", ""), b.get("name", "")))["name"] if on_server else ""
+    return render(
+        request, "keeper/site_backups.html", status_code=status_code, site=site, on_server=on_server,
+        newest=newest, may_drop="drop" in allow, problem=problem, copies=_copies(request, site),
+        said=said, error=error, base=_base(request),
+    )
+
+
+@admin.post("/sites/{site_id:int}/backups/delete")
+async def site_backup_delete(
+    request: Request,
+    site_id: int,
+    source: str = Form(""),
+    user: CurrentUser = Depends(require("servers.manage")),
+    db: Database = bound(Database),
+):
+    """One backup deleted: the keeper's copy (not copied again), or an old archive on its server."""
+    site = await run_in_threadpool(_site_or_404, db, _seal(request), site_id)
+    where, _, name = source.partition(":")
+    if not copies.ARCHIVE.match(name) or where not in ("server", "keeper"):
+        return await _backups_page(request, db, site_id, error="choose an archive", status_code=400)
+    who = user.email or f"user #{user.id}"
+    if where == "keeper":
+        freed = await run_in_threadpool(copies.delete, _state(request).get("copies"), site.backup_folder, name)
+        await run_in_threadpool(sites.note_action, db, site.id, "keeper.delete", who, bool(freed), name)
+        if not freed:
+            return await _backups_page(request, db, site_id, error="the keeper has no such copy", status_code=404)
+        return await _backups_page(request, db, site_id, said=f"{name}: {round(freed / 2**20)} MB freed at the keeper")
+    h = await run_in_threadpool(_helper, request, db, site) if site.host_site else None
+    if h is None:
+        return await _backups_page(request, db, site_id, error="no server's helper for it", status_code=409)
+    answer = await run_in_threadpool(host.drop, h, site.host_site, who, name)
+    data = answer.data if isinstance(answer.data, dict) else {}
+    ok = answer.code == 200 and data.get("dropped") == name
+    await run_in_threadpool(sites.note_action, db, site.id, "server.drop", who, ok, name if ok else (data.get("error") or answer.problem))
+    if not ok:
+        return await _backups_page(request, db, site_id, error=data.get("error") or answer.problem or "not deleted", status_code=502)
+    return await _backups_page(request, db, site_id, said=f"{name}: {round(int(data.get('freed') or 0) / 2**20)} MB freed on its server")
 
 
 @admin.post("/sites/{site_id:int}/fetch")

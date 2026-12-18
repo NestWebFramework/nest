@@ -32,6 +32,10 @@
     <label><input type="radio" name="upgrades" value="hand" {% if values.get('upgrades', 'hand') != 'auto' %}checked{% endif %}> {{ _("by hand: a new release is shown, the Upgrade button upgrades it") }}</label>
     <label><input type="radio" name="upgrades" value="auto" {% if values.get('upgrades') == 'auto' %}checked{% endif %}> {{ _("automatic: upgraded as soon as a release of its application is announced (a backup first, rolled back if it is not healthy); needs its server and its name there") }}</label>
   </fieldset>{% endif %}
+  {% if site and site.kind == "agent" %}<fieldset class="field"><legend>{{ _("Its backups at the keeper") }}</legend><input type="hidden" name="copies_form" value="1">
+    <label><input type="checkbox" name="copy_backups" value="true" {% if values.get('copy_backups', True) %}checked{% endif %}> {{ _("Copied to the keeper each night (unticked: none copied, for a site whose backups are too large)") }}</label>
+    <label class="field">{{ _("Copies kept") }} <span class="muted">({{ _("0: the keeper's setting") }})</span><input type="number" name="copies_keep" min="0" max="365" value="{{ values.get('copies_keep', 0) }}"></label>
+  </fieldset>{% endif %}
   {% if site %}<label><input type="checkbox" name="enabled" value="true" {% if site.enabled %}checked{% endif %}> {{ _("Watched (unticked: paused)") }}</label>{% endif %}
   <p><button>{% if site %}{{ _("Save") }}{% else %}{{ _("Watch it") }}{% endif %}</button></p>
 </form>
