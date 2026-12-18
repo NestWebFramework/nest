@@ -11,6 +11,14 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **A site's backups at the keeper, by site, and deleted by hand (keeper 0.12.0, the keeper 0.10.0; nest-host's `drop`).**
+  A site's settings say whether its backups are copied to the keeper each night (`copy_backups`: off for a site whose
+  archives are too large, a machine making pictures) and how many copies it keeps (`copies_keep`; 0: the keeper's
+  `backup_keep`); a sleeping server's site follows them too. A site's **Backups** page lists the archives on its server
+  and the keeper's copies, each with its size, and deletes one: a copy at the keeper (marked so the night's copy does not
+  bring it back), or an old archive on its server through its helper (`POST /v1/sites/SITE/drop`, allowed by default,
+  never its newest one).
+
 - **The forum's actions as buttons (forum 0.10.2).** Every action (quote, edit, report, thanks, hide, follow, the bar's
   entries, tabs, pages) carries `forum-act`: a small button built on the theme's tokens, for a theme to dress.
 - **The forum's actions as buttons (forum 0.10.2).** Every action (quote, edit, report, thanks, hide, follow, the bar's
