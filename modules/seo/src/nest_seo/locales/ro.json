@@ -122,7 +122,7 @@
  "@admin.description": "Cum apare fiecare pagină în rezultatele căutării și ce lipsește.",
  "Google Analytics measurement ID": "ID-ul de măsurare Google Analytics",
  "Ask visitors before analytics": "Întreabă vizitatorii înainte de analiză",
- "We would like to see which pages are useful, so we can make the site better. Is that OK?": "Am vrea să vedem ce pagini sunt utile, ca să facem site-ul mai bun. E în regulă?",
+ "This site counts its visits with Google Analytics, which uses statistics cookies. May we?": "Site-ul își numără vizitele cu Google Analytics, care folosește cookie-uri de statistică. Ne dai voie?",
  "OK": "De acord",
  "No, thanks": "Nu, mulțumesc",
  "Helps us see which pages are useful, so we can make the site better.": "Ne ajută să vedem ce pagini sunt utile, ca să facem site-ul mai bun.",
