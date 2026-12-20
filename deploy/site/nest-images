@@ -65,7 +65,7 @@ inside_of() {  # ...and where the application is in it (APP_HOME, APP_DIR: deplo
 
 revisions_of() {  # every repository's commit, for the image's release.json
   local out="nest=$(commit_of "$NEST")" r
-  for r in $PRIVATE; do [[ -d $SRC/$r/.git ]] && out="$out $r=$(commit_of "$SRC/$r")"; done
+  for r in $PRIVATE; do [[ -e $SRC/$r/.git ]] && out="$out $r=$(commit_of "$SRC/$r")"; done  # -e: a worktree's .git is a file
   case $1 in docsite|keeper) ;; atlas) ;; *) out="$out app=$(commit_of "$(home_of "$1")")" ;; esac
   echo "$out"
 }
