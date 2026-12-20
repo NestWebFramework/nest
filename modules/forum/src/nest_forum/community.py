@@ -263,6 +263,40 @@ def vote(db: Any, topic_id: int, user_id: int, option_id: int) -> None:
             row.option_id = option_id
 
 
+def edit_poll(db: Any, topic_id: int, question: str, texts: dict[int, str], removed: set[int], added: list[str]) -> None:
+    """A poll edited by its topic's author or a moderator: its question and its choices' words changed,
+    choices added; a choice removed only while no one chose it (a vote is never moved or lost)."""
+    question = " ".join((question or "").split())[:300]
+    if not question:
+        raise ForumError("A poll needs its question.")
+    added = [" ".join(o.split())[:200] for o in added if o and o.strip()]
+    with db.session() as s, s.begin():
+        p = s.get(Poll, topic_id)
+        if p is None:
+            raise ForumError("This topic has no poll.")
+        opts = list(s.scalars(select(PollOption).where(PollOption.topic_id == topic_id).order_by(PollOption.position)))
+        votes = dict(s.execute(select(PollVote.option_id, func.count()).where(PollVote.topic_id == topic_id)
+                               .group_by(PollVote.option_id)).all())
+        kept = []
+        for o in opts:
+            text = " ".join(str(texts.get(o.id, o.text) or "").split())[:200]
+            if o.id in removed or not text:
+                if votes.get(o.id):
+                    raise ForumError("A choice someone chose stays: {text}", text=o.text)
+                continue
+            kept.append((o, text))
+        if not 2 <= len(kept) + len(added) <= OPTIONS_MOST:
+            raise ForumError("A poll has from 2 to {n} choices.", n=OPTIONS_MOST)
+        p.question = question
+        for o in opts:
+            if all(o is not k for k, _ in kept):
+                s.delete(o)
+        for i, (o, text) in enumerate(kept):
+            o.text, o.position = text, i
+        for j, text in enumerate(added, len(kept)):
+            s.add(PollOption(topic_id=topic_id, text=text, position=j))
+
+
 def close_poll(db: Any, topic_id: int, closed: bool = True) -> None:
     with db.session() as s, s.begin():
         p = s.get(Poll, topic_id)

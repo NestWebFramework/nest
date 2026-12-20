@@ -1,0 +1,21 @@
+{% extends "layout.html" %}
+{% block title %}{{ _("Edit the poll") }} · {{ _("Forum") }}{% endblock %}
+{% block nav %}{% if theme_setting is defined and theme_setting("menu") %}{{ super() }}{% elif menu is defined %}{% include "content/menu.html" %}{% endif %}{% include "auth/status.html" %}{% endblock %}
+{% block content %}
+<h1>{{ _("Edit the poll") }}</h1>
+<p><a href="{{ base }}/t/{{ topic.id }}">← {{ topic.title }}</a></p>
+{% if problem is defined and problem %}<p class="error" role="alert">{{ problem }}</p>{% endif %}
+<form class="stack card forum-poll" method="post" action="{{ base }}/t/{{ topic.id }}/poll/edit">{{ csrf_field }}
+  <label>{{ _("Question") }} <input name="question" value="{{ poll.question }}" maxlength="300" required></label>
+  <fieldset><legend>{{ _("Choices") }}</legend>
+    {% for o in poll.options %}<div class="row forum-poll-edit">
+      <input name="option_{{ o.id }}" value="{{ o.text }}" maxlength="200" aria-label="{{ _('Choice') }}">
+      <span class="muted">{{ _("{n} votes", n=o.votes) }}</span>
+      {% if o.votes %}<span class="muted">{{ _("(chosen: it stays)") }}</span>{% else %}<label><input type="checkbox" name="remove" value="{{ o.id }}"> {{ _("Remove") }}</label>{% endif %}
+    </div>{% endfor %}
+    {% for _i in range([free, 3] | min) %}<div class="row forum-poll-edit"><input name="new_option" maxlength="200" placeholder="{{ _('A new choice') }}" aria-label="{{ _('A new choice') }}"></div>{% endfor %}
+  </fieldset>
+  <p class="muted">{{ _("From 2 to {n} choices. A choice someone chose can be reworded, not removed: no vote is moved or lost.", n=most) }}</p>
+  <button type="submit">{{ _("Save") }}</button>
+</form>
+{% endblock %}

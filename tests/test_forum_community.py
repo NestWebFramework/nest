@@ -91,6 +91,22 @@ def test_a_poll_with_a_topic(app):  # noqa: F811
         ana.post(f"/forum/t/{t.id}/poll", data={"closed": "1"}, headers=csrf(ana))
         assert ion.post(f"/forum/t/{t.id}/vote", data={"option": first}, headers=csrf(ion)).status_code == 400
         assert "Unde?" in ion.get(f"/forum/t/{t.id}/{t.slug}").text
+        # edited by its author: the question and a choice reworded, a choice added; the vote stays on its choice
+        assert ion.get(f"/forum/t/{t.id}/poll/edit").status_code == 403  # not his
+        assert "Edit the poll" in ana.get(f"/forum/t/{t.id}/{t.slug}").text or "Schimbă sondajul" in ana.get(f"/forum/t/{t.id}/{t.slug}").text
+        assert ana.get(f"/forum/t/{t.id}/poll/edit").status_code == 200
+        done = ana.post(f"/forum/t/{t.id}/poll/edit", data={"question": "Unde ne vedem?", f"option_{first}": "La râul mare",
+                        f"option_{second}": "Pe deal", "new_option": ["În sat", ""]}, headers=csrf(ana), follow_redirects=False)
+        assert done.status_code == 303, done.text
+        poll = community.poll(db, t.id, ion.uid)
+        assert poll["question"] == "Unde ne vedem?" and [o["text"] for o in poll["options"]] == ["La râul mare", "Pe deal", "În sat"]
+        assert poll["mine"] == second and poll["total"] == 1  # (no vote moved or lost)
+        kept = ana.post(f"/forum/t/{t.id}/poll/edit", data={"question": "Unde ne vedem?", "remove": str(second)}, headers=csrf(ana))
+        assert kept.status_code == 400 and len(community.poll(db, t.id, None)["options"]) == 3  # a chosen one stays
+        third = community.poll(db, t.id, None)["options"][2]["id"]
+        ana.post(f"/forum/t/{t.id}/poll/edit", data={"question": "Unde ne vedem?", "remove": str(third)}, headers=csrf(ana))
+        assert [o["text"] for o in community.poll(db, t.id, None)["options"]] == ["La râul mare", "Pe deal"]  # no one chose it: gone
+        assert ion.post(f"/forum/t/{t.id}/poll/edit", data={"question": "x"}, headers=csrf(ion)).status_code == 403
 
 
 def test_pictures_are_made_anew_without_what_they_carried(app, monkeypatch):  # noqa: F811

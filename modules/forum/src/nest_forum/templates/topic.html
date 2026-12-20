@@ -34,7 +34,7 @@
     <button class="secondary">{{ _("Change my choice") if poll.mine else _("Choose") }}</button></form>
   {% else %}{% for o in poll.options %}<p class="forum-poll-option">{{ o.text }} <span class="muted">· {{ o.votes }} ({{ o.share }}%)</span><progress class="forum-poll-bar" max="100" value="{{ o.share }}"></progress></p>{% endfor %}{% endif %}
   <p class="muted">{{ _("{n} votes", n=poll.total) }}{% if poll.closed %} · {{ _("Closed") }}{% endif %}</p>
-  {% if may_close_poll %}<form class="inline" method="post" action="{{ base }}/t/{{ topic.id }}/poll">{{ csrf_field }}<input type="hidden" name="closed" value="{{ '0' if poll.closed else '1' }}"><button class="forum-act">{{ _("Open the poll again") if poll.closed else _("Close the poll") }}</button></form>{% endif %}
+  {% if may_close_poll %}<form class="inline" method="post" action="{{ base }}/t/{{ topic.id }}/poll">{{ csrf_field }}<input type="hidden" name="closed" value="{{ '0' if poll.closed else '1' }}"><button class="forum-act">{{ _("Open the poll again") if poll.closed else _("Close the poll") }}</button></form> <a class="forum-act" href="{{ base }}/t/{{ topic.id }}/poll/edit">{{ _("Edit the poll") }}</a>{% endif %}
 </section>{% endif %}
 {% if user %}<form class="inline forum-follow" method="post" action="{{ base }}/t/{{ topic.id }}/follow">{{ csrf_field }}<input type="hidden" name="on" value="{{ '0' if following else '1' }}"><button class="forum-act">{{ _("Stop following") if following else _("Follow this topic") }}</button></form>{% endif %}
 <div{% if live %} hx-ext="sse" sse-connect="/_nest/events?topic=forum.topic.{{ topic.id }}"{% endif %}>

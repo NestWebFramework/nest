@@ -216,5 +216,16 @@
  "A picture of these kinds: {kinds}.": "O poză de felul: {kinds}.",
  "The forum keeps no more pictures for now.": "Forumul nu mai primește poze deocamdată.",
  "You keep as many pictures here as one may.": "Ai pus deja câte poze se pot pune aici.",
- "Report it": "Raportează"
+ "Report it": "Raportează",
+ "Edit the poll": "Schimbă sondajul",
+ "Question": "Întrebarea",
+ "Choices": "Variantele",
+ "Choice": "Variantă",
+ "(chosen: it stays)": "(aleasă: rămâne)",
+ "Remove": "Scoate",
+ "A new choice": "O variantă nouă",
+ "From 2 to {n} choices. A choice someone chose can be reworded, not removed: no vote is moved or lost.": "Între 2 și {n} variante. O variantă aleasă de cineva se poate reformula, nu scoate: niciun vot nu se mută și nu se pierde.",
+ "A poll needs its question.": "Un sondaj are nevoie de întrebarea lui.",
+ "This topic has no poll.": "Subiectul acesta n-are sondaj.",
+ "A choice someone chose stays: {text}": "O variantă aleasă de cineva rămâne: {text}"
 }

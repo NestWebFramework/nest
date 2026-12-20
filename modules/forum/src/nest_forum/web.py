@@ -1136,6 +1136,39 @@ async def poll_close(request: Request, topic_id: int, user: CurrentUser = Depend
     return RedirectResponse(topic_url(_state(request)["base"], t), status_code=303)
 
 
+@router.get("/t/{topic_id:int}/poll/edit")
+def poll_edit_page(request: Request, topic_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
+    """The poll's question and choices, to edit (its topic's author or a moderator)."""
+    t, b = _topic_and_board(db, topic_id)
+    if t.author_id != user.id and not _moderates(request, db, b):
+        raise HTTPException(403)
+    p = community.poll(db, topic_id, None)
+    if p is None:
+        raise HTTPException(404)
+    return render(request, "forum/poll_edit.html", topic=t, poll=p, base=_state(request)["base"],
+                  free=max(0, community.OPTIONS_MOST - len(p["options"])), most=community.OPTIONS_MOST)
+
+
+@router.post("/t/{topic_id:int}/poll/edit")
+async def poll_edit(request: Request, topic_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
+    """A poll edited: its question, its choices' words, choices added or (no one chose them) removed."""
+    t, b = await run_in_threadpool(_topic_and_board, db, topic_id)
+    if t.author_id != user.id and not await run_in_threadpool(_moderates, request, db, b):
+        raise HTTPException(403)
+    form = await request.form()
+    texts = {int(k[7:]): str(v) for k, v in form.items() if k.startswith("option_") and k[7:].isdigit()}
+    removed = {int(str(v)) for v in form.getlist("remove") if str(v).isdigit()}
+    try:
+        await run_in_threadpool(community.edit_poll, db, topic_id, str(form.get("question", "")), texts, removed,
+                                [str(x) for x in form.getlist("new_option")])
+    except ForumError as e:
+        p = await run_in_threadpool(community.poll, db, topic_id, None)
+        return render(request, "forum/poll_edit.html", status_code=400, topic=t, poll=p, base=_state(request)["base"],
+                      free=max(0, community.OPTIONS_MOST - len((p or {}).get("options") or [])), most=community.OPTIONS_MOST,
+                      problem=translator(request)(e.message, **e.params))
+    return RedirectResponse(topic_url(_state(request)["base"], t), status_code=303)
+
+
 @router.get("/u/{user_id:int}")
 def member_page(request: Request, user_id: int, db: Database = bound(Database)):
     """A member's profile on the forum (where posts show the accounts' own names): their name,
