@@ -714,6 +714,9 @@ def test_a_release_is_pulled_ahead_and_a_world_given_its_memory_and_mirrors(help
     assert "nest-site resources alfa MEMORY=3g NEST_ENGINE_MIRRORS=2" in wait(base, token, job["id"])["output"]
     assert post(f"{base}/v1/sites/alfa/resources", token, {"env": {"PATH": "/tmp"}})[0] == 400
     assert post(f"{base}/v1/sites/alfa/resources", token, {"memory": "lots"})[0] == 400
+    code, job = post(f"{base}/v1/sites/alfa/resources", token, {"cpus": "3"})  # at most three cores (several worlds on a server)
+    assert code == 202 and "nest-site resources alfa CPUS=3" in wait(base, token, job["id"])["output"]
+    assert post(f"{base}/v1/sites/alfa/resources", token, {"cpus": "all"})[0] == 400
 
 
 def test_a_worlds_mail_is_set_in_its_environment_and_never_said_back(helper, tmp_path):

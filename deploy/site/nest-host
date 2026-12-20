@@ -55,7 +55,7 @@ nest-site runs, when the keeper asks with its token:
     POST /v1/pull                      {"repo", "tag"}: a release fetched ahead of its use (a job)
     POST /v1/forget                    {"repo", "tags": [...]}: releases no longer wanted taken off the
                                        disk (a job; one in use is kept; allowed wherever pull is)
-    POST /v1/sites/SITE/resources      {"memory": "3g", "env": {"NEST_ENGINE_MIRRORS": "2"}}, restarted
+    POST /v1/sites/SITE/resources      {"memory": "3g", "cpus": "3", "env": {"NEST_ENGINE_MIRRORS": "2"}}, restarted
                                        (create takes "memory" and "env" too)
     GET  /v1/jobs/ID                   a job: running or done, its exit code, its output
     GET  /v1/wake                      the machines it can wake (WAKE in host.conf)
@@ -147,6 +147,7 @@ MAIL_URL = re.compile(r"^smtps?://[^\s'\"`$\\]{3,400}$")  # a sending account (i
 MAIL_FROM = re.compile(r"^[^\r\n'\"`$\\]{0,150}$")  # "Name <address>"
 RUN_ENV = re.compile(r"^(NEST_ENGINE_MIRRORS|NEST_WORKERS|NEST_THREADS|SAGA_[A-Z0-9_]+)$")  # how a site runs
 MEMORY = re.compile(r"^[0-9]{1,5}[mg]$")
+CPUS = re.compile(r"^([0-9]{1,2}(\.[0-9]{1,2})?)?$")  # at most so many cores ("": no ceiling)
 ARCHIVE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,100}-\d{8}-\d{6}\.tar\.gz$")
 TICKET = re.compile(r"^[A-Za-z0-9_-]{20,100}$")
 MAC = re.compile(r"^[0-9a-f]{2}([:-][0-9a-f]{2}){5}$")
@@ -906,13 +907,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if not (isinstance(memory, str) and MEMORY.match(memory)):
                     return self.reply(400, {"error": "memory: 768m, 2g…"})
                 extra.append(f"MEMORY={memory}")
+            cpus = data.get("cpus")
+            if cpus is not None:
+                if not (isinstance(cpus, str) and CPUS.match(cpus)):
+                    return self.reply(400, {"error": "cpus: 3, 2.5 (or empty: no ceiling)"})
+                extra.append(f"CPUS={cpus}")
             if not isinstance(env, dict) or not all(
                 isinstance(k, str) and RUN_ENV.match(k) and isinstance(v, str) and SETTING_VALUE.match(v) for k, v in env.items()
             ):
                 return self.reply(400, {"error": "env: NEST_ENGINE_MIRRORS, NEST_WORKERS, NEST_THREADS, SAGA_… = plain values"})
             extra += [f"{k}={v}" for k, v in env.items()]
             if not extra:
-                return self.reply(400, {"error": "what? memory, env"})
+                return self.reply(400, {"error": "what? memory, cpus, env"})
         elif action == "mail":  # its mail: the sending account, the sender, its contact address (then restarted)
             data = self.body()
             smtp, sender, contact = data.get("smtp_url", ""), data.get("mail_from", ""), data.get("contact", "")
@@ -1053,6 +1059,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not (isinstance(memory, str) and MEMORY.match(memory)):
                 return self.reply(400, {"error": "memory: 768m, 2g…"})
             args += ["--memory", memory]
+        cpus = data.get("cpus")
+        if cpus:
+            if not (isinstance(cpus, str) and CPUS.match(cpus)):
+                return self.reply(400, {"error": "cpus: 3, 2.5"})
+            args += ["--cpus", cpus]
         if not isinstance(env, dict) or not all(
             isinstance(k, str) and RUN_ENV.match(k) and isinstance(v, str) and SETTING_VALUE.match(v) for k, v in env.items()
         ):
