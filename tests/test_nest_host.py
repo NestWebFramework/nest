@@ -89,6 +89,33 @@ def test_it_wants_its_token(helper):
     assert info["allow"] == ["restart", "backup", "upgrade"]
 
 
+def test_bad_tokens_behind_its_proxy_never_shut_the_keeper_out(helper):
+    """Behind Caddy (or cloudflared) every request comes from 127.0.0.1: the bad tokens are counted by
+    the address the proxy forwards, and a valid token is let in however many bad ones others sent (a
+    new server's name, in the certificate logs, is scanned within minutes: host-vps-2, 2026-12-20)."""
+    _nh, base, token, _state = helper
+
+    def ask_from(addr, tok=None):
+        headers = {"X-Forwarded-For": addr, **({"Authorization": f"Bearer {tok}"} if tok else {})}
+        try:
+            with urllib.request.urlopen(urllib.request.Request(f"{base}/v1/", headers=headers), timeout=5) as r:
+                return r.status
+        except urllib.error.HTTPError as e:
+            return e.code
+
+    codes = [ask_from("203.0.113.9", "nh_wrong") for _ in range(25)]
+    assert codes[0] == 401 and codes[-1] == 429  # the scanner: shut out a minute
+    assert ask_from("198.51.100.7", "nh_wrong") == 401  # another caller: counted on its own
+    assert ask_from("203.0.113.9", token) == 200  # the keeper's token: let in all the same
+
+
+def test_the_server_s_own_files_are_no_sites(helper):
+    """/etc/nest/db.conf (the server's Postgres, made at an enrolment with it) is no site: it was listed as "db"."""
+    nh, base, token, _state = helper
+    (Path(nh.Handler.config.etc) / "db.conf").write_text("NETWORK=nest-db\n")
+    assert ask(f"{base}/v1/", token)[1]["sites"] == ["gari", "regionalisme"]
+
+
 def test_each_keepers_token_opens_it(helper, tmp_path):
     nh, base, token, _state = helper
     other = "nh_" + "o" * 43

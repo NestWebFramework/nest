@@ -232,7 +232,7 @@ class Config:
             site = name[:-5]
             if (
                 name.endswith(".conf")
-                and name != "host.conf"
+                and name not in ("host.conf", "db.conf")  # (the server's own: its helper, its Postgres)
                 and SITE_NAME.match(site)
                 and (not self.only or site in self.only)
             ):
@@ -630,21 +630,32 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def caller(self) -> str:
+        """Who asks: the peer, or, when the peer is this machine's own proxy (Caddy, cloudflared), the
+        address it forwards (its last X-Forwarded-For hop). Without this every caller behind the proxy
+        was one: a scanner's bad tokens shut the keeper out too."""
+        peer = self.client_address[0]
+        if peer in ("127.0.0.1", "::1"):
+            hops = [h.strip() for h in (self.headers.get("X-Forwarded-For") or "").split(",") if h.strip()]
+            if hops:
+                return hops[-1][:64]
+        return peer
+
     def allowed(self) -> bool:
-        who = self.client_address[0]
-        count, since = self.failures.get(who, (0, 0.0))
-        if count >= FAILURES_ALLOWED and time.monotonic() - since <= 60:
-            self.reply(429, {"error": "too many bad tokens; wait a minute"})
-            return False
         scheme, _, token = (self.headers.get("Authorization") or "").partition(" ")
         token = token.strip()
-        if (
+        if (  # a valid token is always let in: others' bad ones never shut it out
             scheme.lower() == "bearer"
             and token.startswith("nh_")
             and len(token) < 100
             and any(hmac.compare_digest(kept(token), t) for t in self.config.tokens)
         ):
             return True
+        who = self.caller()
+        count, since = self.failures.get(who, (0, 0.0))
+        if count >= FAILURES_ALLOWED and time.monotonic() - since <= 60:
+            self.reply(429, {"error": "too many bad tokens; wait a minute"})
+            return False
         if time.monotonic() - since > 60:
             count, since = 0, time.monotonic()
         self.failures[who] = (count + 1, since)
