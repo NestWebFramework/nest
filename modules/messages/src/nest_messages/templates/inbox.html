@@ -23,8 +23,9 @@
   {% else %}<li class="muted">{{ _("You take messages from everyone.") }}</li>{% endfor %}
 </ul>
 {% else %}
-<form id="inbox" method="post" action="{{ base }}/bulk" class="bulk" hx-get="{{ base }}/?folder={{ folder }}" hx-trigger="sse:inbox" hx-swap="outerHTML">{{ csrf_field if csrf_field is defined else "" }}
-<input type="hidden" name="back" value="{{ base }}/?folder={{ folder }}">
+<div id="inbox" hx-get="{{ base }}/?folder={{ folder }}" hx-trigger="sse:inbox" hx-swap="outerHTML">
+<form method="post" action="{{ base }}/bulk" class="bulk" hx-post="{{ base }}/bulk" hx-target="#inbox" hx-swap="outerHTML">{{ csrf_field if csrf_field is defined else "" }}
+<input type="hidden" name="back" value="{{ base }}/?folder={{ folder }}"><input type="hidden" name="folder" value="{{ folder }}">
 {% if sealed or folder in kind_labels %}
 <ul class="inbox sealed{% if folder in kind_labels %} sealed-{{ folder }}{% endif %}"{% if folder not in kind_labels %} aria-label="{{ _('Official letters') }}"{% endif %}>
   {% for r in sealed %}
@@ -67,6 +68,7 @@
 </div>
 {% endif %}
 </form>
+</div>
 {% endif %}
 {% endblock %}
 </div>

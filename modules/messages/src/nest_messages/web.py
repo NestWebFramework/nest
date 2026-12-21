@@ -516,6 +516,9 @@ async def bulk(request: Request, user: CurrentUser = Depends(require_user), db: 
                 service.dispatch_archive(db, did, user.id, True)
 
     await run_in_threadpool(run)
+    if is_htmx(request):  # the folder's list again, in place (one stays where one was)
+        folder = str(form.get("folder", "") or "inbox")
+        return await run_in_threadpool(inbox, request, 0, folder, user, db)
     back = str(form.get("back", "")) or f"{_state(request)['base']}/"
     return RedirectResponse(back if back.startswith("/") else "/", status_code=303)
 

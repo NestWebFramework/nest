@@ -229,5 +229,12 @@ def test_a_member_deletes_letters_from_their_own_lists_and_a_new_word_brings_one
         assert "Hram" not in ion.get("/mesaje/").text and messages.dispatches(db, i, "admin") == []
         assert "Altceva" in eva.get("/mesaje/").text  # another's conversation: left alone
         assert ion.post("/mesaje/bulk", data={"do": "burn"}, headers=csrf(ion)).status_code == 400
+        # ticked and deleted through htmx (the game's book): the same folder's list back in place, no going elsewhere
+        d3 = send_dispatch(app.state.nest, "admin", a, [i], "Încă una", "x", seal="Administrația")
+        d4 = send_dispatch(app.state.nest, "admin", a, [i], "Și asta", "y", seal="Administrația")
+        r = ion.post("/mesaje/bulk", data={"do": "delete", "d": [str(d3.id)], "folder": "admin"},
+                     headers={**csrf(ion), "HX-Request": "true"}, follow_redirects=False)
+        assert r.status_code == 200 and 'id="inbox"' in r.text and "Și asta" in r.text and "Încă una" not in r.text
+        assert "<html" not in r.text and d4.id
         inbox = ion.get("/mesaje/").text
         assert 'name="c"' in inbox and "Șterge cele bifate" in inbox or "Delete the ticked" in inbox
