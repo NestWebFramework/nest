@@ -71,6 +71,7 @@ def inbox(
             sealed = service.dispatches_sent(db, user.id)
     now = _labels(request, db, [uid for r in rows for uid in r.others if not (r.names or {}).get(uid)])
     names = {}  # each row's others, as they were when they joined, else as they are now
+    groups = service.groups_by_conversation(db, [r.conversation.id for r in rows])
     for r in rows:
         names[r.conversation.id] = [(r.names or {}).get(uid) or now.get(uid) or "?" for uid in r.others]
     return render(
@@ -81,6 +82,7 @@ def inbox(
         names=names,
         blocks=blocks,
         sealed=sealed,
+        groups=groups,
         kinds=_kinds(request, db, user.id, folder),
         kind_labels=KINDS,
         me=user,
@@ -267,6 +269,7 @@ def conversation(
     return render(
         request,
         "messages/conversation.html",
+        group=service.groups_by_conversation(db, [c.id]).get(c.id),
         conversation=c,
         messages=rows,
         names=names,

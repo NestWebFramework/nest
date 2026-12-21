@@ -5,8 +5,9 @@
 {% block content %}
 <p class="muted"><a href="{{ base }}/">{{ _("Messages") }}</a></p>
 <h1>{{ conversation.subject or _("Conversation") }}</h1>
-<p class="private-tag">{{ _("A private letter") }}</p>
-<p class="muted people">{% for uid in people %}{{ names.get(uid, "?") }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
+{% if group %}<p class="private-tag">{{ _("The group's talk") }} · {{ _("{n} members") | replace("{n}", people|length|string) }}</p>
+{% else %}<p class="private-tag">{{ _("A private letter") }}</p>
+<p class="muted people">{% for uid in people %}{{ names.get(uid, "?") }}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
 {% if request.query_params.get("reported") %}<p class="notice" role="status">{{ _("Shown to the moderators. Thank you.") }}</p>{% endif %}
 <div hx-ext="sse" sse-connect="/_nest/events?topic=messages.user.{{ me.id }}">
   <ol id="thread" class="thread" sse-swap="conversation-{{ conversation.id }}" hx-swap="beforeend">
@@ -38,7 +39,7 @@
 {% endblock %}
 <div class="row">
   <form method="post" action="{{ base }}/{{ conversation.id }}/archive">{{ csrf_field }}<button class="secondary">{{ _("Archive") }}</button></form>
-  {% for uid in people if uid != me_id %}
+  {% for uid in people if uid != me_id and not group %}
   <form method="post" action="{{ base }}/block">{{ csrf_field }}<input type="hidden" name="user" value="{{ uid }}">
     <input type="hidden" name="on" value="{{ '0' if uid in blocked else '1' }}"><input type="hidden" name="back" value="{{ base }}/{{ conversation.id }}">
     <button class="secondary">{{ (_("Take messages from {name} again") if uid in blocked else _("Take no more messages from {name}")) | replace("{name}", names.get(uid, "?")) }}</button></form>

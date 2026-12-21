@@ -11,6 +11,14 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **Groups (messages 0.8.0).** Members who write together: a group (its scope, its kind and key, an application's),
+  its head, its members and the invitations or requests waiting; its talk one conversation whose participants follow
+  the members (one joining is in it from then, one leaving is out). A head leaving hands it to its oldest member; the
+  last one leaving ends it. The inbox and the conversation name a group's talk by the group, without each member's
+  "take no more" button. The service's `make_group`, `invite` (or a request, `asked`), `join`, `leave`, `hand_head`;
+  an application keeps who may be in which (a game: a place's neighbourhood, its band's size). Dispatches can also be
+  written as the application allows the member now (`messages.audiences`, `messages.audience_send`), and an
+  officer's dispatch can be reported to the moderators and hidden.
 - **Dispatches: one letter to many, one way (messages 0.8.0).** An application sends an office's letter to all of a
   place, or the administration's word, with `send_dispatch` (written once, a copy for each recipient, each by its own
   courier time). It shows in its kind's folder (`official`, `admin`, or the application's own, named in its locale) under

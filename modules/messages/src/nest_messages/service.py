@@ -8,7 +8,20 @@ from typing import Any
 
 from sqlalchemy import func, or_, select, update
 
-from nest_messages.models import Block, Conversation, Delivery, Dispatch, DispatchReport, Message, Participant, Report, utcnow
+from nest_messages.models import (
+    Block,
+    Conversation,
+    Delivery,
+    Dispatch,
+    DispatchReport,
+    Group,
+    GroupInvite,
+    GroupMember,
+    Message,
+    Participant,
+    Report,
+    utcnow,
+)
 
 MAX_BODY = 10000
 
@@ -517,3 +530,149 @@ def judge_dispatch(db: Any, dispatch_id: int, *, hide: bool) -> None:
             return
         d.hidden = hide
         s.execute(update(DispatchReport).where(DispatchReport.dispatch_id == dispatch_id).values(resolved=True))
+
+
+# -- groups: members who write together, one conversation following them --------------------
+
+
+@dataclass
+class GroupView:
+    group: Group
+    members: list[GroupMember]
+    invites: list[GroupInvite]
+
+
+def make_group(db: Any, scope: str, kind: str, key: str, name: str, head_id: int, head_name: str = "") -> Group:
+    """A group with its head as its first member, and its talk (a conversation of its members)."""
+    name = (name or "").strip()[:80]
+    if not name:
+        raise MessageError("A group needs a name.")
+    now = utcnow()
+    with db.session() as s, s.begin():
+        c = Conversation(subject=name, created_at=now, last_message_at=now)
+        s.add(c)
+        s.flush()
+        s.add(Participant(conversation_id=c.id, user_id=head_id, last_read_at=now, name=(head_name or "")[:120]))
+        g = Group(scope=(scope or "")[:80], kind=(kind or "group")[:20], key=(key or "")[:60], name=name,
+                  head_id=head_id, conversation_id=c.id, created_at=now)
+        s.add(g)
+        s.flush()
+        s.add(GroupMember(group_id=g.id, user_id=head_id, name=(head_name or "")[:120], joined_at=now))
+        s.flush()
+        s.expunge(g)
+        return g
+
+
+def group(db: Any, group_id: int) -> GroupView | None:
+    with db.session() as s:
+        g = s.get(Group, group_id)
+        if g is None:
+            return None
+        members = list(s.scalars(select(GroupMember).where(GroupMember.group_id == g.id).order_by(GroupMember.joined_at)))
+        invites = list(s.scalars(select(GroupInvite).where(GroupInvite.group_id == g.id).order_by(GroupInvite.created_at)))
+        return GroupView(g, members, invites)
+
+
+def groups_of(db: Any, user_id: int, scope: str | None = None) -> list[GroupView]:
+    """The groups a member is in (of one scope, or all)."""
+    with db.session() as s:
+        q = select(Group.id).join(GroupMember, GroupMember.group_id == Group.id).where(GroupMember.user_id == user_id)
+        if scope is not None:
+            q = q.where(Group.scope == scope)
+        ids = list(s.scalars(q.order_by(Group.name)))
+    return [v for v in (group(db, i) for i in ids) if v is not None]
+
+
+def groups_where(db: Any, scope: str, kind: str, key: str) -> list[Group]:
+    """The groups of a kind bound to a key (a place's neighbourhoods)."""
+    with db.session() as s:
+        return list(s.scalars(select(Group).where(Group.scope == scope, Group.kind == kind, Group.key == key).order_by(Group.name)))
+
+
+def invites_for(db: Any, user_id: int, scope: str | None = None) -> list[tuple[Group, GroupInvite]]:
+    """The invitations waiting for a member's answer (not their own requests)."""
+    with db.session() as s:
+        q = (select(Group, GroupInvite).join(GroupInvite, GroupInvite.group_id == Group.id)
+             .where(GroupInvite.user_id == user_id, GroupInvite.asked.is_(False)))
+        if scope is not None:
+            q = q.where(Group.scope == scope)
+        return list(s.execute(q.order_by(GroupInvite.created_at)).all())
+
+
+def member_count(db: Any, group_id: int) -> int:
+    with db.session() as s:
+        return int(s.scalar(select(func.count()).select_from(GroupMember).where(GroupMember.group_id == group_id)) or 0)
+
+
+def invite(db: Any, group_id: int, user_id: int, name: str = "", *, asked: bool = False) -> bool:
+    """An invitation to one (asked: their own request to join); False if already in, or waiting."""
+    with db.session() as s, s.begin():
+        if s.get(GroupMember, (group_id, user_id)) is not None or s.get(GroupInvite, (group_id, user_id)) is not None:
+            return False
+        s.add(GroupInvite(group_id=group_id, user_id=user_id, asked=asked, name=(name or "")[:120], created_at=utcnow()))
+        return True
+
+
+def drop_invite(db: Any, group_id: int, user_id: int) -> GroupInvite | None:
+    with db.session() as s, s.begin():
+        v = s.get(GroupInvite, (group_id, user_id))
+        if v is not None:
+            s.delete(v)
+        return v
+
+
+def join(db: Any, group_id: int, user_id: int, name: str = "") -> bool:
+    """One becomes a member (its invitation or request answered): in the group's talk from now."""
+    now = utcnow()
+    with db.session() as s, s.begin():
+        g = s.get(Group, group_id)
+        if g is None or s.get(GroupMember, (group_id, user_id)) is not None:
+            return False
+        v = s.get(GroupInvite, (group_id, user_id))
+        if v is not None:
+            s.delete(v)
+        s.add(GroupMember(group_id=group_id, user_id=user_id, name=(name or "")[:120], joined_at=now))
+        if g.conversation_id is not None and s.get(Participant, (g.conversation_id, user_id)) is None:
+            s.add(Participant(conversation_id=g.conversation_id, user_id=user_id, last_read_at=now, name=(name or "")[:120]))
+        return True
+
+
+def leave(db: Any, group_id: int, user_id: int) -> str:
+    """One leaves (or is put out): out of its talk too. A head leaving hands the group to its oldest
+    member; the last one leaving ends it. What happened: left, handed, ended, or not."""
+    with db.session() as s, s.begin():
+        g = s.get(Group, group_id)
+        m = s.get(GroupMember, (group_id, user_id)) if g is not None else None
+        if g is None or m is None:
+            return "not"
+        s.delete(m)
+        if g.conversation_id is not None:
+            p = s.get(Participant, (g.conversation_id, user_id))
+            if p is not None:
+                s.delete(p)
+        s.flush()
+        rest = list(s.scalars(select(GroupMember).where(GroupMember.group_id == group_id).order_by(GroupMember.joined_at)))
+        if not rest:
+            s.delete(g)  # its talk stays with those who were in it (none now: kept for the record)
+            return "ended"
+        if g.head_id == user_id:
+            g.head_id = rest[0].user_id
+            return "handed"
+        return "left"
+
+
+def hand_head(db: Any, group_id: int, user_id: int) -> bool:
+    with db.session() as s, s.begin():
+        g = s.get(Group, group_id)
+        if g is None or s.get(GroupMember, (group_id, user_id)) is None:
+            return False
+        g.head_id = user_id
+        return True
+
+
+def groups_by_conversation(db: Any, ids: list[int]) -> dict[int, Group]:
+    """The groups whose talk these conversations are (the inbox names them so)."""
+    if not ids:
+        return {}
+    with db.session() as s:
+        return {g.conversation_id: g for g in s.scalars(select(Group).where(Group.conversation_id.in_(ids)))}

@@ -43,8 +43,10 @@
   {% for r in rows %}
   <li class="{{ 'unread' if r.unread else '' }}">
     <a href="{{ base }}/{{ r.conversation.id }}">
-      <strong>{% if folder == "sent" %}{{ _("To") }}: {% endif %}{{ names[r.conversation.id] | join(", ") }}</strong>
-      {% if r.conversation.subject %}<span> · {{ r.conversation.subject }}</span>{% endif %}
+      {% set g = groups.get(r.conversation.id) %}
+      {% if g %}<strong class="group-row">{{ g.name }}</strong> <span class="muted">({{ _("group") }})</span>
+      {% else %}<strong>{% if folder == "sent" %}{{ _("To") }}: {% endif %}{{ names[r.conversation.id] | join(", ") }}</strong>
+      {% if r.conversation.subject %}<span> · {{ r.conversation.subject }}</span>{% endif %}{% endif %}
       {% if r.last %}<span class="muted"> — {{ (r.last.body | plain_text if editor_on is defined else r.last.body) | truncate(80) }}</span>{% endif %}
     </a>
     {% set at = r.last.created_at if (folder == "sent" and r.last) else r.conversation.last_message_at %}

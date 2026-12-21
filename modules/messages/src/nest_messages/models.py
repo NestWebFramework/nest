@@ -133,3 +133,40 @@ class DispatchReport(Base):
     reason: Mapped[str] = mapped_column(String(300), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     resolved: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+
+
+class Group(Base):
+    """Members who write to one another together (a game's neighbourhood, a band): a head, its
+    members, the invitations; its talk one conversation whose participants follow the members."""
+
+    __tablename__ = "messages_group"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    scope: Mapped[str] = mapped_column(String(80), default="", index=True)  # whose it is (a game's world)
+    kind: Mapped[str] = mapped_column(String(20), default="group")  # the application's (vecinatate, ceata)
+    key: Mapped[str] = mapped_column(String(60), default="")  # what it is bound to (a place), the application's
+    name: Mapped[str] = mapped_column(String(80))
+    head_id: Mapped[int] = mapped_column(Integer, index=True)
+    conversation_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class GroupMember(Base):
+    __tablename__ = "messages_group_member"
+
+    group_id: Mapped[int] = mapped_column(ForeignKey("messages_group.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String(120), default="")  # as the application named them then
+    joined_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class GroupInvite(Base):
+    """An invitation (from the head) or a request (from one who would join), waiting for an answer."""
+
+    __tablename__ = "messages_group_invite"
+
+    group_id: Mapped[int] = mapped_column(ForeignKey("messages_group.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    asked: Mapped[bool] = mapped_column(Boolean, default=False)  # true: they asked to join; false: invited
+    name: Mapped[str] = mapped_column(String(120), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

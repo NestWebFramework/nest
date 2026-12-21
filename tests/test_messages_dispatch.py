@@ -173,3 +173,28 @@ def test_an_officers_letter_is_reported_and_hidden_by_a_moderator(app):
         assert messages.dispatch_reports(ion.db)[0]["reasons"] == ["jignitor"]
         messages.judge_dispatch(mod.db, d.id, hide=True)
         assert "Ceva urât." not in ion.get(f"/mesaje/d/{d.id}").text and messages.waiting(ion.db) == 0
+
+
+def test_a_group_talks_together_and_its_talk_follows_its_members(app):
+    with (
+        client(app, "ana@example.ro", name="Ana") as ana,
+        client(app, "ion@example.ro", name="Ion") as ion,
+        client(app, "eva@example.ro", name="Eva") as eva,
+    ):
+        a, i, e = _ids(ana, ion, eva)
+        db = ana.db
+        g = messages.make_group(db, "w1", "ceata", "", "Ceata morii", a, "Ana")
+        assert messages.invite(db, g.id, i, "Ion") and not messages.invite(db, g.id, i, "Ion")  # once
+        assert [x.id for x, _v in messages.invites_for(db, i)] == [g.id] and messages.invites_for(db, e) == []
+        assert messages.join(db, g.id, i, "Ion") and messages.invites_for(db, i) == []
+        assert sorted(messages.participants(db, g.conversation_id)) == sorted([a, i])
+        messages.reply(db, g.conversation_id, a, "Mâine la moară.")
+        inbox = ion.get("/mesaje/").text
+        assert "Ceata morii" in inbox and ("(grup)" in inbox or "(group)" in inbox)
+        page = ion.get(f"/mesaje/{g.conversation_id}").text
+        assert "Mâine la moară." in page and "Take no more messages from" not in page
+        assert eva.get(f"/mesaje/{g.conversation_id}").status_code == 404  # not a member
+        # the head leaves: the oldest member heads it; the last to leave ends it
+        assert messages.leave(db, g.id, a) == "handed" and messages.group(db, g.id).group.head_id == i
+        assert ana.get(f"/mesaje/{g.conversation_id}").status_code == 404  # out of its talk
+        assert messages.leave(db, g.id, i) == "ended" and messages.group(db, g.id) is None
