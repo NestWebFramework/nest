@@ -11,6 +11,9 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **Ticked letters handled in place (messages 0.9.1).** Deleting or putting aside the ticked letters of a folder
+  answers htmx with the folder's list again, so one stays where one was (a game's book included). The live refresh
+  sits on a wrapper, not on the form.
 - **Letters deleted from one's own lists (messages 0.9.0).** A member deletes a conversation or a dispatch's copy from
   their lists, the archive too, theirs only (the others keep theirs; a dispatch and its reports stay). A new word in a
   deleted conversation brings it back, as it does from the archive. Several at once: ticked in a folder, deleted or
