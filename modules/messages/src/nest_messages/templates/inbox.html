@@ -29,8 +29,7 @@
   <li class="{{ 'unread' if r.unread else '' }} sealed-{{ r.dispatch.kind }}">
     <a href="{{ base }}/d/{{ r.dispatch.id }}">
       <span class="seal seal-{{ r.dispatch.kind }}{% if r.dispatch.mark %} seal-{{ r.dispatch.mark }}{% endif %}" aria-hidden="true"></span>
-      <strong>{% if r.delivery is none %}{{ _("To") }}: {{ r.dispatch.audience }}{% else %}{{ r.dispatch.seal or _(kind_labels.get(r.dispatch.kind, r.dispatch.kind)) }}{% endif %}</strong>
-      {% if r.dispatch.subject %}<span> · {{ r.dispatch.subject }}</span>{% endif %}
+      <span class="sealed-text"><strong>{% if r.delivery is none %}{{ _("To") }}: {{ r.dispatch.audience }}{% else %}{{ r.dispatch.seal or _(kind_labels.get(r.dispatch.kind, r.dispatch.kind)) }}{% endif %}</strong>{% if r.dispatch.subject %} · {{ r.dispatch.subject }}{% endif %}</span>
     </a>
     {% set at = (r.delivery.arrives_at if r.delivery and r.delivery.arrives_at else r.dispatch.created_at) %}
     <time class="muted" datetime="{{ at.isoformat() }}">{{ at|local("%d.%m.%Y %H:%M") }}</time>

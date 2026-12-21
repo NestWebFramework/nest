@@ -17,7 +17,7 @@ nav.folders { flex-wrap: wrap; }
 .message-more { display: inline-block; float: right; } .message-more summary { cursor: pointer; list-style: none; opacity: .6; } .message-more form { margin-top: .3rem; }
 /* dispatches: one letter to many (an office's, the administration's), in their own folders, with a
    seal drawn from their kind (never from what was written); an application paints its own seals */
-ul.inbox.sealed li a { display: flex; align-items: center; gap: .5rem; }
+ul.inbox.sealed li a { display: flex; align-items: flex-start; gap: .5rem; } ul.inbox.sealed .sealed-text { flex: 1; min-width: 0; }
 .seal { flex: none; display: inline-block; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--accent); box-shadow: inset 0 0 0 3px color-mix(in srgb, #000 18%, transparent); }
 .seal-admin { border-radius: .3rem; background: var(--text, #222); }
 .dispatch { border: 1px solid var(--border); border-radius: var(--radius); padding: .75rem 1rem; background: var(--surface); }
