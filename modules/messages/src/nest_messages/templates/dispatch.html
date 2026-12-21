@@ -31,6 +31,10 @@
   {% if d.reply_to and d.reply_to != me_id %}<a class="button" href="{{ base }}/new?answer={{ d.id }}">{{ _("Answer") }}</a>{% endif %}
   <form method="post" action="{{ base }}/d/{{ d.id }}/archive">{{ csrf_field }}<input type="hidden" name="on" value="{{ '0' if mine.archived else '1' }}">
     <button class="secondary">{{ _("Take it back") if mine.archived else _("Archive") }}</button></form>
+  <details class="sure"><summary class="button secondary">{{ _("Delete") }}</summary>
+    <form method="post" action="{{ base }}/d/{{ d.id }}/delete">{{ csrf_field }}
+      <p class="muted small">{{ _("Gone from your lists, only yours.") }}</p>
+      <button>{{ _("Yes, delete it") }}</button></form></details>
 </div>
 {% endif %}
 {% endblock %}

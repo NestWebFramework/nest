@@ -23,10 +23,13 @@
   {% else %}<li class="muted">{{ _("You take messages from everyone.") }}</li>{% endfor %}
 </ul>
 {% else %}
+<form id="inbox" method="post" action="{{ base }}/bulk" class="bulk" hx-get="{{ base }}/?folder={{ folder }}" hx-trigger="sse:inbox" hx-swap="outerHTML">{{ csrf_field if csrf_field is defined else "" }}
+<input type="hidden" name="back" value="{{ base }}/?folder={{ folder }}">
 {% if sealed or folder in kind_labels %}
 <ul class="inbox sealed{% if folder in kind_labels %} sealed-{{ folder }}{% endif %}"{% if folder not in kind_labels %} aria-label="{{ _('Official letters') }}"{% endif %}>
   {% for r in sealed %}
   <li class="{{ 'unread' if r.unread else '' }} sealed-{{ r.dispatch.kind }}">
+    {% if r.delivery is not none %}<input type="checkbox" name="d" value="{{ r.dispatch.id }}" aria-label="{{ _('Tick') }}">{% endif %}
     <a href="{{ base }}/d/{{ r.dispatch.id }}">
       <span class="seal seal-{{ r.dispatch.kind }}{% if r.dispatch.mark %} seal-{{ r.dispatch.mark }}{% endif %}" aria-hidden="true"></span>
       <span class="sealed-text"><strong>{% if r.delivery is none %}{{ _("To") }}: {{ r.dispatch.audience }}{% else %}{{ r.dispatch.seal or _(kind_labels.get(r.dispatch.kind, r.dispatch.kind)) }}{% endif %}</strong>{% if r.dispatch.subject %} · {{ r.dispatch.subject }}{% endif %}</span>
@@ -38,9 +41,10 @@
 </ul>
 {% endif %}
 {% if folder not in kind_labels %}
-<ul id="inbox" class="inbox" hx-get="{{ base }}/?folder={{ folder }}" hx-trigger="sse:inbox" hx-swap="outerHTML">
+<ul class="inbox talk">
   {% for r in rows %}
   <li class="{{ 'unread' if r.unread else '' }}">
+    {% if folder != "sent" %}<input type="checkbox" name="c" value="{{ r.conversation.id }}" aria-label="{{ _('Tick') }}">{% endif %}
     <a href="{{ base }}/{{ r.conversation.id }}">
       {% set g = groups.get(r.conversation.id) %}
       {% if g %}<strong class="group-row">{{ g.name }}</strong> <span class="muted">({{ _("group") }})</span>
@@ -54,6 +58,15 @@
   {% else %}<li class="muted">{{ _("Nothing sent yet.") if folder == "sent" else _("No conversations.") }}</li>{% endfor %}
 </ul>
 {% endif %}
+{% if folder != "sent" and (rows or sealed) %}
+<div class="row bulk-actions">
+  {% if folder != "archived" %}<button class="secondary" name="do" value="archive">{{ _("Put the ticked aside") }}</button>{% endif %}
+  <details class="sure"><summary class="button secondary">{{ _("Delete the ticked") }}</summary>
+    <p class="muted small">{{ _("Gone from your lists, only yours; a conversation comes back if someone writes in it again.") }}</p>
+    <button name="do" value="delete">{{ _("Yes, delete them") }}</button></details>
+</div>
+{% endif %}
+</form>
 {% endif %}
 {% endblock %}
 </div>

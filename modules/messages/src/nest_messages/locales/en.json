@@ -61,5 +61,14 @@
   "group": "group",
   "The group's talk": "The group's talk",
   "{n} members": "{n} members",
-  "A group needs a name.": "A group needs a name."
+  "A group needs a name.": "A group needs a name.",
+  "Tick": "Tick",
+  "Put the ticked aside": "Put the ticked aside",
+  "Delete the ticked": "Delete the ticked",
+  "Gone from your lists, only yours; a conversation comes back if someone writes in it again.": "Gone from your lists, only yours; a conversation comes back if someone writes in it again.",
+  "Yes, delete them": "Yes, delete them",
+  "Delete": "Delete",
+  "Gone from your lists, only yours; it comes back if someone writes in it again.": "Gone from your lists, only yours; it comes back if someone writes in it again.",
+  "Yes, delete it": "Yes, delete it",
+  "Gone from your lists, only yours.": "Gone from your lists, only yours."
 }

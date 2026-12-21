@@ -198,3 +198,36 @@ def test_a_group_talks_together_and_its_talk_follows_its_members(app):
         assert messages.leave(db, g.id, a) == "handed" and messages.group(db, g.id).group.head_id == i
         assert ana.get(f"/mesaje/{g.conversation_id}").status_code == 404  # out of its talk
         assert messages.leave(db, g.id, i) == "ended" and messages.group(db, g.id) is None
+
+
+def test_a_member_deletes_letters_from_their_own_lists_and_a_new_word_brings_one_back(app):
+    with client(app, "ana@example.ro", name="Ana") as ana, client(app, "ion@example.ro", name="Ion") as ion, client(app, "eva@example.ro") as eva:
+        a, i, e = _ids(ana, ion, eva)
+        db = ana.db
+        c, _ = messages.start(db, a, [i], "Târg", "Vii?")
+        page = ion.get(f"/mesaje/{c.id}").text
+        assert f'action="/mesaje/{c.id}/delete"' in page
+        assert ion.post(f"/mesaje/{c.id}/delete", headers=csrf(ion), follow_redirects=False).status_code == 303
+        assert "Târg" not in ion.get("/mesaje/").text and "Târg" not in ion.get("/mesaje/?folder=archived").text
+        assert "Târg" in ana.get("/mesaje/?folder=sent").text  # hers stays
+        assert eva.post(f"/mesaje/{c.id}/delete", headers=csrf(eva)).status_code == 404  # not hers to delete
+        messages.reply(db, c.id, a, "Mâine, deci.")
+        assert "Târg" in ion.get("/mesaje/").text  # a new word brings it back
+        # a sealed letter deleted: gone from its folder, its unread too
+        d = send_dispatch(app.state.nest, "official", a, [i], "Dări", "Birul crește.", seal="Judele")
+        assert messages.unread_dispatches(db, i) == {"official": 1}
+        assert ion.post(f"/mesaje/d/{d.id}/delete", headers=csrf(ion), follow_redirects=False).status_code == 303
+        assert messages.unread_dispatches(db, i) == {} and ion.get(f"/mesaje/d/{d.id}").status_code == 404
+        # several at once: ticked in a folder, only one's own touched
+        c2, _ = messages.start(db, a, [i], "Clacă", "Sâmbătă.")
+        c3, _ = messages.start(db, e, [i], "Hram", "Duminică.")
+        d2 = send_dispatch(app.state.nest, "admin", a, [i], "Știre", "x", seal="Administrația")
+        mine_not = messages.start(db, a, [e], "Altceva", "x")[0]
+        r = ion.post("/mesaje/bulk", data={"do": "archive", "c": [str(c2.id)], "back": "/mesaje/"}, headers=csrf(ion), follow_redirects=False)
+        assert r.status_code == 303 and "Clacă" in ion.get("/mesaje/?folder=archived").text
+        ion.post("/mesaje/bulk", data={"do": "delete", "c": [str(c3.id), str(mine_not.id)], "d": [str(d2.id)]}, headers=csrf(ion))
+        assert "Hram" not in ion.get("/mesaje/").text and messages.dispatches(db, i, "admin") == []
+        assert "Altceva" in eva.get("/mesaje/").text  # another's conversation: left alone
+        assert ion.post("/mesaje/bulk", data={"do": "burn"}, headers=csrf(ion)).status_code == 400
+        inbox = ion.get("/mesaje/").text
+        assert 'name="c"' in inbox and "Șterge cele bifate" in inbox or "Delete the ticked" in inbox

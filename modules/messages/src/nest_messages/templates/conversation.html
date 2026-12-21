@@ -39,6 +39,10 @@
 {% endblock %}
 <div class="row">
   <form method="post" action="{{ base }}/{{ conversation.id }}/archive">{{ csrf_field }}<button class="secondary">{{ _("Archive") }}</button></form>
+  <details class="sure"><summary class="button secondary">{{ _("Delete") }}</summary>
+    <form method="post" action="{{ base }}/{{ conversation.id }}/delete">{{ csrf_field }}
+      <p class="muted small">{{ _("Gone from your lists, only yours; it comes back if someone writes in it again.") }}</p>
+      <button>{{ _("Yes, delete it") }}</button></form></details>
   {% for uid in people if uid != me_id and not group %}
   <form method="post" action="{{ base }}/block">{{ csrf_field }}<input type="hidden" name="user" value="{{ uid }}">
     <input type="hidden" name="on" value="{{ '0' if uid in blocked else '1' }}"><input type="hidden" name="back" value="{{ base }}/{{ conversation.id }}">

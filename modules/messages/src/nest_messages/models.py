@@ -33,6 +33,7 @@ class Participant(Base):
     user_id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     last_read_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
+    deleted: Mapped[bool] = mapped_column(Boolean, default=False)  # gone from their lists, till someone writes in it again
     # the name they bore when they joined (as the application labels them): kept, so the
     # conversation shows who they were even when their account goes by another name later
     name: Mapped[str] = mapped_column(String(120), default="")
@@ -118,6 +119,7 @@ class Delivery(Base):
     arrives_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     read_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
+    deleted: Mapped[bool] = mapped_column(Boolean, default=False)  # its reader's copy, gone from their lists
 
 
 class DispatchReport(Base):

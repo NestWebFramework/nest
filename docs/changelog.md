@@ -11,6 +11,10 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **Letters deleted from one's own lists (messages 0.9.0).** A member deletes a conversation or a dispatch's copy from
+  their lists, the archive too, theirs only (the others keep theirs; a dispatch and its reports stay). A new word in a
+  deleted conversation brings it back, as it does from the archive. Several at once: ticked in a folder, deleted or
+  put aside (`POST <route>/bulk`, only one's own). Deleting asks a second press, without a script.
 - **Groups (messages 0.8.0).** Members who write together: a group (its scope, its kind and key, an application's),
   its head, its members and the invitations or requests waiting; its talk one conversation whose participants follow
   the members (one joining is in it from then, one leaving is out). A head leaving hands it to its oldest member; the

@@ -27,3 +27,9 @@ ul.inbox.sealed li a { display: flex; align-items: flex-start; gap: .5rem; } ul.
 .dispatch-admin .dispatch-kind { opacity: 1; font-weight: 600; }
 .private-tag { margin: 0; font-size: .8rem; opacity: .7; }
 .answering { margin: 0; }
+/* deleting: a second press asked (no script), the ticked ones at a folder's end */
+details.sure { display: inline-block; } details.sure > summary { list-style: none; cursor: pointer; } details.sure > summary::-webkit-details-marker { display: none; }
+details.sure[open] { display: block; margin-top: .4rem; }
+ul.inbox li > input[type=checkbox] { flex: none; margin: .2rem .5rem 0 0; }
+ul.inbox li { align-items: flex-start; } ul.inbox li > a { flex: 1; min-width: 0; }
+.bulk-actions { margin-top: .6rem; gap: .5rem; flex-wrap: wrap; align-items: flex-start; }

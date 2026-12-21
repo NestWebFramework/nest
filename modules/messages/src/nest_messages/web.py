@@ -467,6 +467,59 @@ def archive(
     return RedirectResponse(f"{_state(request)['base']}/", status_code=303)
 
 
+@router.post("/{conversation_id:int}/delete")
+def delete(request: Request, conversation_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
+    """A conversation gone from one's own lists (a new word in it brings it back)."""
+    if not service.delete_conversation(db, conversation_id, user.id):
+        raise HTTPException(404)
+    return RedirectResponse(f"{_state(request)['base']}/", status_code=303)
+
+
+@router.post("/d/{dispatch_id:int}/delete")
+def dispatch_delete(request: Request, dispatch_id: int, user: CurrentUser = Depends(require_user),
+                    db: Database = bound(Database)):
+    row = service.dispatch_for(db, dispatch_id, user.id)
+    if row is None or row.delivery is None or not service.delete_dispatch(db, dispatch_id, user.id):
+        raise HTTPException(404)
+    return RedirectResponse(f"{_state(request)['base']}/?folder={row.dispatch.kind}", status_code=303)
+
+
+@router.post("/bulk")
+async def bulk(request: Request, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
+    """Several at once, ticked in a folder: deleted or put aside (only one's own: the others' are left alone)."""
+    form = await request.form()
+    what = str(form.get("do", ""))
+    if what not in ("delete", "archive"):
+        raise HTTPException(400)
+
+    def ids(key: str) -> list[int]:
+        out = []
+        for v in form.getlist(key)[:200]:
+            try:
+                out.append(int(str(v)))
+            except ValueError:
+                continue
+        return out
+
+    def run() -> None:
+        for cid in ids("c"):
+            if what == "delete":
+                service.delete_conversation(db, cid, user.id)
+            elif service.conversation(db, cid, user.id) is not None:
+                service.archive(db, cid, user.id)
+        for did in ids("d"):
+            if service.dispatch_for(db, did, user.id) is None:
+                continue
+            if what == "delete":
+                service.delete_dispatch(db, did, user.id)
+            else:
+                service.dispatch_archive(db, did, user.id, True)
+
+    await run_in_threadpool(run)
+    back = str(form.get("back", "")) or f"{_state(request)['base']}/"
+    return RedirectResponse(back if back.startswith("/") else "/", status_code=303)
+
+
 @router.post("/block")
 async def block(request: Request, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
     """Take no more messages from a member (``on=0``: take them again); back where one was."""

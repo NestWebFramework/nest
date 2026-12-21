@@ -110,10 +110,10 @@ def reply(db: Any, conversation_id: int, sender_id: int, body: str, sender_name:
                     sender_name=(sender_name or me.name or "")[:120], arrives_at=arrives)
         s.add(m)
         s.get(Conversation, conversation_id).last_message_at = arrives or now
-        s.execute(
+        s.execute(  # a new word brings it back to everyone: out of the archive, back from deleted
             update(Participant)
             .where(Participant.conversation_id == conversation_id)
-            .values(archived=False)
+            .values(archived=False, deleted=False)
         )
         me.last_read_at = now
         s.flush()
@@ -178,7 +178,7 @@ def inbox(db: Any, user_id: int, *, archived: bool = False, sent: bool = False) 
     wrote in, by their own last message (shown as the row's last). Three queries, however many."""
     with db.session() as s:
         q = select(Conversation, Participant).join(Participant, Participant.conversation_id == Conversation.id)
-        q = q.where(Participant.user_id == user_id)
+        q = q.where(Participant.user_id == user_id, Participant.deleted.is_(False))
         if sent:
             mine_last = (
                 select(Message.conversation_id, func.max(Message.created_at).label("at"))
@@ -236,6 +236,7 @@ def _unread_talk(db: Any, user_id: int) -> int:
                 .where(
                     Participant.user_id == user_id,
                     Participant.archived.is_(False),
+                    Participant.deleted.is_(False),
                     Conversation.last_message_at
                     > func.coalesce(Participant.last_read_at, datetime(1970, 1, 1)),
                     Conversation.last_message_at <= utcnow(),  # arrived (a letter on the road: not yet)
@@ -418,7 +419,7 @@ def dispatches(db: Any, user_id: int, kind: str | None = None, *, archived: bool
     """The dispatches that reached a member (of one kind, or all), newest first."""
     with db.session() as s:
         q = (select(Dispatch, Delivery).join(Delivery, Delivery.dispatch_id == Dispatch.id)
-             .where(Delivery.user_id == user_id, Delivery.archived.is_(archived), _arrived()))
+             .where(Delivery.user_id == user_id, Delivery.archived.is_(archived), Delivery.deleted.is_(False), _arrived()))
         if kind:
             q = q.where(Dispatch.kind == kind)
         q = q.order_by(func.coalesce(Delivery.arrives_at, Dispatch.created_at).desc(), Dispatch.id.desc()).limit(300)
@@ -436,7 +437,7 @@ def dispatch_kinds(db: Any, user_id: int) -> list[str]:
     with db.session() as s:
         return sorted(set(s.scalars(
             select(Dispatch.kind).join(Delivery, Delivery.dispatch_id == Dispatch.id)
-            .where(Delivery.user_id == user_id, _arrived()).distinct())))
+            .where(Delivery.user_id == user_id, Delivery.deleted.is_(False), _arrived()).distinct())))
 
 
 def unread_dispatches(db: Any, user_id: int) -> dict[str, int]:
@@ -444,7 +445,7 @@ def unread_dispatches(db: Any, user_id: int) -> dict[str, int]:
     with db.session() as s:
         return {k: int(n) for k, n in s.execute(
             select(Dispatch.kind, func.count()).join(Delivery, Delivery.dispatch_id == Dispatch.id)
-            .where(Delivery.user_id == user_id, Delivery.read_at.is_(None), Delivery.archived.is_(False),
+            .where(Delivery.user_id == user_id, Delivery.read_at.is_(None), Delivery.archived.is_(False), Delivery.deleted.is_(False),
                    Dispatch.hidden.is_(False), _arrived())
             .group_by(Dispatch.kind)).all()}
 
@@ -456,7 +457,7 @@ def dispatch_for(db: Any, dispatch_id: int, user_id: int) -> DispatchRow | None:
         if d is None:
             return None
         v = s.get(Delivery, (dispatch_id, user_id))
-        if v is not None and (v.arrives_at is None or v.arrives_at <= utcnow()):
+        if v is not None and not v.deleted and (v.arrives_at is None or v.arrives_at <= utcnow()):
             return DispatchRow(d, v, v.read_at is None)
         if d.sender_id == user_id:
             return DispatchRow(d, None, False)
@@ -676,3 +677,28 @@ def groups_by_conversation(db: Any, ids: list[int]) -> dict[int, Group]:
         return {}
     with db.session() as s:
         return {g.conversation_id: g for g in s.scalars(select(Group).where(Group.conversation_id.in_(ids)))}
+
+
+# -- a member's own lists: deleted --------------------------------------------------------
+
+
+def delete_conversation(db: Any, conversation_id: int, user_id: int) -> bool:
+    """A conversation gone from one member's lists (the others keep theirs); a new word in it brings it back."""
+    with db.session() as s, s.begin():
+        p = s.get(Participant, (conversation_id, user_id))
+        if p is None:
+            return False
+        p.deleted, p.archived, p.last_read_at = True, False, utcnow()
+        return True
+
+
+def delete_dispatch(db: Any, dispatch_id: int, user_id: int) -> bool:
+    """A dispatch's copy gone from its reader's lists (the dispatch and its reports stay)."""
+    with db.session() as s, s.begin():
+        v = s.get(Delivery, (dispatch_id, user_id))
+        if v is None:
+            return False
+        v.deleted = True
+        if v.read_at is None:
+            v.read_at = utcnow()
+        return True

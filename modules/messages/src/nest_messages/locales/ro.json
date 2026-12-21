@@ -63,5 +63,14 @@
   "group": "grup",
   "The group's talk": "Vorba grupului",
   "{n} members": "{n} membri",
-  "A group needs a name.": "Un grup are nevoie de un nume."
+  "A group needs a name.": "Un grup are nevoie de un nume.",
+  "Tick": "Bifează",
+  "Put the ticked aside": "Pune deoparte cele bifate",
+  "Delete the ticked": "Șterge cele bifate",
+  "Gone from your lists, only yours; a conversation comes back if someone writes in it again.": "Dispar din listele tale, doar ale tale; o conversație revine dacă cineva scrie iar în ea.",
+  "Yes, delete them": "Da, șterge-le",
+  "Delete": "Șterge",
+  "Gone from your lists, only yours; it comes back if someone writes in it again.": "Dispare din listele tale, doar ale tale; revine dacă cineva scrie iar în ea.",
+  "Yes, delete it": "Da, șterge-o",
+  "Gone from your lists, only yours.": "Dispare din listele tale, doar ale tale."
 }
