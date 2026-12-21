@@ -80,3 +80,41 @@ class Report(Base):
     reason: Mapped[str] = mapped_column(String(300), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     resolved: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+
+
+class Dispatch(Base):
+    """One letter to many, one way (an office's to all of a place, the administration's word):
+    written once, each recipient's copy a Delivery. Its kind, seal and audience are set by the
+    server from the authority it checked, never from what the sender typed, so it cannot be
+    imitated: a member's own letter is never shown as one."""
+
+    __tablename__ = "messages_dispatch"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20), index=True)  # official | admin (an application's own kinds too)
+    scope: Mapped[str] = mapped_column(String(80), default="", index=True)  # whose it is (a game's world)
+    seal: Mapped[str] = mapped_column(String(160), default="")  # who it is from: an office, the administration
+    mark: Mapped[str] = mapped_column(String(60), default="")  # the seal's look (a layer, a land), for the theme
+    audience: Mapped[str] = mapped_column(String(200), default="")  # to whom, as said ("all of the county of Alba")
+    sender_id: Mapped[int] = mapped_column(Integer, index=True)  # the account that sent it (staff, an officer)
+    sender_name: Mapped[str] = mapped_column(String(120), default="")  # as signed ("" for the administration)
+    reply_to: Mapped[int | None] = mapped_column(Integer, nullable=True)  # an answer goes to: the officer then
+    subject: Mapped[str] = mapped_column(String(200), default="")
+    body: Mapped[str] = mapped_column(Text)
+    recipients: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    hidden: Mapped[bool] = mapped_column(Boolean, default=False)  # by a moderator
+
+
+class Delivery(Base):
+    """A dispatch's copy for one recipient: when it reaches them (a courier), read, kept aside."""
+
+    __tablename__ = "messages_delivery"
+
+    dispatch_id: Mapped[int] = mapped_column(
+        ForeignKey("messages_dispatch.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    arrives_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    archived: Mapped[bool] = mapped_column(Boolean, default=False)

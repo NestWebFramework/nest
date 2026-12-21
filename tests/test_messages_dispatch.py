@@ -1,0 +1,122 @@
+"""Dispatches: one letter to many, one way (an office's, the administration's), on the hello
+application: written once, each recipient's copy, in its kind's folder with a seal the server sets."""
+
+from datetime import timedelta
+
+from nest_messages import send_dispatch
+from nest_messages import service as messages
+from nest_messages.models import Delivery, Dispatch
+
+from test_forum_messages import app, client, csrf, forum_user  # noqa: F401 - the fixture
+
+
+def _ids(*clients):
+    return [forum_user(c) for c in clients]
+
+
+def test_a_dispatch_reaches_everyone_once_in_its_own_folder(app):
+    with (
+        client(app, "ana@example.ro", name="Ana") as ana,
+        client(app, "ion@example.ro", name="Ion") as ion,
+        client(app, "eva@example.ro", name="Eva") as eva,
+    ):
+        a, i, e = _ids(ana, ion, eva)
+        messages.block(ana.db, e, a)  # Eva takes no more of Ana's letters: an office's word still reaches her
+        heard = []
+        app.state.nest._lookups.setdefault("messages.delivered", []).append(("test", heard.append))
+        d = send_dispatch(app.state.nest, "official", a, [i, e], "Târg", "Târgul e joi.",
+                          seal="Judele satului Rășinari", audience="toți locuitorii satului Rășinari", scope="w1",
+                          sender_name="Ana", reply_to=a)
+        assert d.recipients == 2 and heard[-1]["kind"] == "official" and sorted(heard[-1]["recipients"]) == sorted([e, i])
+        for c, uid in ((ion, i), (eva, e)):
+            assert messages.unread_count(c.db, uid) == 1 and c.get("/mesaje/unread").json() == {"unread": 1}
+            inbox = c.get("/mesaje/").text
+            assert 'folder=official' in inbox and "Scrisori oficiale" in inbox or "Official letters" in inbox
+            folder = c.get("/mesaje/?folder=official").text
+            assert "Judele satului Rășinari" in folder and f"/mesaje/d/{d.id}" in folder and 'class="unread' in folder
+            page = c.get(f"/mesaje/d/{d.id}").text
+            assert "Târgul e joi." in page and "seal-official" in page and "toți locuitorii satului Rășinari" in page
+            assert messages.unread_count(c.db, uid) == 0  # read now
+        assert ana.get(f"/mesaje/d/{d.id}").status_code == 200  # its sender sees it, with how many read it
+        assert "2" in ana.get(f"/mesaje/d/{d.id}").text and f"/mesaje/d/{d.id}" in ana.get("/mesaje/?folder=sent").text
+        with ana.db.session() as s:
+            assert s.query(Dispatch).count() == 1 and s.query(Delivery).count() == 2  # written once
+
+
+def test_only_its_recipients_and_its_sender_see_a_dispatch(app):
+    with client(app, "ana@example.ro") as ana, client(app, "ion@example.ro") as ion, client(app, "eva@example.ro") as eva:
+        a, i, _ = _ids(ana, ion, eva)
+        d = send_dispatch(app.state.nest, "admin", a, [i], "Mentenanță", "Lumea se oprește la 3.", seal="Administrația jocului")
+        assert eva.get(f"/mesaje/d/{d.id}").status_code == 404
+        assert eva.post(f"/mesaje/d/{d.id}/archive", headers=csrf(eva)).status_code == 404
+        assert "folder=admin" not in eva.get("/mesaje/").text  # no folder for one who never had one
+        assert eva.get("/mesaje/?folder=admin").status_code == 200 and "Mentenanță" not in eva.get("/mesaje/?folder=admin").text
+        # archived, it leaves the folder and waits in the archive; taken back, it returns
+        ion.post(f"/mesaje/d/{d.id}/archive", headers=csrf(ion))
+        assert "Mentenanță" not in ion.get("/mesaje/?folder=admin").text and "Mentenanță" in ion.get("/mesaje/?folder=archived").text
+        ion.post(f"/mesaje/d/{d.id}/archive", data={"on": "0"}, headers=csrf(ion))
+        assert "Mentenanță" in ion.get("/mesaje/?folder=admin").text
+
+
+def test_a_members_letter_can_never_pass_for_a_sealed_one(app):
+    with client(app, "ana@example.ro", name="Ana") as ana, client(app, "ion@example.ro") as ion:
+        r = ana.post("/mesaje/new", data={"to": "ion@example.ro", "subject": "Poruncă domnească", "body": "Plătiți-mi mie!",
+                                          "kind": "admin", "seal": "Administrația jocului", "audience": "toți"},
+                     headers=csrf(ana), follow_redirects=False)
+        assert r.status_code == 303  # a plain letter: the made-up fields are not read
+        with ana.db.session() as s:
+            assert s.query(Dispatch).count() == 0
+        assert "folder=admin" not in ion.get("/mesaje/").text and "folder=official" not in ion.get("/mesaje/").text
+        page = ion.get(r.headers["location"]).text
+        assert "seal-" not in page and ("Scrisoare personală" in page or "A private letter" in page)
+
+
+def test_a_dispatch_is_answered_to_its_writer_by_the_record_not_a_name(app):
+    with client(app, "ana@example.ro", name="Ana") as ana, client(app, "ion@example.ro") as ion, client(app, "eva@example.ro") as eva:
+        a, i, _ = _ids(ana, ion, eva)
+        d = send_dispatch(app.state.nest, "official", a, [i], "Dări", "Birul crește.", seal="Judele", sender_name="Ana", reply_to=a)
+        mute = send_dispatch(app.state.nest, "admin", a, [i], "Știre", "x", seal="Administrația jocului")  # takes no answers
+        assert "Răspunde" in ion.get(f"/mesaje/d/{d.id}").text or "Answer" in ion.get(f"/mesaje/d/{d.id}").text
+        form = ion.get(f"/mesaje/new?answer={d.id}").text
+        assert 'name="answer"' in form and 'name="to"' not in form
+        r = ion.post("/mesaje/new", data={"answer": str(d.id), "to": "eva@example.ro", "body": "Prea mult!"},
+                     headers=csrf(ion), follow_redirects=False)
+        assert r.status_code == 303
+        conv = int(r.headers["location"].rsplit("/", 1)[1])
+        assert sorted(messages.participants(ion.db, conv)) == sorted([a, i])  # to its writer only, not the typed name
+        assert eva.post("/mesaje/new", data={"answer": str(d.id), "body": "x"}, headers=csrf(eva)).status_code == 404
+        assert ion.post("/mesaje/new", data={"answer": str(mute.id), "body": "x"}, headers=csrf(ion)).status_code == 404
+
+
+def test_what_a_dispatch_says_is_shown_harmless(app):
+    with client(app, "ana@example.ro") as ana, client(app, "ion@example.ro") as ion:
+        a, i = _ids(ana, ion)
+        d = send_dispatch(app.state.nest, "official", a, [i], "<b>x</b>", '<p>Bun</p><script>alert(1)</script><img src=x onerror=alert(2)>',
+                          seal="<i>Jude</i>", audience="<script>a</script>")
+        page = ion.get(f"/mesaje/d/{d.id}").text
+        assert "<script>alert(1)" not in page and "<img src=x" not in page  # escaped (or cleaned by an editor)
+        assert "<i>Jude</i>" not in page and "<script>a</script>" not in page and "<b>x</b>" not in page
+
+
+def test_a_dispatch_by_courier_reaches_each_in_their_time(app):
+    with client(app, "ana@example.ro") as ana, client(app, "ion@example.ro") as ion, client(app, "eva@example.ro") as eva:
+        a, i, e = _ids(ana, ion, eva)
+        d = send_dispatch(app.state.nest, "official", a, {i: 0, e: 3600}, "Oaste", "Strângeți-vă.", seal="Comitele")
+        assert messages.unread_count(ion.db, i) == 1 and messages.unread_count(eva.db, e) == 0
+        assert eva.get(f"/mesaje/d/{d.id}").status_code == 404  # still on the road
+        with eva.db.session() as s, s.begin():
+            s.get(Delivery, (d.id, e)).arrives_at = messages.utcnow() - timedelta(seconds=1)
+        assert messages.unread_count(eva.db, e) == 1 and eva.get(f"/mesaje/d/{d.id}").status_code == 200
+
+
+def test_one_who_blocked_the_writer_is_left_out_and_the_others_still_get_it(app):
+    with client(app, "ana@example.ro") as ana, client(app, "ion@example.ro") as ion, client(app, "eva@example.ro") as eva:
+        a, i, e = _ids(ana, ion, eva)
+        messages.block(ana.db, e, a)
+        c, _ = messages.start(ana.db, a, [i, e], "Hram", "Veniți?")
+        assert sorted(messages.participants(ana.db, c.id)) == sorted([a, i])
+        try:
+            messages.start(ana.db, a, [e], "Hram", "Vii?")
+            raise AssertionError("all refused: it is said")
+        except messages.MessageError:
+            pass

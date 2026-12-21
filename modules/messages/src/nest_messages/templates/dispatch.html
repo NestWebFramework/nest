@@ -1,0 +1,29 @@
+{% extends "layout.html" %}
+{% block title %}{{ d.subject or _(kind_label) }} · {{ _("Messages") }}{% endblock %}
+{% block nav %}{% include "auth/status.html" %}{% endblock %}
+{% block content %}
+{#- a dispatch: its seal, its kind and audience are the server's (set from the authority it checked),
+    never the writer's words; a member's own letter never shows this way -#}
+<p class="muted"><a href="{{ base }}/?folder={{ d.kind }}">{{ _(kind_label) }}</a></p>
+<article class="dispatch dispatch-{{ d.kind }}">
+  <header class="dispatch-seal">
+    <span class="seal seal-{{ d.kind }}{% if d.mark %} seal-{{ d.mark }}{% endif %}" aria-hidden="true"></span>
+    <div>
+      <p class="dispatch-kind">{{ _(kind_label) }}</p>
+      {% if d.seal %}<p class="dispatch-from"><strong>{{ d.seal }}</strong>{% if d.sender_name %} · {{ d.sender_name }}{% endif %}</p>{% endif %}
+      {% if d.audience %}<p class="muted dispatch-to">{{ _("To") }}: {{ d.audience }}</p>{% endif %}
+      <p class="muted"><time datetime="{{ d.created_at.isoformat() }}">{{ d.created_at|local("%d.%m.%Y %H:%M") }}</time></p>
+    </div>
+  </header>
+  {% if d.subject %}<h1>{{ d.subject }}</h1>{% endif %}
+  {% if d.hidden %}<div class="muted">{{ _("Hidden by a moderator.") }}</div>{% elif editor_on is defined %}<div class="rich-text">{{ d.body | rich_text }}</div>{% else %}<div>{{ d.body | message_text }}</div>{% endif %}
+</article>
+{% if reads %}<p class="muted">{{ _("Read by {read} of {total}.") | replace("{read}", reads[0]|string) | replace("{total}", reads[1]|string) }}</p>{% endif %}
+{% if mine %}
+<div class="row">
+  {% if d.reply_to and d.reply_to != me_id %}<a class="button" href="{{ base }}/new?answer={{ d.id }}">{{ _("Answer") }}</a>{% endif %}
+  <form method="post" action="{{ base }}/d/{{ d.id }}/archive">{{ csrf_field }}<input type="hidden" name="on" value="{{ '0' if mine.archived else '1' }}">
+    <button class="secondary">{{ _("Take it back") if mine.archived else _("Archive") }}</button></form>
+</div>
+{% endif %}
+{% endblock %}

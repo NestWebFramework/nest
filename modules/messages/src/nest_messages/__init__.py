@@ -1,4 +1,6 @@
-"""Private conversations between members, reusable by any application.
+"""Private conversations between members, reusable by any application; and dispatches: one letter
+to many, one way (an office's to all of a place, the administration's word), each in its kind's
+folder with a seal the server sets (send_dispatch), so none can be imitated by a member's letter.
 
 Only participants see a conversation (anyone else gets a 404). Each member has
 a channel of their own, messages.user.<id>, which only they may follow: a new
@@ -15,9 +17,9 @@ from nest_auth import current_user
 from nest import ModuleHost
 from nest.text import render_plain
 from nest_messages import service
-from nest_messages.web import admin, router
+from nest_messages.web import admin, router, send_dispatch, send_letter
 
-__all__: list[str] = []
+__all__ = ["send_dispatch", "send_letter"]
 
 
 def setup(host: ModuleHost) -> None:

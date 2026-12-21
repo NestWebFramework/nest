@@ -8,7 +8,7 @@ from typing import Any
 
 from sqlalchemy import func, or_, select, update
 
-from nest_messages.models import Block, Conversation, Message, Participant, Report, utcnow
+from nest_messages.models import Block, Conversation, Delivery, Dispatch, Message, Participant, Report, utcnow
 
 MAX_BODY = 10000
 
@@ -65,9 +65,11 @@ def start(
     now = utcnow()
     arrives = _arrival(now, delay)
     with db.session() as s, s.begin():
-        refused = s.scalar(select(Block).where(Block.user_id.in_(others), Block.blocked_id == sender_id))
-        if refused is not None:
-            raise MessageError("{name} does not take your messages.", name=names.get(refused.user_id) or "?")
+        # one who takes no more of the sender's words is left out; the others still get it
+        refused = set(s.scalars(select(Block.user_id).where(Block.user_id.in_(others), Block.blocked_id == sender_id)))
+        if refused and refused >= set(others):
+            raise MessageError("{name} does not take your messages.", name=names.get(min(refused)) or "?")
+        others = [uid for uid in others if uid not in refused]
         c = Conversation(subject=(subject or "").strip()[:200], created_at=now, last_message_at=arrives or now)
         s.add(c)
         s.flush()
@@ -160,7 +162,7 @@ def archive(db: Any, conversation_id: int, user_id: int) -> None:
 
 def inbox(db: Any, user_id: int, *, archived: bool = False, sent: bool = False) -> list[InboxRow]:
     """The member's conversations: received (not archived), archived, or ``sent``: those they
-    wrote in, by their own last message (shown as the row's last)."""
+    wrote in, by their own last message (shown as the row's last). Three queries, however many."""
     with db.session() as s:
         q = select(Conversation, Participant).join(Participant, Participant.conversation_id == Conversation.id)
         q = q.where(Participant.user_id == user_id)
@@ -175,32 +177,43 @@ def inbox(db: Any, user_id: int, *, archived: bool = False, sent: bool = False) 
         else:
             q = q.where(Participant.archived.is_(archived)).order_by(Conversation.last_message_at.desc())
         mine = list(s.execute(q).all())
+        ids = [c.id for c, _ in mine]
+        if not ids:
+            return []
+        # each one's last message the member may see (theirs only, for "sent"): the latest by id
+        last_ids = select(func.max(Message.id)).where(Message.conversation_id.in_(ids), seen_by(user_id))
+        if sent:
+            last_ids = last_ids.where(Message.sender_id == user_id)
+        last_ids = last_ids.group_by(Message.conversation_id)
+        lasts = {m.conversation_id: m for m in s.scalars(select(Message).where(Message.id.in_(last_ids)))}
+        kept: dict[int, dict[int, str]] = {}
+        for cid, uid, name in s.execute(
+            select(Participant.conversation_id, Participant.user_id, Participant.name).where(
+                Participant.conversation_id.in_(ids), Participant.user_id != user_id
+            )
+        ).all():
+            kept.setdefault(cid, {})[uid] = name
         rows = []
         for c, p in mine:
-            last_q = select(Message).where(Message.conversation_id == c.id, seen_by(user_id))
-            if sent:
-                last_q = last_q.where(Message.sender_id == user_id)
-            last = s.scalar(last_q.order_by(Message.created_at.desc(), Message.id.desc()).limit(1))
+            last = lasts.get(c.id)
             if last is None and not sent:
                 continue  # nothing of it has reached them yet (the courier on the road)
-            kept = dict(
-                s.execute(
-                    select(Participant.user_id, Participant.name).where(
-                        Participant.conversation_id == c.id, Participant.user_id != user_id
-                    )
-                ).all()
-            )
-            others = list(kept)
+            names = kept.get(c.id, {})
             unread = (
                 last is not None
                 and last.sender_id != user_id
                 and (p.last_read_at is None or (last.arrives_at or last.created_at) > p.last_read_at)
             )
-            rows.append(InboxRow(c, last, False if sent else unread, others, kept))
+            rows.append(InboxRow(c, last, False if sent else unread, list(names), names))
         return rows
 
 
 def unread_count(db: Any, user_id: int) -> int:
+    """Conversations with something new, and dispatches arrived and not read yet."""
+    return _unread_talk(db, user_id) + sum(unread_dispatches(db, user_id).values())
+
+
+def _unread_talk(db: Any, user_id: int) -> int:
     with db.session() as s:
         return (
             s.scalar(
@@ -262,6 +275,14 @@ def kept_name(db: Any, user_id: int, other_id: int) -> str:
         ) or ""
 
 
+def blocked_by(db: Any, sender_id: int, among: list[int]) -> list[int]:
+    """Who, among these, takes no more of the sender's words (one query)."""
+    if not among:
+        return []
+    with db.session() as s:
+        return list(s.scalars(select(Block.user_id).where(Block.blocked_id == sender_id, Block.user_id.in_(among))))
+
+
 def blocked(db: Any, user_id: int) -> list[Block]:
     with db.session() as s:
         return list(s.scalars(select(Block).where(Block.user_id == user_id).order_by(Block.created_at.desc())))
@@ -312,3 +333,139 @@ def judge(db: Any, message_id: int, *, hide: bool) -> None:
 def waiting(db: Any) -> int:
     with db.session() as s:
         return int(s.scalar(select(func.count(func.distinct(Report.message_id))).where(Report.resolved.is_(False))) or 0)
+
+
+# -- dispatches: one letter to many, one way -----------------------------------------------
+
+MAX_DISPATCH_BODY = 20000
+
+
+@dataclass
+class DispatchRow:
+    dispatch: Dispatch
+    delivery: Delivery | None  # the reader's copy (none: the sender's own view)
+    unread: bool
+
+
+def dispatch(
+    db: Any,
+    kind: str,
+    sender_id: int,
+    recipients: dict[int, float] | list[int],
+    subject: str,
+    body: str,
+    *,
+    seal: str = "",
+    mark: str = "",
+    audience: str = "",
+    scope: str = "",
+    sender_name: str = "",
+    reply_to: int | None = None,
+) -> Dispatch:
+    """A dispatch written once and a copy for each recipient (``recipients``: account ids, or
+    {account: seconds on the road}); blocks do not hold it back (an office's word, the
+    administration's). The kind, seal and audience are the caller's (the server's), never a form's."""
+    kind = (kind or "").strip()[:20]
+    if not kind:
+        raise MessageError("A dispatch needs a kind.")
+    body = (body or "").strip()
+    if not body:
+        raise MessageError("Write something first.")
+    if len(body) > MAX_DISPATCH_BODY:
+        raise MessageError("A message has at most {n} characters.", n=MAX_DISPATCH_BODY)
+    delays = recipients if isinstance(recipients, dict) else dict.fromkeys(recipients, 0.0)
+    delays = {int(uid): float(d or 0) for uid, d in delays.items()}
+    if not delays:
+        raise MessageError("Nobody to send it to.")
+    now = utcnow()
+    with db.session() as s, s.begin():
+        d = Dispatch(kind=kind, scope=(scope or "")[:80], seal=(seal or "")[:160], mark=(mark or "")[:60],
+                     audience=(audience or "")[:200], sender_id=int(sender_id), sender_name=(sender_name or "")[:120],
+                     reply_to=reply_to, subject=(subject or "").strip()[:200], body=body, recipients=len(delays),
+                     created_at=now, hidden=False)
+        s.add(d)
+        s.flush()
+        s.execute(
+            Delivery.__table__.insert(),
+            [{"dispatch_id": d.id, "user_id": uid, "arrives_at": _arrival(now, delay), "read_at": None, "archived": False}
+             for uid, delay in delays.items()],
+        )
+        s.flush()
+        s.expunge(d)
+        return d
+
+
+def _arrived() -> Any:
+    return or_(Delivery.arrives_at.is_(None), Delivery.arrives_at <= utcnow())
+
+
+def dispatches(db: Any, user_id: int, kind: str | None = None, *, archived: bool = False) -> list[DispatchRow]:
+    """The dispatches that reached a member (of one kind, or all), newest first."""
+    with db.session() as s:
+        q = (select(Dispatch, Delivery).join(Delivery, Delivery.dispatch_id == Dispatch.id)
+             .where(Delivery.user_id == user_id, Delivery.archived.is_(archived), _arrived()))
+        if kind:
+            q = q.where(Dispatch.kind == kind)
+        q = q.order_by(func.coalesce(Delivery.arrives_at, Dispatch.created_at).desc(), Dispatch.id.desc()).limit(300)
+        return [DispatchRow(d, v, v.read_at is None) for d, v in s.execute(q).all()]
+
+
+def dispatches_sent(db: Any, user_id: int) -> list[DispatchRow]:
+    with db.session() as s:
+        q = select(Dispatch).where(Dispatch.sender_id == user_id).order_by(Dispatch.created_at.desc()).limit(300)
+        return [DispatchRow(d, None, False) for d in s.scalars(q)]
+
+
+def dispatch_kinds(db: Any, user_id: int) -> list[str]:
+    """The kinds of dispatch a member has had (their folders)."""
+    with db.session() as s:
+        return sorted(set(s.scalars(
+            select(Dispatch.kind).join(Delivery, Delivery.dispatch_id == Dispatch.id)
+            .where(Delivery.user_id == user_id, _arrived()).distinct())))
+
+
+def unread_dispatches(db: Any, user_id: int) -> dict[str, int]:
+    """Arrived, not read and not set aside, by kind."""
+    with db.session() as s:
+        return {k: int(n) for k, n in s.execute(
+            select(Dispatch.kind, func.count()).join(Delivery, Delivery.dispatch_id == Dispatch.id)
+            .where(Delivery.user_id == user_id, Delivery.read_at.is_(None), Delivery.archived.is_(False),
+                   Dispatch.hidden.is_(False), _arrived())
+            .group_by(Dispatch.kind)).all()}
+
+
+def dispatch_for(db: Any, dispatch_id: int, user_id: int) -> DispatchRow | None:
+    """A dispatch as a member may see it: a recipient once it reached them, or its sender."""
+    with db.session() as s:
+        d = s.get(Dispatch, dispatch_id)
+        if d is None:
+            return None
+        v = s.get(Delivery, (dispatch_id, user_id))
+        if v is not None and (v.arrives_at is None or v.arrives_at <= utcnow()):
+            return DispatchRow(d, v, v.read_at is None)
+        if d.sender_id == user_id:
+            return DispatchRow(d, None, False)
+        return None
+
+
+def dispatch_read(db: Any, dispatch_id: int, user_id: int) -> None:
+    with db.session() as s, s.begin():
+        v = s.get(Delivery, (dispatch_id, user_id))
+        if v is not None and v.read_at is None:
+            v.read_at = utcnow()
+
+
+def dispatch_archive(db: Any, dispatch_id: int, user_id: int, on: bool = True) -> None:
+    with db.session() as s, s.begin():
+        v = s.get(Delivery, (dispatch_id, user_id))
+        if v is not None:
+            v.archived = on
+
+
+def dispatch_reads(db: Any, dispatch_id: int) -> tuple[int, int]:
+    """(read, sent): how many of its recipients have read it."""
+    with db.session() as s:
+        read = s.scalar(select(func.count()).select_from(Delivery).where(
+            Delivery.dispatch_id == dispatch_id, Delivery.read_at.is_not(None))) or 0
+        total = s.scalar(select(func.count()).select_from(Delivery).where(Delivery.dispatch_id == dispatch_id)) or 0
+        return int(read), int(total)

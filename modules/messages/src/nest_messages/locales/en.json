@@ -43,5 +43,14 @@
   "Keep": "Keep",
   "Nothing reported.": "Nothing reported.",
   "On its way: it reaches them at {at}.": "On its way: it reaches them at {at}.",
-  "Reported messages: hide or keep": "Reported messages: hide or keep"
+  "Reported messages: hide or keep": "Reported messages: hide or keep",
+  "Official letters": "Official letters",
+  "From the administration": "From the administration",
+  "Nothing here yet.": "Nothing here yet.",
+  "Read by {read} of {total}.": "Read by {read} of {total}.",
+  "Answer": "Answer",
+  "Take it back": "Take it back",
+  "A private letter": "A private letter",
+  "A dispatch needs a kind.": "A dispatch needs a kind.",
+  "Nobody to send it to.": "Nobody to send it to."
 }

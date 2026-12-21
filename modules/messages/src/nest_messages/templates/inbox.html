@@ -6,6 +6,8 @@
 <div class="row between"><h1>{{ _("Messages") }}</h1><a class="button" href="{{ base }}/new">{{ _("New message") }}</a></div>
 <nav class="row folders" aria-label="{{ _('Messages') }}">
   <a href="{{ base }}/"{% if folder == "inbox" %} aria-current="page"{% endif %}>{{ _("Inbox") }}</a>
+  {% for k in kinds %}<a class="folder-sealed folder-{{ k.kind }}" href="{{ base }}/?folder={{ k.kind }}"{% if folder == k.kind %} aria-current="page"{% endif %}>{{ _(k.label) }}{% if k.unread %} <span class="badge">{{ k.unread }}</span>{% endif %}</a>
+  {% endfor %}
   <a href="{{ base }}/?folder=sent"{% if folder == "sent" %} aria-current="page"{% endif %}>{{ _("Sent") }}</a>
   <a href="{{ base }}/?folder=archived"{% if folder == "archived" %} aria-current="page"{% endif %}>{{ _("Archived") }}</a>
   <a href="{{ base }}/?folder=blocked"{% if folder == "blocked" %} aria-current="page"{% endif %}>{{ _("Blocked") }}</a>
@@ -21,6 +23,22 @@
   {% else %}<li class="muted">{{ _("You take messages from everyone.") }}</li>{% endfor %}
 </ul>
 {% else %}
+{% if sealed or folder in kind_labels %}
+<ul class="inbox sealed{% if folder in kind_labels %} sealed-{{ folder }}{% endif %}"{% if folder not in kind_labels %} aria-label="{{ _('Official letters') }}"{% endif %}>
+  {% for r in sealed %}
+  <li class="{{ 'unread' if r.unread else '' }} sealed-{{ r.dispatch.kind }}">
+    <a href="{{ base }}/d/{{ r.dispatch.id }}">
+      <span class="seal seal-{{ r.dispatch.kind }}{% if r.dispatch.mark %} seal-{{ r.dispatch.mark }}{% endif %}" aria-hidden="true"></span>
+      <strong>{% if r.delivery is none %}{{ _("To") }}: {{ r.dispatch.audience }}{% else %}{{ r.dispatch.seal or _(kind_labels.get(r.dispatch.kind, r.dispatch.kind)) }}{% endif %}</strong>
+      {% if r.dispatch.subject %}<span> · {{ r.dispatch.subject }}</span>{% endif %}
+    </a>
+    {% set at = (r.delivery.arrives_at if r.delivery and r.delivery.arrives_at else r.dispatch.created_at) %}
+    <time class="muted" datetime="{{ at.isoformat() }}">{{ at|local("%d.%m.%Y %H:%M") }}</time>
+  </li>
+  {% else %}<li class="muted">{{ _("Nothing here yet.") }}</li>{% endfor %}
+</ul>
+{% endif %}
+{% if folder not in kind_labels %}
 <ul id="inbox" class="inbox" hx-get="{{ base }}/?folder={{ folder }}" hx-trigger="sse:inbox" hx-swap="outerHTML">
   {% for r in rows %}
   <li class="{{ 'unread' if r.unread else '' }}">
@@ -34,6 +52,7 @@
   </li>
   {% else %}<li class="muted">{{ _("Nothing sent yet.") if folder == "sent" else _("No conversations.") }}</li>{% endfor %}
 </ul>
+{% endif %}
 {% endif %}
 {% endblock %}
 </div>

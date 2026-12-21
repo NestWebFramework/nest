@@ -45,5 +45,14 @@
   "Keep": "Lasă",
   "Nothing reported.": "Nimic arătat.",
   "On its way: it reaches them at {at}.": "E pe drum: ajunge la ei pe {at}.",
-  "Reported messages: hide or keep": "Mesaje semnalate: ascunse sau păstrate"
+  "Reported messages: hide or keep": "Mesaje semnalate: ascunse sau păstrate",
+  "Official letters": "Scrisori oficiale",
+  "From the administration": "De la administrație",
+  "Nothing here yet.": "Nimic aici încă.",
+  "Read by {read} of {total}.": "Citită de {read} din {total}.",
+  "Answer": "Răspunde",
+  "Take it back": "Pune-o înapoi",
+  "A private letter": "Scrisoare personală",
+  "A dispatch needs a kind.": "O scrisoare oficială are nevoie de un fel.",
+  "Nobody to send it to.": "Nu are cui să fie trimisă."
 }

@@ -11,6 +11,15 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **Dispatches: one letter to many, one way (messages 0.8.0).** An application sends an office's letter to all of a
+  place, or the administration's word, with `send_dispatch` (written once, a copy for each recipient, each by its own
+  courier time). It shows in its kind's folder (`official`, `admin`, or the application's own, named in its locale) under
+  a seal drawn from its kind. The kind, seal, audience and sender are the server's, so a member's letter can never pass
+  for one. Blocks don't hold it back. A recipient answers whoever it names (`reply_to`, from the record). The sender
+  sees how many read it. `send_letter` sends a letter in a member's name as the page would (a game's scribe). `GET
+  <route>/unread` gives the unread count, dispatches included. Also: the inbox in three queries however many
+  conversations (was two per row), a recipient who blocked the writer left out instead of refusing the whole letter,
+  delivery without a request (`deliver_to`), one query for blocks, and a small "A private letter" mark on conversations.
 - **A site's backups at the keeper, by site, and deleted by hand (keeper 0.12.0, the keeper 0.10.0; nest-host's `drop`).**
   A site's settings say whether its backups are copied to the keeper each night (`copy_backups`: off for a site whose
   archives are too large, a machine making pictures) and how many copies it keeps (`copies_keep`; 0: the keeper's

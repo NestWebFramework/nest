@@ -5,6 +5,7 @@
 {% block content %}
 <p class="muted"><a href="{{ base }}/">{{ _("Messages") }}</a></p>
 <h1>{{ conversation.subject or _("Conversation") }}</h1>
+<p class="private-tag">{{ _("A private letter") }}</p>
 <p class="muted people">{% for uid in people %}{{ names.get(uid, "?") }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
 {% if request.query_params.get("reported") %}<p class="notice" role="status">{{ _("Shown to the moderators. Thank you.") }}</p>{% endif %}
 <div hx-ext="sse" sse-connect="/_nest/events?topic=messages.user.{{ me.id }}">
