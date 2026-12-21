@@ -16,7 +16,7 @@ This documentation is for **Nest %NEST_VERSION%**.
   courier time). It shows in its kind's folder (`official`, `admin`, or the application's own, named in its locale) under
   a seal drawn from its kind. The kind, seal, audience and sender are the server's, so a member's letter can never pass
   for one. Blocks don't hold it back. A recipient answers whoever it names (`reply_to`, from the record). The sender
-  sees how many read it. `send_letter` sends a letter in a member's name as the page would (a game's scribe). `GET
+  sees how many read it. `notify=False` tells no phone. `send_letter` sends a letter in a member's name as the page would (a game's scribe). `GET
   <route>/unread` gives the unread count, dispatches included. Also: the inbox in three queries however many
   conversations (was two per row), a recipient who blocked the writer left out instead of refusing the whole letter,
   delivery without a request (`deliver_to`), one query for blocks, and a small "A private letter" mark on conversations.

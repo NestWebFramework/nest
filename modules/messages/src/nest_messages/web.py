@@ -318,10 +318,11 @@ def send_letter(nest: Any, sender: int, recipients: list[int], subject: str, bod
 
 
 def send_dispatch(nest: Any, kind: str, sender: int, recipients: dict[int, float] | list[int], subject: str, body: str,
-                  **sealed: Any) -> Any:
+                  *, notify: bool = True, **sealed: Any) -> Any:
     """A dispatch from the application (an office's letter to all of a place, the administration's
     word): written once, each recipient's copy; the unread count told live to those it reached at
-    once; then "messages.delivered" with its kind and each one's arrival (a game's notices). Its
+    once; then "messages.delivered" with its kind and each one's arrival (a game's notices; ``notify``
+    false: the application tells no phone). Its
     seal, audience, scope, sender_name and reply_to (``sealed``) are the caller's, checked there."""
     db = nest.bindings.get("nest.db")
     d = service.dispatch(db, kind, sender, recipients, subject, clean(nest, body), **sealed)
@@ -330,7 +331,7 @@ def send_dispatch(nest: Any, kind: str, sender: int, recipients: dict[int, float
     arrivals = {int(uid): service._arrival(now, float(v or 0)) for uid, v in delays.items()}
     nest.gather("messages.delivered", {
         "dispatch": d.id, "kind": d.kind, "sender": d.sender_id, "sender_name": d.sender_name, "seal": d.seal,
-        "subject": d.subject, "recipients": list(arrivals), "arrivals": arrivals})
+        "subject": d.subject, "recipients": list(arrivals), "arrivals": arrivals, "notify": bool(notify)})
     realtime = _module(nest).get("realtime")
     if realtime is not None:
         for uid, at in arrivals.items():
