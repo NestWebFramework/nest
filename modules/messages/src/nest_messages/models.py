@@ -118,3 +118,18 @@ class Delivery(Base):
     arrives_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     read_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class DispatchReport(Base):
+    """A dispatch a recipient showed to the moderators (an office's letter that breaks the rules)."""
+
+    __tablename__ = "messages_dispatch_report"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    dispatch_id: Mapped[int] = mapped_column(
+        ForeignKey("messages_dispatch.id", ondelete="CASCADE"), index=True
+    )
+    reporter_id: Mapped[int] = mapped_column(Integer)
+    reason: Mapped[str] = mapped_column(String(300), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    resolved: Mapped[bool] = mapped_column(Boolean, default=False, index=True)

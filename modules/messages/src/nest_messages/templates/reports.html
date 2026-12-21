@@ -23,4 +23,22 @@
   {% else %}<tr><td colspan="3" class="muted">{{ _("Nothing reported.") }}</td></tr>{% endfor %}
   </tbody>
 </table></div>
+{% if sealed %}
+<h2>{{ _("Official letters") }}</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>{{ _("Message") }}</th><th>{{ _("Reports") }}</th><th></th></tr></thead>
+  <tbody>
+  {% for r in sealed %}{% set d = r.dispatch %}
+  <tr>
+    <td><strong>{{ d.seal or "?" }}</strong>{% if d.sender_name %} · {{ d.sender_name }}{% endif %} <span class="muted">→ {{ d.audience }} · {{ d.created_at|local("%d.%m.%Y %H:%M") }}</span>{% if d.hidden %} <span class="muted">({{ _("hidden") }})</span>{% endif %}
+      <div><strong>{{ d.subject }}</strong></div><div>{{ d.body }}</div>{% for why in r.reasons %}<div class="muted small">“{{ why }}”</div>{% endfor %}</td>
+    <td>{{ r.count }}</td>
+    <td><form class="row" method="post" action="{{ action }}/d/{{ d.id }}">{{ csrf_field }}
+      <button name="do" value="hide">{{ _("Hide") }}</button>
+      <button class="secondary" name="do" value="keep">{{ _("Keep") }}</button></form></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
 {% endblock %}

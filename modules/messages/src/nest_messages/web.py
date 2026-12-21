@@ -105,6 +105,16 @@ def _answering(db: Any, dispatch_id: int, user_id: int) -> Any:
     return row.dispatch
 
 
+def _audiences(request: Request, user_id: int) -> list[dict[str, str]]:
+    """What the application lets this member write to as a dispatch ("messages.audiences": a game's
+    officer, to all of their place): [{key, label}]; none, only letters to people."""
+    nest = request.app.state.nest
+    if not nest.answered("messages.audiences"):
+        return []
+    found = nest.lookup("messages.audiences", user_id) or []
+    return [{"key": str(a.get("key", "")), "label": str(a.get("label", ""))} for a in found if a.get("key")][:20]
+
+
 @router.get("/new")
 def new(request: Request, to: str = "", answer: int = 0, user: CurrentUser = Depends(require_user),
         db: Database = bound(Database)):
@@ -113,6 +123,7 @@ def new(request: Request, to: str = "", answer: int = 0, user: CurrentUser = Dep
     return render(
         request, "messages/new.html", values={"to": to, "subject": subject}, error=None, base=_state(request)["base"],
         search=request.app.state.nest.answered("people.search"), answering=answering,
+        audiences=[] if answering is not None else _audiences(request, user.id),
     )
 
 
@@ -164,13 +175,14 @@ async def create(
     state = _state(request)
     t = translator(request)
     form = await request.form()
-    values = {k: str(form.get(k, "")) for k in ("to", "subject", "body")}
+    values = {k: str(form.get(k, "")) for k in ("to", "subject", "body", "as")}
     values["body"] = _body(request, values["body"])
     try:
         answer = int(str(form.get("answer", "") or 0))
     except ValueError:
         answer = 0
     answering = await run_in_threadpool(_answering, db, answer, user.id) if answer else None
+    audiences = [] if answering is not None else await run_in_threadpool(_audiences, request, user.id)
 
     def again(error: str) -> Response:
         return render(
@@ -181,12 +193,31 @@ async def create(
             base=state["base"],
             search=request.app.state.nest.answered("people.search"),
             answering=answering,
+            audiences=audiences,
             status_code=400,
         )
 
     barred = _barred(request, user.id)
     if barred:  # the application says this member may not write (a game: one who cannot read)
         return again(barred)
+    if values["as"]:  # a dispatch, as the application allows this member now (asked again: never the form's word)
+        if values["as"] not in {a["key"] for a in audiences}:
+            return again(t("You may not write to them as that."))
+        if not values["subject"].strip() or not values["body"].strip():
+            return again(t("A letter to many needs a subject and its words."))
+        got = await run_in_threadpool(request.app.state.nest.lookup, "messages.audience_send",
+                                      {"user": user.id, "key": values["as"], "body": values["body"]})
+        if not isinstance(got, dict) or got.get("refused") or not got.get("recipients"):
+            return again(str((got or {}).get("refused") or t("Nobody to send it to.")) if isinstance(got, dict) else t("Nobody to send it to."))
+        try:
+            d = await run_in_threadpool(
+                send_dispatch, request.app.state.nest, str(got.get("kind") or "official"), user.id,
+                {int(k): float(v or 0) for k, v in dict(got["recipients"]).items()}, values["subject"], values["body"],
+                seal=str(got.get("seal") or ""), mark=str(got.get("mark") or ""), audience=str(got.get("audience") or ""),
+                scope=str(got.get("scope") or ""), sender_name=str(got.get("sender_name") or ""), reply_to=user.id)
+        except MessageError as e:
+            return again(t(e.message, **e.params))
+        return RedirectResponse(f"{state['base']}/d/{d.id}", status_code=303)
     if answer and answering is None:
         raise HTTPException(404)
     found = []
@@ -356,6 +387,16 @@ def dispatch_page(request: Request, dispatch_id: int, user: CurrentUser = Depend
     )
 
 
+@router.post("/d/{dispatch_id:int}/report")
+async def dispatch_report(request: Request, dispatch_id: int, user: CurrentUser = Depends(require_user),
+                          db: Database = bound(Database)):
+    form = await request.form()
+    ok = await run_in_threadpool(service.report_dispatch, db, dispatch_id, user.id, str(form.get("reason", "")))
+    if not ok:
+        raise HTTPException(404)
+    return RedirectResponse(f"{_state(request)['base']}/d/{dispatch_id}?reported=1", status_code=303)
+
+
 @router.post("/d/{dispatch_id:int}/archive")
 async def dispatch_archive(request: Request, dispatch_id: int, user: CurrentUser = Depends(require_user),
                            db: Database = bound(Database)):
@@ -463,9 +504,17 @@ def reports(request: Request, judged: int = 0, db: Database = bound(Database)):
         request,
         "messages/reports.html",
         rows=service.reports(db, resolved=bool(judged)),
+        sealed=service.dispatch_reports(db, resolved=bool(judged)),
         judged=bool(judged),
         action=str(request.url.path).rstrip("/"),
     )
+
+
+@admin.post("/d/{dispatch_id:int}")
+async def judge_dispatch(request: Request, dispatch_id: int, db: Database = bound(Database)):
+    form = await request.form()
+    service.judge_dispatch(db, dispatch_id, hide=str(form.get("do")) == "hide")
+    return RedirectResponse(str(request.url.path).rsplit("/", 2)[0] + "/", status_code=303)
 
 
 @admin.post("/{message_id:int}")

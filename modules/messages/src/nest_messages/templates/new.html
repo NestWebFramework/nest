@@ -14,8 +14,14 @@
   <input type="hidden" name="answer" value="{{ answering.id }}">
   <p class="answering">{{ _("To") }}: <strong>{{ answering.sender_name or answering.seal }}</strong>{% if answering.sender_name and answering.seal %} <span class="muted">({{ answering.seal }})</span>{% endif %}</p>
   {% else %}
+  {% if audiences %}
+  <div class="field"><label for="as">{{ _("Write") }}</label>
+    <select id="as" name="as"><option value="">{{ _("a letter to someone") }}</option>
+      {% for a in audiences %}<option value="{{ a.key }}"{% if values.get('as') == a.key %} selected{% endif %}>{{ a.label }}</option>{% endfor %}</select>
+    <small class="hint">{{ _("As an office you hold: to all of them at once, under its seal; the To field is then left aside.") }}</small></div>
+  {% endif %}
   <div class="field"><label for="to">{{ _("To") }}</label>
-    <input id="to" name="to" required autocomplete="off" value="{{ values.get('to', '') }}"{% if search %} data-people="{{ base }}/people" data-none="{{ _('Nobody by that name.') }}" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="to-choices"{% endif %}>
+    <input id="to" name="to"{% if not audiences %} required{% endif %} autocomplete="off" value="{{ values.get('to', '') }}"{% if search %} data-people="{{ base }}/people" data-none="{{ _('Nobody by that name.') }}" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="to-choices"{% endif %}>
     {% if search %}<ul id="to-choices" class="people-choices" role="listbox" hidden></ul>{% endif %}
     <small class="hint">{{ _("Type the first letters of a name and choose; several, separated by commas.") if search else _("Email addresses or names, separated by commas.") }}</small></div>
   {% endif %}

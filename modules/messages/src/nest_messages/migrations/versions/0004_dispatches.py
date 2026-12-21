@@ -1,4 +1,4 @@
-"""dispatches: one letter to many, one way (an office's, the administration's), each recipient's copy
+"""dispatches: one letter to many, one way (an office's, the administration's), each recipient's copy, and their reports
 
 Revision ID: messages_0004
 Revises: messages_0003
@@ -53,8 +53,24 @@ def upgrade() -> None:
     )
     with op.batch_alter_table("messages_delivery") as b:
         b.create_index(b.f("ix_messages_delivery_user_id"), ["user_id"], unique=False)
+    op.create_table(
+        "messages_dispatch_report",
+        sa.Column("id", sa.Integer(), nullable=False),
+        sa.Column("dispatch_id", sa.Integer(), nullable=False),
+        sa.Column("reporter_id", sa.Integer(), nullable=False),
+        sa.Column("reason", sa.String(length=300), nullable=False),
+        sa.Column("created_at", sa.DateTime(), nullable=False),
+        sa.Column("resolved", sa.Boolean(), nullable=False),
+        sa.ForeignKeyConstraint(["dispatch_id"], ["messages_dispatch.id"],
+                                name=op.f("fk_messages_dispatch_report_dispatch_id_messages_dispatch"), ondelete="CASCADE"),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_messages_dispatch_report")),
+    )
+    with op.batch_alter_table("messages_dispatch_report") as b:
+        b.create_index(b.f("ix_messages_dispatch_report_dispatch_id"), ["dispatch_id"], unique=False)
+        b.create_index(b.f("ix_messages_dispatch_report_resolved"), ["resolved"], unique=False)
 
 
 def downgrade() -> None:
+    op.drop_table("messages_dispatch_report")
     op.drop_table("messages_delivery")
     op.drop_table("messages_dispatch")

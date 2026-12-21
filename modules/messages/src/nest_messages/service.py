@@ -8,7 +8,7 @@ from typing import Any
 
 from sqlalchemy import func, or_, select, update
 
-from nest_messages.models import Block, Conversation, Delivery, Dispatch, Message, Participant, Report, utcnow
+from nest_messages.models import Block, Conversation, Delivery, Dispatch, DispatchReport, Message, Participant, Report, utcnow
 
 MAX_BODY = 10000
 
@@ -332,7 +332,9 @@ def judge(db: Any, message_id: int, *, hide: bool) -> None:
 
 def waiting(db: Any) -> int:
     with db.session() as s:
-        return int(s.scalar(select(func.count(func.distinct(Report.message_id))).where(Report.resolved.is_(False))) or 0)
+        talk = s.scalar(select(func.count(func.distinct(Report.message_id))).where(Report.resolved.is_(False))) or 0
+        sealed = s.scalar(select(func.count(func.distinct(DispatchReport.dispatch_id))).where(DispatchReport.resolved.is_(False))) or 0
+        return int(talk) + int(sealed)
 
 
 # -- dispatches: one letter to many, one way -----------------------------------------------
@@ -469,3 +471,49 @@ def dispatch_reads(db: Any, dispatch_id: int) -> tuple[int, int]:
             Delivery.dispatch_id == dispatch_id, Delivery.read_at.is_not(None))) or 0
         total = s.scalar(select(func.count()).select_from(Delivery).where(Delivery.dispatch_id == dispatch_id)) or 0
         return int(read), int(total)
+
+
+def sent_dispatches_since(db: Any, sender_id: int, kind: str, days: float) -> int:
+    """How many dispatches of a kind one sent these last days (an office's letters a week)."""
+    with db.session() as s:
+        return int(s.scalar(select(func.count()).select_from(Dispatch).where(
+            Dispatch.sender_id == sender_id, Dispatch.kind == kind,
+            Dispatch.created_at > utcnow() - timedelta(days=days))) or 0)
+
+
+def report_dispatch(db: Any, dispatch_id: int, reporter_id: int, reason: str = "") -> bool:
+    """A recipient shows a dispatch to the moderators (once each); the administration's are not
+    reported (its own)."""
+    with db.session() as s, s.begin():
+        d = s.get(Dispatch, dispatch_id)
+        v = s.get(Delivery, (dispatch_id, reporter_id))
+        if d is None or v is None or d.kind == "admin" or d.sender_id == reporter_id:
+            return False
+        if s.scalar(select(DispatchReport).where(DispatchReport.dispatch_id == dispatch_id,
+                                                 DispatchReport.reporter_id == reporter_id)):
+            return True
+        s.add(DispatchReport(dispatch_id=dispatch_id, reporter_id=reporter_id, reason=(reason or "").strip()[:300],
+                             created_at=utcnow(), resolved=False))
+        return True
+
+
+def dispatch_reports(db: Any, *, resolved: bool = False) -> list[dict[str, Any]]:
+    with db.session() as s:
+        rows = list(s.execute(select(DispatchReport, Dispatch).join(Dispatch, Dispatch.id == DispatchReport.dispatch_id)
+                              .where(DispatchReport.resolved.is_(resolved)).order_by(DispatchReport.created_at.desc())).all())
+    out: dict[int, dict[str, Any]] = {}
+    for r, d in rows:
+        row = out.setdefault(d.id, {"dispatch": d, "count": 0, "reasons": []})
+        row["count"] += 1
+        if r.reason:
+            row["reasons"].append(r.reason)
+    return list(out.values())
+
+
+def judge_dispatch(db: Any, dispatch_id: int, *, hide: bool) -> None:
+    with db.session() as s, s.begin():
+        d = s.get(Dispatch, dispatch_id)
+        if d is None:
+            return
+        d.hidden = hide
+        s.execute(update(DispatchReport).where(DispatchReport.dispatch_id == dispatch_id).values(resolved=True))

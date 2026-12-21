@@ -18,6 +18,13 @@
   {% if d.subject %}<h1>{{ d.subject }}</h1>{% endif %}
   {% if d.hidden %}<div class="muted">{{ _("Hidden by a moderator.") }}</div>{% elif editor_on is defined %}<div class="rich-text">{{ d.body | rich_text }}</div>{% else %}<div>{{ d.body | message_text }}</div>{% endif %}
 </article>
+{% if request.query_params.get("reported") %}<p class="notice" role="status">{{ _("Shown to the moderators. Thank you.") }}</p>{% endif %}
+{% if mine and d.kind != "admin" and not d.hidden %}
+<details class="message-more"><summary aria-label="{{ _('Report') }}">⋯</summary>
+  <form method="post" action="{{ base }}/d/{{ d.id }}/report" class="row">{{ csrf_field }}
+    <input name="reason" maxlength="300" placeholder="{{ _('Why (optional)') }}" aria-label="{{ _('Why (optional)') }}">
+    <button class="secondary">{{ _("Report") }}</button></form></details>
+{% endif %}
 {% if reads %}<p class="muted">{{ _("Read by {read} of {total}.") | replace("{read}", reads[0]|string) | replace("{total}", reads[1]|string) }}</p>{% endif %}
 {% if mine %}
 <div class="row">

@@ -120,3 +120,56 @@ def test_one_who_blocked_the_writer_is_left_out_and_the_others_still_get_it(app)
             raise AssertionError("all refused: it is said")
         except messages.MessageError:
             pass
+
+
+def test_an_officer_writes_to_all_as_the_application_allows_now_and_never_otherwise(app):
+    with client(app, "ana@example.ro", name="Ana") as ana, client(app, "ion@example.ro") as ion, client(app, "eva@example.ro") as eva:
+        a, i, e = _ids(ana, ion, eva)
+        nest = app.state.nest
+        offices = {a: [{"key": "settlement:7", "label": "Ca jude: tuturor din Rășinari"}]}
+        asked = []
+        nest._lookups.setdefault("messages.audiences", []).append(("test", lambda uid: offices.get(uid, [])))
+
+        def send(q):
+            asked.append(q)
+            return {"kind": "official", "recipients": {i: 0, e: 0}, "seal": "Jude al satului · Rășinari",
+                    "audience": "toți locuitorii satului Rășinari", "sender_name": "Ana", "scope": "w1"}
+
+        nest._lookups.setdefault("messages.audience_send", []).append(("test", send))
+        form = ana.get("/mesaje/new").text
+        assert 'name="as"' in form and "settlement:7" in form
+        assert 'name="as"' not in ion.get("/mesaje/new").text  # no office: only letters to people
+        r = ana.post("/mesaje/new", data={"as": "settlement:7", "subject": "Clacă", "body": "Sâmbătă, la drum."},
+                     headers=csrf(ana), follow_redirects=False)
+        assert r.status_code == 303 and "/mesaje/d/" in r.headers["location"] and asked[-1]["key"] == "settlement:7"
+        d = int(r.headers["location"].rsplit("/", 1)[1])
+        page = eva.get(f"/mesaje/d/{d}").text
+        assert "Jude al satului · Rășinari" in page and "Sâmbătă, la drum." in page
+        # an office not given (another place's, one lost): refused, whatever the form says
+        assert ion.post("/mesaje/new", data={"as": "settlement:7", "subject": "x", "body": "y"}, headers=csrf(ion)).status_code == 400
+        assert ana.post("/mesaje/new", data={"as": "realm:muntenia", "subject": "x", "body": "y"}, headers=csrf(ana)).status_code == 400
+        offices[a] = []  # the office lost
+        assert ana.post("/mesaje/new", data={"as": "settlement:7", "subject": "x", "body": "y"}, headers=csrf(ana)).status_code == 400
+        # what the application refuses (too many this week) is said
+        offices[a] = [{"key": "settlement:7", "label": "x"}]
+        nest._lookups["messages.audience_send"].insert(0, ("test", lambda q: {"refused": "De trei ori pe săptămână."}))
+        no = ana.post("/mesaje/new", data={"as": "settlement:7", "subject": "x", "body": "y"}, headers=csrf(ana))
+        assert no.status_code == 400 and "De trei ori pe săptămână." in no.text
+
+
+def test_an_officers_letter_is_reported_and_hidden_by_a_moderator(app):
+    with (
+        client(app, "ana@example.ro", name="Ana") as ana,
+        client(app, "ion@example.ro") as ion,
+        client(app, "mod@example.ro", roles=("moderator",)) as mod,
+    ):
+        a, i = _ids(ana, ion)
+        d = send_dispatch(app.state.nest, "official", a, [i], "Dări", "Ceva urât.", seal="Judele", sender_name="Ana", reply_to=a)
+        admin = send_dispatch(app.state.nest, "admin", a, [i], "Știre", "x", seal="Administrația")
+        assert ion.post(f"/mesaje/d/{admin.id}/report", headers=csrf(ion)).status_code == 404  # the administration's: not reported
+        assert ana.post(f"/mesaje/d/{d.id}/report", headers=csrf(ana)).status_code == 404  # not one's own
+        assert ion.post(f"/mesaje/d/{d.id}/report", data={"reason": "jignitor"}, headers=csrf(ion), follow_redirects=False).status_code == 303
+        assert messages.waiting(ion.db) == 1
+        assert messages.dispatch_reports(ion.db)[0]["reasons"] == ["jignitor"]
+        messages.judge_dispatch(mod.db, d.id, hide=True)
+        assert "Ceva urât." not in ion.get(f"/mesaje/d/{d.id}").text and messages.waiting(ion.db) == 0
