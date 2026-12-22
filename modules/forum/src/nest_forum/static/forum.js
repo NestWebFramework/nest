@@ -1,8 +1,13 @@
 // A post one sent comes back with the reply itself (out of band), so it shows at once even when
-// the live stream is down; the same post arriving over the stream afterwards is not added twice.
+// the live stream is down; the stream brings the same post too, before it or after it. Whichever
+// comes second is not added.
 document.addEventListener("htmx:sseBeforeMessage", (e) => {
   const m = /id="(post-\d+)"/.exec((e.detail && e.detail.data) || "");
   if (m && document.getElementById(m[1])) e.preventDefault();
+});
+document.addEventListener("htmx:oobBeforeSwap", (e) => {
+  const post = e.detail?.target?.id === "posts" && e.detail.fragment?.querySelector?.('[id^="post-"]');
+  if (post && document.getElementById(post.id)) e.detail.shouldSwap = false;
 });
 
 // Quote: a post's words (those selected in it, else the whole of it, without the quotes it
