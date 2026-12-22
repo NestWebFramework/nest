@@ -609,6 +609,10 @@ def topic_page(request: Request, topic_id: int, slug: str = "", db: Database = b
         if first is not None:
             return RedirectResponse(f"{state['base']}/p/{first}", status_code=303)
         return RedirectResponse(f"{topic_url(state['base'], t)}?last=1", status_code=303)
+    if request.query_params.get("last") and "page" not in request.query_params:
+        newest = service.newest_post(db, t.id)  # an older post edited since the last reply: to it
+        if newest is not None and newest.edited_at is not None:
+            return RedirectResponse(f"{state['base']}/p/{newest.id}", status_code=303)
     per_page = state["posts_per_page"]
     rows, total = service.posts(db, t.id, page=1, per_page=1, include_hidden=moderating)
     pages = max(1, math.ceil(total / per_page))
@@ -622,7 +626,7 @@ def topic_page(request: Request, topic_id: int, slug: str = "", db: Database = b
     rows, _ = service.posts(db, t.id, page=page, per_page=per_page, include_hidden=moderating)
     service.count_view(db, t.id)
     if user is not None and rows:
-        reading.see(db, user.id, t.id, max(p.created_at for p in rows))
+        reading.see(db, user.id, t.id, max(p.edited_at or p.created_at for p in rows))
         notify.read_post(db, user.id, [p.id for p in rows])
     names = names_for(request, db, b, [p.author_id for p in rows])
     return render(
@@ -791,7 +795,8 @@ async def save_edit(
     try:
         await run_in_threadpool(_not_muted, request, db, user)
         await run_in_threadpool(moderation.keep_edit, db, p, user.id)  # its body as it was: its moderators see it
-        p = await run_in_threadpool(service.edit, db, post_id, _body(request, str(form.get("body", ""))))
+        p = await run_in_threadpool(service.edit, db, post_id, _body(request, str(form.get("body", ""))), user.id)
+        await run_in_threadpool(reading.see, db, user.id, p.topic_id, p.edited_at)  # one's own edit is read
     except ForumError as e:
         raise HTTPException(400, translator(request)(e.message, **e.params)) from None
     await run_in_threadpool(finding.index_posts, search_index(request), db, state["base"], [p.id])
@@ -1237,7 +1242,7 @@ def api_topic(request: Request, topic_id: int, db: Database = bound(Database)):
     page = min(_page(request), pages) if "page" in request.query_params else pages
     rows, _ = service.posts(db, t.id, page=page, per_page=per_page, include_hidden=moderating)
     if user is not None and rows:
-        reading.see(db, user.id, t.id, max(p.created_at for p in rows))
+        reading.see(db, user.id, t.id, max(p.edited_at or p.created_at for p in rows))
         notify.read_post(db, user.id, [p.id for p in rows])
     names = names_for(request, db, b, [p.author_id for p in rows])
     counts, mine = community.thanks_of(db, [p.id for p in rows], user.id if user else None)

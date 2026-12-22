@@ -258,7 +258,21 @@ def reply(db: Any, topic_id: int, author_id: int, body: str) -> Post:
         return p
 
 
-def edit(db: Any, post_id: int, body: str) -> Post:
+def activity() -> Any:
+    """When a post was last written: its edit, else its making."""
+    return func.coalesce(Post.edited_at, Post.created_at)
+
+
+def newest_post(db: Any, topic_id: int) -> Post | None:
+    """The post of a topic written or edited last (what "Latest" leads to)."""
+    with db.session() as s:
+        return s.scalar(select(Post).where(Post.topic_id == topic_id, Post.hidden.is_(False))
+                        .order_by(activity().desc(), Post.id.desc()).limit(1))
+
+
+def edit(db: Any, post_id: int, body: str, by: int | None = None) -> Post:
+    """A post's new words: its topic's latest activity, up to the outermost board (a reply is not the
+    only news: an announcement rewritten is one too). A hidden post's edit is told nowhere."""
     body = _check_body(body)
     with db.session() as s, s.begin():
         p = s.get(Post, post_id)
@@ -268,6 +282,8 @@ def edit(db: Any, post_id: int, body: str) -> Post:
         if t is not None and t.archived:
             raise ForumError("This topic is closed.")
         p.body, p.edited_at = body, utcnow()
+        if t is not None and not p.hidden:
+            t.last_post_at, t.last_author_id = p.edited_at, by or p.author_id
         return p
 
 

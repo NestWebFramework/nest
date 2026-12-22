@@ -202,3 +202,91 @@ def test_a_member_who_may_only_read_is_told_so(app):  # noqa: F811
             assert "forum-readonly" in reader.get(url).text, url
         app.members["post"] |= {reader.uid}
         assert "forum-readonly" not in reader.get(assembly["url"]).text
+
+
+def test_an_edited_post_is_the_latest_up_to_the_outermost_board(app):  # noqa: F811
+    """An announcement rewritten is news as a reply is: its topic comes first in its board, the
+    boards above name it as their latest, and it is new to those who had read it, until they
+    read it again. "Latest" leads to the post edited, not to the last reply."""
+    db = _db(app)
+    with TestClient(app):
+        top = forum.ensure_board(db, "Announcements")
+        sub = forum.ensure_board(db, "Alfa", slug="alfa", parent=top)
+        ana = signed_in(app, "ana@example.org", name="Ana")
+        ion = signed_in(app, "ion@example.org", name="Ion")
+        old, first = forum.start_topic(db, sub, ana.uid, "Opening hours", "from nine")
+        forum.reply(db, old.id, ion.uid, "thank you")
+        _age(db, old.id, 5)
+        newer, _ = forum.start_topic(db, top, ion.uid, "Another matter", "words")
+        for who in (ana, ion):
+            who.get(f"/forum/t/{old.id}/{old.slug}")
+            who.get(f"/forum/t/{newer.id}/{newer.slug}")
+            assert who.get("/forum/").status_code == 200
+        (row,) = forum.boards(db)
+        assert row.last.id == newer.id
+
+        r = ana.post(f"/forum/p/{first.id}/edit", data={"body": "from ten"}, headers=csrf(ana))
+        assert r.status_code == 200
+        (row,) = forum.boards(db)  # the index: the outermost board
+        assert row.last.id == old.id and row.last.last_author_id == ana.uid
+        assert "Opening hours" in ion.get("/forum/").text
+        assert forum.boards(db, parent_id=top.id)[0].last.id == old.id
+        assert forum.latest_topics(db, 1)[0][0].id == old.id
+
+        assert reading.new_topics(db, ana.uid) == []  # her own edit is read
+        assert reading.new_topics(db, ion.uid) == [old.id]
+        for link in ("unread", "last"):
+            r = ion.get(f"/forum/t/{old.id}/{old.slug}?{link}=1", follow_redirects=False)
+            assert r.status_code == 303 and r.headers["location"].endswith(f"/forum/p/{first.id}")
+        ion.get(f"/forum/t/{old.id}/{old.slug}")  # read again: no longer new
+        assert reading.new_topics(db, ion.uid) == []
+
+        reply = forum.reply(db, old.id, ion.uid, "noted")  # and a reply after it is the latest again
+        assert forum.newest_post(db, old.id).id == reply.id
+        assert ion.get(f"/forum/t/{old.id}/{old.slug}?last=1", follow_redirects=False).status_code == 200
+
+
+def test_a_hidden_post_edited_moves_nothing(app):  # noqa: F811
+    from nest_forum.models import Post  # noqa: PLC0415
+
+    db = _db(app)
+    with TestClient(app):
+        b = forum.ensure_board(db, "General")
+        ana = signed_in(app, "ana@example.org", name="Ana")
+        t, p = forum.start_topic(db, b, ana.uid, "Hello", "first")
+        with db.session() as s, s.begin():
+            s.get(Post, p.id).hidden = True
+        before = forum.topic(db, t.id).last_post_at
+        forum.edit(db, p.id, "other words")
+        assert forum.topic(db, t.id).last_post_at == before
+
+
+def test_the_edits_made_before_count_too(app):  # noqa: F811
+    """The migration of 0.11.0: a topic whose post was edited after its last reply."""
+    import importlib.util  # noqa: PLC0415
+    from pathlib import Path  # noqa: PLC0415
+
+    import nest_forum  # noqa: PLC0415
+    from alembic.migration import MigrationContext  # noqa: PLC0415
+    from alembic.operations import Operations  # noqa: PLC0415
+    from nest_forum.models import Post  # noqa: PLC0415
+
+    path = Path(nest_forum.__file__).parent / "migrations" / "versions" / "0009_forum_edits_latest.py"
+    spec = importlib.util.spec_from_file_location("forum_0009", path)
+    step = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(step)
+    db = _db(app)
+    with TestClient(app):
+        b = forum.ensure_board(db, "General")
+        ana = signed_in(app, "ana@example.org", name="Ana")
+        t, p = forum.start_topic(db, b, ana.uid, "Hello", "first")
+        other, _ = forum.start_topic(db, b, ana.uid, "Untouched", "words")
+        at = utcnow() + timedelta(minutes=3)
+        with db.session() as s, s.begin():
+            s.get(Post, p.id).edited_at = at  # as an earlier version left it
+        kept = forum.topic(db, other.id).last_post_at
+        with db.session() as s, s.begin():
+            with Operations.context(MigrationContext.configure(s.connection())):
+                step.upgrade()
+        assert forum.topic(db, t.id).last_post_at == at
+        assert forum.topic(db, other.id).last_post_at == kept

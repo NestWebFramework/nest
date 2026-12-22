@@ -14,6 +14,7 @@ from typing import Any
 from sqlalchemy import delete, select
 
 from nest_forum.models import Board, Mark, Post, Read, Topic, utcnow
+from nest_forum.service import activity
 
 WHOLE = 0  # the board id of the mark over the whole forum
 SCAN = 5000  # the most topics looked at for what is new (the newest first)
@@ -137,7 +138,7 @@ def mark_read(db: Any, user_id: int, board_ids: list[int] | None = None) -> None
 
 
 def first_unread(db: Any, user_id: int, t: Topic) -> int | None:
-    """The first post of a topic this member has not been shown (none: they have read it all)."""
+    """The first post of a topic this member has not been shown as it is now (none: they have read it all)."""
     with db.session() as s, s.begin():
         base = _base(s, user_id)
         r = s.get(Read, (user_id, t.id))
@@ -145,7 +146,7 @@ def first_unread(db: Any, user_id: int, t: Topic) -> int | None:
         seen = max(base, r.seen_at if r else base, m.at if m else base)
         return s.scalar(
             select(Post.id)
-            .where(Post.topic_id == t.id, Post.hidden.is_(False), Post.created_at > seen)
+            .where(Post.topic_id == t.id, Post.hidden.is_(False), activity() > seen)  # new, or edited since
             .order_by(Post.created_at, Post.id)
             .limit(1)
         )
