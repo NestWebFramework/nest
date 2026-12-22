@@ -6,6 +6,10 @@
 #   nest-images push  [APP...]     push what was built: its version (a release: never pushed
 #                                  twice, raise the version), its commits, edge, latest
 #   nest-images list               the applications, their versions and image names
+#   nest-images clean [APP...]     this machine's disk (nothing in the registry): the newest 3
+#                                  images of each application stay, the older ones are removed,
+#                                  the build cache trimmed to 8GB. KEEP=5, CACHE=12GB change
+#                                  those; DRY=1 only shows what would go
 #
 # After a push, with NEST_KEEPER_URL and NEST_KEEPER_TOKEN (a keeper API token with the release
 # scope) in the environment, the release is announced to the keeper: the sites of that application
@@ -177,12 +181,43 @@ push() {
   announce "$(name_of "$app")" "$version"
 }
 
-[[ $# -ge 1 ]] || { sed -n '2,17p' "$0"; exit 1; }
+clean() {  # clean APP...: their old images and the build cache, off this machine only
+  local keep=${KEEP:-3} cache=${CACHE:-8GB} old
+  # newest first; a tag belongs to the longest application name it starts with (voievodate-site
+  # is not voievodate); an image counts once however many tags it has
+  old=$(docker images --format '{{.CreatedAt}}|{{.ID}}|{{.Repository}}|{{.Tag}}' | sort -r | awk -F'|' \
+    -v keep="$keep" -v all="${ALL[*]}" -v want="$*" -v ns="$NAMESPACE" -v sites="$SITES_REPO" '
+    BEGIN { n = split(all, a, " "); m = split(want, w, " "); for (i = 1; i <= m; i++) asked[w[i]] = 1 }
+    { app = ""
+      for (i = 1; i <= n; i++) {
+        if ($3 == sites) { if (index($4, a[i] "-") == 1 && length(a[i]) > length(app)) app = a[i] }
+        else if ((a[i] == "docsite" || a[i] == "keeper") && $3 == ns "/nest-" a[i]) app = a[i]
+      }
+      if (!(app in asked) || $4 == "<none>") next
+      if (!((app, $2) in rank)) rank[app, $2] = ++count[app]
+      if (rank[app, $2] > keep) print $3 ":" $4 }')
+  if [[ -n ${DRY:-} ]]; then
+    [[ -z $old ]] && say "no old images" || printf '%s\n' "$old"
+    say "DRY: nothing removed"; return 0
+  fi
+  if [[ -n $old ]]; then
+    xargs docker rmi <<<"$old" >/dev/null || say "some images are in use: they stay"
+    say "removed $(wc -l <<<"$old") old tags"
+  else
+    say "no old images"
+  fi
+  docker image prune -f | tail -1
+  docker builder prune -af --reserved-space "$cache" | tail -1
+  docker system df
+}
+
+[[ $# -ge 1 ]] || { sed -n '2,21p' "$0"; exit 1; }
 cmd=$1; shift
 apps=("$@"); [[ ${#apps[@]} -gt 0 ]] || apps=("${ALL[@]}")
 case $cmd in
   build) for a in "${apps[@]}"; do build "$a"; done ;;
   push)  for a in "${apps[@]}"; do push "$a"; done ;;
   list)  for a in "${ALL[@]}"; do printf "%-14s %-8s %s:%slatest\n" "$a" "$(version_of "$a")" "$(repo_of "$a")" "$(prefix_of "$a")"; done ;;
-  *) die "build, push or list" ;;
+  clean) clean "${apps[@]}" ;;
+  *) die "build, push, list or clean" ;;
 esac
