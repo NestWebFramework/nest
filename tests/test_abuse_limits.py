@@ -531,6 +531,44 @@ def test_the_posts_of_those_who_moderate_are_marked_where_the_site_says_so(plain
         assert (mark in live[-1]) is (scope is None)  # a reply arriving live too
 
 
+def test_the_mark_never_tells_who_plays_a_character(plain):
+    """One who moderates chooses a name of the account's own before posting on a public board; an
+    account no longer active has no mark."""
+    from nest_forum import service  # noqa: PLC0415
+
+    db, nest = plain.db, plain.app.state.nest
+    mark = '<small class="forum-staff">moderator</small>'
+    ana = member(plain, "Ana")
+    # one with no name, one named as its character when it was made
+    mods = [member(plain, who, roles=("moderator",)) for who in ("Paznic", "Straja")]
+    sessions.rename(db, mods[0].uid, "")
+    sessions.rename(db, mods[1].uid, "Toma Șelaru")
+    known(plain, {mods[0].uid: "Ilinca Munteanu", mods[1].uid: "Toma Șelaru", ana.uid: "Ana"})
+    b = service.ensure_board(db, "Taverna")
+    inner = service.ensure_board(db, "Sfat", scope="game/place:1")
+    t, _p = service.start_topic(db, b, ana.uid, "Pod nou", "Se cere un pod.")
+    s, _p = service.start_topic(db, inner, ana.uid, "Pod nou", "Se cere un pod.")
+    reply = lambda who, t=t, **data: who.post(  # noqa: E731
+        f"/forum/t/{t.id}/reply", headers=head(who), data={"body": "Se va face.", **data}, follow_redirects=False)
+    assert reply(mods[0]).status_code == reply(mods[1]).status_code == 303  # no mark here: as before
+    nest.settings.set("forum.staff_mark", True)
+    page = ana.get(f"/forum/t/{t.id}/x").text
+    assert "Ilinca Munteanu" in page and mark not in page  # what was written before tells nothing either
+    assert reply(ana).status_code == 303
+    for mod, character, own in ((mods[0], "Ilinca Munteanu", "Paznic"), (mods[1], "Toma Șelaru", "Straja")):
+        assert 'name="forum_name"' in mod.get(f"/forum/t/{t.id}/x").text
+        assert reply(mod).status_code == 400
+        assert reply(mod, forum_name=character.upper()).status_code == 400
+        assert mod.post(f"/forum/api/t/{t.id}/reply", headers=head(mod), json={"body": "Da."}).status_code == 400
+        assert reply(mod, s).status_code == 303  # among the characters: as its character, no mark
+        assert reply(mod, forum_name=own).status_code == 303 and name_of(mod) == own
+        assert reply(mod).status_code == 303
+    assert ana.get(f"/forum/t/{t.id}/x").text.count(mark) == 6  # their posts, those of before too
+    assert mark not in mods[0].get(f"/forum/t/{s.id}/x").text
+    sessions.update_account(db, mods[0].uid, roles=["moderator"], active=False, by=ana.uid)
+    assert ana.get(f"/forum/t/{t.id}/x").text.count(mark) == 3
+
+
 # --- push ----------------------------------------------------------------------------------
 
 

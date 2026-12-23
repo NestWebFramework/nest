@@ -84,7 +84,7 @@ def setup(host: ModuleHost) -> None:
         )
 
         reading.forget_member(host.bound("nest.db"), int(user_id))
-        community.forget_member(host.bound("nest.db"), int(user_id))
+        community.forget_member(host.bound("nest.db"), int(user_id), host.bound_if("nest.storage"))
         return True
 
     host.answer("account.forget", forget)
@@ -100,6 +100,7 @@ def setup(host: ModuleHost) -> None:
         mute_hours=host.live("mute_hours", str),
         pictures=host.live("pictures", bool),
         avatars=host.live("avatars", bool),
+        avatar_tries=host.live("avatar_tries", int),
         picture_types=host.live("picture_types", str),
         picture_mb=host.live("picture_mb", int),
         picture_px=host.live("picture_px", int),

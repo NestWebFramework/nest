@@ -12,6 +12,7 @@ from fastapi.responses import RedirectResponse, Response
 from markupsafe import Markup
 from nest_auth import (
     CurrentUser,
+    active_user,
     current_user,
     find_person,
     find_user,
@@ -124,25 +125,49 @@ def _label(u: Any) -> str:
     return "" if name == "?" else name
 
 
+def _person(nest: Any, db: Any, user_id: int) -> str:
+    """The name the application knows an account by (a game: its character's), if it names its people."""
+    return _label(known_as(nest, db, [user_id]).get(user_id)) if nest.answered("people.label") else ""
+
+
+def _marked(request: Request, user: Any) -> bool:
+    """Whether this account's posts on public boards bear the mark of those who moderate."""
+    return bool(_state(request).get("staff_mark")) and user.can("forum.moderate")
+
+
+def own_name(nest: Any, db: Any, user: Any) -> bool:
+    """Whether an account has a name of its own: one, and not what the application knows its
+    person by (a game's account is first named as its character)."""
+    name = tidy_name(user.name)
+    return bool(name) and name.casefold() != tidy_name(_person(nest, db, user.id)).casefold()
+
+
 def needs_name(request: Request, b: Any, user: Any) -> bool:
     """Whether this member must choose the name they post under first: a public board of the
     accounts' own names, and an account with no name nor one the application knows it by (a
-    game's player posts under its character's)."""
-    if not (user is not None and (b is None or b.scope is None) and _state(request).get("public_names") == "account"
-            and not (user.name or "").strip()):
+    game's player posts under its character's). One whose posts bear the staff mark: a name of
+    the account's own, for the mark beside a character's would tell who plays it."""
+    if user is None or (b is not None and b.scope is not None) or _state(request).get("public_names") != "account":
         return False
     nest = request.app.state.nest
     db = nest.bindings.get("nest.db")
+    if _marked(request, user):
+        return not own_name(nest, db, user)
+    if (user.name or "").strip():
+        return False
     return not _label(known_as(nest, db, [user.id]).get(user.id))
 
 
-def take_name(db: Any, user: Any, given: str, *, reserved: str = "", nest: Any = None) -> str:
+def take_name(db: Any, user: Any, given: str, *, reserved: str = "", nest: Any = None, marked: bool = False) -> str:
     """The name a member chose to post under, kept as their account's (ForumError: not one);
     ``reserved``: the words kept for those with a role (the accounts' setting); ``nest``: with
-    it, nor a name the application knows another by."""
+    it, nor a name the application knows another by; ``marked`` (the staff mark stands beside
+    it): nor the one it knows this member by."""
     name = tidy_name(given)
     if not name:
         raise ForumError("Choose the name you post under first.")
+    if marked and nest is not None and not own_name(nest, db, replace(user, name=name)):
+        raise ForumError("Beside your name stands the moderators' mark: choose another name than your character's.")
     why = name_problem(db, name, user=user, reserved=reserved, nest=nest)
     if why == "length":
         raise ForumError("A name has {a} to {b} characters.", a=NAME_MIN, b=NAME_MAX)
@@ -270,10 +295,20 @@ def profiles_shown(request: Request, b: Any) -> bool:
 def staff_of(request: Request, b: Any, names: dict[int, Any]) -> set[int]:
     """Those among these authors (as names_for gives them) who may moderate the forum, marked
     beside their posts where the site says so (staff_mark): on public boards only, for a scoped
-    one shows characters and never says who plays them."""
+    one shows characters and never says who plays them; so too only beside the account's own name,
+    never a character's. An account no longer active has no mark."""
     if not _state(request).get("staff_mark") or (b is not None and b.scope is not None):
         return set()
-    return {uid for uid, u in names.items() if u.roles and with_permissions(request.app, u).can("forum.moderate")}
+    nest = request.app.state.nest
+    db = nest.bindings.get("nest.db")
+    out = set()
+    for uid, shown in names.items():  # (few hold a role: the others are asked nothing more)
+        if not shown.roles or not with_permissions(request.app, shown).can("forum.moderate"):
+            continue
+        its = active_user(db, uid)  # none: no longer active, so it moderates nothing
+        if its is not None and shown.name.strip() == its.name.strip() and own_name(nest, db, its):
+            out.add(uid)
+    return out
 
 
 def _moderates(request: Request, db: Any, b: Any) -> bool:
@@ -585,7 +620,7 @@ async def create_topic(
             raise ForumError("A poll has from 2 to {n} choices.", n=community.OPTIONS_MOST)
         if need_name:
             await run_in_threadpool(lambda: take_name(db, user, values["forum_name"], reserved=_reserved(request),
-                                                      nest=request.app.state.nest))
+                                                      nest=request.app.state.nest, marked=_marked(request, user)))
             need_name = False
         t, p = await run_in_threadpool(
             service.start_topic, db, b, user.id, values["title"], values["body"]
@@ -737,7 +772,7 @@ async def reply(
         pictures = await _pictures(request, form, allowed=pictures_on(request))
         if need_name:
             await run_in_threadpool(lambda: take_name(db, user, str(form.get("forum_name", "")), reserved=_reserved(request),
-                                                      nest=request.app.state.nest))
+                                                      nest=request.app.state.nest, marked=_marked(request, user)))
             need_name = False
         p = await run_in_threadpool(service.reply, db, topic_id, user.id, body)
         if pictures:
@@ -1095,8 +1130,10 @@ async def settings_save(request: Request, user: CurrentUser = Depends(require_us
     await run_in_threadpool(lambda: community.save_profile(db, user.id, signature=str(form.get("signature", ""))))
     try:
         if form.get("avatar_off") == "1":
-            await run_in_threadpool(lambda: community.save_profile(db, user.id, avatar=""))
+            await run_in_threadpool(lambda: community.save_profile(db, user.id, avatar="", storage=storage_of(request)))
         else:
+            if avatars_on(request) and any(getattr(f, "size", 0) for f in form.getlist("avatar")):
+                await run_in_threadpool(community.may_try_avatar, db, user.id, int(_state(request).get("avatar_tries") or 0))
             pics = await _pictures(request, form, "avatar", allowed=avatars_on(request))
             if pics:
                 await run_in_threadpool(community.set_avatar, db, storage_of(request), user.id, pics[0], limits_of(request))

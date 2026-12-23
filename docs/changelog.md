@@ -29,7 +29,12 @@ This documentation is for **Nest %NEST_VERSION%**.
   a name the application knows someone else by (`people.find`: a game's character) is taken too. A new account of the
   keys module whose name is refused so has none of its own. `name_problem`, `tidy_name`, `name_for_new` exported.
 - **A mark for those who moderate (forum 0.11.1).** `staff_mark` (off): "moderator" under the name, beside the posts of
-  accounts that may moderate the forum, on public boards only.
+  active accounts that may moderate the forum, on public boards only and only beside the account's own name, never a
+  name the application gives (a game's character: the mark would tell who plays it). With it on and `public_names`
+  account, such an account chooses a name of its own, other than its character's, before it posts there.
+- **A profile's old picture goes (forum 0.11.1).** The file of a forum profile's picture is deleted when another takes its
+  place, when it is taken off and when the account is deleted, unless another profile has the same; before, each stayed
+  on the disk. `avatar_tries` (10; 0: no limit): how many a member may send in an hour, counted before one is read.
 - **Comments (comments 0.2.1).** `members_per_hour` (0: none): how many a member may send, counted by account. It and the
   guests' `per_hour` are counted in the same step as the comment is kept: several sent at once no longer pass them. An
   application may keep a member from writing by answering `comments.may_write` (a mute given elsewhere).

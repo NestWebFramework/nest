@@ -29,6 +29,9 @@ class Shelf:
     def put(self, key, data, content_type=""):
         self.kept[key] = (data, content_type)
 
+    def delete(self, key):
+        self.kept.pop(key, None)
+
 
 def _picture(fmt="JPEG", exif=True, size=(2400, 1200)):
     from PIL import Image
@@ -149,6 +152,37 @@ def test_pictures_are_made_anew_without_what_they_carried(app, monkeypatch):  # 
         ana.post("/forum/settings", data={"part": "profile", "signature": ""},
                  files=[("avatar", ("me.jpg", _picture(), "image/jpeg"))], headers=csrf(ana))
         assert community.profile(db, ana.uid).avatar.startswith("forum/avatars/")
+
+
+def test_a_profile_keeps_one_picture_and_takes_so_many_an_hour(app, monkeypatch):  # noqa: F811
+    """The picture before goes with its file (unless another profile has the same), as it is changed,
+    taken off or its account deleted; the tries of an hour are counted before a picture is read."""
+    db = _db(app)
+    shelf = Shelf()
+    monkeypatch.setattr(web, "storage_of", lambda request: shelf)
+    monkeypatch.setattr(app.state.nest.bindings, "by_interface", {**app.state.nest.bindings.by_interface,
+                                                                  "nest.storage": [type("One", (), {"impl": shelf})]})
+    with TestClient(app):
+        app.state.nest.settings.set("forum.avatar_tries", 4)
+        ana, ion = signed_in(app, "ana@example.org", name="Ana"), signed_in(app, "ion@example.org", name="Ion")
+
+        def send(who, side=None, data=None):
+            files = [("avatar", ("me.png", data or _picture("PNG", exif=False, size=(side, side)), "image/png"))] if side or data else None
+            r = who.post("/forum/settings", data={"part": "profile", "signature": "", **({} if files else {"avatar_off": "1"})},
+                         files=files, headers=csrf(who), follow_redirects=False)
+            assert r.status_code == 303
+            return "error=" not in r.headers["location"]
+
+        assert send(ana, 40) and send(ion, 40) and len(shelf.kept) == 1  # the same picture: one file
+        shared = community.profile(db, ion.uid).avatar
+        assert send(ana, 50) and set(shelf.kept) == {shared, community.profile(db, ana.uid).avatar}
+        assert send(ana, 60) and len(shelf.kept) == 2  # the one of 50 is gone, his is not
+        assert send(ion) and set(shelf.kept) == {community.profile(db, ana.uid).avatar}  # taken off
+        assert not send(ana, data=b"not a picture")  # refused, and counted: the fourth
+        monkeypatch.setattr(community, "encode", lambda *a, **k: pytest.fail("read"))
+        assert not send(ana, 70) and len(shelf.kept) == 1  # not even read
+        app.state.nest.gather("account.forget", ana.uid)
+        assert shelf.kept == {} and community.profile(db, ana.uid).avatar == ""
 
 
 def test_nothing_a_member_writes_runs_as_markup(app):  # noqa: F811

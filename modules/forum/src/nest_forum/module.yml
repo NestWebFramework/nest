@@ -55,6 +55,7 @@ settings:
   posts_per_minute: {type: int, default: 5, description: Posts a member may send per minute.}
   pictures: {type: bool, default: false, description: "Whether members may put pictures with their posts (each kept on the server's disk)."}
   avatars: {type: bool, default: true, description: "Whether members may give their profile a picture (small: 256 pixels, a few kilobytes)."}
+  avatar_tries: {type: int, default: 10, description: "How many pictures a member may send for their profile in an hour, taken or refused (0: no limit): reading a picture costs."}
   picture_types: {type: str, default: "jpeg,png,webp", description: "The kinds of picture taken, separated by commas (jpeg, png, webp, gif); every one is kept as WebP."}
   picture_mb: {type: int, default: 2, description: "The most a picture sent may weigh, in MB (before it is made smaller)."}
   picture_px: {type: int, default: 1280, description: "The longest side a picture is kept at, in pixels (smaller: less disk)."}
@@ -63,7 +64,7 @@ settings:
   pictures_total_mb: {type: int, default: 300, description: "All the forum's pictures, at most, in MB: beyond it no new one is taken."}
   mail_language: {type: str, default: ro, choices: [ro, en], description: "The language of the daily mail of notices."}
   mute_hours: {type: str, default: "1,24,168", description: "The mutes a moderator may choose, in hours, separated by commas (an hour, a day, a week): a muted member writes nothing in the forum until it ends."}
-  staff_mark: {type: bool, default: false, description: "Whether posts on public boards show a small mark (moderator) under the name of an account that may moderate the forum, so nobody passes for one by a similar name. Boards with a scope never show it."}
+  staff_mark: {type: bool, default: false, description: "Whether posts on public boards show a small mark (moderator) under the name of an account that may moderate the forum, so nobody passes for one by a similar name. Boards with a scope never show it. The mark stands only beside an active account's own name, never beside a name the application gives (a game's character): with public_names account, such an account chooses a name of its own before it posts."}
   public_names:
     type: str
     default: known_as

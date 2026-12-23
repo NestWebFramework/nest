@@ -33,6 +33,7 @@ modules:
 | `posts_per_minute` | int | `5` |
 | `pictures` | bool | `False` |
 | `avatars` | bool | `True` |
+| `avatar_tries` | int | `10` |
 | `picture_types` | str | `jpeg,png,webp` |
 | `picture_mb` | int | `2` |
 | `picture_px` | int | `1280` |

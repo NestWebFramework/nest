@@ -11,6 +11,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import io
+import logging
 import threading
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -20,6 +21,8 @@ from sqlalchemy import delete, func, select
 
 from nest_forum.models import Poll, PollOption, PollVote, Post, PostImage, Profile, Thanks, Topic
 from nest_forum.service import ForumError
+
+log = logging.getLogger("nest.forum")
 
 SIGNATURE_MAX = 200
 AVATAR_PX = 256
@@ -48,16 +51,35 @@ def profiles(db: Any, ids: list[int]) -> dict[int, Profile]:
         return {r.user_id: r for r in rows}
 
 
-def save_profile(db: Any, user_id: int, *, signature: str | None = None, avatar: str | None = None) -> None:
+def save_profile(db: Any, user_id: int, *, signature: str | None = None, avatar: str | None = None,
+                 storage: Any = None) -> None:
+    """A member's line and picture; the file of the picture before it goes, where ``storage`` is given."""
+    before = ""
     with db.session() as s, s.begin():
-        p = s.get(Profile, user_id)
+        p = s.get(Profile, user_id, with_for_update=True)
         if p is None:
             p = Profile(user_id=user_id, signature="", avatar="")
             s.add(p)
         if signature is not None:
             p.signature = " ".join(signature.split())[:SIGNATURE_MAX]
         if avatar is not None:
-            p.avatar = avatar
+            before, p.avatar = p.avatar, avatar
+    if before and before != avatar:
+        _drop_avatar(db, storage, before)
+
+
+def _drop_avatar(db: Any, storage: Any, key: str) -> None:
+    """A profile's picture no longer used: its file deleted, unless another profile has the same
+    (a file is named by what is in it). One that cannot be deleted now stops nobody."""
+    if storage is None or not key:
+        return
+    with db.session() as s:
+        if s.scalar(select(func.count()).select_from(Profile).where(Profile.avatar == key)):
+            return
+    try:
+        storage.delete(key)
+    except Exception:  # noqa: BLE001 - the profile is saved; the file is only left behind
+        log.warning("a profile's old picture could not be deleted: %s", key, exc_info=True)
 
 
 def stats(db: Any, user_id: int) -> dict[str, Any]:
@@ -256,8 +278,22 @@ def set_avatar(db: Any, storage: Any, user_id: int, data: bytes, limits: Limits 
         raise ForumError("Pictures are not taken here.")
     body, _w, _h = encode(data, AVATAR_PX, square=True, limits=limits)
     key = store(storage, "avatars", body)
-    save_profile(db, user_id, avatar=key)
+    save_profile(db, user_id, avatar=key, storage=storage)
     return key
+
+
+def may_try_avatar(db: Any, user_id: int, per_hour: int) -> None:
+    """A picture sent for one's profile, before it is read: within the hour's tries, each counted
+    here, taken or refused (reading one costs; 0: no limit). ForumError when not."""
+    if per_hour <= 0:
+        return
+    from nest_auth import make_throttle  # noqa: PLC0415 - counted in the database, for every worker
+
+    counter = make_throttle(db, None, per_hour, 3600)
+    key = f"forum-avatar|{user_id}"
+    if counter.blocked(key):
+        raise ForumError("You have changed your picture many times this hour; try again later.")
+    counter.fail(key)
 
 
 # --- polls -------------------------------------------------------------------------------------
@@ -349,6 +385,9 @@ def close_poll(db: Any, topic_id: int, closed: bool = True) -> None:
             p.closed = closed
 
 
-def forget_member(db: Any, user_id: int) -> None:
+def forget_member(db: Any, user_id: int, storage: Any = None) -> None:
+    """A member's profile gone with their account, their picture's file too."""
     with db.session() as s, s.begin():
+        avatar = s.scalar(select(Profile.avatar).where(Profile.user_id == user_id))
         s.execute(delete(Profile).where(Profile.user_id == user_id))
+    _drop_avatar(db, storage, avatar or "")
