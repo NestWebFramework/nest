@@ -11,6 +11,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 from markupsafe import Markup
 from nest_auth import (
+    NAME_MAX,
+    NAME_MIN,
     CurrentUser,
     active_user,
     current_user,
