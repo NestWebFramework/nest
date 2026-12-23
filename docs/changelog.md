@@ -11,6 +11,9 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **An unread letter is opened to be read (messages 0.9.2).** The inbox's own tab shows how many conversations have
+  something new, as the folders' tabs do, and an unread one is marked in the list: a letter counted elsewhere is found
+  where it waits.
 - **Pictures sent by visitors and members can no longer fill the memory (media 0.1.3, contact 0.4.1, issues 0.4.1,
   forum 0.11.1).** `nest_media.clean_sent`: a still picture only (an animation is refused before a frame of it is
   decoded), of at most 25 megapixels, or a JPEG of up to 65 decoded at a fraction of its size (a phone's 48-50 megapixel
