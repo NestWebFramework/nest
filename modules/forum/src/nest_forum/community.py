@@ -159,7 +159,7 @@ def _turn() -> Iterator[None]:
     """One's turn to decode a picture: the media module's (one count for the whole process)
     when it is there. ForumError when too many wait."""
     try:
-        from nest_media.clean import ImageError, turn  # noqa: PLC0415
+        from nest_media import ImageError, turn  # noqa: PLC0415
     except ImportError:
         with _one:
             yield
@@ -176,7 +176,7 @@ def _row_by_row(data: bytes) -> bool:
     """Whether a JPEG is decoded a few rows at a time, as the media module tells it (where it is
     not there: no, so it keeps to the pixels of every picture)."""
     try:
-        from nest_media.clean import row_by_row  # noqa: PLC0415
+        from nest_media import row_by_row  # noqa: PLC0415
     except ImportError:
         return False
     return row_by_row(data)

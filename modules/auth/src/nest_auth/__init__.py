@@ -18,6 +18,8 @@ from typing import Any
 from nest import ModuleHost
 from nest_auth.passwords import hash_password, verify_password
 from nest_auth.sessions import (
+    NAME_MAX,
+    NAME_MIN,
     CurrentUser,
     SessionInfo,
     active_user,
@@ -56,9 +58,12 @@ from nest_auth.web import (
     router,
     session_token,
     sign_in,
+    with_permissions,
 )
 
 __all__ = [
+    "NAME_MAX",
+    "NAME_MIN",
     "CurrentUser",
     "SessionInfo",
     "close_other_sessions",
@@ -92,6 +97,7 @@ __all__ = [
     "require_user",
     "users_by_ids",
     "verify_password",
+    "with_permissions",
 ]
 
 

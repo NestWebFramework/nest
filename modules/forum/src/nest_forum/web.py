@@ -23,9 +23,8 @@ from nest_auth import (
     require_user,
     tidy_name,
     users_by_ids,
+    with_permissions,
 )
-from nest_auth.sessions import NAME_MAX, NAME_MIN
-from nest_auth.web import with_permissions
 from nest_db import Database
 from starlette.concurrency import run_in_threadpool
 
@@ -158,9 +157,9 @@ def needs_name(request: Request, b: Any, user: Any) -> bool:
     return not _label(known_as(nest, db, [user.id]).get(user.id))
 
 
-def take_name(db: Any, user: Any, given: str, *, reserved: str = "", nest: Any = None, marked: bool = False) -> str:
+def take_name(db: Any, user: Any, given: str, *, reserved: str | None = None, nest: Any = None, marked: bool = False) -> str:
     """The name a member chose to post under, kept as their account's (ForumError: not one);
-    ``reserved``: the words kept for those with a role (the accounts' setting); ``nest``: with
+    ``reserved``: the words kept for those with a role (None: the accounts' setting); ``nest``: with
     it, nor a name the application knows another by; ``marked`` (the staff mark stands beside
     it): nor the one it knows this member by."""
     name = tidy_name(given)
@@ -181,10 +180,6 @@ def take_name(db: Any, user: Any, given: str, *, reserved: str = "", nest: Any =
         raise ForumError("Someone already posts under this name.")
     rename(db, user.id, name)
     return name
-
-
-def _reserved(request: Request) -> str:
-    return str(module_state(request, "auth").get("reserved_names") or "")
 
 
 def search_index(request: Request) -> Any:
@@ -619,7 +614,7 @@ async def create_topic(
         if question and not 2 <= len(options) <= community.OPTIONS_MOST:
             raise ForumError("A poll has from 2 to {n} choices.", n=community.OPTIONS_MOST)
         if need_name:
-            await run_in_threadpool(lambda: take_name(db, user, values["forum_name"], reserved=_reserved(request),
+            await run_in_threadpool(lambda: take_name(db, user, values["forum_name"],
                                                       nest=request.app.state.nest, marked=_marked(request, user)))
             need_name = False
         t, p = await run_in_threadpool(
@@ -771,7 +766,7 @@ async def reply(
         await run_in_threadpool(_not_muted, request, db, user)
         pictures = await _pictures(request, form, allowed=pictures_on(request))
         if need_name:
-            await run_in_threadpool(lambda: take_name(db, user, str(form.get("forum_name", "")), reserved=_reserved(request),
+            await run_in_threadpool(lambda: take_name(db, user, str(form.get("forum_name", "")),
                                                       nest=request.app.state.nest, marked=_marked(request, user)))
             need_name = False
         p = await run_in_threadpool(service.reply, db, topic_id, user.id, body)

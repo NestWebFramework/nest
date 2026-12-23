@@ -29,7 +29,7 @@ main: nest_media
 
 provides:
   import: nest_media
-  exports: [media_base, media_url, media_srcset, responsive_images, forget_sizes, SIZES, clean_image, clean_sent, ImageError]
+  exports: [media_base, media_url, media_srcset, responsive_images, forget_sizes, SIZES, clean_image, clean_sent, ImageError, turn, row_by_row]
 
 requires:
   interfaces: [nest.storage]

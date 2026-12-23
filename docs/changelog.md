@@ -15,7 +15,7 @@ This documentation is for **Nest %NEST_VERSION%**.
   forum 0.11.1).** `nest_media.clean_sent`: a still picture only (an animation is refused before a frame of it is
   decoded), of at most 25 megapixels, or a JPEG of up to 65 decoded at a fraction of its size (a phone's 48-50 megapixel
   photo is taken as before; one decoded whole all the same, progressive or with its colours in separate scans, keeps to
-  25: `nest_media.clean.row_by_row`), one at a time in a process, few waiting. The contact form's photos, a report's screenshot
+  25: `nest_media.row_by_row`), one at a time in a process, few waiting. The contact form's photos, a report's screenshot
   and the forum's pictures go through these limits; a message is checked, and its hour's limit, before its pictures are
   read, and each try with pictures counts (`photo_tries`, `screenshot_tries`). An editor's animation has a limit of all
   its frames together.
@@ -27,7 +27,7 @@ This documentation is for **Nest %NEST_VERSION%**.
   only accounts with a role may have in theirs. The forum's own choice of a name keeps to the reserved words too. Names
   are compared as they read: whatever is invisible left out, ş and ţ with a cedilla as ș and ț, whatever their case; and
   a name the application knows someone else by (`people.find`: a game's character) is taken too. A new account of the
-  keys module whose name is refused so has none of its own. `name_problem`, `tidy_name`, `name_for_new` exported.
+  keys module whose name is refused so has none of its own. `name_problem`, `tidy_name`, `name_for_new`, `with_permissions` exported.
 - **A mark for those who moderate (forum 0.11.1).** `staff_mark` (off): "moderator" under the name, beside the posts of
   active accounts that may moderate the forum, on public boards only and only beside the account's own name, never a
   name the application gives (a game's character: the mark would tell who plays it). With it on and `public_names`

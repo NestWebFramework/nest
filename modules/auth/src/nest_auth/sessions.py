@@ -458,14 +458,17 @@ def name_reserved(name: str, reserved: str) -> bool:
 
 
 def name_problem(
-    db: Any, name: str, *, user: CurrentUser | None = None, unique: bool = True, reserved: str = "",
+    db: Any, name: str, *, user: CurrentUser | None = None, unique: bool = True, reserved: str | None = "",
     nest: Any = None,
 ) -> str:
     """Why this member (``user``; none: a new one) may not take a name others know them by: ""
     (they may), "reserved" (kept for those with a role), and when names are ``unique`` "length"
     (NAME_MIN to NAME_MAX), "address" (an email, a site's), "mixed" (letters of two alphabets) or
-    "taken" (another account's; with ``nest``, also one the application knows someone else by)."""
+    "taken" (another account's; with ``nest``, also one the application knows someone else by). ``reserved``: the words kept (None: this
+    site's own setting, asked of ``nest``)."""
     name = tidy_name(name)
+    if reserved is None:
+        reserved = str(((nest.module_state.get("auth") or {}) if nest is not None else {}).get("reserved_names") or "")
     if not (user is not None and user.roles) and name_reserved(name, reserved):
         return "reserved"
     if not unique:
