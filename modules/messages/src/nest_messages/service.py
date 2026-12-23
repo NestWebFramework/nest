@@ -226,6 +226,11 @@ def unread_count(db: Any, user_id: int) -> int:
     return _unread_talk(db, user_id) + sum(unread_dispatches(db, user_id).values())
 
 
+def unread_talk(db: Any, user_id: int) -> int:
+    """The conversations with something new, of those in the member's inbox (its tab's number)."""
+    return _unread_talk(db, user_id)
+
+
 def _unread_talk(db: Any, user_id: int) -> int:
     with db.session() as s:
         return (

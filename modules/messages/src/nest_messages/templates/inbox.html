@@ -5,7 +5,7 @@
 {% block content %}
 <div class="row between"><h1>{{ _("Messages") }}</h1><a class="button" href="{{ base }}/new">{{ _("New message") }}</a></div>
 <nav class="row folders" aria-label="{{ _('Messages') }}">
-  <a href="{{ base }}/"{% if folder == "inbox" %} aria-current="page"{% endif %}>{{ _("Inbox") }}</a>
+  <a href="{{ base }}/"{% if folder == "inbox" %} aria-current="page"{% endif %}>{{ _("Inbox") }}{% if waiting %} <span class="badge">{{ waiting }}</span>{% endif %}</a>
   {% for k in kinds %}<a class="folder-sealed folder-{{ k.kind }}" href="{{ base }}/?folder={{ k.kind }}"{% if folder == k.kind %} aria-current="page"{% endif %}>{{ _(k.label) }}{% if k.unread %} <span class="badge">{{ k.unread }}</span>{% endif %}</a>
   {% endfor %}
   <a href="{{ base }}/?folder=sent"{% if folder == "sent" %} aria-current="page"{% endif %}>{{ _("Sent") }}</a>
@@ -51,7 +51,9 @@
       {% if g %}<strong class="group-row">{{ g.name }}</strong> <span class="muted">({{ _("group") }})</span>
       {% else %}<strong>{% if folder == "sent" %}{{ _("To") }}: {% endif %}{{ names[r.conversation.id] | join(", ") }}</strong>
       {% if r.conversation.subject %}<span> · {{ r.conversation.subject }}</span>{% endif %}{% endif %}
-      {% if r.last %}<span class="muted"> — {{ (r.last.body | plain_text if editor_on is defined else r.last.body) | truncate(80) }}</span>{% endif %}
+      {# an unread one says only that it waits: read here by its first words, it stayed counted as unread #}
+      {% if r.unread %}<span class="new-mark">{{ _("Unread: open it") }}</span>
+      {% elif r.last %}<span class="muted"> — {{ (r.last.body | plain_text if editor_on is defined else r.last.body) | truncate(80) }}</span>{% endif %}
     </a>
     {% set at = r.last.created_at if (folder == "sent" and r.last) else r.conversation.last_message_at %}
     <time class="muted" datetime="{{ at.isoformat() }}">{{ at|local("%d.%m.%Y %H:%M") }}</time>

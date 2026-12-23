@@ -84,6 +84,7 @@ def inbox(
         sealed=sealed,
         groups=groups,
         kinds=_kinds(request, db, user.id, folder),
+        waiting=service.unread_talk(db, user.id),
         kind_labels=KINDS,
         me=user,
         folder=folder,

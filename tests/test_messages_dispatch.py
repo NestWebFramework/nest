@@ -238,3 +238,20 @@ def test_a_member_deletes_letters_from_their_own_lists_and_a_new_word_brings_one
         assert "<html" not in r.text and d4.id
         inbox = ion.get("/mesaje/").text
         assert 'name="c"' in inbox and "Șterge cele bifate" in inbox or "Delete the ticked" in inbox
+
+
+def test_an_unread_letter_is_opened_to_be_read_and_its_tab_counts_it(app):
+    """A tester's report: a letter to read still counted, though all were read. A short letter's words
+    stood whole in the list: read there, never opened. Unread, a row says so instead, and the inbox's tab
+    has its number; opened, its first words show and nothing is left counted."""
+    with client(app, "ana@example.ro", name="Ana") as ana, client(app, "ion@example.ro", name="Ion") as ion:
+        a, i = _ids(ana, ion)
+        c, _ = messages.start(ana.db, a, [i], "Târg", "Vii mâine la târg?")
+        page = ion.get("/mesaje/").text
+        assert "Vii mâine" not in page and 'class="new-mark"' in page
+        assert '<span class="badge">1</span>' in page and ion.get("/mesaje/unread").json() == {"unread": 1}
+        ion.get(f"/mesaje/{c.id}")
+        page = ion.get("/mesaje/").text
+        assert "Vii mâine" in page and "new-mark" not in page and '<span class="badge">' not in page
+        assert ion.get("/mesaje/unread").json() == {"unread": 0}
+        assert "Vii mâine" in ana.get("/mesaje/?folder=sent").text  # one's own words, as before
