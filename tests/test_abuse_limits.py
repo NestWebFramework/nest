@@ -157,6 +157,38 @@ def test_a_phone_s_large_photo_is_taken_and_a_large_png_is_not(monkeypatch):
         community.encode(large, 1280)
 
 
+def in_scans(size, colours=3) -> bytes:
+    """A baseline JPEG with a scan for each of its colours: what a grey one holds, once for each."""
+    out = io.BytesIO()
+    Image.new("L", size, 90).save(out, "JPEG")
+    grey = out.getvalue()
+    frame, scan = grey.index(b"\xff\xc0"), grey.index(b"\xff\xda")
+    after = frame + 2 + int.from_bytes(grey[frame + 2 : frame + 4], "big")
+    said = grey[frame + 5 : frame + 9]  # its height and width
+    sof = b"\xff\xc0" + (8 + 3 * colours).to_bytes(2, "big") + b"\x08" + said + bytes([colours])
+    sof += b"".join(bytes([n, 0x11, 0]) for n in range(1, colours + 1))
+    coded = grey[scan + 10 : -2]
+    scans = b"".join(b"\xff\xda\x00\x08\x01" + bytes([n, 0, 0, 63, 0]) + coded for n in range(1, colours + 1))
+    return grey[:frame] + sof + grey[after:scan] + scans + b"\xff\xd9"
+
+
+def test_a_jpeg_decoded_whole_keeps_to_the_pixels_of_every_picture(monkeypatch):
+    small = in_scans((400, 300))
+    assert clean_sent(small)[1] == "image/jpeg" and community.encode(small, 100)[1:] == (100, 75)
+    assert pictures.row_by_row(picture("JPEG")) and pictures.row_by_row(picture("JPEG", exif=b"Exif\0\0" + b"\xff" * 9))
+    out = io.BytesIO()
+    Image.new("CMYK", (40, 30)).save(out, "JPEG")
+    for whole in (small, in_scans((40, 30), 4), out.getvalue(), picture("JPEG", progressive=True), picture(),
+                  b"", b"\xff\xd8", picture("JPEG")[:40], b"\xff\xd8\xff\xff\xff"):
+        assert not pictures.row_by_row(whole)
+    monkeypatch.setattr(pictures, "_write", lambda *a, **k: pytest.fail("decoded"))
+    large = in_scans((5200, 5000))
+    with pytest.raises(ImageError, match="too large"):
+        clean_sent(large)
+    with pytest.raises(ForumError, match="too large"):
+        community.encode(large, 1280)
+
+
 def test_few_pictures_are_decoded_at_once_and_the_editors_never_wait_for_visitors(monkeypatch):
     monkeypatch.setattr(pictures, "WAIT", 0.05)
     with pictures.turn(sent=True):
@@ -313,6 +345,56 @@ def test_where_names_are_unique_no_one_takes_another_s_nor_the_keepers(strict):
     assert named(keeper, "Moderator Radu").status_code == 303  # those who look after the site may
 
 
+def known(c, names):
+    """An application (a game) that knows its people by names of its own: account -> name."""
+    lookups = c.app.state.nest._lookups
+    lookups.setdefault("people.label", []).append(("game", names.get))
+    lookups.setdefault("people.find", []).append(
+        ("game", lambda who: next((k for k, v in names.items() if v.casefold() == who.strip().casefold()), None)))
+
+
+def test_a_name_that_only_looks_different_is_the_same_name(strict):
+    ion = member(strict, "Ion")
+    member(strict, "Paznic", roles=("moderator",))
+    member(strict, "Ștefan")
+    old = member(strict, "Vechi")
+    sessions.rename(strict.db, old.uid, "Ra\u200bdu  Ţepeş")  # one from before the rule, as it was written
+    for bad, why in (("Paznic\ufe0f", "Alt cont"), ("Paz\u034fnic", "Alt cont"), ("Paznic\u3164", "Alt cont"),
+                     ("Paz\u2800nic", "Alt cont"), ("P\u0430znic", "alfabet"), ("Paznic\u03bf", "alfabet"),
+                     ("\u015etefan", "Alt cont"), ("S\u034f\u0327tefan", "Alt cont"), ("Radu Țepeș", "Alt cont"),
+                     ("Ad\ufe0fministrator", "păstrat"), ("Ad\u034fmin", "păstrat")):
+        r = named(ion, bad)
+        assert r.status_code == 400 and why in r.text, ascii(bad)
+    for good in ("Șerban Țîrlea", "Győző Kőrösi", "Иван Петров", "Γιώργος", "Ion-Vasile d'Argeș"):
+        assert named(ion, good).status_code == 303 and name_of(ion) == good
+    assert named(ion, "\u015eerban\ufe0f").status_code == 303 and name_of(ion) == "Șerban"  # kept as it reads
+    with pytest.raises(ForumError, match="one alphabet"):
+        community_name(strict, ion, "P\u0430znic")
+
+
+def community_name(c, who, name):
+    from nest_forum.web import take_name  # noqa: PLC0415
+
+    return take_name(c.db, sessions.users_by_ids(c.db, [who.uid])[who.uid], name, nest=c.app.state.nest)
+
+
+def test_no_one_takes_the_name_the_application_knows_another_by(strict):
+    ana, ion = member(strict, "Ana"), member(strict, "Ion")
+    names = {ana.uid: "Ilinca Munteanu", ion.uid: "Toma \u015eelaru"}
+    known(strict, names)
+    assert named(ana, "").status_code == 303  # she posts as her character
+    r = named(ion, "ilinca  munteanu")
+    assert r.status_code == 400 and "Alt cont" in r.text
+    with pytest.raises(ForumError, match="already posts"):
+        community_name(strict, ion, "Ilinca Munteanu")
+    assert named(ana, "Toma Șelaru").status_code == 400  # with a cedilla there
+    assert named(ion, "Toma Șelaru").status_code == 303 and named(ana, "Ilinca Munteanu").status_code == 303  # one's own
+    new = TestClient(strict.app)
+    names[ana.uid] = "Safta"
+    r = new.post("/cont/register", headers=head(new), data={"email": "x@example.ro", "name": "Safta", "password": PASSWORD})
+    assert r.status_code in (400, 404) and not sessions.find_user(strict.db, "x@example.ro")
+
+
 def test_elsewhere_two_people_may_share_a_name(plain):
     ana, ion = member(plain, "Ana"), member(plain, "Ion")
     assert named(ion, "Ana").status_code == 303 and name_of(ion) == name_of(ana) == "Ana"
@@ -359,6 +441,94 @@ def test_by_default_a_member_has_none_and_the_application_may_keep_one_from_writ
     said[0] = False
     assert "Deocamdată nu poți scrie aici." in comment(ana, "Tot așa.")
     assert "a fost publicat" in comment(ion, "Celălalt scrie mai departe.")
+
+
+def test_comments_sent_at_once_do_not_pass_the_limit_together(strict, monkeypatch):
+    """Each has asked what there is to ask before any is kept: the limit is counted as it is kept."""
+    from nest_comments import service  # noqa: PLC0415
+
+    ana = member(strict, "Ana")
+    together, asked = threading.Barrier(8), service.repeated
+
+    def repeated(*a, **k):
+        together.wait(timeout=20)
+        return asked(*a, **k)
+
+    monkeypatch.setattr(service, "repeated", repeated)
+    said = []
+
+    def send(i):
+        c = TestClient(strict.app, cookies=dict(ana.cookies))
+        said.append(comment(c, f"Cuvântul {i}."))
+
+    threads = [threading.Thread(target=send, args=(i,)) for i in range(8)]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join()
+    assert sum("a fost publicat" in x for x in said) == 2 and sum("multe comentarii" in x for x in said) == 6
+    with strict.db.session() as s:
+        assert s.scalar(select(func.count(Comment.id))) == 2
+
+
+def test_several_workers_count_a_guest_s_and_a_member_s_comments_together(strict):
+    """Each worker with its own way into the database: nothing in this process holds them apart."""
+    from nest_comments import service  # noqa: PLC0415
+    from nest_db import SqlDatabase  # noqa: PLC0415
+    from sqlalchemy import create_engine  # noqa: PLC0415
+
+    ana = member(strict, "Ana")
+    for who, whose in ((ana.uid, ""), (None, "adresa")):
+        workers = [SqlDatabase(create_engine(strict.db.engine().url, connect_args={"timeout": 30})) for _ in range(8)]
+        start, kept, refused = threading.Barrier(8), [], []
+
+        def send(i, who=who, whose=whose, workers=workers, start=start, kept=kept, refused=refused):
+            start.wait(timeout=20)
+            for n in range(3):
+                try:
+                    kept.append(service.add(workers[i], "issues.issue:1", f"{i} {n}", author_name="Cineva",
+                                            user_id=who, address=whose, per_hour=5).id)
+                except service.CommentError as e:
+                    refused.append(str(e))
+
+        threads = [threading.Thread(target=send, args=(i,)) for i in range(8)]
+        for th in threads:
+            th.start()
+        for th in threads:
+            th.join()
+        for w in workers:
+            w.dispose()
+        assert (len(kept), len(refused)) == (5, 19)
+
+
+# --- those who moderate the forum ------------------------------------------------------------
+
+
+def test_the_posts_of_those_who_moderate_are_marked_where_the_site_says_so(plain):
+    from nest_forum import service  # noqa: PLC0415
+
+    db, nest = plain.db, plain.app.state.nest
+    ana, mod = member(plain, "Ana"), member(plain, "Paznic", roles=("moderator",))
+    chief = member(plain, "Radu", roles=("admin",))
+    other = member(plain, "Editor", roles=("editor",))
+    live = []
+    state = nest.module_state["forum"]
+    publish = state["realtime"].publish
+    state["realtime"] = SimpleNamespace(publish=lambda topic, event, html: live.append(html) or publish(topic, event, html))
+    for scope in (None, "game/place:1"):
+        b = service.ensure_board(db, f"Sfat {scope}", scope=scope)
+        t, _p = service.start_topic(db, b, ana.uid, "Pod nou", "Se cere un pod.")
+        for who in (mod, chief, other):
+            service.reply(db, t.id, who.uid, "Se va face.")
+        mark = '<small class="forum-staff">moderator</small>'
+        nest.settings.set("forum.staff_mark", False)
+        assert mark not in chief.get(f"/forum/t/{t.id}/x").text  # as before, unless the site says so
+        nest.settings.set("forum.staff_mark", True)
+        page = chief.get(f"/forum/t/{t.id}/x").text
+        marked = [mark in li for li in page.split('<li id="post-')[1:]]
+        assert marked == ([False, True, True, False] if scope is None else [False] * 4)
+        chief.post(f"/forum/t/{t.id}/reply", headers=head(chief), data={"body": "Și drumul."})
+        assert (mark in live[-1]) is (scope is None)  # a reply arriving live too
 
 
 # --- push ----------------------------------------------------------------------------------

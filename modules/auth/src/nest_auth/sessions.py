@@ -16,7 +16,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, func, select
 
 from nest_auth.models import Session, User, utcnow
 from nest_auth.passwords import (
@@ -392,27 +392,58 @@ def rename(db: Any, user_id: int, name: str) -> None:
         _forget()  # who it is changed: asked again of the database
 
 
-def name_taken(db: Any, name: str, *, but: int | None = None) -> bool:
-    """Whether another account (not ``but``) already goes by this name, whatever its case."""
-    name = name.strip()
-    with db.session() as s:
-        # (the database's lower() too: SQLite's leaves "Ș" and "Ă" as they are, Python's does not)
-        q = select(User.id).where(
-            or_(func.lower(User.name) == name.lower(), func.lower(User.name) == func.lower(name))
-        )
-        if but is not None:
-            q = q.where(User.id != but)
-        return s.scalar(q.limit(1)) is not None
-
-
 NAME_MIN, NAME_MAX = 3, 40  # characters of a name others know a member by
+# what shows nothing though Unicode does not call it a control or format character: fillers, joiners,
+# variation selectors, the empty braille cell, the empty note head
+_UNSEEN = frozenset(map(chr, (
+    0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x180B, 0x180C, 0x180D, 0x180F, 0x2800, 0x3164, 0xFFA0, 0x1D159,
+    *range(0xFE00, 0xFE10), *range(0xE0100, 0xE01F0),
+)))
+_COMMA = str.maketrans("ŞşŢţ", "ȘșȚț")  # the cedilla of old keyboards: in Romanian, the comma
+_CEDILLA = str.maketrans("ȘșȚț", "ŞşŢţ")
+# the alphabets with letters that look alike ("а" of Cyrillic, "ο" of Greek)
+_ALIKE = frozenset({"LATIN", "CYRILLIC", "GREEK", "COPTIC", "ARMENIAN", "CHEROKEE", "LISU"})
 
 
 def tidy_name(name: str) -> str:
-    """A name as it reads: one space between words, no invisible or control characters (two
-    names that look the same would differ by them)."""
-    name = unicodedata.normalize("NFKC", str(name or ""))
-    return " ".join("".join(c for c in name if c.isspace() or unicodedata.category(c)[0] != "C").split())
+    """A name as it reads: one space between words, nothing invisible, ș and ț with their comma
+    (two names that look the same would differ by them)."""
+    name = str(name or "")
+    if name.isascii() and name.isprintable():
+        return " ".join(name.split())
+    name = unicodedata.normalize("NFKC", name)
+    seen = "".join(c for c in name if c.isspace() or (c not in _UNSEEN and unicodedata.category(c)[0] != "C"))
+    # (again: what stood apart around something invisible is one letter now)
+    return " ".join(unicodedata.normalize("NFKC", seen).translate(_COMMA).split())
+
+
+def _same(name: str) -> str:
+    """A name as it is compared with others: tidy, whatever its case."""
+    return tidy_name(name).casefold()
+
+
+def _mixed(name: str) -> bool:
+    """Whether a name's letters are of two alphabets that look alike: no one writes so but to
+    pass for another."""
+    return len({unicodedata.name(c, "").split(" ")[0] for c in name if c.isalpha()} & _ALIKE) > 1
+
+
+def name_taken(db: Any, name: str, *, but: int | None = None, nest: Any = None) -> bool:
+    """Whether someone else (not the account ``but``) already goes by this name, as both read
+    (tidy_name) and whatever their case: another account, or with ``nest`` a person the
+    application knows by it (its people.find: a game's character)."""
+    wanted = _same(name)
+    if not wanted:
+        return False
+    with db.session() as s:  # (every name read: the database cannot tell how one reads; names change rarely)
+        rows = s.execute(select(User.id, User.name).where(User.name != ""))
+        if any(uid != but and _same(theirs) == wanted for uid, theirs in rows):
+            return True
+    if nest is None or not nest.answered("people.find"):
+        return False
+    name = tidy_name(name)
+    found = {nest.lookup("people.find", spelt) for spelt in {name, name.translate(_CEDILLA)}}
+    return bool(found - {None, but})
 
 
 def _plain(text: str) -> str:
@@ -427,11 +458,14 @@ def name_reserved(name: str, reserved: str) -> bool:
 
 
 def name_problem(
-    db: Any, name: str, *, user: CurrentUser | None = None, unique: bool = True, reserved: str = ""
+    db: Any, name: str, *, user: CurrentUser | None = None, unique: bool = True, reserved: str = "",
+    nest: Any = None,
 ) -> str:
     """Why this member (``user``; none: a new one) may not take a name others know them by: ""
     (they may), "reserved" (kept for those with a role), and when names are ``unique`` "length"
-    (NAME_MIN to NAME_MAX), "address" (an email, a site's) or "taken" (another account's)."""
+    (NAME_MIN to NAME_MAX), "address" (an email, a site's), "mixed" (letters of two alphabets) or
+    "taken" (another account's; with ``nest``, also one the application knows someone else by)."""
+    name = tidy_name(name)
     if not (user is not None and user.roles) and name_reserved(name, reserved):
         return "reserved"
     if not unique:
@@ -440,7 +474,21 @@ def name_problem(
         return "length"
     if "@" in name or "://" in name:
         return "address"
-    return "taken" if name_taken(db, name, but=user.id if user is not None else None) else ""
+    if _mixed(name):
+        return "mixed"
+    return "taken" if name_taken(db, name, but=user.id if user is not None else None, nest=nest) else ""
+
+
+def name_for_new(nest: Any, db: Any, name: str) -> str:
+    """The name a new account gets when nobody chose it for the account (a game's: its first
+    character's): "" where this site's rules (unique_names, reserved_names) refuse it; the
+    account then goes by what the application knows it as."""
+    state = nest.module_state.get("auth") or {}
+    unique, reserved = bool(state.get("unique_names")), str(state.get("reserved_names") or "")
+    if not (unique or reserved):
+        return name
+    name = tidy_name(name)
+    return "" if name_problem(db, name, unique=unique, reserved=reserved, nest=nest) else name
 
 
 def change_password(db: Any, user_id: int, current: str, new: str, *, min_length: int = 10) -> None:

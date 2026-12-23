@@ -107,6 +107,7 @@ def setup(host: ModuleHost) -> None:
         pictures_member_mb=host.live("pictures_member_mb", int),
         pictures_total_mb=host.live("pictures_total_mb", int),
         public_names=host.live("public_names", str),
+        staff_mark=host.live("staff_mark", bool),
         realtime=host.realtime,
     )
     def forum_text(body: Any) -> Any:

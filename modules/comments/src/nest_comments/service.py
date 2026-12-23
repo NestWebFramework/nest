@@ -10,12 +10,15 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import func, select
+from nest_auth.models import User
+from sqlalchemy import BigInteger, func, literal, select, update
 
 from nest_comments.models import STATUSES, Comment, utcnow
 
 SUBJECT = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*:[A-Za-z0-9_-]{1,60}$")
 MAX_BODY = 5000
+GUEST_MOST = "Too many comments from here; try again later."
+MEMBER_MOST = "You have written many comments this hour; try again later."
 
 
 class CommentError(ValueError):
@@ -81,6 +84,24 @@ def repeated(
         return next((c for c in s.scalars(q) if same_text(c.body) == want), None)
 
 
+def _in_turn(s: Any, user_id: int | None, address: str) -> None:
+    """From here to the end of this transaction, no other comment of the same member (or, a
+    guest's, of the same address) is counted or kept, in any worker."""
+    if s.get_bind().dialect.name == "postgresql":
+        whose = f"comments:{user_id}" if user_id is not None else f"comments:{address}"
+        key = int.from_bytes(hashlib.sha256(whose.encode()).digest()[:8], "big", signed=True)
+        s.execute(select(func.pg_advisory_xact_lock(literal(key, BigInteger))))
+        return
+    # the member's row, written as it is: elsewhere it is locked, and SQLite lets one writer in at
+    # a time (a guest's too, though no row is theirs)
+    s.execute(
+        update(User).where(User.id == (user_id or 0)).values(name=User.name),
+        execution_options={"synchronize_session": False},
+    )
+    if user_id is None:  # MariaDB: guests take turns at the oldest comment
+        s.execute(select(Comment.id).order_by(Comment.id).limit(1).with_for_update())
+
+
 def add(
     db: Any,
     subject: str,
@@ -93,7 +114,11 @@ def add(
     status: str = "pending",
     address: str = "",
     max_depth: int = 3,
+    per_hour: int | None = None,
 ) -> Comment:
+    """A comment kept. ``per_hour``: so many a member (a guest's address) may send in an hour,
+    counted in the same step as it is kept, so several sent at once do not pass it together;
+    None: no limit. CommentError: refused."""
     body = (body or "").strip()
     name = (author_name or "").strip()[:120]
     if not SUBJECT.match(subject):
@@ -105,6 +130,13 @@ def add(
     if not name:
         raise CommentError("Say who you are.")
     with db.session() as s, s.begin():
+        if per_hour is not None:
+            _in_turn(s, user_id, address)
+            whose = Comment.user_id == user_id if user_id is not None else Comment.address == address
+            since = utcnow() - timedelta(hours=1)
+            sent = s.scalar(select(func.count(Comment.id)).where(whose, Comment.created_at > since)) or 0
+            if sent >= per_hour:
+                raise CommentError(MEMBER_MOST if user_id is not None else GUEST_MOST)
         if parent_id is not None:
             parent = s.get(Comment, parent_id)
             if parent is None or parent.subject != subject or parent.status != "approved":

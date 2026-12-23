@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -11,13 +10,11 @@ from fastapi.responses import RedirectResponse, Response
 from markupsafe import Markup
 from nest_auth import CurrentUser, current_user, require
 from nest_db import Database
-from sqlalchemy import func, select
 from starlette.concurrency import run_in_threadpool
 
 from nest import admin_url, bound, is_htmx, local_path, render, translator
 from nest.host import module_state
 from nest_comments import service
-from nest_comments.models import Comment, utcnow
 from nest_comments.service import CommentError
 
 router = APIRouter()
@@ -118,26 +115,13 @@ async def post(request: Request, db: Database = bound(Database)):
         return again(t("That was quick. Please send it again."))
     address = service.address_hash(nest.secret, request.client.host if request.client else "")
 
-    def recent() -> int:
-        whose = Comment.user_id == user.id if user is not None else Comment.address == address
-        with db.session() as s:
-            return (
-                s.scalar(
-                    select(func.count())
-                    .select_from(Comment)
-                    .where(whose, Comment.created_at > utcnow() - timedelta(hours=1))
-                )
-                or 0
-            )
-
+    most: int | None = None  # so many an hour (none: no limit)
     if user is None:
-        if await run_in_threadpool(recent) >= state["per_hour"]:
-            return again(t("Too many comments from here; try again later."))
+        most = int(state["per_hour"])
     elif not user.can("comments.moderate"):
         # members are accountable for what they write: a limit only where the site sets one
         most = int(state["members_per_hour"] or 0)
-        if most > 0 and await run_in_threadpool(recent) >= most:
-            return again(t("You have written many comments this hour; try again later."))
+        most = most if most > 0 else None
         if why := await run_in_threadpool(_kept_from_writing, nest, t, user.id, subject):
             return again(why)
     twice = await run_in_threadpool(
@@ -162,6 +146,7 @@ async def post(request: Request, db: Database = bound(Database)):
             status=status,
             address=address,
             max_depth=state["max_depth"],
+            per_hour=most,
         )
     except CommentError as e:
         return again(t(e.message, **e.params))

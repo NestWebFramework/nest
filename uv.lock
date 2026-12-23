@@ -732,7 +732,7 @@ source = { editable = "interfaces/ai" }
 
 [[package]]
 name = "nest-auth"
-version = "0.12.0"
+version = "0.12.1"
 source = { editable = "modules/auth" }
 dependencies = [
     { name = "nest-core" },
@@ -765,7 +765,7 @@ requires-dist = [{ name = "nest-cache", editable = "interfaces/cache" }]
 
 [[package]]
 name = "nest-chat"
-version = "0.3.0"
+version = "0.3.1"
 source = { editable = "modules/chat" }
 dependencies = [
     { name = "nest-auth" },
@@ -782,7 +782,7 @@ requires-dist = [
 
 [[package]]
 name = "nest-comments"
-version = "0.2.0"
+version = "0.2.1"
 source = { editable = "modules/comments" }
 dependencies = [
     { name = "nest-auth" },
@@ -810,7 +810,7 @@ requires-dist = [{ name = "nest-core", editable = "packages/nest-core" }]
 
 [[package]]
 name = "nest-contact"
-version = "0.4.0"
+version = "0.4.1"
 source = { editable = "modules/contact" }
 dependencies = [
     { name = "nest-auth" },
@@ -988,7 +988,7 @@ requires-dist = [{ name = "nest-core", editable = "packages/nest-core" }]
 
 [[package]]
 name = "nest-forum"
-version = "0.11.0"
+version = "0.11.1"
 source = { editable = "modules/forum" }
 dependencies = [
     { name = "nest-auth" },
@@ -1048,7 +1048,7 @@ requires-dist = [{ name = "nest-core", editable = "packages/nest-core" }]
 
 [[package]]
 name = "nest-issues"
-version = "0.4.0"
+version = "0.4.1"
 source = { editable = "modules/issues" }
 dependencies = [
     { name = "nest-auth" },
@@ -1084,7 +1084,7 @@ requires-dist = [
 
 [[package]]
 name = "nest-keys"
-version = "0.7.2"
+version = "0.7.3"
 source = { editable = "modules/keys" }
 dependencies = [
     { name = "nest-auth" },
@@ -1122,7 +1122,7 @@ requires-dist = [
 
 [[package]]
 name = "nest-media"
-version = "0.1.2"
+version = "0.1.3"
 source = { editable = "modules/media" }
 dependencies = [
     { name = "nest-core" },
@@ -1172,7 +1172,7 @@ source = { editable = "interfaces/pubsub" }
 
 [[package]]
 name = "nest-push"
-version = "0.1.0"
+version = "0.1.1"
 source = { editable = "modules/push" }
 dependencies = [
     { name = "cryptography" },
@@ -1200,7 +1200,7 @@ requires-dist = [{ name = "nest-core", editable = "packages/nest-core" }]
 
 [[package]]
 name = "nest-rating"
-version = "0.2.0"
+version = "0.2.1"
 source = { editable = "modules/rating" }
 dependencies = [
     { name = "nest-auth" },

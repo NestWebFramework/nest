@@ -13,7 +13,8 @@ MAX_ANIMATED_PIXELS: a file of a few KB may hold hundreds of large ones).
 ``clean_sent(data)`` is the same for what a visitor or a member sends: never an animation
 (refused before a frame is decoded), fewer pixels, made at most ``max_edge`` pixels on its
 longer side. A phone's photo of 48-50 megapixels is taken all the same: a JPEG is decoded
-at a half, a quarter or an eighth of its size, which needs little memory.
+at a half, a quarter or an eighth of its size, which needs little memory as long as it is
+decoded row by row (``row_by_row``; any other keeps to the pixels of every picture).
 
 Pictures are decoded a few at a time in a process (``turn``): SLOTS in all, one of those
 visitors sent; past QUEUE of theirs at once (the one decoded among them), or one waiting
@@ -59,6 +60,33 @@ def sniff(head: bytes) -> str | None:
     if head[:6] in (b"GIF87a", b"GIF89a"):
         return "image/gif"
     return None
+
+
+def row_by_row(data: bytes) -> bool:
+    """Whether this is a JPEG that is decoded a few rows at a time: not a progressive one, nor
+    one whose colours come in scans of their own (libjpeg keeps either whole in memory, at its
+    full size, whatever smaller size is asked of it), nor one of four colours. Read from its
+    segments, up to the first scan; anything unexpected there: no."""
+    if data[:2] != b"\xff\xd8":
+        return False
+    at, colours = 2, 0  # colours: of its frame, once said
+    while at + 4 <= len(data) and data[at] == 0xFF:
+        mark = data[at + 1]
+        if mark == 0xFF:  # a fill byte
+            at += 1
+            continue
+        length = int.from_bytes(data[at + 2 : at + 4], "big")
+        said = data[at + 4 : at + 2 + length]
+        if mark == 0xDA:  # the first scan: of all the frame's colours, or of some
+            return bool(said) and 1 <= colours <= 3 and said[0] == colours
+        if 0xC0 <= mark <= 0xCF and mark not in (0xC4, 0xC8, 0xCC):  # the frame
+            if mark not in (0xC0, 0xC1, 0xC9) or colours or len(said) < 6:
+                return False
+            colours = said[5]
+        elif mark == 0 or mark == 0x01 or 0xD0 <= mark <= 0xD9 or length < 2:
+            return False
+        at += 2 + length
+    return False
 
 
 @contextlib.contextmanager
@@ -129,8 +157,8 @@ def _probe(data: bytes, max_pixels: int, *, still: bool = False) -> None:
         if probe.format not in TYPES:
             raise ImageError("Only JPEG, PNG, WebP and GIF pictures.")
         size = probe.width * probe.height
-        if still and probe.format == "JPEG" and not probe.info.get("progressive"):
-            max_pixels = max(max_pixels, SENT_JPEG_PIXELS)  # decoded smaller, row by row (_write)
+        if still and probe.format == "JPEG" and row_by_row(data):
+            max_pixels = max(max_pixels, SENT_JPEG_PIXELS)  # decoded smaller (_write)
         if size > max_pixels:
             raise ImageError(
                 "The picture is too large ({w}×{h} pixels).", w=probe.width, h=probe.height

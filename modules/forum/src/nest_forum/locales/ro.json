@@ -229,5 +229,8 @@
  "This topic has no poll.": "Subiectul acesta n-are sondaj.",
  "A choice someone chose stays: {text}": "O variantă aleasă de cineva rămâne: {text}",
  "This name is kept for those who look after the site: choose another.": "Numele acesta e păstrat pentru cei care au grijă de site: alege altul.",
- "The picture is too large ({w}×{h} pixels).": "Imaginea este prea mare ({w}×{h} pixeli)."
+ "The picture is too large ({w}×{h} pixels).": "Imaginea este prea mare ({w}×{h} pixeli).",
+ "A name is written with the letters of one alphabet.": "Numele se scrie cu literele unui singur alfabet.",
+ "moderator": "moderator",
+ "Whether posts on public boards show a small mark (moderator) under the name of an account that may moderate the forum, so nobody passes for one by a similar name. Boards with a scope never show it.": "Dacă mesajele din secțiunile publice arată un semn mic (moderator) sub numele unui cont care poate modera forumul, ca nimeni să nu treacă drept moderator cu un nume asemănător. Secțiunile cu acces restrâns nu îl arată niciodată."
 }

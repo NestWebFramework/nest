@@ -17,6 +17,7 @@ tr.unread strong { font-weight: 800; }
 .forum-found { list-style: none; padding: 0; } .forum-found li { padding: .6rem 0; border-bottom: 1px solid var(--border); }
 .forum-found p { margin: .2rem 0; } .forum-snippet mark { background: none; font-weight: 700; text-decoration: underline; }
 .forum-name small { display: block; }
+.forum-staff { display: block; font-size: .8em; line-height: 1.2; color: var(--accent); }
 .forum-markboard { display: block; margin: 0 0 .5rem; }
 /* a phone: the tables as cards (the first cell whole, the counts in one line under it) */
 @media (max-width: 640px) {

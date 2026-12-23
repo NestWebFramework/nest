@@ -63,6 +63,7 @@ settings:
   pictures_total_mb: {type: int, default: 300, description: "All the forum's pictures, at most, in MB: beyond it no new one is taken."}
   mail_language: {type: str, default: ro, choices: [ro, en], description: "The language of the daily mail of notices."}
   mute_hours: {type: str, default: "1,24,168", description: "The mutes a moderator may choose, in hours, separated by commas (an hour, a day, a week): a muted member writes nothing in the forum until it ends."}
+  staff_mark: {type: bool, default: false, description: "Whether posts on public boards show a small mark (moderator) under the name of an account that may moderate the forum, so nobody passes for one by a similar name. Boards with a scope never show it."}
   public_names:
     type: str
     default: known_as

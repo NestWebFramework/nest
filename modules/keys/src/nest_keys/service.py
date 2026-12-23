@@ -375,9 +375,10 @@ def invite_of(db: Any, code: str) -> Any:
         return s.get(Invite, digest(plain))
 
 
-def use_invite(db: Any, code: str, *, allowed: list[str]) -> CurrentUser:
+def use_invite(db: Any, code: str, *, allowed: list[str], name_for: Any = None) -> CurrentUser:
     """The invitation used, once more: a new account (no email, no password) with its role. Raises
-    InviteError: unknown, used (all its uses taken), expired, or role (no longer allowed)."""
+    InviteError: unknown, used (all its uses taken), expired, or role (no longer allowed).
+    ``name_for(name)``: the name the account may have of the invitation's ("": none of its own)."""
     from nest_auth.sessions import update_account
 
     from nest_keys.models import Invite
@@ -403,7 +404,7 @@ def use_invite(db: Any, code: str, *, allowed: list[str]) -> CurrentUser:
                           .values(used=Invite.used + 1, used_at=now))
         if taken.rowcount != 1:
             raise InviteError("used")
-    user = create_keyless(db, name)
+    user = create_keyless(db, name_for(name) if name_for is not None and name else name)
     update_account(db, user.id, roles=[role], active=True, by=user.id)
     with db.session() as s, s.begin():
         row = s.get(Invite, digest(plain))

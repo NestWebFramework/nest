@@ -31,7 +31,7 @@ main: nest_auth
 
 provides:
   import: nest_auth
-  exports: [handoff, CurrentUser, current_user, require_user, require_role, require, require_in, require_somewhere, record, hash_password, verify_password, find_user, find_person, known_as, users_by_ids, active_user, create_keyless, sign_in, session_token, token_id, close_session, close_all_sessions, close_session_id, close_other_sessions, sessions_of, SessionInfo, keyless_accounts, remove_account, make_throttle, name_taken, name_problem, tidy_name, rename]
+  exports: [handoff, CurrentUser, current_user, require_user, require_role, require, require_in, require_somewhere, record, hash_password, verify_password, find_user, find_person, known_as, users_by_ids, active_user, create_keyless, sign_in, session_token, token_id, close_session, close_all_sessions, close_session_id, close_other_sessions, sessions_of, SessionInfo, keyless_accounts, remove_account, make_throttle, name_taken, name_problem, name_for_new, tidy_name, rename]
 
 requires:
   interfaces: [nest.db]
@@ -64,7 +64,7 @@ settings:
     label: Each account a name of its own
     type: bool
     default: false
-    description: "Whether a member's name must be theirs alone (from 3 to 40 characters, neither an email nor an address), where names are what others know each other by. Off: two people may share one. The names accounts already have stay; the rule is for the next change."
+    description: "Whether a member's name must be theirs alone (from 3 to 40 characters, neither an email nor an address, in the letters of one alphabet), where names are what others know each other by. Off: two people may share one. The names accounts already have stay; the rule is for the next change."
   reserved_names:
     label: Names kept for those with a role
     type: str

@@ -111,11 +111,12 @@
  "In": "În",
  "Give": "Dă",
  "Each account a name of its own": "Fiecare cont, un nume al lui",
- "Whether a member's name must be theirs alone (from 3 to 40 characters, neither an email nor an address), where names are what others know each other by. Off: two people may share one. The names accounts already have stay; the rule is for the next change.": "Dacă numele unui membru trebuie să fie numai al lui (între 3 și 40 de caractere, nici email, nici adresă de site), acolo unde oamenii se cunosc după nume. Oprit: doi oameni pot avea același nume. Numele de acum rămân; regula e pentru următoarea schimbare.",
+ "Whether a member's name must be theirs alone (from 3 to 40 characters, neither an email nor an address, in the letters of one alphabet), where names are what others know each other by. Off: two people may share one. The names accounts already have stay; the rule is for the next change.": "Dacă numele unui membru trebuie să fie numai al lui (între 3 și 40 de caractere, nici email, nici adresă de site, cu literele unui singur alfabet), acolo unde oamenii se cunosc după nume. Oprit: doi oameni pot avea același nume. Numele de acum rămân; regula e pentru următoarea schimbare.",
  "Names kept for those with a role": "Nume păstrate pentru cei cu un rol",
  "Words no member without a role may have in their name, separated by commas (\"admin, moderator\": neither Administrator nor Moderatorul). Empty: none.": "Cuvinte pe care un membru fără rol nu le poate avea în nume, separate prin virgulă („admin, moderator”: nici Administrator, nici Moderatorul). Gol: niciunul.",
  "A name has {a} to {b} characters.": "Numele are între {a} și {b} caractere.",
  "A name is neither an email nor an address.": "Numele nu poate fi o adresă de e-mail sau de site.",
  "This name is kept for those who look after the site: choose another.": "Numele acesta e păstrat pentru cei care au grijă de site: alege altul.",
- "Another account already has this name: choose another.": "Alt cont poartă deja acest nume: alege altul."
+ "Another account already has this name: choose another.": "Alt cont poartă deja acest nume: alege altul.",
+ "A name is written with the letters of one alphabet.": "Numele se scrie cu literele unui singur alfabet."
 }

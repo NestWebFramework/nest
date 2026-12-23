@@ -236,3 +236,34 @@ def test_a_group_s_invitation_names_no_account_after_itself(game):  # noqa: F811
     one = service.new_invite(game.db, "tester", 3, "Maria", allowed=["tester"])
     assert service.use_invite(game.db, group, allowed=["tester"]).name == ""
     assert service.use_invite(game.db, one, allowed=["tester"]).name == "Maria"
+
+
+def test_a_new_account_never_takes_a_name_someone_has_where_names_are_unique(game):  # noqa: F811
+    """Its character's (or its invitation's) name is another's: the account has none of its own,
+    and goes by what the application knows it as."""
+    from nest_auth import create_keyless, users_by_ids
+    from nest_keys import service
+
+    nest = game.app_.state.nest
+
+    def begin(name):
+        uid = keyless_ids(game.db)
+        post(browser(game), "/intrare/nou", nume=name)
+        (new,) = keyless_ids(game.db) - uid
+        return users_by_ids(game.db, [new])[new].name
+
+    create_keyless(game.db, "Paznic")
+    assert begin("Paznic") == "Paznic"  # as before, unless the site says so
+    nest.settings.set("auth.unique_names", True)
+    assert begin("paznic\ufe0f") == "" and begin("  Ilinca  Munteanu") == "Ilinca Munteanu"
+    one = service.new_invite(game.db, "tester", 3, "Paznic", allowed=["tester"])
+    before = keyless_ids(game.db)
+    assert post(browser(game), "/intrare/invitatie", cod=one, adult="1").status_code == 303
+    (new,) = keyless_ids(game.db) - before
+    assert users_by_ids(game.db, [new])[new].name == ""
+
+
+def keyless_ids(db):
+    from nest_auth import keyless_accounts
+
+    return {uid for uid, _made, _last in keyless_accounts(db)}

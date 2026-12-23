@@ -404,6 +404,8 @@ def _name_refused(request: Request, why: str) -> str:
         return t("A name is neither an email nor an address.")
     if why == "reserved":
         return t("This name is kept for those who look after the site: choose another.")
+    if why == "mixed":
+        return t("A name is written with the letters of one alphabet.")
     return t("Another account already has this name: choose another.")
 
 
@@ -420,7 +422,9 @@ def account_name(
         name = sessions.tidy_name(name)
     # (no name: the account goes by what the application knows it as; its own again: as it was)
     if name not in ("", user.name) and (
-        why := sessions.name_problem(db, name, user=user, unique=unique, reserved=reserved)
+        why := sessions.name_problem(
+            db, name, user=user, unique=unique, reserved=reserved, nest=request.app.state.nest
+        )
     ):
         return _account_again(request, user, _name_refused(request, why))
     sessions.rename(db, user.id, name)
@@ -511,7 +515,9 @@ def register(
     unique, reserved = bool(state["unique_names"]), str(state["reserved_names"] or "")
     if unique or reserved:
         name = sessions.tidy_name(name)
-    if not first and name and (why := sessions.name_problem(db, name, unique=unique, reserved=reserved)):
+    if not first and name and (
+        why := sessions.name_problem(db, name, unique=unique, reserved=reserved, nest=request.app.state.nest)
+    ):
         return _form_page(request, "auth/register.html", 400, email=email, name=name,
                           error=_name_refused(request, why), first=first)
     try:

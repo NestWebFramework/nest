@@ -41,6 +41,7 @@ modules:
 | `pictures_total_mb` | int | `300` |
 | `mail_language` | str | `ro` |
 | `mute_hours` | str | `1,24,168` |
+| `staff_mark` | bool | `False` |
 | `public_names` | str | `known_as` |
 
 What each does: the reference page, or the admin panel's Settings.

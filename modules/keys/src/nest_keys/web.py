@@ -21,7 +21,7 @@ from typing import Any
 
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
-from nest_auth import current_user, session_token, sign_in
+from nest_auth import current_user, name_for_new, session_token, sign_in
 from nest_db import Database
 
 from nest import bound, render, toast, translator
@@ -140,7 +140,8 @@ def opens_accounts(request: Request) -> bool:
 def start_account(request: Request, db: Any, name: str = "") -> tuple[Response, str, Any]:
     """For a site's own first step (a game naming a character): a new account signed in on
     this browser, its key's code, and the account. Raises TooMany past the day's limit for
-    the address. The response carries the session's cookie: copy it onto yours."""
+    the address. The account takes the name unless the site's rules for names refuse it (another
+    has it): then it has none of its own. The response carries the session's cookie: copy it onto yours."""
     st = _st(request)
     if not opens_accounts(request):
         raise Closed()
@@ -148,7 +149,7 @@ def start_account(request: Request, db: Any, name: str = "") -> tuple[Response, 
     if st["new_accounts"].blocked(key):
         raise TooMany()
     st["new_accounts"].fail(key)
-    user, code = service.start(db, name)
+    user, code = service.start(db, name_for_new(request.app.state.nest, db, name))
     response = Response()
     _device(request, response, user)
     return response, code, user
@@ -332,7 +333,8 @@ def invited(request: Request, cod: str = Form(""), adult: str = Form(""), db: Da
     if group and st["new_accounts"].blocked(key):
         return _invite_page(request, "too_many", 429)
     try:
-        user = service.use_invite(db, cod.split("#")[-1], allowed=service.roles_allowed(st["invite_roles"]))
+        user = service.use_invite(db, cod.split("#")[-1], allowed=service.roles_allowed(st["invite_roles"]),
+                                  name_for=lambda name: name_for_new(request.app.state.nest, db, name))
     except service.InviteError as e:
         if e.code == "unknown":
             _failed(request)

@@ -222,5 +222,8 @@
  "This topic has no poll.": "This topic has no poll.",
  "A choice someone chose stays: {text}": "A choice someone chose stays: {text}",
  "This name is kept for those who look after the site: choose another.": "This name is kept for those who look after the site: choose another.",
- "The picture is too large ({w}×{h} pixels).": "The picture is too large ({w}×{h} pixels)."
+ "The picture is too large ({w}×{h} pixels).": "The picture is too large ({w}×{h} pixels).",
+ "A name is written with the letters of one alphabet.": "A name is written with the letters of one alphabet.",
+ "moderator": "moderator",
+ "Whether posts on public boards show a small mark (moderator) under the name of an account that may moderate the forum, so nobody passes for one by a similar name. Boards with a scope never show it.": "Whether posts on public boards show a small mark (moderator) under the name of an account that may moderate the forum, so nobody passes for one by a similar name. Boards with a scope never show it."
 }

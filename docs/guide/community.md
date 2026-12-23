@@ -85,6 +85,7 @@ uv run nest forum boards APP
 | `posts_per_minute` | 5 | Posts a member may send per minute |
 | `edit_minutes` | 30 | How long an author may edit a post |
 | `topics_per_page`, `posts_per_page` | 30 | Paging |
+| `staff_mark` | false | Whether posts on public boards show a small mark, *moderator*, under the name of an account that may moderate the forum (never on a board with a scope) |
 | `public_names` | `known_as` | The names posts show on public boards: `known_as` (as the application names its people; a game, by their characters) or `account` (the account's own name, never its email) |
 
 Posting is for members. Moderators pin, lock and hide in the topics themselves;

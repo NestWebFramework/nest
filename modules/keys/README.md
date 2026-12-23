@@ -3,7 +3,7 @@
 
 Accounts without email or password - kept by a passkey or by its key (a link, a QR code), on any device.
 
-**Version 0.7.2** · module · works with Nest `>=0.4.7,<1` · licence MIT
+**Version 0.7.3** · module · works with Nest `>=0.4.7,<1` · licence MIT
 
 | | |
 |---|---|

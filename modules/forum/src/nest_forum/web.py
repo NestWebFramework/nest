@@ -24,6 +24,7 @@ from nest_auth import (
     users_by_ids,
 )
 from nest_auth.sessions import NAME_MAX, NAME_MIN
+from nest_auth.web import with_permissions
 from nest_db import Database
 from starlette.concurrency import run_in_threadpool
 
@@ -135,17 +136,20 @@ def needs_name(request: Request, b: Any, user: Any) -> bool:
     return not _label(known_as(nest, db, [user.id]).get(user.id))
 
 
-def take_name(db: Any, user: Any, given: str, *, reserved: str = "") -> str:
+def take_name(db: Any, user: Any, given: str, *, reserved: str = "", nest: Any = None) -> str:
     """The name a member chose to post under, kept as their account's (ForumError: not one);
-    ``reserved``: the words kept for those with a role (the accounts' setting)."""
+    ``reserved``: the words kept for those with a role (the accounts' setting); ``nest``: with
+    it, nor a name the application knows another by."""
     name = tidy_name(given)
     if not name:
         raise ForumError("Choose the name you post under first.")
-    why = name_problem(db, name, user=user, reserved=reserved)
+    why = name_problem(db, name, user=user, reserved=reserved, nest=nest)
     if why == "length":
         raise ForumError("A name has {a} to {b} characters.", a=NAME_MIN, b=NAME_MAX)
     if why == "address":
         raise ForumError("A name is neither an email nor an address.")
+    if why == "mixed":
+        raise ForumError("A name is written with the letters of one alphabet.")
     if why == "reserved":
         raise ForumError("This name is kept for those who look after the site: choose another.")
     if why:
@@ -261,6 +265,15 @@ def profiles_shown(request: Request, b: Any) -> bool:
     """Whether the board's posts show members' profiles (their pictures, a line, a link): a
     public board of the accounts' own names (never a scoped one: there they are characters)."""
     return (b is None or b.scope is None) and _state(request).get("public_names") == "account"
+
+
+def staff_of(request: Request, b: Any, names: dict[int, Any]) -> set[int]:
+    """Those among these authors (as names_for gives them) who may moderate the forum, marked
+    beside their posts where the site says so (staff_mark): on public boards only, for a scoped
+    one shows characters and never says who plays them."""
+    if not _state(request).get("staff_mark") or (b is not None and b.scope is not None):
+        return set()
+    return {uid for uid, u in names.items() if u.roles and with_permissions(request.app, u).can("forum.moderate")}
 
 
 def _moderates(request: Request, db: Any, b: Any) -> bool:
@@ -571,7 +584,8 @@ async def create_topic(
         if question and not 2 <= len(options) <= community.OPTIONS_MOST:
             raise ForumError("A poll has from 2 to {n} choices.", n=community.OPTIONS_MOST)
         if need_name:
-            await run_in_threadpool(lambda: take_name(db, user, values["forum_name"], reserved=_reserved(request)))
+            await run_in_threadpool(lambda: take_name(db, user, values["forum_name"], reserved=_reserved(request),
+                                                      nest=request.app.state.nest))
             need_name = False
         t, p = await run_in_threadpool(
             service.start_topic, db, b, user.id, values["title"], values["body"]
@@ -655,6 +669,7 @@ def topic_page(request: Request, topic_id: int, slug: str = "", db: Database = b
         board=b,
         posts=rows,
         names=names,
+        staff=staff_of(request, b, names),
         page=page,
         pages=pages,
         base=state["base"],
@@ -689,6 +704,7 @@ def post_html(request: Request, p: Any, *, controls: bool, board: Any = None, n:
         "post",
         p=p,
         names=names,
+        staff=staff_of(request, board, names),
         base=state["base"],
         csrf_field="",
         may_edit=lambda x: service.may_edit(x, user, state["edit_minutes"]) if controls else False,
@@ -720,7 +736,8 @@ async def reply(
         await run_in_threadpool(_not_muted, request, db, user)
         pictures = await _pictures(request, form, allowed=pictures_on(request))
         if need_name:
-            await run_in_threadpool(lambda: take_name(db, user, str(form.get("forum_name", "")), reserved=_reserved(request)))
+            await run_in_threadpool(lambda: take_name(db, user, str(form.get("forum_name", "")), reserved=_reserved(request),
+                                                      nest=request.app.state.nest))
             need_name = False
         p = await run_in_threadpool(service.reply, db, topic_id, user.id, body)
         if pictures:

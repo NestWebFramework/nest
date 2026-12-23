@@ -150,6 +150,16 @@ def _turn() -> Iterator[None]:
         yield
 
 
+def _row_by_row(data: bytes) -> bool:
+    """Whether a JPEG is decoded a few rows at a time, as the media module tells it (where it is
+    not there: no, so it keeps to the pixels of every picture)."""
+    try:
+        from nest_media.clean import row_by_row  # noqa: PLC0415
+    except ImportError:
+        return False
+    return row_by_row(data)
+
+
 def encode(data: bytes, most_px: int, *, square: bool = False, limits: Limits | None = None) -> tuple[bytes, int, int]:
     """A picture sent, made anew as WebP (no metadata; at most ``most_px`` on its longer side;
     ``square``: cut to its middle square). ForumError: not a picture, or not one taken here."""
@@ -167,8 +177,7 @@ def encode(data: bytes, most_px: int, *, square: bool = False, limits: Limits | 
                 raise ForumError("A picture of these kinds: {kinds}.", kinds=", ".join(limits.types))
             w, h = img.size  # said by its header, before any of its pixels is decoded
             large = ForumError("The picture is too large ({w}×{h} pixels).", w=w, h=h)
-            row_by_row = img.format == "JPEG" and not img.info.get("progressive")
-            if w * h > (MOST_JPEG_PIXELS if row_by_row else MOST_PIXELS):
+            if w * h > (MOST_JPEG_PIXELS if img.format == "JPEG" and _row_by_row(data) else MOST_PIXELS):
                 raise large
             side = min(w, h) if square else max(w, h)
             if img.format == "JPEG" and side > most_px:  # decoded at 1/2, 1/4 or 1/8 of its size
