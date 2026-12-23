@@ -42,7 +42,7 @@
 </ul>
 {% endif %}
 {% if folder not in kind_labels %}
-<ul class="inbox talk">
+<ul class="inbox conversations">
   {% for r in rows %}
   <li class="{{ 'unread' if r.unread else '' }}">
     {% if folder != "sent" %}<input type="checkbox" name="c" value="{{ r.conversation.id }}" aria-label="{{ _('Tick') }}">{% endif %}
