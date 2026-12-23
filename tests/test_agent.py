@@ -264,7 +264,9 @@ def test_a_site_that_does_not_answer_is_down(keeper, monkeypatch):
     assert found.state == "down" and "refused" in found.problem and found.uptime_24h == 0.0
     page = keeper.get("/admin/keeper/").text
     assert "down" in page and "refused" in page
-    keeper.post("/admin/keeper/sites/1/delete", headers=keeper.h)
+    keeper.post("/admin/keeper/sites/1/delete", headers=keeper.h)  # asked first
+    assert len(sites.listing(db, seal)) == 1
+    keeper.post("/admin/keeper/sites/1/delete", data={"confirmed": "yes"}, headers=keeper.h)
     assert sites.listing(db, seal) == []
 
 

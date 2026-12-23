@@ -42,8 +42,8 @@ may open, with a one-line description.
 
 Some tiles carry a number: how many things wait for someone. The comments module
 counts comments waiting for a moderator. Any module can add one by answering the `admin.waiting`
-lookup with a count; the home page gathers them. A badge is shown only when the
-count is not zero.
+lookup with a count (it is given the request: count what this person may see); the home page gathers them. A badge is shown only when the
+count is not zero. The same numbers are on the bell, in the menu and on the phone's bottom bar.
 
 ## Roles
 
@@ -229,3 +229,184 @@ application:
 
 The panel's language can be limited too: `application.admin_languages` lists the
 languages it can be read in (empty: the site's languages).
+
+### Its colour
+
+The panel takes the theme's accent. An application whose accent is a red may give its panel a calm one,
+so that red there means trouble alone:
+
+```yaml
+modules:
+  - name: admin
+    route: /admin
+    config: {accent: blue}      # theme (the default), blue, slate or violet
+```
+
+An administrator may change it in Settings → Admin panel. It holds in the panel's own frame; inside the site's
+(`admin_frame: site`) the site's colours do. An application with a colour of its own sets `--accent` and
+`--accent-text` on `.panel-shell` in its `admin_styles`. The site's own pages (the sign-in) keep the theme's: an application
+that wants them alike sets the same two on `:root` in its `styles`.
+
+## The panel's pieces
+
+For any module's admin page (nest-admin 0.8 or later: `deps: {admin: ">=0.8,<1"}`). They all work without a
+script; the panel's own (`panel.js`) adds to them.
+
+```jinja
+{% extends "admin/layout.html" %}
+{% import "admin/ui.html" as ui with context %}
+```
+
+`with context` is needed: the pieces speak the reader's language.
+
+### Colours and states
+
+| Token | Class | For |
+|---|---|---|
+| `--danger` | `.error`, `.badge.danger`, `.notice.danger`, `button.danger` | trouble, and an act that cannot be undone |
+| `--warn` | `.warn-text`, `.badge.warn`, `.notice.warn` | what needs a look |
+| `--ok` | `.ok`, `.badge.ok`, `.notice.ok` | in order, done |
+| `--info` | `.badge.info`, `.notice.info` | under way, to know |
+| `--neutral` | `.muted`, `.badge` | the rest |
+
+A state is always a dot and a word:
+
+```jinja
+{{ ui.state("up") }}                                       {# its own word: "working" #}
+{{ ui.state("down", _("down for {t}", t=admin_lasted(7200))) }}
+{{ ui.state("running", live="alfa-state") }}               {# its word follows a live topic #}
+```
+
+The kinds: `up`, `ok`, `warn`, `held`, `down`, `running`, `paused`, `unknown`. In a script or in Python the markup is
+`<span class="state-label down"><span class="state-dot down" aria-hidden="true"></span><span>…</span></span>`.
+
+### The title and where one is
+
+One `<h1>` a page. `ui.head` puts the page's actions beside it:
+
+```jinja
+{% call ui.head(world.name, note=_("On server 1")) %}<a class="button" href="…">{{ _("Upgrade") }}</a>{% endcall %}
+```
+
+The breadcrumb ends with the page itself. Below the menu's link it takes the first part of the page's `title` block
+(the words before ` · `); a page deeper than that says its own steps:
+
+```jinja
+{% set admin_trail = [(_("Worlds"), base ~ "/"), (world.name, None)] %}
+```
+
+A module whose pages share a step answers the `admin.trail` lookup instead. A bar above the pages (`admin.bar`) names what
+they are about with `<p class="panel-context">`, never with an `<h1>`.
+
+### Tabs
+
+`<nav class="tabs" aria-label="…">` with links, the current one `aria-current="page"`, a second level `class="tabs
+subtabs"`. Up to 64rem wide they are one row that slides, the current one in view, faded with an arrow where there is
+more; wider, they wrap. `class="tabs tabs-strip"` is one row at any width.
+
+### Tables
+
+A table in `<div class="table-wrap cards-on-phone">` is read on a phone as a card a row: each value beside its column's
+heading (the script copies them from the `<thead>`; `data-label` on a cell says it otherwise). Classes on the cells:
+
+| Class | What it does |
+|---|---|
+| `cell-title` | the important one: first on the card, its heading |
+| `cell-shrink` | as narrow as its words, on one line (a number, a date, a version, a state) |
+| `cell-grow` | the long text: the room that is left |
+| `cell-clip` | one line, cut with an ellipsis |
+| `cell-extra` | not shown on a phone |
+
+Or whole, from data (a cell is words, markup, or `{"text", "href"}`):
+
+```jinja
+{{ ui.table([("#", "cell-shrink"), (_("Report"), "cell-title cell-grow"), (_("State"), "cell-shrink")],
+            rows, empty=_("No report."), caption=_("Reports")) }}
+```
+
+`admin/overview.html` takes `cards=True`. A table with a phone layout of its own has the class `own-phone`; any other
+scrolls sideways in its box.
+
+### Refusals and notices
+
+Nothing to write: a panel form refused with `HTTPException(400, _("why"))` (or 409, 413, 422, 5xx) comes back to the page
+it was sent from, with the reason atop it and what was typed put back (never a password, a token or a key). Only a
+browser's form: scripts, htmx and API clients get the status and the JSON as before. Any other error inside the panel is a
+page of the panel, with its reason and a way back. `toast(request, _("Saved."))` is shown atop the next page when the
+application has no notifications module.
+
+- `nest_admin.refuse(request, text, back=None, form=None)` sends back to a page of your choice.
+- `admin_kept`, in a template, is what was typed: `value="{{ admin_kept.get('note', w.note) }}"` fills the field without a
+  script too. A text over 1000 characters does not travel: `panel.js` keeps a form's long texts in the tab and puts them
+  back; without script the page says that it was not kept.
+
+### A question before a risky act
+
+In the page, a dialog; without a script the same form opens in place:
+
+```jinja
+{% call ui.confirm(base ~ "/stop", _("Stop"), title=_("Stop {name}?", name=w.name),
+                   facts=[_("{n} are playing now", n=12)]) %}
+  <label>{{ _("Why") }} <input name="why"></label>
+{% endcall %}
+{{ ui.confirm(base ~ "/delete", _("Delete…"), title=…, facts=[…], typed=w.slug, button=_("Delete it"), look="danger") }}
+```
+
+It is a form of its own: never inside another. `typed` asks for a name to be typed. The server checks, whatever the page did:
+
+```python
+form = await request.form()
+if not confirmed(form, typed=w.slug):       # without typed: that it was confirmed
+    return ask(request, form, title=…, facts=[…], button=_("Delete it"), typed=w.slug)
+```
+
+`ask` answers with the question as a page of its own, whose button sends the same values again. So a button with several
+addresses (`formaction`), or a form from before, needs only the check on the server. A client that reads no page (no
+`text/html` in its `Accept`) gets a 409 with `{"detail": "confirmation needed", "confirmed": <what to send>}`.
+
+### Times
+
+```jinja
+{{ ui.when(w.checked_at) }}            {# 3 min ago; the date once it is a week old #}
+{{ ui.when(w.down_since, "since") }}   {# 1 day 21 h #}
+{{ ui.when(job.started_at, "exact") }} {# 23.12.2026 10:49 #}
+{{ admin_lasted(seconds) }}            {# 2 h 5 min #}
+```
+
+The other reading is on hover (on a phone, at a tap), with the time zone: the application's `timezone`, **UTC when it
+sets none**. A time without a zone is UTC, as the database keeps it; ISO text and seconds are taken too. In Python:
+`nest_admin.when(request, value, mode)`, `nest_admin.lasted(request, seconds)`.
+
+### Numbers
+
+What a module answers to `admin.waiting` is on the bell, beside its link in the menu and on the phone's bottom bar. A link
+given through `admin.menu` may carry a `count`. A module may choose the bar's links by answering `admin.bottom` with up to
+four `{"href", "title", "here", "count"}`, each with an `icon` if it likes (`place`, `list`, `flag`, `bell`). Under an accent
+of the panel's own these numbers wear it; `"trouble": True` keeps one red (and the bell), for a count of what is wrong. The
+same on a tab: `<span class="count warn">` waits, `<span class="count trouble">` is wrong; on a tile: `waits` and `warn`.
+
+On the home, a panel (`admin.dashboard`) with `"first": True` stands before all the others, whatever its width: what is wrong now.
+
+### Charts
+
+`nest_admin.charts` draws on the server, without a library; `charts.js` adds the reading by hand. Both stand without script.
+
+```python
+from nest_admin import charts
+
+charts.line({"a": points, "b": other}, labels={"a": "First", "b": "Second"}, title="Visits", lang=lang)
+charts.line({"a": points}, title="Visits", times="Europe/Bucharest",  # the x values are moments, in seconds
+            gap=300, zoom=True, id="visits",
+            marks=[{"x": at, "said": "Release 1.2", "kind": "release s0"}],  # s0: in the first series' colour
+            spans=[{"from": a, "to": b, "said": "down", "kind": "down"}],
+            limit=80, limit_said="alert", unit="%")
+charts.spark(points, label="Visits", limit=80, unit="%", lang=lang)
+```
+
+A point is `[x, value]`; a value of `None`, or two points further apart than `gap`, breaks the line: what was not measured is
+never drawn. Eight series at most, on one axis, which starts at zero unless `zero=False`; it then says where it starts. With
+`zoom=True`: "−", "+" and "All", a stretch drawn with the mouse, two fingers on a phone; the keys "+", "-", "0" and the arrows.
+
+New points, from the page's own script: `nestCharts.add("visits", {points: {a: [[x, value]]}, keep: 86400})` (`keep`: how
+much of the x axis stays), with `marks` and `dates` if there are any; `nestCharts.zoom("visits", from, to)`;
+`nestCharts.setup(element)` for a chart put in the page later (htmx's parts are found by themselves).

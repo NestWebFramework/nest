@@ -87,6 +87,15 @@ class Copy:
     made: datetime
     sha256: str
 
+    @property
+    def when(self) -> datetime | None:
+        """When the backup was made, from its name (UTC, as nest-site names it)."""
+        stamp = _when(self.name)
+        try:
+            return datetime.strptime(stamp, "%Y%m%d-%H%M%S").replace(tzinfo=UTC) if stamp else None
+        except ValueError:
+            return None
+
 
 def local(base: Path | None, folder: str) -> list[Copy]:
     """The copies kept of a site, newest first."""

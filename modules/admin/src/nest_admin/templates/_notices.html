@@ -1,0 +1,8 @@
+{#- What the last act came to, and why a form was refused (its values are put back by panel.js). -#}
+{% set admin_notices = admin_said() %}
+<div class="panel-notices" id="panel-notices"{% if admin_kept_action %} data-kept-action="{{ admin_kept_action }}" data-kept="{{ admin_kept | tojson | forceescape }}"{% endif %}>
+{% for n in admin_notices %}
+  <p class="notice {{ {'success': 'ok', 'error': 'danger', 'warning': 'warn'}.get(n.level, 'info') }}" role="{{ 'alert' if n.level == 'error' else 'status' }}">{{ n.text }}</p>
+{% endfor %}
+{% if admin_kept_lost %}  <p class="notice warn" role="status" data-kept-lost>{{ _("A long text was not kept: write it again.") }}</p>
+{% endif %}</div>

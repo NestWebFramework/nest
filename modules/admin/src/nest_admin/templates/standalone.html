@@ -14,11 +14,12 @@
   {% for href in styles %}<link rel="stylesheet" href="{{ href }}">
   {% endfor %}
   {% include "htmx/head.html" ignore missing %}
+  {% include "admin/_script.html" %}
   <script src="{{ asset('admin', 'live.js') }}" defer></script>
   <script src="{{ asset('admin', 'charts.js') }}" defer></script>
   {% block head %}{% endblock %}
 </head>
-<body class="admin-page panel-shell"{% if user is defined and user %} hx-headers='{"X-CSRF-Token": "{{ csrf_token }}"}'{% endif %}>
+<body class="admin-page panel-shell{% if admin_accent %} accent-{{ admin_accent }}{% endif %}"{% if user is defined and user %} hx-headers='{"X-CSRF-Token": "{{ csrf_token }}"}'{% endif %}>
   <a class="skip" href="#admin-main">{{ _("Skip to content") }}</a>
   <input type="checkbox" id="admin-menu-toggle" class="admin-menu-toggle" aria-label="{{ _('Menu') }}">
   <aside class="panel-rail" aria-label="{{ _('Admin panel') }}">
@@ -39,24 +40,21 @@
     <header class="admin-bar panel-top">
       <label for="admin-menu-toggle" class="admin-menu-button panel-menu-button">{{ _("Menu") }}</label>
       <nav class="panel-crumbs" aria-label="{{ _('Where you are') }}">
-        <a href="{{ admin_root or '' }}/">{{ _("Overview") }}</a>
-        {% for c in admin_crumbs %}<span aria-hidden="true">›</span>
-          {% if c.get("group") is not none and not c.get("href") %}<span class="muted">{{ about("group", c.group, c.group | capitalize) }}</span>
-          {% else %}<a href="{{ c.href }}"{% if loop.last %} aria-current="page"{% endif %}>{{ about(c.module, "admin.title", c.title) if c.get("module") else _(c.title) }}</a>{% endif %}
-        {% endfor %}
+        {% set admin_page_title = self.title() %}{% include "admin/_crumbs.html" %}
       </nav>
       <div class="panel-top-end">
         {% block top_end %}{% endblock %}
-        <a class="panel-bell" href="{{ admin_root or '' }}/" title="{{ _('Waiting for someone') }}" aria-label="{{ _('Waiting for someone') }}: {{ admin_waiting }}">🔔{% if admin_waiting %}<span class="badge-count">{{ admin_waiting }}</span>{% endif %}</a>
+        <a class="panel-bell{% if admin_primary | selectattr("trouble", "defined") | selectattr("trouble") | selectattr("count") | list %} trouble{% endif %}" href="{{ admin_root or '' }}/" title="{{ _('Waiting for someone') }}" aria-label="{{ _('Waiting for someone') }}: {{ admin_waiting }}"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7 2.5 7h-17S6 15 6 9m4 10.5a2 2 0 0 0 4 0"/></svg>{% if admin_waiting %}<span class="badge-count" aria-hidden="true">{{ admin_waiting if admin_waiting < 100 else "99+" }}</span>{% endif %}</a>
       </div>
     </header>
     {% block content %}
-    <main class="admin-main panel-main" id="admin-main">{% include "admin/_tabs.html" %}{% block admin_content %}{% endblock %}</main>
+    <main class="admin-main panel-main" id="admin-main">{% include "admin/_tabs.html" %}{% include "admin/_notices.html" %}{% block admin_content %}{% endblock %}</main>
     {% endblock %}
   </div>
+  {% macro glyph(name) %}<svg viewBox="0 0 24 24" width="20" height="20" focusable="false"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="{{ {"place": "M4 20V9l8-5 8 5v11zM10 20v-6h4v6", "list": "M5 5h14v5H5zM5 14h14v5H5zM8 7.5h.01M8 16.5h.01", "flag": "M6 21V4h11l-2 4 2 4H6", "bell": "M6 9a6 6 0 0 1 12 0c0 6 2.5 7 2.5 7h-17S6 15 6 9m4 10.5a2 2 0 0 0 4 0"}[name] }}"/></svg>{% endmacro %}
   {% if admin_primary %}<nav class="panel-bottom" aria-label="{{ _('Main sections') }}">
     <a href="{{ admin_root or '' }}/"{% if request.url.path.rstrip('/') == (admin_root or '') %} aria-current="page"{% endif %}><span class="panel-bottom-icon" aria-hidden="true">⌂</span>{{ _("Overview") }}</a>
-    {% for l in admin_primary %}<a href="{{ l.href }}"{% if l.here %} aria-current="page"{% endif %}><span class="panel-bottom-icon" aria-hidden="true">•</span>{{ about("group", l.group, l.group | capitalize) if l.group else _(l.title) }}</a>{% endfor %}
+    {% for l in admin_primary %}<a href="{{ l.href }}"{% if l.here %} aria-current="page"{% endif %}><span class="panel-bottom-icon" aria-hidden="true">{% if l.get("count") %}<span class="badge-count{% if l.get('trouble') %} trouble{% endif %}">{{ l.count if l.count < 100 else "99+" }}</span>{% elif l.get("icon") in ("place", "list", "flag", "bell") %}{{ glyph(l.icon) }}{% else %}•{% endif %}</span>{{ about("group", l.group, l.group | capitalize) if l.group else _(l.title) }}{% if l.get("count") %}<span class="visually-hidden"> ({{ _("{n} waiting", n=l.count) }})</span>{% endif %}</a>{% endfor %}
     <label for="admin-menu-toggle"><span class="panel-bottom-icon" aria-hidden="true">⋯</span>{{ _("More") }}</label>
   </nav>{% endif %}
   {% include "admin/preview_bar.html" ignore missing %}

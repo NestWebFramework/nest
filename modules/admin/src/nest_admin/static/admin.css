@@ -62,7 +62,7 @@
 .module-actions details.uninstall summary { cursor: pointer; color: var(--danger); padding: .4rem 0; }
 .module-actions details.uninstall form { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-top: .4rem; }
 .module-actions details.uninstall .hint { flex-basis: 100%; margin: 0; }
-.modules button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+.modules button.danger { background: var(--danger); border-color: var(--danger); color: var(--surface); }
 .modules .steps { margin: 0; padding-left: 1.1rem; }
 .modules .busy.htmx-indicator { display: none; }
 .modules .busy.htmx-request { display: block; opacity: 1; }
@@ -142,8 +142,9 @@
 .dashboard-panel .fact a { text-decoration: none; color: inherit; }
 .dashboard-panel .fact span { display: block; font-size: .8rem; }
 .dashboard-panel p { margin: .5rem 0 0; font-size: .9rem; }
-.dashboard-table { width: 100%; table-layout: fixed; font-size: .9rem; margin: 0; }
-.dashboard-table th, .dashboard-table td { overflow-wrap: anywhere; white-space: normal; }
+.dashboard-table { width: 100%; font-size: .9rem; margin: 0; }  /* columns by their content; equal ones only in the home's small panels */
+.dashboard-panel:not(.wide) .dashboard-table { table-layout: fixed; }
+.dashboard-panel:not(.wide) .dashboard-table :is(th, td) { overflow-wrap: anywhere; white-space: normal; }
 @media (max-width: 52rem) { .dashboard { grid-template-columns: minmax(0, 1fr); } }
 
 /* the permission matrix (Accounts → Permissions) and the audit log */
@@ -154,14 +155,9 @@
 .matrix .cell { display: inline-flex; align-items: center; gap: .15rem; }
 .matrix .default, .matrix .through { font-size: .75em; opacity: .6; }
 .level { display: inline-block; font-size: .7em; padding: 0 .35em; border-radius: .3em; border: 1px solid currentColor; opacity: .8; text-transform: uppercase; letter-spacing: .03em; }
-.level-danger.level, tr.level-danger td:first-child { color: #b42318; }
+.level-danger.level, tr.level-danger td:first-child { color: var(--danger, #b42318); }
 .level-read.level { opacity: .5; }
-@media (max-width: 48rem) {
-  .cards-on-phone table, .cards-on-phone tbody, .cards-on-phone tr, .cards-on-phone td { display: block; width: 100%; }
-  .cards-on-phone thead { display: none; }
-  .cards-on-phone tr { border: 1px solid color-mix(in srgb, currentColor 15%, transparent); border-radius: .5rem; padding: .5rem; margin-bottom: .5rem; }
-  .cards-on-phone td[data-label]::before { content: attr(data-label) " · "; opacity: .6; }
-}
+/* (a table read as cards on a phone, .cards-on-phone: panel.css) */
 
 /* --- the panel's own frame (admin_frame: standalone): a dashboard ----------------------------
    A rail at the left on a desktop; below 64rem it is a sheet the Menu button opens (a checkbox,
@@ -231,7 +227,6 @@ a.tile:hover { border-color: var(--accent); }
 .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
 .card-head h2, .card-head h3 { margin: 0; }
 .state-dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; background: var(--muted); vertical-align: .05em; }
-.state-dot.up { background: #1a7f37; } .state-dot.down { background: var(--danger, #b42318); } .state-dot.held { background: #9a6700; }
 .danger-zone { margin-top: 2rem; border: 1px solid color-mix(in srgb, var(--danger, #b42318) 40%, var(--border)); border-radius: var(--radius); padding: .75rem 1rem; }
 details.danger-zone > summary { cursor: pointer; color: var(--danger, #b42318); font-weight: 600; }
 .danger-zone .danger, button.danger { background: var(--danger, #b42318); border-color: var(--danger, #b42318); color: #fff; }
@@ -244,8 +239,8 @@ details.danger-zone > summary { cursor: pointer; color: var(--danger, #b42318); 
 .panel-shell .panel-rail-head .admin-brand .muted { font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; }
 /* a phone: a wide table scrolls sideways (whole columns), unless it is read as cards */
 @media (max-width: 48rem) {
-  .admin-main table:not(.cards-on-phone table) { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; table-layout: auto; }
-  .admin-main table:not(.cards-on-phone table) th, .admin-main table:not(.cards-on-phone table) td { white-space: nowrap; overflow-wrap: normal; }
+  .admin-main table:not(.cards-on-phone table, .own-phone) { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; table-layout: auto; }
+  .admin-main table:not(.cards-on-phone table, .own-phone) th, .admin-main table:not(.cards-on-phone table, .own-phone) td { white-space: nowrap; overflow-wrap: normal; }
 }
 /* a tile's short curve, and a live figure that just changed */
 .tile .tile-spark { display: block; height: 1.6rem; color: var(--accent); }
@@ -253,48 +248,3 @@ details.danger-zone > summary { cursor: pointer; color: var(--danger, #b42318); 
 .tile.live-changed .tile-value { color: var(--accent); transition: color .9s; }
 @media (prefers-reduced-motion: reduce) { .tile.live-changed .tile-value { transition: none; } }
 @media (max-width: 48rem) { .tile .tile-value { font-size: clamp(1.05rem, 5vw, 1.45rem); } }
-
-/* --- line charts (nest_admin.charts.line, charts.js) -------------------------------------------
-   The series' colours in a fixed order, validated for colour blindness on the panel's surfaces
-   (light #ffffff, dark #1e1d1b: every check passes; in light four sit under 3:1, so each series is
-   named at its end and the table view carries every value). Text wears the text inks. */
-.line-chart { --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600;
-  --series-5: #ee7fac; --series-6: #008a17; --series-7: #6a4ce2; --series-8: #ec4647;
-  position: relative; margin: .5rem 0 1rem; }
-@media (prefers-color-scheme: dark) {
-  .line-chart { --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
-    --series-5: #e24d8b; --series-6: #0aac23; --series-7: #9887ef; --series-8: #eb6263; }
-}
-.line-chart > svg { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; }
-.line-chart > svg:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: 2px; border-radius: 4px; }
-.line-chart .grid { stroke: var(--border); stroke-width: 1; }
-.line-chart .axis { fill: var(--muted); font-size: calc(12px / var(--chart-k, 1)); font-variant-numeric: tabular-nums; }
-.line-chart .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
-.line-chart .mark { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
-.line-chart .dot { stroke: var(--surface); stroke-width: 2; vector-effect: non-scaling-stroke; }
-.line-chart .cross { stroke: var(--muted); stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
-.line-chart .end { fill: var(--text); font-size: calc(12px / var(--chart-k, 1)); font-weight: 600; font-variant-numeric: tabular-nums; }
-.line-chart .end-name { fill: var(--muted); font-weight: 400; }
-.line-chart .series-1 { stroke: var(--series-1); } .line-chart .dot.series-1 { fill: var(--series-1); }
-.line-chart .series-2 { stroke: var(--series-2); } .line-chart .dot.series-2 { fill: var(--series-2); }
-.line-chart .series-3 { stroke: var(--series-3); } .line-chart .dot.series-3 { fill: var(--series-3); }
-.line-chart .series-4 { stroke: var(--series-4); } .line-chart .dot.series-4 { fill: var(--series-4); }
-.line-chart .series-5 { stroke: var(--series-5); } .line-chart .dot.series-5 { fill: var(--series-5); }
-.line-chart .series-6 { stroke: var(--series-6); } .line-chart .dot.series-6 { fill: var(--series-6); }
-.line-chart .series-7 { stroke: var(--series-7); } .line-chart .dot.series-7 { fill: var(--series-7); }
-.line-chart .series-8 { stroke: var(--series-8); } .line-chart .dot.series-8 { fill: var(--series-8); }
-.line-chart .key { width: 16px; height: 4px; flex: none; }
-.line-chart .key line { stroke-width: 2.5; stroke-linecap: round; }
-.chart-legend { display: flex; flex-wrap: wrap; gap: .25rem 1rem; list-style: none; padding: 0; margin: .35rem 0 0; font-size: .85rem; color: var(--muted); }
-.chart-legend li { display: inline-flex; align-items: center; gap: .4rem; }
-.chart-tip { position: absolute; z-index: 5; min-width: 9rem; max-width: 18rem; padding: .45rem .6rem; border: 1px solid var(--border);
-  border-radius: var(--radius, 6px); background: var(--surface); color: var(--text); box-shadow: 0 4px 16px rgb(0 0 0 / .12);
-  font-size: .82rem; pointer-events: none; }
-.chart-tip .tip-when { color: var(--muted); margin-bottom: .2rem; }
-.chart-tip .tip-row { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: .45rem; }
-.chart-tip .tip-row strong { font-variant-numeric: tabular-nums; }
-.chart-tip .tip-row span { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chart-table { margin-top: .35rem; font-size: .85rem; }
-.chart-table summary { cursor: pointer; color: var(--muted); }
-.chart-table table td, .chart-table table th { font-variant-numeric: tabular-nums; }
-@media (max-width: 48rem) { .line-chart .end-name { display: none; } }

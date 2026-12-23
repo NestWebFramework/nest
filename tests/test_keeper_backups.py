@@ -471,7 +471,9 @@ def test_the_keeper_restores_its_copy_on_another_server(restorer, tmp_path, monk
         assert "token of its server cannot be read" in page and "/servers/1/edit" in page
         assert "No host helper yet" not in page
         # forgetting the server keeps the site, with no helper of its own
-        c.post("/admin/keeper/servers/1/delete", headers=c.h)
+        assert "Forget server-2?" in c.post("/admin/keeper/servers/1/delete", headers=c.h).text  # asked first
+        assert host.servers(db, _seal(c))
+        c.post("/admin/keeper/servers/1/delete", data={"confirmed": "yes"}, headers=c.h)
         assert host.servers(db, _seal(c)) == []
         proxy[3].shutdown()
 
@@ -548,7 +550,7 @@ def test_a_sites_copies_turned_off_kept_by_its_own_count_and_deleted_by_hand(kee
     _until(lambda: not copies.running(1))
     kept = sorted(p.name for p in folder.glob("*.tar.gz"))
     assert kept == sorted(made)[-1:]  # its own count: one
-    r = keeper.post("/admin/keeper/sites/1/backups/delete", data={"source": f"keeper:{kept[0]}"}, headers=keeper.h)
+    r = keeper.post("/admin/keeper/sites/1/backups/delete", data={"source": f"keeper:{kept[0]}", "confirmed": "yes"}, headers=keeper.h)
     assert r.status_code == 200 and "freed" in r.text
     keeper.post("/admin/keeper/sites/1/fetch", headers=keeper.h)
     _until(lambda: not copies.running(1))

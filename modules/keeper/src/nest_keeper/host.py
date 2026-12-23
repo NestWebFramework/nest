@@ -39,6 +39,9 @@ ACTIONS = {
 
 
 RESTORE = "restore"  # an action of its own: it names an archive
+# every job of a site, as its page names it (some are asked for by others: a module's own pages)
+SAID = {**ACTIONS, RESTORE: "Restore", "retag": "Another release", "clone": "Copied over another", "create": "Made",
+        "resources": "How it runs", "mail": "Its mail", "pull": "Release fetched"}
 
 
 @dataclass

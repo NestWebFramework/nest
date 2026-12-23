@@ -223,7 +223,10 @@ def test_tokens_in_the_panel_are_shown_once(tmp_path):
         assert secret not in c.get("/admin/keeper/tokens").text  # never shown again
         assert c.get("/api/v1/", headers={"Authorization": f"Bearer {secret}"}).status_code == 200
         assert c.get("/api/v1/").status_code == 401  # a signed-in browser's cookie is not a token
-        c.post("/admin/keeper/tokens/1/revoke", headers=h)
+        asked = c.post("/admin/keeper/tokens/1/revoke", headers={**h, "Accept": "text/html"})  # not confirmed: the question, nothing done
+        assert asked.status_code == 200 and "Revoke orchestrator?" in asked.text
+        assert c.get("/api/v1/", headers={"Authorization": f"Bearer {secret}"}).status_code == 200
+        c.post("/admin/keeper/tokens/1/revoke", data={"confirmed": "yes"}, headers=h)
         assert c.get("/api/v1/", headers={"Authorization": f"Bearer {secret}"}).status_code == 401
         assert c.post("/admin/keeper/tokens", data={"name": ""}, headers=h).status_code == 400
 

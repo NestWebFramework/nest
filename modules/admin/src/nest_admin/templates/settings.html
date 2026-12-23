@@ -1,5 +1,7 @@
 {% extends "admin/layout.html" %}
 {#- Every module's settings, a section each; saved in the application's workspace. -#}
+{#- where one is: under a module's own link, its Settings; else the section shown -#}
+{% set admin_trail = [(_("Settings"), None)] if admin_tabs else [(about(current.owner, "title", current.title), None)] if current else [] %}
 {% block title %}{{ _("Settings") }} · {{ app.title }}{% endblock %}
 {% block admin_content %}
 <h1>{{ _("Settings") }} <span class="muted">· {{ app.title }}</span></h1>

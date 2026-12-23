@@ -9,20 +9,16 @@
 
 from __future__ import annotations
 
-import asyncio
 from typing import Any
-from urllib.parse import urlencode
 
 from fastapi import Depends, Form, HTTPException, Request
-from fastapi.responses import RedirectResponse
-from nest_auth import CurrentUser
+from nest_auth import CurrentUser, require
 from nest_db import Database
-from starlette.concurrency import run_in_threadpool
 
 from nest import admin_url, bound, render
 from nest.host import module_state
-from nest_auth import require
-from nest_keeper import admin, host, sites
+from nest_keeper import admin, host, quick, sites, words
+from nest_keeper.pages import done, failed, form_of, sure, text_of, wrong
 
 
 def _seal(request: Request) -> str:
@@ -33,32 +29,41 @@ def _base(request: Request) -> str:
     return admin_url(request, "keeper")
 
 
-async def _ask(h: host.Helper | None, own: dict[str, bytes] | None = None) -> dict[str, Any]:
-    if h is None:
-        return {"ok": False, "problem": "its token cannot be read: give it again"}
-    answer = await run_in_threadpool(host.about, h)
-    if answer.code == 200 and isinstance(answer.data, dict):
-        return {"ok": True, **answer.data, "compared": host.compare_scripts(answer.data, own or {})}
-    return {"ok": False, "problem": answer.problem or "no answer"}
+def _answers(helpers: dict[Any, host.Helper | None], own: dict[str, bytes]) -> dict[Any, dict[str, Any]]:
+    """What each helper says of itself, all asked at once: one that hangs shows what it last said."""
+    got = quick.ask({k: (("about", h.url), lambda h=h: host.about(h)) for k, h in helpers.items() if h is not None})
+    out = {}
+    for k, h in helpers.items():
+        if h is None:
+            out[k] = {"ok": False, "late": False, "at": None, "problem": "its token cannot be read: give it again"}
+            continue
+        g, answer = got[k], got[k].value
+        if answer is not None and answer.code == 200 and isinstance(answer.data, dict):
+            out[k] = {"host": "", "sites": [], "allow": [], **answer.data, "ok": True, "late": g.late, "at": g.at,
+                      "problem": "", "compared": host.compare_scripts(answer.data, own)}
+        else:
+            out[k] = {"ok": False, "late": g.late, "at": g.at,
+                      "problem": "" if g.late else (answer.problem if answer else str(g.error or "")) or "no answer"}
+    return out
 
 
 @admin.get("/servers")
-async def server_list(
+def server_list(
     request: Request, user: CurrentUser = Depends(require("servers.view")), db: Database = bound(Database)
 ):
     seal = _seal(request)
-    found = await run_in_threadpool(host.servers, db, seal)
-    helpers = [await run_in_threadpool(host.helper_of, db, seal, x.id) for x in found]
-    own = await run_in_threadpool(host.own_scripts)
-    answers = await asyncio.gather(*(_ask(h, own) for h in helpers))
+    found = host.servers(db, seal)
     settings_helper = host.helper(module_state(request, "keeper")["settings"])
+    helpers: dict[Any, host.Helper | None] = {x.id: host.helper_of(db, seal, x.id) for x in found}
+    if settings_helper:
+        helpers["settings"] = settings_helper
+    answers = _answers(helpers, host.own_scripts())
     return render(
         request,
         "keeper/servers.html",
-        servers=list(zip(found, answers, strict=True)),
+        servers=[(x, answers[x.id]) for x in found],
         settings_helper=settings_helper,
-        settings_answer=await _ask(settings_helper, own) if settings_helper else None,
-        said=request.query_params.get("said", "")[:300],
+        settings_answer=answers.get("settings"),
         names={x.id: x.name for x in found},
         base=_base(request),
     )
@@ -120,8 +125,8 @@ def server_create(
             "tunnel": tunnel,
             "wake_name": wake_name,
         }
-        return _form(request, error=str(e), values=values, code=400)
-    return RedirectResponse(f"{_base(request)}/servers", status_code=303)
+        return _form(request, error=words.told(request, e), values=values, code=400)
+    return done(request, "/servers", text_of(request)("{name} is one of the keeper's servers now.", name=name.strip()))
 
 
 def _server_or_404(db: Database, seal: str, server_id: int) -> host.Server:
@@ -190,8 +195,8 @@ def server_edit(
             "tunnel": tunnel,
             "wake_name": wake_name,
         }
-        return _form(request, server=found, error=str(e), values=values, code=400)
-    return RedirectResponse(f"{_base(request)}/servers", status_code=303)
+        return _form(request, server=found, error=words.told(request, e), values=values, code=400)
+    return done(request, "/servers", text_of(request)("Saved."))
 
 
 @admin.post("/servers/{server_id:int}/delete")
@@ -200,14 +205,21 @@ def server_delete(
     server_id: int,
     user: CurrentUser = Depends(require("servers.manage")),
     db: Database = bound(Database),
+    form: Any = Depends(form_of),
 ):
-    if not host.remove_server(db, server_id):
-        raise HTTPException(404)
-    return RedirectResponse(f"{_base(request)}/servers", status_code=303)
+    found = _server_or_404(db, _seal(request), server_id)
+    _ = text_of(request)
+    asked = sure(request, form, title=_("Forget {name}?", name=found.name), button=_("Forget") + f" {found.name}",
+                 facts=[_("Sites on it: {list}", list=", ".join(found.sites) or "—"), _("Its address and its keys are deleted from the keeper.")],
+                 back=f"/servers/{server_id}/edit")
+    if asked is not None:
+        return asked
+    host.remove_server(db, server_id)
+    return done(request, "/servers", _("{name} is forgotten.", name=found.name))
 
 
 @admin.post("/servers/{server_id:int}/wake")
-async def server_wake(
+def server_wake(
     request: Request,
     server_id: int,
     user: CurrentUser = Depends(require("servers.manage")),
@@ -215,46 +227,46 @@ async def server_wake(
 ):
     """Wake a server that sleeps: the server beside it sends the magic packet."""
     _server_or_404(db, _seal(request), server_id)
-    who = user.email or f"user #{user.id}"
-    answer = await run_in_threadpool(host.wake, db, _seal(request), server_id, who)
+    answer = host.wake(db, _seal(request), server_id, user.email or f"user #{user.id}")
+    if answer.code == 202:
+        return done(request, "/servers", text_of(request)("The packet went: give it a minute to come up."))
     data = answer.data if isinstance(answer.data, dict) else {}
-    said = "woke" if answer.code == 202 else (data.get("error") or answer.problem or "not woken")
-    return RedirectResponse(
-        f"{_base(request)}/servers?{urlencode({'said': said})}", status_code=303
-    )
+    return failed(request, "/servers", data.get("error") or answer.problem or "not woken")
 
 
-def _updated(request: Request, answer: Any) -> RedirectResponse:
+def _update(request: Request, h: host.Helper, name: str, user: CurrentUser, form: Any) -> Any:
+    _ = text_of(request)
+    asked = sure(request, form, title=_("Update the scripts of {name}?", name=name), button=_("Update the scripts"),
+                 facts=[_("Its nest-host and nest-site are replaced by the keeper's; its helper restarts, its sites do not.")], back="/servers")
+    if asked is not None:
+        return asked
+    answer = host.update_scripts(h, user.email or f"user #{user.id}")
+    if answer.code == 200:
+        return done(request, "/servers", _("The scripts are in place; the helper is restarting."))
     data = answer.data if isinstance(answer.data, dict) else {}
-    said = (
-        "updated" if answer.code == 200 else (data.get("error") or answer.problem or "not updated")
-    )
-    return RedirectResponse(
-        f"{_base(request)}/servers?{urlencode({'said': said})}", status_code=303
-    )
+    return failed(request, "/servers", data.get("error") or answer.problem or "not updated")
 
 
 @admin.post("/servers/{server_id:int}/update")
-async def server_update(
+def server_update(
     request: Request,
     server_id: int,
     user: CurrentUser = Depends(require("servers.manage")),
     db: Database = bound(Database),
+    form: Any = Depends(form_of),
 ):
     """The server's nest-site and nest-host replaced by the keeper's (its helper restarts)."""
-    _server_or_404(db, _seal(request), server_id)
-    h = await run_in_threadpool(host.helper_of, db, _seal(request), server_id)
+    found = _server_or_404(db, _seal(request), server_id)
+    h = host.helper_of(db, _seal(request), server_id)
     if h is None:
-        raise HTTPException(409, "its token cannot be read: give it again")
-    answer = await run_in_threadpool(host.update_scripts, h, user.email or f"user #{user.id}")
-    return _updated(request, answer)
+        raise wrong(request, "its token cannot be read: give it again", 409)
+    return _update(request, h, found.name, user, form)
 
 
 @admin.post("/servers/settings/update")
-async def settings_update(request: Request, user: CurrentUser = Depends(require("servers.manage"))):
+def settings_update(request: Request, user: CurrentUser = Depends(require("servers.manage")), form: Any = Depends(form_of)):
     """The same for the helper of the keeper's settings (its own server)."""
     h = host.helper(module_state(request, "keeper")["settings"])
     if h is None:
         raise HTTPException(404)
-    answer = await run_in_threadpool(host.update_scripts, h, user.email or f"user #{user.id}")
-    return _updated(request, answer)
+    return _update(request, h, text_of(request)("This server"), user, form)

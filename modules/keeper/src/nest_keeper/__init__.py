@@ -127,6 +127,10 @@ async def probed(apps: list[Application]) -> list[Application]:
     return apps
 
 
+async def _form_of(request: Request) -> Any:
+    return await request.form()
+
+
 def _folders(request: Request) -> list[Path]:
     return module_state(request, "keeper")["folders"]
 
@@ -320,10 +324,17 @@ def token_revoke(
     token_id: int,
     user: CurrentUser = Depends(require("servers.manage")),
     db: Database = bound(Database),
+    form: Any = Depends(_form_of),
 ):
+    _ = pages.text_of(request)
+    name = next((t.name for t in tokens.listing(db) if t.id == token_id), "")
+    asked = pages.sure(request, form, title=_("Revoke {name}?", name=name), button=_("Revoke"), back="/tokens",
+                       facts=[_("Whoever uses it is refused from now on; it cannot be given back.")])
+    if asked is not None:
+        return asked
     if not tokens.revoke(db, token_id):
         raise HTTPException(404)
-    return RedirectResponse(admin_url(request, "keeper", "tokens"), status_code=303)
+    return pages.done(request, "/tokens", pages.text_of(request)("Revoked: whoever used it is refused from now on."))
 
 
 @router.get("/backups/fetch/{ticket}")
@@ -355,6 +366,11 @@ def setup(host: ModuleHost) -> None:
     if host.state["copies"] is not None:
         host.state["copies"].mkdir(parents=True, exist_ok=True)
     host.admin(admin)
+
+    @host.context
+    def _words(request):  # the code's plain English (a refusal, why a server does not answer) in the reader's language
+        return {"keeper_said": lambda text: words.told(request, text)}
+
     _watch(host)
     if host.route is not None:
         host.mount(router)
@@ -395,5 +411,5 @@ def _watch(host: ModuleHost) -> None:
             await asyncio.sleep(seconds)
 
 
-from nest_keeper import copies, dashboard, groups_pages, servers_pages, sites  # noqa: E402,F401 - its pages
+from nest_keeper import copies, dashboard, groups_pages, pages, servers_pages, sites, words  # noqa: E402,F401 - its pages
 from nest_keeper.rest import api  # noqa: E402 - after applications and probed, which it uses

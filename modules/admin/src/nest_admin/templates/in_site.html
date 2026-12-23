@@ -10,6 +10,7 @@
   <div class="admin-side">
     {% include "admin/_nav.html" %}
   </div>
-  <div class="admin-main">{% include "admin/_tabs.html" %}{% block admin_content %}{% endblock %}</div>
+  <div class="admin-main">{% include "admin/_tabs.html" %}{% include "admin/_notices.html" %}{% block admin_content %}{% endblock %}</div>
 </div>
+{% include "admin/_script.html" %}
 {% endblock %}

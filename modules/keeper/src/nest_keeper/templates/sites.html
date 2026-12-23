@@ -1,6 +1,7 @@
 {% extends "admin/layout.html" %}
-{% from "keeper/_site_macros.html" import state_label, bars, pct, ago with context %}
+{% import "admin/ui.html" as ui with context %}
 {% block title %}{{ _("Sites") }} · {{ app.title }}{% endblock %}
+{% from "keeper/_site_macros.html" import state_label, bars, pct, ago with context %}
 {% macro waiting_label(w) %}{{ w.labels.get(locale) or w.labels.get("en") or w.key }}{% endmacro %}
 {% macro site_card(s) %}{% set st = s.status %}
   <article class="keeper-site {{ s.state }}">
@@ -8,23 +9,24 @@
     <a class="site-link" href="{{ s.url }}" rel="noopener" target="_blank">{{ s.url }} ↗</a>
     {{ bars(s.recent) }}
     <dl class="keeper-facts">
-      <dt>{{ _("Uptime") }}</dt><dd>{{ pct(s.uptime_24h) }} <span class="muted">24 h</span> · {{ pct(s.uptime_7d) }} <span class="muted">7 {{ _("days") }}</span></dd>
+      <dt>{{ _("Uptime") }}</dt><dd>{{ pct(s.uptime_24h) }} <span class="muted">24 h</span> · {{ pct(s.uptime_7d) }} <span class="muted">{{ _("7 days") }}</span></dd>
       <dt>{{ _("Answer") }}</dt><dd>{% if s.ms is not none %}{{ s.ms }} ms <span class="muted">({{ _("average, 24 h") }})</span>{% else %}—{% endif %}</dd>
       {% if st.get("app") %}<dt>{{ _("Version") }}</dt><dd>{{ st.app.get("version", "") }}{% if st.get("nest") %} <span class="muted">· Nest {{ st.nest }}</span>{% endif %}</dd>{% elif s.kind == "web" %}<dt>{{ _("Watched") }}</dt><dd class="muted">{{ _("web check") }}</dd>{% endif %}
-      {% if s.since %}<dt>{% if s.up %}{{ _("Up since") }}{% else %}{{ _("Down since") }}{% endif %}</dt><dd>{{ s.since|local("%d.%m.%Y %H:%M") }} UTC</dd>{% endif %}
+      {% if s.since %}<dt>{% if s.up %}{{ _("Up since") }}{% else %}{{ _("Down since") }}{% endif %}</dt><dd>{{ ui.when(s.since, "exact") }}</dd>{% endif %}
       {% if st.get("backups") %}<dt>{{ _("Backup") }}</dt><dd>{{ ago(st.backups.get("age_hours")) }}</dd>{% endif %}
     </dl>
-    {% if s.update %}<p class="keeper-update">{{ _("A new release: {v}").format(v=s.update) }}{% if s.upgrades == "auto" %} · {{ _("upgrading on its own") }}{% else %} · <a href="{{ base }}/sites/{{ s.id }}#server">{{ _("upgrade it") }}</a>{% endif %}</p>{% endif %}
+    {% if s.update %}<p class="keeper-update">{{ _("A new release: {v}", v=s.update) }}{% if s.upgrades == "auto" %} · {{ _("upgrading on its own") }}{% else %} · <a href="{{ base }}/sites/{{ s.id }}#server">{{ _("upgrade it") }}</a>{% endif %}</p>{% endif %}
     {% if st.get("attention") %}<ul class="keeper-attention">{% for w in st.attention %}<li><a href="{{ s.url.rstrip('/') }}{{ w.path }}" rel="noopener" target="_blank">{{ w.count }} · {{ waiting_label(w) }}</a></li>{% endfor %}</ul>{% endif %}
     {% if s.token_lost %}<p class="keeper-problem">{{ _("Its token cannot be read (the keeper's key changed): give it again.") }}</p>
-    {% elif s.problem %}<p class="keeper-problem">{{ s.problem }}</p>{% endif %}
+    {% elif s.problem %}<p class="{{ "muted" if s.state == "asleep" else "keeper-problem" }}">{{ keeper_said(s.problem) }}</p>{% endif %}
   </article>
 {% endmacro %}
 {% block admin_content %}
-<div class="row between"><h1>{{ _("Sites") }}</h1><span class="row"><a href="{{ base }}/apps">{{ _("Applications") }}</a> <a href="{{ base }}/packages">{{ _("Packages") }}</a> <a href="{{ base }}/groups">{{ _("Groups") }}</a> <a href="{{ base }}/servers">{{ _("Servers") }}</a> <a href="{{ base }}/tokens">{{ _("API tokens") }}</a> <a class="button" href="{{ base }}/sites/new">{{ _("Watch a site") }}</a></span></div>
+{% call ui.head(_("Sites")) %}{% if user.can("servers.manage") %}<a class="button" href="{{ base }}/sites/new">{{ _("Watch a site") }}</a>{% endif %}{% endcall %}
+{% set here_tab = "sites" %}{% include "keeper/_more.html" %}
 <p class="muted">{{ _("The deployed sites the keeper watches, each through its agent: whether it answers and is well, since when, how often these last days.") }}</p>
 {% block sites %}
-<div id="sites" hx-get="{{ base }}/" hx-trigger="every 15s" hx-select="#sites" hx-swap="outerHTML">
+<div id="sites" data-followed data-follow="{{ base }}/{% if q or only %}?{{ {"q": q, "problems": 1 if only else 0} | urlencode }}{% endif %}" data-every="15">
 {% if sites %}
 {% set waiting = [] %}{% for s in sites %}{% for w in (s.status or {}).get("attention") or [] %}{% set _ = waiting.append((s, w)) %}{% endfor %}{% endfor %}
 {% if waiting %}
@@ -62,4 +64,5 @@
 {% endif %}
 </div>
 {% endblock %}
+<script src="{{ asset('keeper', 'follow.js') }}" defer></script>
 {% endblock %}

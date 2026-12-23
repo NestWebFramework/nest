@@ -14,6 +14,40 @@ This documentation is for **Nest %NEST_VERSION%**.
 - **An unread letter is opened to be read (messages 0.9.2).** The inbox's own tab shows how many conversations have
   something new, as the folders' tabs do, and an unread one is marked in the list: a letter counted elsewhere is found
   where it waits.
+- **The panel is clearer, and usable on a phone (admin 0.8.0, nest-core).** An application may give its panel a calm
+  accent (`accent`: `theme`, as until now, `blue`, `slate`, `violet`), so red there means trouble alone; error words are
+  red, warnings amber, each checked for contrast in light and dark. The breadcrumb reaches the page shown. Tabs are one
+  row that slides on a phone and a tablet; tables have columns by their content, and those marked `cards-on-phone` are a
+  card a row; whatever is tapped is 44 px high; the menu opens from the keyboard. A refused form comes back to its page
+  with the reason and what was typed, instead of a bare "400" (a browser's form only: scripts and API clients get the
+  answer they did); other errors are said in the panel's frame; `toast()` is shown there without the notifications
+  module too. What waits has its number in the menu and the phone's bar. Pieces for any admin page (`admin/ui.html`): a
+  state with its word, a title with its actions, a table, a notice, a question before a risky act (a name typed for the
+  worst), times as "3 min ago" with the hour on hover. A question asked of a script (no `text/html` in its `Accept`) is a 409 that
+  says so. A refused form's long texts come back too. A home panel may stand `first`; under an accent of the panel's own a
+  number that waits wears it, only a count of trouble is red. See the guide, "The panel's pieces".
+
+- **Charts one can read on a phone (admin 0.8.0).** `nest_admin.charts.line` is as tall on a phone as on a desktop, its
+  words at their own size; the values stand in a line above the graph (its legend too), never in a box over it; a finger
+  drawn along it reads while the page still scrolls. Made in linear time (a day of checks a minute for two servers: from
+  seconds to tens of milliseconds), many points thinned with every peak kept. New, all optional: `times`, `gap` and
+  values of None (the line breaks), `spans`, `limit`, `zero=False` (with a note), `zoom`, `id` and `nestCharts.add` for
+  points as they come. Marks are flags one can tap. The eighth colour is no longer red. `charts.spark`: a tiny line in one
+  quiet colour, red with a word only past a limit. The charts' look is in `charts.css`; `.chart-tip` is gone.
+
+- **The keeper's servers and sites, clearer and never held (keeper 0.13.0).** Its pages use the panel's pieces: every
+  state with its word, tables read as cards on a phone, times in the application's time zone, the pages beside Sites
+  (groups, applications, packages, tokens) one row of tabs. What a page asks of an agent and a server's helper is asked
+  side by side and waited for a second and a half (`nest_keeper.quick`): one that hangs shows what it last said and
+  holds no page. Stop, restart, upgrade, roll back, a deleted archive, a forgotten server or site, new scripts and a
+  revoked token are asked first, on the server's side too: **a script that posted to those pages now sends
+  `confirmed=yes`** (the REST API is unchanged). A refusal comes back to its page; what was done is said there. A
+  server's job is followed in its own part of the page, without htmx (`follow.js`: `data-follow`, for any page of the
+  keeper's). What the code says in English (a refusal, why a server does not answer) is shown in the reader's language
+  (`nest_keeper.words`), what a server's nest-host refuses with too. Needs admin 0.8.
+- **What waits, by who asks (admin 0.8.0).** `admin.waiting` is given the request, so a module may count only what this
+  person sees. On a phone's cards a long label makes its row taller, never lies over its value.
+
 - **Pictures sent by visitors and members can no longer fill the memory (media 0.1.3, contact 0.4.1, issues 0.4.1,
   forum 0.11.1).** `nest_media.clean_sent`: a still picture only (an animation is refused before a frame of it is
   decoded), of at most 25 megapixels, or a JPEG of up to 65 decoded at a fraction of its size (a phone's 48-50 megapixel

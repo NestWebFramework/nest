@@ -1,15 +1,16 @@
 {% extends "admin/layout.html" %}
 {# A module's overview in the panel, from data alone: title, intro, facts, a table.
-   A cell is text, or {"text": ..., "href": ...}; links are (text, href) buttons. #}
+   A cell is text, or {"text": ..., "href": ...}; links are (text, href) buttons. cards=True: on a
+   phone each row is a card, its first cell the heading, the others by their columns' names. #}
 {% block title %}{{ title }} · {{ app.title }}{% endblock %}
 {% block admin_content %}
 <h1>{{ title }}</h1>
-{% if intro %}<p class="muted">{{ intro }}</p>{% endif %}
+{% if intro is defined and intro %}<p class="muted">{{ intro }}</p>{% endif %}
 {% if links is defined and links %}<p class="row">{% for text, href in links %}<a class="button secondary" href="{{ href }}">{{ text }}</a>{% endfor %}</p>{% endif %}
-{% if facts %}<p>{% for label, value in facts %}<strong>{{ value }}</strong> {{ label }}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
-{% if head %}<div class="table-wrap"><table>
+{% if facts is defined and facts %}<p>{% for label, value in facts %}<strong>{{ value }}</strong> {{ label }}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+{% if head is defined and head %}<div class="table-wrap{% if cards is defined and cards %} cards-on-phone{% endif %}"><table>
   <thead><tr>{% for h in head %}<th{% if loop.index > 1 %} class="num"{% endif %}>{{ h }}</th>{% endfor %}</tr></thead>
-  <tbody>{% for row in rows %}<tr>{% for cell in row %}<td{% if loop.index > 1 %} class="num"{% endif %}>{% if cell is mapping %}<a href="{{ cell.href }}">{{ cell.text }}</a>{% else %}{{ cell }}{% endif %}</td>{% endfor %}</tr>
-  {% else %}<tr><td colspan="{{ head|length }}" class="muted">{{ empty or "—" }}</td></tr>{% endfor %}</tbody>
+  <tbody>{% for row in rows %}<tr>{% for cell in row %}<td data-label="{{ head[loop.index0] if loop.index0 < head | length else '' }}"{% if loop.index > 1 %} class="num"{% elif cards is defined and cards %} class="cell-title"{% endif %}>{% if cell is mapping %}<a href="{{ cell.href }}">{{ cell.text }}</a>{% else %}{{ cell }}{% endif %}</td>{% endfor %}</tr>
+  {% else %}<tr><td colspan="{{ head|length }}" class="muted">{{ empty if empty is defined and empty else "—" }}</td></tr>{% endfor %}</tbody>
 </table></div>{% endif %}
 {% endblock %}

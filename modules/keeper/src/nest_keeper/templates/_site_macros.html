@@ -1,9 +1,10 @@
+{% import "admin/ui.html" as ui with context %}
 {% macro state_label(s) -%}
-<span class="keeper-state {{ s.state }}">{% if s.state == "up" %}● {{ _("up") }}{% elif s.state == "warn" %}● {{ _("needs care") }}{% elif s.state == "down" %}● {{ _("down") }}{% elif s.state == "asleep" %}☾ {{ _("asleep") }}{% elif s.state == "paused" %}{{ _("paused") }}{% else %}{{ _("not checked yet") }}{% endif %}</span>
+{% if s.state == "up" %}{{ ui.state("up", _("up")) }}{% elif s.state == "warn" %}{{ ui.state("warn", _("needs care")) }}{% elif s.state == "down" %}{{ ui.state("down", _("down")) }}{% elif s.state == "asleep" %}{{ ui.state("paused", _("asleep")) }}{% elif s.state == "paused" %}{{ ui.state("paused", _("paused")) }}{% else %}{{ ui.state("unknown", _("not checked yet")) }}{% endif %}
 {%- endmacro %}
 {% macro bars(checks, big=false) -%}
-<div class="keeper-bars{% if big %} big{% endif %}" role="img" aria-label="{{ _('Last checks') }}">{% for c in checks %}<i class="{% if not c.up %}bad{% elif c.ms and c.ms > 2000 %}slow{% endif %}" title="{{ c.at|local('%d.%m %H:%M') }}{% if c.ms is not none %} · {{ c.ms }} ms{% endif %}{% if c.problem %} · {{ c.problem }}{% endif %}"></i>{% endfor %}</div>
+{% set missed = checks | selectattr("up", "false") | list | length %}{% if checks %}<div class="keeper-bars{% if big %} big{% endif %}" role="img" aria-label="{{ _('Last checks') }}: {{ checks | length }}, {{ _('{n} without a good answer', n=missed) }}">{% for c in checks %}<i class="{% if not c.up %}bad{% elif c.ms and c.ms > 2000 %}slow{% endif %}" title="{{ c.at|local('%d.%m %H:%M') }}{% if c.ms is not none %} · {{ c.ms }} ms{% endif %}{% if c.problem %} · {{ keeper_said(c.problem) }}{% endif %}"></i>{% endfor %}</div>{% endif %}
 {%- endmacro %}
 {% macro pct(v) -%}{% if v is none %}—{% else %}{{ "%.2f"|format(v) }}%{% endif %}{%- endmacro %}
-{% macro ago(hours) -%}{% if hours is none %}—{% elif hours < 1 %}{{ _("under an hour ago") }}{% elif hours < 48 %}{{ hours|round|int }} h{% else %}{{ (hours / 24)|round|int }} {{ _("days") }}{% endif %}{%- endmacro %}
+{% macro ago(hours) -%}{% if hours is none %}—{% elif hours < 1 %}{{ _("under an hour ago") }}{% else %}{{ _("{t} ago", t=admin_lasted(hours * 3600, 1)) }}{% endif %}{%- endmacro %}
 {% macro mb(size) -%}{% if size is none %}—{% elif size < 1048576 %}{{ (size / 1024)|round(1) }} KB{% else %}{{ (size / 1048576)|round(1) }} MB{% endif %}{%- endmacro %}

@@ -1,0 +1,4 @@
+{#- What the Sites page leads to, as one row of tabs. `here` is the one shown. -#}
+<nav class="tabs subtabs" aria-label="{{ _('Sites and applications') }}">
+  {% for key, path, title in (("sites", "/", _("Sites")), ("groups", "/groups", _("Groups")), ("apps", "/apps", _("Applications")), ("packages", "/packages", _("Packages")), ("tokens", "/tokens", _("API tokens"))) %}<a href="{{ base }}{{ path }}"{% if key == here_tab %} aria-current="page"{% endif %}>{{ title }}</a>{% endfor %}
+</nav>

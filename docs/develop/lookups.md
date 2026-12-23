@@ -121,7 +121,10 @@ refreshing its addresses and search index. Nobody has to know who listens.
 | `maps.element` | maps | any module showing a map on its pages | `{request, data, lat, lng, zoom, title, fit}` → a map's HTML |
 | `map.points` | content | maps (gather) | `{locale}` → places to show on a map |
 | `comments.may_write` | an application | comments (gather) | `{"user_id", "subject"}` → `False`, a message or `(message, params)` when this member may not write now; none otherwise |
-| `admin.waiting` | comments | admin (gather) | none → `{module: count}` of what waits for a moderator |
+| `admin.waiting` | comments | admin (gather) | a request → `{module: count}` of what waits for the one who asks (a count for everyone may ignore it) |
+| `admin.trail` | any module with pages in the panel | admin | a request → `[(words, address or None), ...]`, the breadcrumb below the menu's link |
+| `admin.bottom` | any module | admin | a request → up to four `{href, title, here, count, icon, trouble}`, the phone's bottom bar |
+| `admin.error` | admin | the host | `(request, exception)` → the panel's answer to a refused browser request, or `None` |
 | `translations.save`, `translations.states`, `translations.check`, `translations.kinds` | translations | content, gallery | the editors' side of translated text |
 | `translations.changed` | content | translations (gather) | `{subject, ids, locales}`: a translation was written |
 | `redirects.request` | redirects | a module that answers old addresses itself | a request → a redirect response, or `None` |

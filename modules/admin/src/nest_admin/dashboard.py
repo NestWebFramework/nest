@@ -4,10 +4,11 @@
     {"title": "...", "role": "editor", "order": 10,
      "facts": [{"label": "...", "value": 12, "href": "...", "note": "..."}],
      "head": ["...", ...], "rows": [{"cells": [...], "href": "..."}],
-     "links": [{"label": "...", "href": "..."}], "empty": "...", "wide": False}
+     "links": [{"label": "...", "href": "..."}], "empty": "...", "wide": False, "first": False}
 
 (every key but the title may be left out; a list of such panels is taken too). Small panels
-stand three to a row; a ``wide`` one (a table) takes the whole width, after them. A panel is
+stand three to a row; a ``wide`` one (a table) takes the whole width, after them; one that is
+``first`` (what is wrong now) stands before all, whatever its width. A panel is
 shown to whoever has its role (an administrator sees every panel). The application's own
 panel (its version, Nest's, its modules, its data) is the administrators'.
 """
@@ -20,6 +21,8 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import Request
+
+from nest_admin.times import lasted
 
 STARTED = time.time()
 
@@ -41,7 +44,7 @@ def panels(request: Request, user: Any) -> list[dict[str, Any]]:
     if user.has("admin"):
         found.append(application(request))
     return sorted(
-        found, key=lambda p: (bool(p.get("wide")), int(p.get("order", 50)), str(p["title"]))
+        found, key=lambda p: (not p.get("first"), bool(p.get("wide")), int(p.get("order", 50)), str(p["title"]))
     )
 
 
@@ -62,13 +65,6 @@ def _human(n: float) -> str:
             return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}"
         n /= 1024
     return f"{n:.1f} GB"
-
-
-def _since(seconds: float) -> str:
-    m = int(seconds // 60)
-    d, m = divmod(m, 1440)
-    h, m = divmod(m, 60)
-    return f"{d}d {h}h" if d else f"{h}h {m}m"
 
 
 def application(request: Request) -> dict[str, Any]:
@@ -93,7 +89,7 @@ def application(request: Request) -> dict[str, Any]:
             {"label": "Nest", "value": nest_version},
             {"label": _("Modules"), "value": len(nest.plan.units), "href": f"{nest.admin_root}/modules"},
             {"label": _("Its data"), "value": _human(_size(data)) if data.exists() else "—"},
-            {"label": _("Up for"), "value": _since(time.time() - STARTED)},
+            {"label": _("Up for"), "value": lasted(request, time.time() - STARTED)},
         ],
         "note": f"Python {platform.python_version()}",
     }

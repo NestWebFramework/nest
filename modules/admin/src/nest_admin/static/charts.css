@@ -1,0 +1,100 @@
+/* charts.css — the admin panel's charts (nest_admin.charts, charts.js), after admin.css.
+   The series' colours in a fixed order, validated for colour blindness on the panel's surfaces
+   (light #ffffff, dark #1e1d1b: every check passes; in light four sit under 3:1, so the values
+   stand above with their names, the ends are named where there is room, and the table has them
+   all). None is the red of trouble. Text wears the text inks. */
+.line-chart { --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600;
+  --series-5: #ee7fac; --series-6: #008a17; --series-7: #6a4ce2; --series-8: #8a4b14;
+  margin: .5rem 0 1rem; min-width: 0; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .line-chart { --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+    --series-5: #e24d8b; --series-6: #0aac23; --series-7: #9887ef; --series-8: #a0622a; }
+}
+:root[data-theme="dark"] .line-chart { --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+  --series-5: #e24d8b; --series-6: #0aac23; --series-7: #9887ef; --series-8: #a0622a; }
+
+/* the read-out, above the graph and never over it: when, what happened then, each series' value */
+.chart-read { font-size: .88rem; line-height: 1.45; }
+.read-when { color: var(--muted); min-height: 1.45em; overflow-wrap: anywhere; }
+.read-when .read-said { color: var(--text); }
+.read-values { display: flex; flex-wrap: wrap; gap: .1rem 1.1rem; }
+.read-item { display: inline-flex; align-items: center; gap: .35rem; min-width: 0; color: var(--muted); }
+.read-value { font-size: 1rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.read-item strong { color: var(--text); }
+.read-name { overflow-wrap: anywhere; }
+.line-chart .key { width: 16px; height: 4px; flex: none; }
+.line-chart .key line { stroke-width: 2.5; stroke-linecap: round; }
+/* the zoom, under the graph at its right, beside the table's name (the table opens below) */
+.chart-tools { display: inline-flex; gap: .25rem; float: right; margin: .25rem 0 .25rem .75rem; }
+.chart-table .table-wrap, .chart-table .chart-marks { clear: both; }
+.chart-tools[hidden] { display: none; }
+.chart-tools button { min-width: 2.25rem; min-height: 2.25rem; padding: 0 .6rem; border: 1px solid var(--border); border-radius: var(--radius, 6px);
+  background: var(--surface); color: var(--text); font-size: .9rem; font-weight: 600; line-height: 1; }
+.chart-tools button:hover { border-color: var(--muted); }
+.chart-tools button[aria-disabled="true"] { color: var(--muted); opacity: .6; cursor: default; border-color: var(--border); }
+@media (pointer: coarse), (max-width: 48rem) { .chart-tools button { min-width: 2.75rem; min-height: 2.75rem; } }
+
+/* the graph: its height in pixels, its width the box's own; the numbers and the names stand in the padding */
+.chart-plot { padding: .25rem .75rem 0 3.1rem; }
+.chart-svg { display: block; width: 100%; overflow: visible; touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.line-chart[data-zooms] .chart-svg { touch-action: pan-y; }
+.chart-svg:focus { outline: none; }
+.chart-svg:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: 3px; border-radius: 4px; }
+.chart-svg text { font-size: 12px; font-variant-numeric: tabular-nums; }
+.line-chart .grid { stroke: var(--border); stroke-width: 1; }
+.line-chart .axis { fill: var(--muted); }
+.line-chart .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.line-chart .dot { stroke: var(--surface); stroke-width: 2; }
+.line-chart .cross { stroke: var(--text); stroke-width: 1; pointer-events: none; }
+.line-chart .brush { fill: var(--accent); fill-opacity: .14; stroke: var(--accent); stroke-width: 1; pointer-events: none; }
+.line-chart .end { display: none; fill: var(--muted); }
+@media (min-width: 64rem) { .line-chart[data-named] .chart-plot { padding-right: 6.5rem; } .line-chart .end { display: inline; } }
+
+/* the marks: a quiet line with a flag, in its series' colour when the page says whose (s0, s1...) */
+.line-chart .mark { stroke: var(--mark, var(--muted)); stroke-width: 1; stroke-opacity: .55; stroke-dasharray: 3 4; }
+.line-chart .flag { fill: var(--mark, var(--muted)); cursor: pointer; }
+.line-chart .s0 { --mark: var(--series-1); } .line-chart .s1 { --mark: var(--series-2); }
+.line-chart .s2 { --mark: var(--series-3); } .line-chart .s3 { --mark: var(--series-4); }
+.line-chart .s4 { --mark: var(--series-5); } .line-chart .s5 { --mark: var(--series-6); }
+.line-chart .s6 { --mark: var(--series-7); } .line-chart .s7 { --mark: var(--series-8); }
+/* the shaded stretches, and the limit */
+.line-chart .span { fill: var(--muted); fill-opacity: .14; }
+.line-chart .span-down { fill: var(--danger, #b3261e); fill-opacity: .16; }
+.line-chart .span-said { fill: var(--text); }
+.line-chart .limit { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.line-chart .limit-said { fill: var(--muted); }
+.line-chart .limit-said, .line-chart .span-said, .line-chart .end { paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
+
+.line-chart .series-1 { stroke: var(--series-1); } .line-chart circle.series-1 { fill: var(--series-1); }
+.line-chart .series-2 { stroke: var(--series-2); } .line-chart circle.series-2 { fill: var(--series-2); }
+.line-chart .series-3 { stroke: var(--series-3); } .line-chart circle.series-3 { fill: var(--series-3); }
+.line-chart .series-4 { stroke: var(--series-4); } .line-chart circle.series-4 { fill: var(--series-4); }
+.line-chart .series-5 { stroke: var(--series-5); } .line-chart circle.series-5 { fill: var(--series-5); }
+.line-chart .series-6 { stroke: var(--series-6); } .line-chart circle.series-6 { fill: var(--series-6); }
+.line-chart .series-7 { stroke: var(--series-7); } .line-chart circle.series-7 { fill: var(--series-7); }
+.line-chart .series-8 { stroke: var(--series-8); } .line-chart circle.series-8 { fill: var(--series-8); }
+.line-chart circle[class] { stroke: var(--surface); }
+.line-chart circle.alone { stroke-width: 0; }
+
+.chart-note { margin: .25rem 0 0; font-size: .82rem; color: var(--muted); }
+.chart-note[hidden] { display: none; }
+.chart-table { margin-top: .35rem; font-size: .88rem; }
+.chart-table > summary { cursor: pointer; color: var(--muted); padding: .3rem 0; }
+@media (pointer: coarse), (max-width: 48rem) { .chart-table > summary { padding: .7rem 0; } }
+.chart-table .table-wrap { max-height: 24rem; overflow: auto; }
+.chart-table table td, .chart-table table th { font-variant-numeric: tabular-nums; }
+.chart-marks { list-style: none; margin: .25rem 0 .75rem; padding: 0; }
+.chart-marks li { padding: .1rem 0; }
+@media (max-width: 48rem) { .chart-read.flagged .read-when { min-height: 2.9em; }  /* a mark's words may need a second line */
+  .chart-plot { padding-left: 2.7rem; padding-right: .4rem; } }
+
+/* the tiny lines (nest_admin.charts.spark): one quiet colour; red, with its word, only past a limit */
+svg.spark.quiet { overflow: hidden; color: var(--muted); }
+svg.spark.quiet svg { color: inherit; }
+svg.spark.quiet polyline { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+svg.spark.quiet .spark-dot { fill: var(--text); }
+svg.spark.quiet .spark-limit { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+svg.spark.quiet.past, svg.spark.quiet.past .spark-limit { color: var(--danger, #b3261e); stroke: var(--danger, #b3261e); }
+svg.spark.quiet.past .spark-dot { fill: var(--danger, #b3261e); }
+.spark-past { color: var(--danger, #b3261e); font-size: .82rem; font-weight: 600; }
+@media (forced-colors: active) { .line-chart .line, svg.spark.quiet polyline { forced-color-adjust: none; } }

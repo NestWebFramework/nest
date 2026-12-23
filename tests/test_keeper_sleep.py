@@ -107,7 +107,9 @@ def test_an_action_wakes_the_box_first_and_waits(keeper):
 
 def test_the_wake_button(keeper):
     r = keeper.post(f"/admin/keeper/servers/{keeper.box}/wake", headers=keeper.h, follow_redirects=False)
-    assert r.status_code == 303 and "said=woke" in r.headers["location"]
+    assert r.status_code == 303 and r.headers["location"].endswith("/admin/keeper/servers")
+    said = keeper.get("/admin/keeper/servers").text
+    assert "Pachetul a plecat" in said or "The packet went" in said
     assert keeper.hosts.woke
 
 

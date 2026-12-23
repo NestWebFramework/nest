@@ -1,0 +1,21 @@
+{% extends "admin/layout.html" %}
+{#- The question before a risky action, as a page of its own (nest_admin.ask): the same values are sent
+    again, confirmed. Without script it is the only step; with it, the last guard. -#}
+{% set admin_trail = [(button, None)] %}
+{% block title %}{{ title }} · {{ app.title }}{% endblock %}
+{% block admin_content %}
+<section class="card confirm-page">
+  <h1>{{ title }}</h1>
+  {% if facts %}<ul class="confirm-facts">{% for f in facts %}<li>{{ f }}</li>{% endfor %}</ul>{% endif %}
+  {% if wrong %}<p class="notice danger" role="alert">{{ _("That is not the name. Nothing was done.") }}</p>{% endif %}
+  <form method="post" action="{{ action }}">{{ csrf_field }}
+    <input type="hidden" name="panel_back" value="{{ back }}">
+    {% for k, v in values %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    {% if typed %}<label class="confirm-typed">{{ _("To confirm, type: {name}", name=typed) }}
+      <input name="confirmed" required autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    {% else %}<input type="hidden" name="confirmed" value="yes">{% endif %}
+    <div class="confirm-acts"><a class="button secondary" href="{{ back }}">{{ _("Cancel") }}</a>
+      <button{% if danger %} class="danger"{% endif %}>{{ button }}</button></div>
+  </form>
+</section>
+{% endblock %}

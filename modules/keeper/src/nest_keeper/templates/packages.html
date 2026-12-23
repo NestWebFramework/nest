@@ -1,14 +1,15 @@
 {% extends "admin/layout.html" %}
+{% import "admin/ui.html" as ui with context %}
 {% block title %}{{ _("Packages") }} · {{ app.title }}{% endblock %}
 {% block admin_content %}
-<p><a href="{{ base }}/apps">← {{ _("Applications") }}</a></p>
-<h1>{{ _("Packages") }}</h1>
+{{ ui.head(_("Packages")) }}
+{% set here_tab = "packages" %}{% include "keeper/_more.html" %}
 {% if problems %}<div class="notice danger" role="alert"><ul>{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul></div>{% endif %}
 {% for type, entries in by_type.items() %}
 <h2>{{ type }} <span class="muted">· {{ entries|length }}</span></h2>
-<div class="table-wrap"><table>
-  <thead><tr><th>{{ _("Package") }}</th><th>{{ _("Version") }}</th><th>Id</th><th>{{ _("Description") }}</th></tr></thead>
-  <tbody>{% for e in entries %}<tr><td>{{ e.name }}</td><td>{{ e.manifest.module.version }}</td><td class="muted">{{ e.id }}</td><td>{{ e.manifest.module.description }}</td></tr>{% endfor %}</tbody>
+<div class="table-wrap cards-on-phone"><table>
+  <thead><tr><th scope="col">{{ _("Package") }}</th><th scope="col">{{ _("Version") }}</th><th scope="col">Id</th><th scope="col" class="cell-grow">{{ _("Description") }}</th></tr></thead>
+  <tbody>{% for e in entries %}<tr><td class="cell-title" data-label="{{ _("Package") }}">{{ e.name }}</td><td data-label="{{ _("Version") }}">{{ e.manifest.module.version }}</td><td class="muted" data-label="Id">{{ e.id }}</td><td class="cell-grow" data-label="{{ _("Description") }}">{{ e.manifest.module.description }}</td></tr>{% endfor %}</tbody>
 </table></div>
 {% endfor %}
 {% endblock %}

@@ -1,0 +1,63 @@
+{#- The panel's pieces, for any module's admin page. At the top of the page's template:
+    {% import "admin/ui.html" as ui with context %}   ("with context": they speak the reader's language)
+    The usage of each: docs/guide/admin-panel.md, "The panel's pieces". -#}
+
+{#- a state, always with its word: up, ok, warn, down, held, running, paused, unknown -#}
+{% macro state(kind, said=None, live=None) -%}
+{% set k = kind if kind in admin_states else "unknown" %}
+<span class="state-label {{ k }}"><span class="state-dot {{ k }}" aria-hidden="true"></span><span{% if live %} data-live="{{ live }}"{% endif %}>{{ said or admin_states[k] }}</span></span>
+{%- endmacro %}
+
+{#- a page's title, once, its actions beside it: {% call ui.head(_("Sites"), note=...) %}buttons{% endcall %} -#}
+{% macro head(title, note=None) %}
+<header class="page-head">
+  <div><h1>{{ title }}</h1>{% if note %}<p class="muted">{{ note }}</p>{% endif %}</div>
+  {% if caller is defined %}<div class="page-acts">{{ caller() }}</div>{% endif %}
+</header>
+{% endmacro %}
+
+{#- a time: "3 min ago" (ago), how long since (since), or the hour (exact); the other on hover -#}
+{% macro when(value, mode="ago") -%}{{ admin_when(value, mode) }}{%- endmacro %}
+
+{#- a notice: ok, info, warn, danger; the last is read out at once -#}
+{% macro notice(text, kind="info") -%}
+<div class="notice {{ kind }}" role="{{ 'alert' if kind == 'danger' else 'status' }}">{{ text }}{% if caller is defined %}{{ caller() }}{% endif %}</div>
+{%- endmacro %}
+
+{#- a table read as cards on a phone. head: words, or (words, class); rows: lists of cells, each words,
+    markup, or {"text", "href"}. Classes: cell-title (first on the card, its heading), cell-shrink
+    (as narrow as its words), cell-grow (the long text), cell-clip (one line), cell-extra (not on a phone), num -#}
+{% macro table(head, rows, empty=None, caption=None, cards=True) %}
+<div class="table-wrap{% if cards %} cards-on-phone{% endif %}"><table>
+  {% if caption %}<caption class="visually-hidden">{{ caption }}</caption>{% endif %}
+  <thead><tr>{% for h in head %}{% set plain = h is string %}<th scope="col"{% if not plain and h[1] %} class="{{ h[1] }}"{% endif %}>{{ h if plain else h[0] }}</th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for row in rows %}<tr>
+    {% for cell in row %}{% set h = head[loop.index0] %}{% set plain = h is string %}<td data-label="{{ h if plain else h[0] }}"{% if not plain and h[1] %} class="{{ h[1] }}"{% endif %}>{% if cell is mapping %}<a href="{{ cell.href }}">{{ cell.text }}</a>{% else %}{{ cell if cell is not none else "—" }}{% endif %}</td>{% endfor %}
+  </tr>{% else %}<tr><td colspan="{{ head | length }}" class="muted">{{ empty or _("Nothing here yet.") }}</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% endmacro %}
+
+{#- a question before a risky action: a dialog; without script, the same form opened in place.
+    typed: a name to be typed for the worst (the server checks it: nest_admin.confirmed).
+    {% call ui.confirm(url, _("Stop"), title=..., facts=[...]) %}more fields{% endcall %} -#}
+{% macro confirm(action, label, title, facts=[], button=None, danger=True, typed=None, look="secondary", name=None, value=None) %}
+<details class="confirm">
+  <summary class="button {{ look }}">{{ label }}</summary>
+  <div class="confirm-box{% if danger %} danger{% endif %}">
+    <form method="post" action="{{ action }}">{{ csrf_field }}
+      <p class="confirm-title">{{ title }}</p>
+      {% if facts %}<ul class="confirm-facts">{% for f in facts %}<li>{{ f }}</li>{% endfor %}</ul>{% endif %}
+      {% if caller is defined %}{{ caller() }}{% endif %}
+      {% if typed %}<label class="confirm-typed">{{ _("To confirm, type: {name}", name=typed) }}
+        <input name="confirmed" required autocomplete="off" autocapitalize="off" spellcheck="false" data-typed="{{ typed }}"></label>
+      {% else %}<input type="hidden" name="confirmed" value="yes">{% endif %}
+      <div class="confirm-acts">
+        <button type="button" class="secondary" data-confirm-close hidden>{{ _("Cancel") }}</button>
+        <button{% if danger %} class="danger"{% endif %}{% if name %} name="{{ name }}" value="{{ value or '' }}"{% endif %}>{{ button or label }}</button>
+      </div>
+    </form>
+  </div>
+</details>
+{% endmacro %}

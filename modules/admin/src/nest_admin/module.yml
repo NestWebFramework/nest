@@ -15,7 +15,7 @@ module:
   id: nest.module.admin
   type: module
   title: Admin panel
-  version: 0.7.0
+  version: 0.8.0
   description: One admin shell gathering the admin pages of every module an application includes.
   license: MIT
   created: "2026-11-14"
@@ -26,12 +26,20 @@ module:
 nest: ">=0.4.3,<1"
 
 main: nest_admin
-admin_styles: [admin.css]  # its base look; an application restyles it
+admin_styles: [admin.css, panel.css, charts.css]  # its base look; an application restyles it
 styles: [preview.css]  # the bar an administrator previewing a theme sees, on site pages
 
 provides:
   import: nest_admin
-  exports: [visible_pages]
+  exports: [visible_pages, ask, confirmed, refuse, when, lasted]
+
+settings:
+  accent:
+    type: str
+    default: theme
+    choices: [theme, blue, slate, violet]
+    label: The panel's accent
+    description: "The colour of the panel's links, buttons and tabs, when the panel is a page of its own: the theme's own, or a calm one that never looks like the red of trouble."
 
 deps:
   auth: ">=0.2,<1"

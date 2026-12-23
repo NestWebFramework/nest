@@ -1,9 +1,10 @@
 {% extends "admin/layout.html" %}
+{% import "admin/ui.html" as ui with context %}
+{% set admin_trail = [(_("Applications"), base ~ "/apps"), (app.title, base ~ "/app/" ~ app.name), (_("Packages"), None)] %}
 {#- What an application has installed, and what this server's registry offers it. -#}
 {% block title %}{{ _("Packages") }} · {{ app.title }}{% endblock %}
 {% block admin_content %}
-<p><a href="{{ base }}/app/{{ app.name }}">← {{ app.title }}</a></p>
-<h1>{{ _("Packages") }} <span class="muted">· {{ app.title }}</span></h1>
+{{ ui.head(_("Packages") ~ " · " ~ app.title) }}
 <p class="hint">{{ _("Install a package this server trusts (Nest's own, or one pinned in its registry file) into the application; its administrator then adds it in the admin panel's Modules page. A package the application uses is uninstalled there before it can be removed here.") }}</p>
 {% for p in problems %}<p class="notice danger" role="alert">{{ p }}</p>{% endfor %}
 {% if steps %}<div class="notice ok" role="status"><ul>{% for s in steps %}<li>{{ s }}</li>{% endfor %}</ul></div>{% endif %}
@@ -18,12 +19,12 @@
   {% for p in remote_problems %}<p class="notice danger">{{ p }}</p>{% endfor %}
   {% if q is not none and not remote_rows and not remote_problems %}<p class="muted">{{ _("Nothing there works with this Nest yet.") }}</p>{% endif %}
   {% if remote_rows %}
-  <div class="table-wrap"><table>
+  <div class="table-wrap cards-on-phone"><table>
     <thead><tr><th>{{ _("Package") }}</th><th>{{ _("Type") }}</th><th>{{ _("Version") }}</th><th>{{ _("What it is") }}</th><th></th></tr></thead>
     <tbody>{% for r in remote_rows %}<tr>
-      <td><strong>{{ about(r.offer.name, "title", r.offer.title) }}</strong><br><code>{{ r.offer.name }}</code></td>
-      <td>{{ r.offer.type }}</td><td>{{ r.offer.version }}<br><small class="muted">nest-core {{ r.offer.nest }}</small></td>
-      <td><small>{{ about(r.offer.name, "description", r.offer.description) }}</small></td>
+      <td class="cell-title" data-label="{{ _("Package") }}"><strong>{{ about(r.offer.name, "title", r.offer.title) }}</strong><br><code>{{ r.offer.name }}</code></td>
+      <td data-label="{{ _("Type") }}">{{ r.offer.type }}</td><td data-label="{{ _("Version") }}">{{ r.offer.version }}<br><small class="muted">nest-core {{ r.offer.nest }}</small></td>
+      <td data-label="{{ _("What it is") }}"><small>{{ about(r.offer.name, "description", r.offer.description) }}</small></td>
       <td>{% if r.installed %}<span class="badge">{{ _("installed") }}</span>{% else %}<form method="post" action="{{ base }}/app/{{ app.name }}/packages/{{ r.offer.name }}/add-remote">{{ csrf_field }}<button type="submit">{{ _("Install") }}</button></form>{% endif %}</td>
     </tr>{% endfor %}</tbody>
   </table></div>
@@ -36,20 +37,20 @@
 {% set headings = {"used": _("In use"), "installed": _("Installed, not used"), "with": _("Installed with another package"), "available": _("Available to install")} %}
 {% for group, rows in groups.items() if rows %}
 <h2>{{ headings[group] }} <span class="muted">({{ rows | length }})</span></h2>
-<div class="table-wrap"><table>
+<div class="table-wrap cards-on-phone"><table>
   <thead><tr><th>{{ _("Package") }}</th><th>{{ _("Type") }}</th><th>{{ _("Version") }}</th><th>{{ _("What it is") }}</th><th></th></tr></thead>
   <tbody>
   {% for r in rows %}
   <tr>
-    <td><strong>{{ about(r.offer.name, "title", r.offer.title) }}</strong><br><code>{{ r.offer.name }}</code>{% if r.offer.source != "nest" %} <span class="badge">{{ _("registry") }}</span>{% endif %}</td>
-    <td>{{ r.offer.type }}</td>
-    <td>{{ r.offer.version }}</td>
-    <td><small>{{ about(r.offer.name, "description", r.offer.description) }}</small>{% if r.needed_by %}<br><small class="muted">{{ _("Needed by") }}: {{ r.needed_by | join(", ") }}</small>{% endif %}</td>
+    <td class="cell-title" data-label="{{ _("Package") }}"><strong>{{ about(r.offer.name, "title", r.offer.title) }}</strong><br><code>{{ r.offer.name }}</code>{% if r.offer.source != "nest" %} <span class="badge">{{ _("registry") }}</span>{% endif %}</td>
+    <td data-label="{{ _("Type") }}">{{ r.offer.type }}</td>
+    <td data-label="{{ _("Version") }}">{{ r.offer.version }}</td>
+    <td data-label="{{ _("What it is") }}"><small>{{ about(r.offer.name, "description", r.offer.description) }}</small>{% if r.needed_by %}<br><small class="muted">{{ _("Needed by") }}: {{ r.needed_by | join(", ") }}</small>{% endif %}</td>
     <td>
       {% if group == "available" %}
       <form method="post" action="{{ base }}/app/{{ app.name }}/packages/{{ r.offer.name }}/add">{{ csrf_field }}<button type="submit">{{ _("Install") }}</button></form>
       {% elif group == "installed" %}
-      <form method="post" action="{{ base }}/app/{{ app.name }}/packages/{{ r.offer.name }}/remove">{{ csrf_field }}<button type="submit" class="secondary">{{ _("Remove") }}</button></form>
+      <form method="post" action="{{ base }}/app/{{ app.name }}/packages/{{ r.offer.name }}/remove">{{ csrf_field }}<button type="submit" class="secondary danger-text">{{ _("Remove") }}</button></form>
       {% endif %}
     </td>
   </tr>

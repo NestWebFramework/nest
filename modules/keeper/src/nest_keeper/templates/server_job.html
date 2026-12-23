@@ -1,14 +1,23 @@
 {% extends "admin/layout.html" %}
-{% block title %}{{ _("Server") }} · {{ site.name }}{% endblock %}
+{#- A job of a site's server: its part (job) is asked again while it runs (follow.js). -#}
+{% set j_name = _(server_actions.get(job.action, job.action)) if job else _("Server") %}
+{% set admin_trail = [(_("Sites"), base ~ "/"), (site.name, base ~ "/sites/" ~ site.id), (j_name, None)] %}
+{% import "admin/ui.html" as ui with context %}
+{% block title %}{{ j_name }} · {{ site.name }}{% endblock %}
+{% block head %}{{ super() }}{% if job and job.running %}<noscript><meta http-equiv="refresh" content="5"></noscript>{% endif %}{% endblock %}
 {% block admin_content %}
-<p><a href="{{ base }}/sites/{{ site.id }}">← {{ site.name }}</a></p>
-{% block job %}<div id="job"{% if job and job.running %} hx-get="{{ base }}/sites/{{ site.id }}/server/jobs/{{ job.id }}" hx-trigger="every 2s" hx-select="#job" hx-swap="outerHTML"{% endif %}>
-{% if problem %}<p class="notice danger" role="alert">{{ problem }}</p>{% endif %}
+{{ ui.head(j_name ~ " · " ~ site.name) }}
+<p class="visually-hidden" role="status" data-follow-said></p>
+{% block job %}{% import "admin/ui.html" as ui with context %}<div id="job" data-followed{% if (job and job.running) or late %} data-follow="{{ base }}/sites/{{ site.id }}/server/jobs/{{ job_id }}"{% endif %} data-said="{% if job and not job.running %}{{ _('done') if job.code == 0 else _('failed') }}{% endif %}">
+{% if problem %}{{ ui.notice(problem, "warn" if late else "danger") }}{% endif %}
 {% if job %}
-<h1>{{ job.action }} <span class="muted">· {{ site.name }}</span>
-  {% if job.running %}<span class="keeper-state warn">{{ _("running…") }}</span>{% elif job.code == 0 %}<span class="keeper-state up">✓ {{ _("done") }}</span>{% else %}<span class="keeper-state down">✗ {{ _("failed") }} ({{ job.code }})</span>{% endif %}</h1>
-<p class="muted">{{ _("asked by") }} {{ job.who }} · {{ job.started_at[:19]|replace("T", " ") }} UTC{% if job.finished_at %} → {{ job.finished_at[11:19] }}{% endif %}</p>
-<pre class="keeper-output">{{ job.output or "…" }}</pre>
+<p class="job-now">{% if job.running %}{{ ui.state("running", _("running…")) }}{% if took is not none %} <span data-took="{{ took }}">{{ admin_lasted(took) }}</span>{% endif %}
+  {% elif job.code == 0 %}{{ ui.state("ok", _("done")) }}{% if took is not none %} <span class="muted">{{ _("done in {t}", t=admin_lasted(took)) }}</span>{% endif %}
+  {% else %}{{ ui.state("down", _("failed") ~ " (" ~ job.code ~ ")") }}{% endif %}</p>
+<p class="muted">{{ _("asked by") }} {{ job.who }} · {{ ui.when(job.started_at, "exact") }}</p>
+<pre class="keeper-output" tabindex="0" data-follow-end aria-label="{{ _('What the server says') }}">{{ job.output or "…" }}</pre>
 {% endif %}
+{% if not (job and job.running) %}<p><a class="button" href="{{ base }}/sites/{{ site.id }}">{{ _("To {name}", name=site.name) }}</a></p>{% endif %}
 </div>{% endblock %}
+<script src="{{ asset('keeper', 'follow.js') }}" defer></script>
 {% endblock %}

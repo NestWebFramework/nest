@@ -26,6 +26,8 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, FastAPI, Query, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import (
     HTMLResponse,
     JSONResponse,
@@ -1411,6 +1413,15 @@ def _core_routes(app: FastAPI, nest: Nest) -> None:
                     return answer
         return _error_page(request, nest, exc)
 
+    @app.exception_handler(RequestValidationError)
+    async def unreadable(request: Request, exc: RequestValidationError) -> Response:
+        # a browser's form in the admin panel, with a field missing or not what it should be:
+        # said as any refusal there; everywhere else FastAPI's own answer, as before
+        browser = "text/html" in request.headers.get("accept", "") and not is_htmx(request)
+        if browser and request.scope.get("state", {}).get("in_admin"):
+            return _error_page(request, nest, StarletteHTTPException(422))
+        return await request_validation_exception_handler(request, exc)
+
     @app.get("/assets/_bundle/{kind}.css", include_in_schema=False)
     async def stylesheet(kind: str, request: Request) -> Response:
         if kind not in ("site", "admin"):
@@ -1506,6 +1517,13 @@ def _error_page(request: Request, nest: Nest, exc: StarletteHTTPException) -> Re
     headers = getattr(exc, "headers", None) or {}
     wants_html = "text/html" in request.headers.get("accept", "") and not is_htmx(request)
     if wants_html and exc.status_code >= 400:
+        if request.scope.get("state", {}).get("in_admin"):  # the admin panel says it in its own frame
+            try:
+                answer = nest.lookup("admin.error", (request, exc))
+                if answer is not None:
+                    return answer
+            except Exception:  # noqa: BLE001 - an error page must never fail
+                log.exception("the admin panel's error page failed")
         try:
             template = nest.templates.get_template("error.html")
         except TemplateNotFound:

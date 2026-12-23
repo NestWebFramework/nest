@@ -227,8 +227,6 @@ async def save_settings(request: Request, owner: str, user: CurrentUser = Depend
         except SettingsError as e:
             problems = [str(e)]
     if problems:
-        for p in problems:
-            toast(request, p, "error")
         sections = _sections(request, user)
         return render(
             request,

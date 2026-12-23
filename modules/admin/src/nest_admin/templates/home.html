@@ -20,7 +20,7 @@
     {% if p.get("facts") %}<div class="facts">{% for f in p.facts %}
       <div class="fact">{% if f.get("href") %}<a href="{{ f.href }}">{% endif %}<strong>{{ f.value }}</strong><span class="muted">{{ f.label }}</span>{% if f.get("href") %}</a>{% endif %}</div>
     {% endfor %}</div>{% endif %}
-    {% if p.get("rows") %}<table class="dashboard-table">
+    {% if p.get("rows") %}<table class="dashboard-table{% if p.get('wide') and p.rows[0].cells | length <= 3 %} own-phone{% endif %}">
       {% if p.get("head") %}<thead><tr>{% for h in p.head %}<th>{{ h }}</th>{% endfor %}</tr></thead>{% endif %}
       <tbody>{% for r in p.rows %}<tr>{% for cell in r.cells %}<td>{% if loop.first and r.get("href") %}<a href="{{ r.href }}">{{ cell }}</a>{% else %}{{ cell }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
     </table>{% elif p.get("empty") %}<p class="muted">{{ p.empty }}</p>{% endif %}

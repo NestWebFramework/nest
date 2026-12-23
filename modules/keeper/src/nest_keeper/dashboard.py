@@ -2,7 +2,7 @@
 
 /                       every site: up or down and since when, uptime over 24 hours
                         and 7 days, answer time, versions, pending migrations, last
-                        backup (refreshed every 15 seconds)
+                        backup (kept current by itself)
 /sites/new              watch a site: its address, its agent's, the agent's token
 /sites/{id}             one site: its status, last checks, recent events, `nest check`,
                         the actions its agent allows (the control token) and who ran which
@@ -15,20 +15,20 @@
 
 from __future__ import annotations
 
-import asyncio
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
-from nest_auth import CurrentUser
+from nest_admin.times import moment
+from nest_auth import CurrentUser, require
 from nest_db import Database
-from starlette.concurrency import run_in_threadpool
 
 from nest import admin_url, bound, render
 from nest.host import module_state
-from nest_auth import require
-from nest_keeper import admin, copies, host, sites
+from nest_keeper import admin, copies, host, quick, sites, words
 from nest_keeper.groups import tree as groups_tree
+from nest_keeper.pages import done, failed, form_of, sure, text_of, wrong
 
 
 def _seal(request: Request) -> str:
@@ -126,7 +126,7 @@ def site_new(request: Request, user: CurrentUser = Depends(require("servers.view
 
 
 @admin.post("/sites/new")
-async def site_create(
+def site_create(
     request: Request,
     name: str = Form(""),
     url: str = Form(""),
@@ -164,9 +164,9 @@ async def site_create(
             "server_id": server_id,
             "group_id": group_id,
         }
-        return _form(request, error=str(e), values=values, status_code=400)
-    await run_in_threadpool(sites.check, db, seal, site_id)  # its first check, at once
-    return RedirectResponse(f"{_base(request)}/sites/{site_id}", status_code=303)
+        return _form(request, error=words.told(request, e), values=values, status_code=400)
+    quick.one(("check", site_id), lambda: sites.check(db, seal, site_id))  # its first check, at once
+    return done(request, f"/sites/{site_id}", text_of(request)("{name} is watched now.", name=name.strip()))
 
 
 def _site_or_404(db: Database, seal: str, site_id: int) -> sites.Site:
@@ -177,29 +177,35 @@ def _site_or_404(db: Database, seal: str, site_id: int) -> sites.Site:
 
 
 @admin.get("/sites/{site_id:int}")
-async def site_detail(
+def site_detail(
     request: Request,
     site_id: int,
     user: CurrentUser = Depends(require("servers.view")),
     db: Database = bound(Database),
 ):
     seal = _seal(request)
-    site = await run_in_threadpool(_site_or_404, db, seal, site_id)
+    site = _site_or_404(db, seal, site_id)
     events, offered = [], {}
     problems: list[str] = []
-    if site.enabled and site.kind == "agent":
-        _s, token = await run_in_threadpool(sites.token_of, db, seal, site_id)
+    asks: dict[str, Any] = {}
+    fragment = request.headers.get("HX-Request") == "true"  # its last checks alone, kept current: nothing is asked
+    if site.enabled and site.kind == "agent" and not fragment:
+        _s, token = sites.token_of(db, seal, site_id)
         if token:
-            got_events, got_actions = await asyncio.gather(
-                run_in_threadpool(sites.call, site.agent, token, "events"),
-                run_in_threadpool(sites.call, site.agent, token, "actions"),
-            )
-            if got_events.code == 200 and isinstance(got_events.data, dict):
-                events = list(reversed(got_events.data.get("events") or []))[:50]
-            elif got_events.problem:
-                problems.append(got_events.problem)
-            if got_actions.code == 200 and isinstance(got_actions.data, dict):
-                offered = got_actions.data
+            for what in ("events", "actions"):
+                asks[what] = ((what, site_id, site.agent), lambda what=what: sites.call(site.agent, token, what))
+    h = None if fragment or not site.host_site else _helper(request, db, site)
+    if h is not None:
+        asks["state"] = (("state", h.url, site.host_site), lambda: host.state(h, site.host_site))
+    got = quick.ask(asks)  # side by side, a moment for all
+    said = {k: g.value for k, g in got.items() if g.value is not None}
+    if (e := said.get("events")) is not None:
+        if e.code == 200 and isinstance(e.data, dict):
+            events = list(reversed(e.data.get("events") or []))[:50]
+        elif e.problem:
+            problems.append(e.problem)
+    if (a := said.get("actions")) is not None and a.code == 200 and isinstance(a.data, dict):
+        offered = a.data
     return render(
         request,
         "keeper/site.html",
@@ -208,9 +214,10 @@ async def site_detail(
         events=events,
         offered=offered,
         problems=problems,
-        server=await _server(request, db, site),
+        server=None if fragment else _server(request, db, site, got.get("state")),
+        late=any(g.late for g in got.values()),
         copies=_copies(request, site),
-        log=await run_in_threadpool(sites.actions_log, db, site_id),
+        log=sites.actions_log(db, site_id),
         result=None,
         findings=None,
         base=_base(request),
@@ -218,20 +225,22 @@ async def site_detail(
 
 
 @admin.post("/sites/{site_id:int}/check")
-async def site_check(
+def site_check(
     request: Request,
     site_id: int,
     user: CurrentUser = Depends(require("servers.manage")),
     db: Database = bound(Database),
 ):
     seal = _seal(request)
-    await run_in_threadpool(_site_or_404, db, seal, site_id)
-    await run_in_threadpool(sites.check, db, seal, site_id)
-    return RedirectResponse(f"{_base(request)}/sites/{site_id}", status_code=303)
+    _site_or_404(db, seal, site_id)
+    _ = text_of(request)
+    late = quick.one(("check", site_id), lambda: sites.check(db, seal, site_id)).late  # its answer is kept when it comes
+    return done(request, f"/sites/{site_id}", _("It has not answered in a moment: its page says when it does.") if late else _("Checked."),
+                "info" if late else "success")
 
 
 @admin.get("/sites/{site_id:int}/findings")
-async def site_findings(
+def site_findings(
     request: Request,
     site_id: int,
     user: CurrentUser = Depends(require("servers.view")),
@@ -239,10 +248,11 @@ async def site_findings(
 ):
     """What production needs, as the site sees it (its agent runs `nest check`)."""
     seal = _seal(request)
-    site, token = await run_in_threadpool(sites.token_of, db, seal, site_id)
+    site, token = sites.token_of(db, seal, site_id)
     if token is None:
-        raise HTTPException(409, "no readable token for this site")
-    answer = await run_in_threadpool(sites.call, site.agent, token, "check")
+        raise wrong(request, "no readable token for this site", 409)
+    got = quick.one(("findings", site_id, site.agent), lambda: sites.call(site.agent, token, "check"))
+    answer = got.value or sites.Answer(False, problem="it has not answered in time")
     findings = (
         answer.data
         if answer.code == 200 and isinstance(answer.data, dict)
@@ -254,7 +264,7 @@ async def site_findings(
 
 
 @admin.post("/sites/{site_id:int}/actions/{action}")
-async def site_action(
+def site_action(
     request: Request,
     site_id: int,
     action: str,
@@ -262,9 +272,9 @@ async def site_action(
     db: Database = bound(Database),
 ):
     seal = _seal(request)
-    site = await run_in_threadpool(_site_or_404, db, seal, site_id)
+    site = _site_or_404(db, seal, site_id)
     who = user.email or f"user #{user.id}"
-    answer = await run_in_threadpool(sites.run_action, db, seal, site.id, action, who)
+    answer = sites.run_action(db, seal, site.id, action, who)
     data = answer.data if isinstance(answer.data, dict) else {}
     result = {
         "action": action,
@@ -281,8 +291,9 @@ async def site_action(
         offered={},
         problems=[],
         server=None,
+        late=False,
         copies=_copies(request, site),
-        log=await run_in_threadpool(sites.actions_log, db, site_id),
+        log=sites.actions_log(db, site_id),
         result=result,
         findings=None,
         base=_base(request),
@@ -366,8 +377,8 @@ def site_edit(
             "group_id": group_id,
             "upgrades": upgrades,
         }
-        return _form(request, site=site, error=str(e), values=values, status_code=400)
-    return RedirectResponse(f"{_base(request)}/sites/{site_id}", status_code=303)
+        return _form(request, site=site, error=words.told(request, e), values=values, status_code=400)
+    return done(request, f"/sites/{site_id}", text_of(request)("Saved."))
 
 
 @admin.post("/sites/{site_id:int}/delete")
@@ -376,10 +387,16 @@ def site_delete(
     site_id: int,
     user: CurrentUser = Depends(require("servers.manage")),
     db: Database = bound(Database),
+    form: Any = Depends(form_of),
 ):
-    if not sites.remove(db, site_id):
-        raise HTTPException(404)
-    return RedirectResponse(f"{_base(request)}/", status_code=303)
+    site = _site_or_404(db, _seal(request), site_id)
+    _ = text_of(request)
+    asked = sure(request, form, title=_("Stop watching {name}?", name=site.name), button=_("Stop watching") + f" {site.name}",
+                 facts=[_("Its checks and its actions' log go with it. The site itself is not touched.")], back=f"/sites/{site_id}/edit")
+    if asked is not None:
+        return asked
+    sites.remove(db, site_id)
+    return done(request, "/", _("{name} is not watched any more.", name=site.name))
 
 
 # --- the server, through the host helper (nest-host) -------------------------------------
@@ -389,13 +406,13 @@ def _helper(request: Request, db: Database, site: sites.Site) -> host.Helper | N
     return host.helper_for(db, _seal(request), _state(request)["settings"], site)
 
 
-async def _server(request: Request, db: Database, site: sites.Site) -> dict[str, Any] | None:
-    """The site's container as its host helper sees it (None: no helper, or no name)."""
+def _server(request: Request, db: Database, site: sites.Site, got: quick.Got | None) -> dict[str, Any] | None:
+    """The site's container as its host helper sees it (None: no helper, or no name); ``got``: what it said."""
     if not site.host_site:
         return None
-    h = await run_in_threadpool(_helper, request, db, site)
+    h = _helper(request, db, site)
     if h is None and site.server_id is not None:  # its server is kept, its token unreadable
-        found = await run_in_threadpool(host.server, db, _seal(request), site.server_id)
+        found = host.server(db, _seal(request), site.server_id)
         return {
             "configured": True,
             "state": None,
@@ -404,13 +421,14 @@ async def _server(request: Request, db: Database, site: sites.Site) -> dict[str,
         }
     if h is None:
         return {"configured": False, "state": None, "problem": ""}
-    answer = await run_in_threadpool(host.state, h, site.host_site)
+    answer = got.value if got is not None and got.value is not None else sites.Answer(False, problem="it has not answered in time")
     ok = answer.code == 200 and isinstance(answer.data, dict)
     return {
         "configured": True,
         "state": answer.data if ok else None,
         "problem": "" if ok else answer.problem,
         "actions": host.ACTIONS,
+        "said": host.SAID,
         "server": h.name,
     }
 
@@ -419,29 +437,26 @@ def _server_site(request: Request, db: Database, site_id: int) -> tuple[sites.Si
     site = _site_or_404(db, _seal(request), site_id)
     h = _helper(request, db, site)
     if h is None or not site.host_site:
-        raise HTTPException(409, "no host helper for this site (its server, its name there)")
+        raise wrong(request, "no host helper for this site (its server, its name there)", 409)
     return site, h
 
 
 # (before /server/{action}, which would take /server/restore)
 @admin.get("/sites/{site_id:int}/server/restore")
-async def server_restore_form(
+def server_restore_form(
     request: Request,
     site_id: int,
     user: CurrentUser = Depends(require("servers.view")),
     db: Database = bound(Database),
 ):
-    site, h = await run_in_threadpool(_server_site, request, db, site_id)
-    return await _restore_page(request, site, h)
+    site, h = _server_site(request, db, site_id)
+    return _restore_page(request, site, h)
 
 
-async def _restore_page(
-    request: Request, site: sites.Site, h: host.Helper, *, error: str = "", status_code: int = 200
+def _restore_page(
+    request: Request, site: sites.Site, h: host.Helper, *, error: str = "", chosen: str = "", status_code: int = 200
 ):
-    state, listed = await asyncio.gather(
-        run_in_threadpool(host.state, h, site.host_site),
-        run_in_threadpool(host.backups, h, site.host_site),
-    )
+    state, listed = _state_and_backups(h, site)
     allow = (state.data or {}).get("allow", []) if isinstance(state.data, dict) else []
     on_server = (
         listed.data.get("backups", [])
@@ -454,16 +469,17 @@ async def _restore_page(
         status_code=status_code,
         site=site,
         allowed=host.RESTORE in allow,
-        problem=state.problem or ("" if listed.code == 200 else listed.problem),
+        problem=words.told(request, state.problem or ("" if listed.code == 200 else listed.problem)),
         on_server=on_server,
         at_keeper=_copies(request, site)["kept"],
-        error=error,
+        error=words.told(request, error),
+        chosen=chosen,
         base=_base(request),
     )
 
 
 @admin.post("/sites/{site_id:int}/server/restore")
-async def server_restore(
+def server_restore(
     request: Request,
     site_id: int,
     source: str = Form(""),
@@ -474,43 +490,41 @@ async def server_restore(
     """Put an archive back on the site: one on its server, or the keeper's copy (the helper
     downloads it through a one-time link and checks its SHA-256 first). The helper backs the
     site up before replacing anything."""
-    site, h = await run_in_threadpool(_server_site, request, db, site_id)
+    site, h = _server_site(request, db, site_id)
     where, _, name = source.partition(":")
     if confirm.strip() != site.host_site:
-        return await _restore_page(
-            request, site, h, error="type the site's name on the server to confirm", status_code=400
+        return _restore_page(
+            request, site, h, error="type the site's name on the server to confirm", chosen=source, status_code=400
         )
     if not copies.ARCHIVE.match(name) or where not in ("server", "keeper"):
-        return await _restore_page(request, site, h, error="choose an archive", status_code=400)
+        return _restore_page(request, site, h, error="choose an archive", status_code=400)
     body = {"archive": name}
     if where == "keeper":
         base = _state(request).get("copies")
         found = copies.find(base, site.backup_folder, name)
         if base is None or found is None:
-            return await _restore_page(
+            return _restore_page(
                 request, site, h, error="the keeper has no such copy", status_code=400
             )
         path = copies.path_of(base, site.backup_folder, name)
-        digest = found.sha256 or await run_in_threadpool(copies.sha256_of, path)
+        digest = found.sha256 or copies.sha256_of(path)
         body.update(ticket=copies.ticket(path, digest), sha256=digest)
     who = user.email or f"user #{user.id}"
-    asleep = await run_in_threadpool(host.awake, db, _seal(request), site.server_id, who)
+    asleep = host.awake(db, _seal(request), site.server_id, who)
     if asleep:
-        return await _restore_page(request, site, h, error=asleep, status_code=502)
-    answer = await run_in_threadpool(host.restore, h, site.host_site, who, body)
+        return _restore_page(request, site, h, error=asleep, status_code=502)
+    answer = host.restore(h, site.host_site, who, body)
     data = answer.data if isinstance(answer.data, dict) else {}
     started = answer.code == 202 and data.get("id")
     note = f"{where}:{name}, " + (
         f"job {data['id']}" if started else (data.get("error") or answer.problem)
     )
-    await run_in_threadpool(
-        sites.note_action, db, site.id, "server.restore", who, bool(started), note
-    )
+    sites.note_action(db, site.id, "server.restore", who, bool(started), note)
     if started:
         return RedirectResponse(
             f"{_base(request)}/sites/{site_id}/server/jobs/{data['id']}", status_code=303
         )
-    return await _restore_page(
+    return _restore_page(
         request,
         site,
         h,
@@ -520,29 +534,31 @@ async def server_restore(
 
 
 @admin.post("/sites/{site_id:int}/server/{action}")
-async def server_action(
+def server_action(
     request: Request,
     site_id: int,
     action: str,
     user: CurrentUser = Depends(require("servers.manage")),
     db: Database = bound(Database),
+    form: Any = Depends(form_of),
 ):
     """Ask the host helper to restart (back up, upgrade, roll back...) the site's container."""
     if action not in host.ACTIONS:
         raise HTTPException(404)
-    site, h = await run_in_threadpool(_server_site, request, db, site_id)
+    site, h = _server_site(request, db, site_id)
+    asked = _sure_of(request, form, site, action)
+    if asked is not None:
+        return asked
     who = user.email or f"user #{user.id}"
-    asleep = await run_in_threadpool(host.awake, db, _seal(request), site.server_id, who)
+    asleep = host.awake(db, _seal(request), site.server_id, who)
     if asleep:  # a server that sleeps is woken first; this one did not come
-        await run_in_threadpool(sites.note_action, db, site.id, f"server.{action}", who, False, asleep)
-        return render(request, "keeper/server_job.html", status_code=502, site=site, job=None, problem=asleep, base=_base(request))
-    answer = await run_in_threadpool(host.start, h, site.host_site, action, who)
+        sites.note_action(db, site.id, f"server.{action}", who, False, asleep)
+        return failed(request, f"/sites/{site_id}", asleep)
+    answer = host.start(h, site.host_site, action, who)
     data = answer.data if isinstance(answer.data, dict) else {}
     started = answer.code == 202 and data.get("id")
     note = f"job {data['id']}" if started else (data.get("error") or answer.problem)
-    await run_in_threadpool(
-        sites.note_action, db, site.id, f"server.{action}", who, bool(started), note
-    )
+    sites.note_action(db, site.id, f"server.{action}", who, bool(started), note)
     if started:
         return RedirectResponse(
             f"{_base(request)}/sites/{site_id}/server/jobs/{data['id']}", status_code=303
@@ -551,27 +567,45 @@ async def server_action(
         return RedirectResponse(
             f"{_base(request)}/sites/{site_id}/server/jobs/{data['job']}", status_code=303
         )
-    return render(
-        request,
-        "keeper/server_job.html",
-        status_code=502,
-        site=site,
-        job=None,
-        problem=note or "the host helper did not start it",
-        base=_base(request),
-    )
+    return failed(request, f"/sites/{site_id}", note or "the host helper did not start it")
+
+
+RISKS = {  # asked before they are done; the facts are the page's own
+    "restart": ("Restart {name}?", "It does not answer for a few seconds."),
+    "upgrade": ("Upgrade {name}?", "Pull the sources, build, back up, restart; if it is not healthy, roll back by itself."),
+    "rollback": ("Roll {name} back?", "The image before, and the data as they were before the last upgrade."),
+    "stop": ("Stop {name}?", "The site stops answering until it is started again."),
+}
+
+
+def _sure_of(request: Request, form: Any, site: sites.Site, action: str) -> Any:
+    if action not in RISKS:
+        return None
+    _ = text_of(request)
+    title, fact = RISKS[action]
+    return sure(request, form, title=_(title, name=site.name), facts=[_(fact)], button=_(host.ACTIONS[action]) + f" {site.name}",
+                back=f"/sites/{site.id}")
+
+
+def _took(job: dict[str, Any] | None) -> int | None:
+    """How long a job has run, in seconds."""
+    began = moment((job or {}).get("started_at"))
+    if began is None:
+        return None
+    return max(0, int(((moment(job.get("finished_at")) or datetime.now(UTC)) - began).total_seconds()))
 
 
 @admin.get("/sites/{site_id:int}/server/jobs/{job_id}")
-async def server_job(
+def server_job(
     request: Request,
     site_id: int,
     job_id: str,
     user: CurrentUser = Depends(require("servers.view")),
     db: Database = bound(Database),
 ):
-    site, h = await run_in_threadpool(_server_site, request, db, site_id)
-    answer = await run_in_threadpool(host.job, h, job_id)
+    site, h = _server_site(request, db, site_id)
+    got = quick.one(("job", h.url, job_id), lambda: host.job(h, job_id))
+    answer = got.value or sites.Answer(False, problem="it has not answered in time")
     found = answer.data if answer.code == 200 and isinstance(answer.data, dict) else None
     if found is not None and found.get("site") != site.host_site:
         raise HTTPException(404)
@@ -581,28 +615,33 @@ async def server_job(
         fragment="job",
         site=site,
         job=found,
-        problem="" if found else answer.problem,
+        job_id=job_id,
+        late=got.late,
+        took=_took(found),
+        server_actions=host.SAID,
+        problem=words.told(request, "it has not answered in time" if got.late else "" if found else answer.problem),
         base=_base(request),
     )
 
 
 @admin.get("/sites/{site_id:int}/server/logs")
-async def server_logs(
+def server_logs(
     request: Request,
     site_id: int,
     lines: int = 200,
     user: CurrentUser = Depends(require("servers.view")),
     db: Database = bound(Database),
 ):
-    site, h = await run_in_threadpool(_server_site, request, db, site_id)
-    answer = await run_in_threadpool(host.logs, h, site.host_site, max(20, min(1000, lines)))
+    site, h = _server_site(request, db, site_id)
+    got = quick.one(("logs", h.url, site.host_site, lines), lambda: host.logs(h, site.host_site, max(20, min(1000, lines))))
+    answer = got.value if got.value is not None and not got.late else sites.Answer(False, problem="it has not answered in time")
     data = answer.data if isinstance(answer.data, dict) else {}
     return render(
         request,
         "keeper/server_logs.html",
         site=site,
         text=data.get("lines") or "",
-        problem="" if answer.code == 200 else answer.problem,
+        problem="" if answer.code == 200 else words.told(request, answer.problem),
         lines=lines,
         base=_base(request),
     )
@@ -612,7 +651,7 @@ async def server_logs(
 
 
 @admin.get("/sites/{site_id:int}/backups")
-async def site_backups(
+def site_backups(
     request: Request,
     site_id: int,
     user: CurrentUser = Depends(require("servers.view")),
@@ -620,19 +659,22 @@ async def site_backups(
 ):
     """Its backups: the archives on its server (through its helper) and the keeper's copies, each one
     deletable (never the server's newest)."""
-    return await _backups_page(request, db, site_id)
+    return _backups_page(request, db, site_id)
 
 
-async def _backups_page(request: Request, db: Database, site_id: int, *, said: str = "", error: str = "",
-                        status_code: int = 200):
-    site = await run_in_threadpool(_site_or_404, db, _seal(request), site_id)
-    h = await run_in_threadpool(_helper, request, db, site) if site.host_site else None
+def _state_and_backups(h: host.Helper, site: sites.Site) -> tuple[sites.Answer, sites.Answer]:
+    got = quick.ask({"state": (("state", h.url, site.host_site), lambda: host.state(h, site.host_site)),
+                     "backups": (("backups", h.url, site.host_site), lambda: host.backups(h, site.host_site))})
+    late = sites.Answer(False, problem="it has not answered in time")
+    return tuple(late if g.late or g.value is None else g.value for g in got.values())
+
+
+def _backups_page(request: Request, db: Database, site_id: int):
+    site = _site_or_404(db, _seal(request), site_id)
+    h = _helper(request, db, site) if site.host_site else None
     on_server, allow, problem = [], [], ""
     if h is not None:
-        state, listed = await asyncio.gather(
-            run_in_threadpool(host.state, h, site.host_site),
-            run_in_threadpool(host.backups, h, site.host_site),
-        )
+        state, listed = _state_and_backups(h, site)
         allow = (state.data or {}).get("allow", []) if isinstance(state.data, dict) else []
         if listed.code == 200 and isinstance(listed.data, dict):
             on_server = listed.data.get("backups", [])
@@ -640,46 +682,52 @@ async def _backups_page(request: Request, db: Database, site_id: int, *, said: s
             problem = state.problem or listed.problem
     newest = max(on_server, key=lambda b: (b.get("made", ""), b.get("name", "")))["name"] if on_server else ""
     return render(
-        request, "keeper/site_backups.html", status_code=status_code, site=site, on_server=on_server,
-        newest=newest, may_drop="drop" in allow, problem=problem, copies=_copies(request, site),
-        said=said, error=error, base=_base(request),
+        request, "keeper/site_backups.html", site=site, on_server=on_server,
+        newest=newest, may_drop="drop" in allow, may_restore=host.RESTORE in allow, problem=words.told(request, problem), copies=_copies(request, site),
+        base=_base(request),
     )
 
 
 @admin.post("/sites/{site_id:int}/backups/delete")
-async def site_backup_delete(
+def site_backup_delete(
     request: Request,
     site_id: int,
     source: str = Form(""),
     user: CurrentUser = Depends(require("servers.manage")),
     db: Database = bound(Database),
+    form: Any = Depends(form_of),
 ):
     """One backup deleted: the keeper's copy (not copied again), or an old archive on its server."""
-    site = await run_in_threadpool(_site_or_404, db, _seal(request), site_id)
+    site = _site_or_404(db, _seal(request), site_id)
     where, _, name = source.partition(":")
     if not copies.ARCHIVE.match(name) or where not in ("server", "keeper"):
-        return await _backups_page(request, db, site_id, error="choose an archive", status_code=400)
+        raise wrong(request, "choose an archive")
+    _ = text_of(request)
+    here = f"/sites/{site_id}/backups"
+    asked = sure(request, form, title=_("Delete this archive?"), facts=[name, _("It cannot be brought back.")], button=_("Delete"), back=here)
+    if asked is not None:
+        return asked
     who = user.email or f"user #{user.id}"
     if where == "keeper":
-        freed = await run_in_threadpool(copies.delete, _state(request).get("copies"), site.backup_folder, name)
-        await run_in_threadpool(sites.note_action, db, site.id, "keeper.delete", who, bool(freed), name)
+        freed = copies.delete(_state(request).get("copies"), site.backup_folder, name)
+        sites.note_action(db, site.id, "keeper.delete", who, bool(freed), name)
         if not freed:
-            return await _backups_page(request, db, site_id, error="the keeper has no such copy", status_code=404)
-        return await _backups_page(request, db, site_id, said=f"{name}: {round(freed / 2**20)} MB freed at the keeper")
-    h = await run_in_threadpool(_helper, request, db, site) if site.host_site else None
+            return failed(request, here, "the keeper has no such copy")
+        return done(request, here, _("{name} deleted: {n} MB freed at the keeper.", name=name, n=round(freed / 2**20)))
+    h = _helper(request, db, site) if site.host_site else None
     if h is None:
-        return await _backups_page(request, db, site_id, error="no server's helper for it", status_code=409)
-    answer = await run_in_threadpool(host.drop, h, site.host_site, who, name)
+        return failed(request, here, "no server's helper for it")
+    answer = host.drop(h, site.host_site, who, name)
     data = answer.data if isinstance(answer.data, dict) else {}
     ok = answer.code == 200 and data.get("dropped") == name
-    await run_in_threadpool(sites.note_action, db, site.id, "server.drop", who, ok, name if ok else (data.get("error") or answer.problem))
+    sites.note_action(db, site.id, "server.drop", who, ok, name if ok else (data.get("error") or answer.problem))
     if not ok:
-        return await _backups_page(request, db, site_id, error=data.get("error") or answer.problem or "not deleted", status_code=502)
-    return await _backups_page(request, db, site_id, said=f"{name}: {round(int(data.get('freed') or 0) / 2**20)} MB freed on its server")
+        return failed(request, here, data.get("error") or answer.problem or "not deleted")
+    return done(request, here, _("{name} deleted: {n} MB freed on its server.", name=name, n=round(int(data.get("freed") or 0) / 2**20)))
 
 
 @admin.post("/sites/{site_id:int}/fetch")
-async def site_fetch(
+def site_fetch(
     request: Request,
     site_id: int,
     user: CurrentUser = Depends(require("servers.manage")),
@@ -687,12 +735,12 @@ async def site_fetch(
 ):
     """Copy the site's backups to the keeper now, in the background (the page shows it)."""
     seal = _seal(request)
-    site = await run_in_threadpool(_site_or_404, db, seal, site_id)
+    site = _site_or_404(db, seal, site_id)
     base = _state(request).get("copies")
     if base is None or site.kind != "agent":
-        raise HTTPException(409, "the keeper keeps no copies (backup_dir), or this is a web check")
+        raise wrong(request, "the keeper keeps no copies (backup_dir), or this is a web check", 409)
     keep = max(1, int(_state(request)["settings"].get("backup_keep") or 30))
     copies.start(db, seal, site.id, base, keep)
     who = user.email or f"user #{user.id}"
-    await run_in_threadpool(sites.note_action, db, site.id, "keeper.fetch", who, True, "started")
-    return RedirectResponse(f"{_base(request)}/sites/{site_id}", status_code=303)
+    sites.note_action(db, site.id, "keeper.fetch", who, True, "started")
+    return done(request, f"/sites/{site_id}", text_of(request)("Copying begun: the page says when it is there."))

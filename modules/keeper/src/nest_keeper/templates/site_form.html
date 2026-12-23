@@ -1,23 +1,24 @@
 {% extends "admin/layout.html" %}
+{% import "admin/ui.html" as ui with context %}
+{% set admin_trail = [(_("Sites"), base ~ "/")] + ([(site.name, base ~ "/sites/" ~ site.id), (_("Change"), None)] if site else [(_("Watch a site"), None)]) %}
 {% block title %}{% if site %}{{ site.name }}{% else %}{{ _("Watch a site") }}{% endif %} · {{ app.title }}{% endblock %}
 {% block admin_content %}
-<p><a href="{{ base }}/{% if site %}sites/{{ site.id }}{% endif %}">← {% if site %}{{ site.name }}{% else %}{{ _("Sites") }}{% endif %}</a></p>
-<h1>{% if site %}{{ _("Change") }} {{ site.name }}{% else %}{{ _("Watch a site") }}{% endif %}</h1>
+{{ ui.head(site.name if site else _("Watch a site")) }}
 {% if not site %}<ol class="muted">
   <li>{{ _("Include the agent module in the site's module.yml: - {name: agent, route: /_agent}") }}</li>
   <li>{{ _("Make a token: nest agent token APP (or --control, to also run its actions).") }}</li>
   <li>{{ _("Put the line it prints (NEST_…__AGENT__…_TOKEN=sha256:…) in the site's environment and restart it.") }}</li>
   <li>{{ _("Give the token (na_…) here. The keeper keeps it encrypted.") }}</li>
 </ol>{% endif %}
-{% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
+{% if error %}{{ ui.notice(error, "danger") }}{% endif %}
 <form method="post" action="{{ base }}/sites/{% if site %}{{ site.id }}/edit{% else %}new{% endif %}" class="stack">{{ csrf_field }}
   <label class="field">{{ _("Name") }}<input name="name" required maxlength="120" value="{{ values.get('name', '') }}"></label>
-  <label class="field">{{ _("Address") }}<input name="url" type="url" required maxlength="300" placeholder="https://gari.ro" value="{{ values.get('url', '') }}"></label>
+  <label class="field">{{ _("Address") }}<input name="url" type="url" required maxlength="300" placeholder="https://example.org" value="{{ values.get('url', '') }}"></label>
   {% if not site %}<fieldset class="field"><legend>{{ _("Watched") }}</legend>
     <label><input type="radio" name="kind" value="agent" {% if values.get('kind', 'agent') == 'agent' %}checked{% endif %}> {{ _("through its agent (a Nest site, or a service that answers the agent's status format)") }}</label>
     <label><input type="radio" name="kind" value="web" {% if values.get('kind') == 'web' %}checked{% endif %}> {{ _("as a web address: whether it answers, and how fast (no token)") }}</label>
   </fieldset>{% endif %}
-  <label class="field">{{ _("Agent's address") }} <span class="muted">({{ _("empty: the address and /_agent; for a web check, the address checked, empty: the address") }})</span><input name="agent" type="url" maxlength="300" placeholder="https://gari.ro/_agent" value="{{ values.get('agent', '') }}"></label>
+  <label class="field">{{ _("Agent's address") }} <span class="muted">({{ _("empty: the address and /_agent; for a web check, the address checked, empty: the address") }})</span><input name="agent" type="url" maxlength="300" placeholder="https://example.org/_agent" value="{{ values.get('agent', '') }}"></label>
   <label class="field">{{ _("Agent's token") }}{% if site %} <span class="muted">({{ _("empty: keep the one it has") }})</span>{% endif %}<input name="token" type="password" autocomplete="off" maxlength="100" placeholder="na_… ({{ _('not for a web check') }})"></label>
   <label class="field">{{ _("Group") }} <span class="muted">(<a href="{{ base }}/groups">{{ _("the groups") }}</a>)</span><select name="group_id">
     <option value="">{{ _("— none —") }}</option>
@@ -27,7 +28,7 @@
     <option value="">{{ _("this server (the keeper's settings)") }}</option>
     {% for sv in servers %}<option value="{{ sv.id }}" {% if values.get('server_id', '')|string == sv.id|string %}selected{% endif %}>{{ sv.name }}</option>{% endfor %}
   </select></label>
-  <label class="field">{{ _("Name on the server") }} <span class="muted">({{ _("nest-site's; empty: no restarts from here") }})</span><input name="host_site" maxlength="63" pattern="[a-z0-9][a-z0-9-]*" placeholder="gari" value="{{ values.get('host_site', '') }}"></label>
+  <label class="field">{{ _("Name on the server") }} <span class="muted">({{ _("nest-site's; empty: no restarts from here") }})</span><input name="host_site" maxlength="63" pattern="[a-z0-9][a-z0-9\-]*" placeholder="example" value="{{ values.get('host_site', '') }}"></label>
   {% if site %}<fieldset class="field"><legend>{{ _("Upgrades") }}</legend>
     <label><input type="radio" name="upgrades" value="hand" {% if values.get('upgrades', 'hand') != 'auto' %}checked{% endif %}> {{ _("by hand: a new release is shown, the Upgrade button upgrades it") }}</label>
     <label><input type="radio" name="upgrades" value="auto" {% if values.get('upgrades') == 'auto' %}checked{% endif %}> {{ _("automatic: upgraded as soon as a release of its application is announced (a backup first, rolled back if it is not healthy); needs its server and its name there") }}</label>
@@ -40,7 +41,7 @@
   <p><button>{% if site %}{{ _("Save") }}{% else %}{{ _("Watch it") }}{% endif %}</button></p>
 </form>
 {% if site %}
-<details><summary class="worse">{{ _("Stop watching it") }}</summary>
-<form method="post" action="{{ base }}/sites/{{ site.id }}/delete">{{ csrf_field }}<p class="muted">{{ _("Its checks and its actions' log go with it. The site itself is not touched.") }}</p><button class="danger">{{ _("Stop watching") }} {{ site.name }}</button></form></details>
+<section class="card danger-zone"><h2>{{ _("Stop watching it") }}</h2>
+{{ ui.confirm(base ~ "/sites/" ~ site.id ~ "/delete", _("Stop watching") ~ "…", title=_("Stop watching {name}?", name=site.name), facts=[_("Its checks and its actions' log go with it. The site itself is not touched.")], button=_("Stop watching") ~ " " ~ site.name, look="secondary danger-text") }}</section>
 {% endif %}
 {% endblock %}

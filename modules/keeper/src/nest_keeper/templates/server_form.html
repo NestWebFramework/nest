@@ -1,15 +1,16 @@
 {% extends "admin/layout.html" %}
+{% import "admin/ui.html" as ui with context %}
+{% set admin_trail = [(_("Servers"), base ~ "/servers"), (server.name if server else _("Add a server"), None)] %}
 {% block title %}{% if server %}{{ server.name }}{% else %}{{ _("Add a server") }}{% endif %} · {{ app.title }}{% endblock %}
 {% block admin_content %}
-<p><a href="{{ base }}/servers">← {{ _("Servers") }}</a></p>
-<h1>{% if server %}{{ _("Change") }} {{ server.name }}{% else %}{{ _("Add a server") }}{% endif %}</h1>
+{{ ui.head(server.name if server else _("Add a server")) }}
 {% if not server %}<ol class="muted">
   <li>{{ _("On that server, install nest-host (deploy/site/) and make its token: nest-host token.") }}</li>
   <li>{{ _("Publish its helper through the server's Cloudflare tunnel (a hostname to http://localhost:8090), behind a Cloudflare Access application whose policy allows only a service token.") }}</li>
   <li>{{ _("Give here the tunnel's address, the helper's token (nh_…) and the service token's client ID and secret. The keeper keeps the secrets encrypted.") }}</li>
 </ol>{% endif %}
-{% if server and server.token_lost %}<p class="notice danger">{{ _("Its token cannot be read (the keeper's key changed): give it again.") }}</p>{% endif %}
-{% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
+{% if server and server.token_lost %}{{ ui.notice(_("Its token cannot be read (the keeper's key changed): give it again."), "danger") }}{% endif %}
+{% if error %}{{ ui.notice(error, "danger") }}{% endif %}
 <form method="post" action="{{ base }}/servers/{% if server %}{{ server.id }}/edit{% else %}new{% endif %}" class="stack">{{ csrf_field }}
   <label class="field">{{ _("Name") }}<input name="name" required maxlength="120" placeholder="server-2" value="{{ values.get('name', '') }}"></label>
   <label class="field">{{ _("Helper's address") }} <span class="muted">({{ _("https through a tunnel; plain http only on this machine or a private network") }})</span><input name="url" type="url" required maxlength="300" placeholder="https://host-2.example.org" value="{{ values.get('url', '') }}"></label>
@@ -26,7 +27,8 @@
   <p><button>{% if server %}{{ _("Save") }}{% else %}{{ _("Add it") }}{% endif %}</button></p>
 </form>
 {% if server %}
-<details><summary class="worse">{{ _("Forget this server") }}</summary>
-<form method="post" action="{{ base }}/servers/{{ server.id }}/delete">{{ csrf_field }}<p class="muted">{{ _("Its sites stay watched, with no server: no restarts or restores from here until they are given one.") }}</p><button class="danger">{{ _("Forget") }} {{ server.name }}</button></form></details>
+<section class="card danger-zone"><h2>{{ _("Forget this server") }}</h2>
+<p class="muted">{{ _("Its sites stay watched, with no server: no restarts or restores from here until they are given one.") }}</p>
+{{ ui.confirm(base ~ "/servers/" ~ server.id ~ "/delete", _("Forget") ~ "…", title=_("Forget {name}?", name=server.name), facts=[_("Sites on it: {list}", list=server.sites | join(", ") or "—"), _("Its address and its keys are deleted from the keeper.")], button=_("Forget") ~ " " ~ server.name, look="secondary danger-text") }}</section>
 {% endif %}
 {% endblock %}

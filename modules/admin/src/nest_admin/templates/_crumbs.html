@@ -1,0 +1,20 @@
+{#- Where one is, whole: Overview, the menu's group and link, a module's own words (admin.trail), then the
+    page's: its template's admin_trail ({% set admin_trail = [(words, href), (words, None)] %}), or,
+    inside a link's pages, the first part of its title. The last one is the page itself. -#}
+{% set at = namespace(all=[], page="") %}
+{% for c in admin_crumbs %}
+{% if c.get("text") %}{% set at.all = at.all + [(c.text, c.get("href"))] %}
+{% elif c.get("group") is not none and not c.get("href") %}{% set at.all = at.all + [(about("group", c.group, c.group | capitalize), None)] %}
+{% else %}{% set at.all = at.all + [(about(c.module, "admin.title", c.title) if c.get("module") else _(c.title), c.href)] %}{% endif %}
+{% endfor %}
+{% if admin_trail is defined and admin_trail %}
+{% for text, href in admin_trail %}{% if not (loop.first and at.all and at.all[-1][0] == text) %}{% set at.all = at.all + [(text, href)] %}{% endif %}{% endfor %}
+{% elif at.all and at.all[-1][1] and at.all[-1][1].split("?")[0].rstrip("/") != request.url.path.rstrip("/") %}
+{% set at.page = admin_page_title.split(" · ")[0] | trim %}
+{% if at.page and at.page != at.all[-1][0] | escape and at.page != _("Admin") %}{% set at.all = at.all + [(at.page, None)] %}{% endif %}
+{% endif %}
+<a href="{{ admin_root or '' }}/"{% if not at.all %} aria-current="page"{% endif %}>{{ _("Overview") }}</a>
+{% for words, href in at.all %}{{ " " }}<span class="crumb-sep" aria-hidden="true">›</span>
+  {% if loop.last %}{% if href %}<a href="{{ href }}" aria-current="page">{{ words }}</a>{% else %}<span aria-current="page">{{ words }}</span>{% endif %}
+  {% elif href %}<a href="{{ href }}">{{ words }}</a>{% else %}<span class="muted">{{ words }}</span>{% endif %}
+{% endfor %}

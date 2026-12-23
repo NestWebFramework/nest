@@ -250,7 +250,10 @@ def test_the_keeper_restarts_a_site_through_the_helper(helper, tmp_path, monkeyp
         page = c.get("/admin/keeper/sites/1").text
         assert "nest-site@gari.service" in page and "Restart" in page and "Upgrade" in page
         assert "Roll back" not in page  # not in the helper's ALLOW
-        r = c.post("/admin/keeper/sites/1/server/restart", headers=h, follow_redirects=False)
+        assert c.post("/admin/keeper/sites/1/server/restart", headers=h).status_code == 409  # asked first
+        r = c.post(
+            "/admin/keeper/sites/1/server/restart", data={"confirmed": "yes"}, headers=h, follow_redirects=False
+        )
         assert r.status_code == 303 and "/server/jobs/" in r.headers["location"]
         job_id = r.headers["location"].rsplit("/", 1)[1]
         wait(base, token, job_id)
@@ -524,16 +527,20 @@ def test_the_keeper_updates_a_server_s_scripts_when_allowed(helper, tmp_path, mo
         page = c.get("/admin/keeper/servers").text
         assert "diferă" in page or "differ" in page
         assert "self-update" in page and "Update the scripts" not in page  # ALLOW does not name it
-        r = c.post("/admin/keeper/servers/settings/update", headers=h, follow_redirects=False)
+        r = c.post(
+            "/admin/keeper/servers/settings/update", data={"confirmed": "yes"}, headers=h, follow_redirects=False
+        )
         assert (
-            "self-update" in r.headers["location"]
+            "self-update" in c.get(r.headers["location"]).text
             and (bin_dir / "nest-host").read_bytes() == OLD_HOST
         )
         # allowed now
         nh.Handler.config.allow = (*nh.Handler.config.allow, "self-update")
         assert "Update the scripts" in c.get("/admin/keeper/servers").text
-        r = c.post("/admin/keeper/servers/settings/update", headers=h, follow_redirects=False)
-        assert "updated" in r.headers["location"], r.headers["location"]
+        r = c.post(
+            "/admin/keeper/servers/settings/update", data={"confirmed": "yes"}, headers=h, follow_redirects=False
+        )
+        assert "The scripts are in place" in c.get(r.headers["location"]).text
         assert (bin_dir / "nest-host").read_bytes() == NEW_HOST and (
             bin_dir / "nest-site"
         ).read_bytes() == NEW_SITE
@@ -543,9 +550,8 @@ def test_the_keeper_updates_a_server_s_scripts_when_allowed(helper, tmp_path, mo
                 break
             time.sleep(0.1)
         assert restarted  # then out, for systemd to start it on the new code
-        assert (
-            "✓ the keeper&#39;s" in c.get("/admin/keeper/servers").text
-        )  # the same as the keeper's now
+        page = c.get("/admin/keeper/servers").text  # the same as the keeper's now
+        assert "the keeper&#39;s</span>" in page and "differ from" not in page and "diferă" not in page
 
 
 def test_the_helper_refuses_scripts_that_do_not_check(helper, tmp_path, monkeypatch):

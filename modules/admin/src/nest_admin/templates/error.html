@@ -1,0 +1,14 @@
+{% extends "admin/layout.html" %}
+{#- A refusal inside the panel (nest_admin.notices), in the panel's own frame, with its reason. -#}
+{% set said = _("This page does not exist.") if status == 404 else _("This is not open to you.") if status == 403 else _("It could not be done.") %}
+{% set admin_trail = [(said, None)] %}
+{% block title %}{{ said }} · {{ app.title }}{% endblock %}
+{% block admin_content %}
+<section class="card error-page">
+  <h1>{{ said }}</h1>
+  <p class="error">{{ why }}</p>
+  <p class="row">{% if back %}<a class="button" href="{{ back }}">{{ _("Back to the page before") }}</a>{% endif %}
+    <a class="button secondary" href="{{ admin_root or '' }}/">{{ _("Overview") }}</a></p>
+  <p class="muted"><small>{{ _("Code {n}", n=status) }}</small></p>
+</section>
+{% endblock %}

@@ -1,37 +1,35 @@
 {% extends "admin/layout.html" %}
+{% import "admin/ui.html" as ui with context %}
 {% from "keeper/_site_macros.html" import mb with context %}
+{% set admin_trail = [(_("Sites"), base ~ "/"), (site.name, base ~ "/sites/" ~ site.id), (_("Backups"), None)] %}
 {% block title %}{{ _("Backups") }} · {{ site.name }}{% endblock %}
+{% macro drop(where, b) %}{% if user.can("servers.manage") %}{% call ui.confirm(base ~ "/sites/" ~ site.id ~ "/backups/delete", _("Delete"), title=_("Delete this archive?"), facts=[b.name ~ " · " ~ mb(b.size), _("It cannot be brought back.")], look="secondary small danger-text") %}<input type="hidden" name="source" value="{{ where }}:{{ b.name }}">{% endcall %}{% endif %}{% endmacro %}
 {% block admin_content %}
-<p><a href="{{ base }}/sites/{{ site.id }}">← {{ site.name }}</a></p>
-<h1>{{ _("Backups") }} · {{ site.name }}</h1>
-{% if said %}<p class="notice" role="status">{{ said }}</p>{% endif %}
-{% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
-<h2>{{ _("On its server") }}</h2>
-{% if problem %}<p class="notice danger">{{ _("The host helper did not answer") }}: {{ problem }}</p>
+{% call ui.head(_("Backups") ~ " · " ~ site.name) %}{% if site.host_site and may_restore %}<a class="button secondary" href="{{ base }}/sites/{{ site.id }}/server/restore">{{ _("Restore…") }}</a>{% endif %}{% endcall %}
+<section class="card"><h2>{{ _("On its server") }}</h2>
+{% if problem %}{{ ui.notice(_("The host helper did not answer") ~ ": " ~ problem, "danger") }}
 {% elif not site.host_site %}<p class="muted">{{ _("No name on the server: its helper cannot be asked.") }}</p>
 {% else %}
-{% if not may_drop %}<p class="notice">{{ _("Its server's helper does not allow deleting archives: add drop to ALLOW in its /etc/nest/host.conf (or update nest-host), then restart nest-host.") }}</p>{% endif %}
-{% if on_server %}<div class="table-wrap"><table>
-  <thead><tr><th>{{ _("Archive") }}</th><th>{{ _("Size") }}</th><th></th></tr></thead>
-  <tbody>{% for b in on_server|reverse %}<tr><td><code>{{ b.name }}</code></td><td>{{ mb(b.size) }}</td><td>
+{% if not may_drop %}{{ ui.notice(_("Its server's helper does not allow deleting archives: add drop to ALLOW in its /etc/nest/host.conf (or update nest-host), then restart nest-host."), "info") }}{% endif %}
+{% if on_server %}<div class="table-wrap cards-on-phone"><table>
+  <thead><tr><th scope="col">{{ _("Archive") }}</th><th scope="col" class="cell-shrink">{{ _("When") }}</th><th scope="col" class="num cell-shrink">{{ _("Size") }}</th><th scope="col"><span class="visually-hidden">{{ _("Delete") }}</span></th></tr></thead>
+  <tbody>{% for b in on_server|reverse %}<tr><td class="cell-title" data-label="{{ _("Archive") }}"><code>{{ b.name }}</code></td><td class="cell-shrink" data-label="{{ _("When") }}">{{ ui.when(b.get("made")) }}</td><td class="num cell-shrink" data-label="{{ _("Size") }}">{{ mb(b.size) }}</td><td class="cell-shrink" data-label="">
     {% if b.name == newest %}<span class="muted">{{ _("the newest: kept") }}</span>
-    {% elif may_drop %}<form method="post" action="{{ base }}/sites/{{ site.id }}/backups/delete" class="inline">{{ csrf_field }}<input type="hidden" name="source" value="server:{{ b.name }}"><button class="danger small">{{ _("Delete") }}</button></form>{% endif %}
+    {% elif may_drop %}{{ drop("server", b) }}{% endif %}
   </td></tr>{% endfor %}</tbody>
 </table></div>
 <p class="muted">{{ _("In all") }}: {{ mb(on_server|sum(attribute="size")) }}</p>
 {% else %}<p class="muted">{{ _("No backup in its data folder.") }}</p>{% endif %}
-{% endif %}
-<h2>{{ _("At the keeper") }}</h2>
+{% endif %}</section>
+<section class="card"><h2>{{ _("At the keeper") }}</h2>
 {% if not copies.on %}<p class="muted">{{ _("The keeper keeps no copies (no backup_dir), or this is a web check.") }}</p>
 {% else %}
 <p class="muted">{% if site.copy_backups %}{{ _("Copied each night") }}; {{ _("kept") }}: {{ site.copies_keep or _("the keeper's setting") }}{% else %}{{ _("Not copied: its copies are turned off in its settings.") }}{% endif %}</p>
-{% if copies.kept %}<div class="table-wrap"><table>
-  <thead><tr><th>{{ _("Archive") }}</th><th>{{ _("Size") }}</th><th></th></tr></thead>
-  <tbody>{% for c in copies.kept|reverse %}<tr><td><code>{{ c.name }}</code></td><td>{{ mb(c.size) }}</td><td>
-    <form method="post" action="{{ base }}/sites/{{ site.id }}/backups/delete" class="inline">{{ csrf_field }}<input type="hidden" name="source" value="keeper:{{ c.name }}"><button class="danger small">{{ _("Delete") }}</button></form>
-  </td></tr>{% endfor %}</tbody>
+{% if copies.kept %}<div class="table-wrap cards-on-phone"><table>
+  <thead><tr><th scope="col">{{ _("Archive") }}</th><th scope="col" class="cell-shrink">{{ _("When") }}</th><th scope="col" class="num cell-shrink">{{ _("Size") }}</th><th scope="col"><span class="visually-hidden">{{ _("Delete") }}</span></th></tr></thead>
+  <tbody>{% for c in copies.kept %}<tr><td class="cell-title" data-label="{{ _("Archive") }}"><code>{{ c.name }}</code></td><td class="cell-shrink" data-label="{{ _("When") }}">{{ ui.when(c.when) }}</td><td class="num cell-shrink" data-label="{{ _("Size") }}">{{ mb(c.size) }}</td><td class="cell-shrink" data-label="">{{ drop("keeper", c) }}</td></tr>{% endfor %}</tbody>
 </table></div>
 <p class="muted">{{ _("In all") }}: {{ mb(copies.kept|sum(attribute="size")) }}. {{ _("A copy deleted here is not copied again.") }}</p>
 {% else %}<p class="muted">{{ _("No copy at the keeper.") }}</p>{% endif %}
-{% endif %}
+{% endif %}</section>
 {% endblock %}

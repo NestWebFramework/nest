@@ -1,0 +1,225 @@
+/* panel.css — the panel's pieces, loaded after admin.css: colours and states, one title a page, tabs in
+   a row, tables read as cards, notices, questions before a risky act, times, tap targets. On the
+   theme's tokens; every text colour here keeps 4.5:1 on its ground (tests/test_admin_panel.py). */
+
+/* --- colours: trouble, a warning, in order, information, neutral ------------------------------
+   --danger and --ok are the theme's. An accent of the panel's own is chosen by the application
+   (the admin module's setting "accent"): red then means trouble alone. */
+:root { --warn: #8a5700; --info: #1f5b94; --neutral: var(--muted); }
+.panel-shell.accent-blue { --accent: #1f5fa8; --accent-text: #ffffff; --focus: #1f5fa8; }
+.panel-shell.accent-slate { --accent: #475569; --accent-text: #ffffff; --focus: #475569; }
+.panel-shell.accent-violet { --accent: #5b4bb5; --accent-text: #ffffff; --focus: #5b4bb5; }
+@media (prefers-color-scheme: dark) {
+  :root { --warn: #e0ac52; --info: #8dbce6; }
+  .panel-shell.accent-blue { --accent: #8ab8ee; --accent-text: #10151b; --focus: #8ab8ee; }
+  .panel-shell.accent-slate { --accent: #a9b8cc; --accent-text: #10151b; --focus: #a9b8cc; }
+  .panel-shell.accent-violet { --accent: #b7acf5; --accent-text: #10151b; --focus: #b7acf5; }
+}
+/* inside a site's own frame, whose ground may be light or dark at any hour: drawn towards its text */
+.admin { --warn: color-mix(in srgb, #b7791f 70%, var(--text)); --info: color-mix(in srgb, #3b82c4 65%, var(--text)); }
+.admin-main .error:not(.notice) { color: var(--danger); }
+.admin-main .ok:not(.notice) { color: var(--ok); }
+.admin-main .warn-text { color: var(--warn); }
+.badge.ok { background: color-mix(in srgb, var(--ok) 13%, transparent); color: var(--ok); }
+.badge.warn { background: color-mix(in srgb, var(--warn) 13%, transparent); color: var(--warn); }
+.badge.danger { background: color-mix(in srgb, var(--danger) 13%, transparent); color: var(--danger); }
+.badge.info { background: color-mix(in srgb, var(--info) 13%, transparent); color: var(--info); }
+.notice.warn { border-color: var(--warn); } .notice.info { border-color: var(--info); }
+.notice.error { border-color: var(--danger); }
+button.danger, .button.danger, .danger-zone .danger { background: var(--danger); border-color: var(--danger); color: var(--surface); }
+button.link.danger { background: none; border: none; color: var(--danger); }
+.badge-count { color: var(--surface); }
+/* under an accent of its own, a number that waits is not trouble: red only where it is said to be */
+.panel-shell[class*="accent-"] .badge-count { background: var(--accent); color: var(--accent-text); }
+.panel-shell[class*="accent-"] :is(.badge-count.trouble, .trouble > .badge-count) { background: var(--danger); color: var(--surface); }
+.panel-shell[class*="accent-"] .admin-nav a .count { background: color-mix(in srgb, var(--accent) 13%, transparent); color: var(--accent); }
+.panel-shell[class*="accent-"] .tabs .count.warn { background: color-mix(in srgb, var(--accent) 13%, transparent); color: var(--accent); }
+.tabs .count.trouble, .panel-shell[class*="accent-"] .tabs .count.trouble { background: color-mix(in srgb, var(--danger) 13%, transparent); color: var(--danger); }
+/* a tile with something that waits, not wrong (beside .warn, which is) */
+.tile.waits { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.tile.waits .tile-value { color: var(--accent); }
+
+/* --- a state: a dot and a word, everywhere the same (ui.state) -------------------------------- */
+.state-label { display: inline-flex; align-items: center; gap: .4rem; padding: .1rem .6rem .1rem .5rem; border-radius: 999px;
+  font-size: .82rem; font-weight: 600; line-height: 1.5; --state: var(--neutral); color: var(--state);
+  background: color-mix(in srgb, var(--state) 13%, transparent); }
+.state-label .state-dot { flex: none; background: var(--state); }
+.state-label:is(.up, .ok) { --state: var(--ok); }
+.state-label:is(.warn, .warning, .held) { --state: var(--warn); }
+.state-label.down { --state: var(--danger); }
+.state-label.running { --state: var(--info); }
+.state-dot:is(.up, .ok) { background: var(--ok); }
+.state-dot:is(.warn, .warning, .held) { background: var(--warn); }
+.state-dot.down { background: var(--danger); border-radius: 2px; }  /* another shape too */
+.state-dot.running { background: var(--info); animation: panel-pulse 1.6s ease-in-out infinite; }
+.state-dot:is(.unknown, .paused), .state-label:is(.unknown, .paused) .state-dot { background: transparent; border: 2px solid var(--neutral); }
+@keyframes panel-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .state-dot.running { animation: none; } }
+
+/* --- one title a page, its actions beside it (ui.head); a bar above it names, it does not title -- */
+.panel-shell .panel-main { overflow-wrap: break-word; padding-top: 1rem; }
+.panel-shell .panel-main > .tabs, .panel-shell .panel-main > .tabs-row > .tabs { margin-top: 0; }
+.panel-shell .panel-main > .notice + :is(.tabs, .tabs-row) { margin-top: 1rem; }
+.panel-shell .panel-top { background: var(--surface); backdrop-filter: none; }  /* nothing shows through as it slides under */
+.panel-shell .panel-main label.checks { gap: .35rem; flex-wrap: nowrap; }
+:is(.panel-shell, .admin) label :is(select, textarea),
+:is(.panel-shell, .admin) label input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="hidden"]) { font-weight: 400; }
+.panel-shell .panel-main h1 { font-size: 1.5rem; margin: .25rem 0 .75rem; }
+.panel-shell .panel-main h2 { font-size: 1.15rem; margin: 1.25rem 0 .6rem; }
+.panel-shell .panel-main h3 { font-size: 1rem; margin: 1rem 0 .4rem; }
+.panel-shell .panel-main .card > :is(h2, h3):first-child, .panel-shell .panel-main .card-head :is(h2, h3) { margin-top: 0; }
+.page-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .5rem 1rem; margin: 0 0 1rem; }
+.page-head > div:first-child { min-width: 0; flex: 1 1 16rem; }
+.panel-shell .panel-main .page-head h1 { margin: .25rem 0 0; }
+.page-head p { margin: .25rem 0 0; }
+.page-acts { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.panel-context { margin: 0; font-size: .95rem; font-weight: 600; color: var(--muted); }
+.panel-shell .panel-crumbs { gap: .25rem; }
+.panel-shell .panel-crumbs > :not(.crumb-sep) { overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; padding: .35rem .15rem; }
+.panel-shell .panel-crumbs > a:not([aria-current]) { flex-shrink: 2; }
+.panel-shell .panel-crumbs [aria-current="page"] { color: var(--text); font-weight: 600; text-decoration: none; }
+.panel-shell .panel-crumbs .crumb-sep { color: var(--muted); }
+.panel-shell .panel-crumbs a:hover { text-decoration: underline; }
+@media (max-width: 48rem) {  /* the page's name and the one above it, the way back */
+  .panel-shell .panel-crumbs > :not(:last-child):not([aria-current]) { display: none; }
+  .panel-shell .panel-crumbs > a:nth-last-child(3) { flex: none; max-width: 40%; }  /* the way back keeps its word */
+  .panel-shell .panel-top .panel-crumbs > a:nth-last-child(3), .panel-shell .panel-top .panel-crumbs > a:nth-last-child(3) + .crumb-sep { display: inline-block; }
+}
+
+/* --- tabs: one row that slides, the current one in view, faded where there is more (panel.js) ---- */
+@media (max-width: 64rem) {
+  :is(.panel-shell, .admin) .tabs { flex-wrap: nowrap; overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: thin; }
+  :is(.panel-shell, .admin) .tabs > * { flex: none; }
+  :is(.panel-shell, .admin) .tabs a { margin-bottom: 0; }
+}
+:is(.panel-shell, .admin) .tabs a { position: relative; }  /* what a tab hides (its number's word) keeps to it: it widened the page */
+.tabs.tabs-strip { flex-wrap: nowrap; overflow: auto hidden; overscroll-behavior-x: contain; scrollbar-width: thin; }
+.tabs.tabs-strip > * { flex: none; }
+:is(.panel-shell, .admin) .tabs a:focus-visible { outline-offset: -3px; }
+.tabs.slides { scrollbar-width: none; --more-left: 0rem; --more-right: 0rem;
+  mask-image: linear-gradient(to right, transparent calc(var(--more-left) / 2), #000 var(--more-left), #000 calc(100% - var(--more-right)), transparent calc(100% - var(--more-right) / 2)); }
+.tabs.slides::-webkit-scrollbar { display: none; }
+.tabs.slides.more-left { --more-left: 2.5rem; }
+.tabs.slides.more-right { --more-right: 2.5rem; }
+.tabs-row { position: relative; }  /* (made by panel.js round tabs that slide: its two arrows) */
+.tabs-row > .tabs-more { position: absolute; z-index: 1; top: 0; bottom: 1px; width: 2rem; min-height: 0; padding: 0; justify-content: center;
+  border: 0; background: none; color: var(--text); font-size: 1.4rem; line-height: 1; }
+.tabs-row > .tabs-more[hidden] { display: none; }
+.tabs-row > .tabs-more.left { left: -.5rem; } .tabs-row > .tabs-more.right { right: -.5rem; }
+
+/* --- tables: columns by their content, and a card a row on a phone ------------------------------- */
+@media (min-width: 48.01rem) {
+  .admin-main :is(td, th).cell-shrink { width: 1%; white-space: nowrap; }
+  .admin-main :is(td, th).cell-grow { min-width: 14rem; }
+  .admin-main td.cell-clip { max-width: 0; width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@media (min-width: 64.01rem) { .admin-main td:has(> a[href^="http"]:first-child) { min-width: 17rem; } }  /* an address whole, where there is room */
+.admin-main :is(table, .table-wrap) { position: relative; }  /* what is hidden inside keeps to it: it widened the page */
+.panel-shell .table-wrap { margin-bottom: 1rem; }
+.panel-shell .card > .table-wrap:last-child { margin-bottom: 0; }
+.admin-main td :is(code, a[href^="http"]) { overflow-wrap: anywhere; }
+@media (max-width: 48rem) {
+  .cards-on-phone { border: 0; border-radius: 0; }
+  .cards-on-phone table { display: block; background: none; }
+  .cards-on-phone tbody { display: grid; gap: .6rem; }
+  .cards-on-phone thead { display: none; }
+  .cards-on-phone tr { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); padding: .5rem .85rem; }
+  .cards-on-phone tbody :is(td, th) { display: block; width: auto; max-width: none; min-width: 0; text-align: left; border: 0; padding: .3rem 0; white-space: normal; overflow-wrap: anywhere; }
+  .cards-on-phone tbody [data-label]:not(.cell-title) { display: flow-root; padding-left: 8rem; min-height: 2.1rem; }
+  .cards-on-phone tbody [data-label]:not(.cell-title)::before { content: attr(data-label); float: left; margin-left: -8rem; width: 7.5rem;  /* (a long label makes its row taller) */
+    color: var(--muted); font-size: .85rem; line-height: 1.6rem; font-weight: 400; overflow-wrap: break-word; }
+  .cards-on-phone tbody .cell-title { order: -1; font-size: 1.02rem; font-weight: 600; }
+  .cards-on-phone tbody :is([colspan], [data-label=""]):not(.cell-title) { padding-left: 0; min-height: 0; }
+  .cards-on-phone tbody :is([colspan], [data-label=""]):not(.cell-title)::before { content: none; }
+  .admin-main .cards-on-phone tbody :is(td, th):last-child { width: auto; white-space: normal; }
+  .admin-main .cards-on-phone tbody :is(td, th):is(:empty, .cell-extra) { display: none; }
+}
+
+/* --- notices atop the page: what was done, why it was refused --------------------------------------- */
+.panel-notices:not(:has(*)) { display: none; }
+.panel-notices .notice { margin: 0 0 .75rem; }
+.panel-notices .notice.ok { background: color-mix(in srgb, var(--ok) 8%, var(--surface)); }
+.panel-notices .notice.danger { background: color-mix(in srgb, var(--danger) 8%, var(--surface)); }
+.panel-notices .notice.warn { background: color-mix(in srgb, var(--warn) 8%, var(--surface)); }
+.error-page, .confirm-page { max-width: 38rem; }
+time.when { white-space: nowrap; }
+time.when[title] { cursor: help; }
+
+/* --- a question before a risky act (ui.confirm, nest_admin.ask) ------------------------------------- */
+.confirm { display: inline-block; max-width: 100%; }
+.confirm > summary { list-style: none; width: max-content; max-width: 100%; }
+.confirm > summary::-webkit-details-marker { display: none; }
+.confirm > summary.danger-text { color: var(--danger); border-color: var(--danger); }
+.confirm[open] { display: block; flex-basis: 100%; }
+.confirm[open] > .confirm-box { margin-top: .6rem; border: 1px solid var(--border); border-left: 4px solid var(--info); border-radius: var(--radius); padding: .9rem 1rem; max-width: 34rem; background: var(--surface); }
+.confirm[open] > .confirm-box.danger { border-left-color: var(--danger); }
+.confirm-title { font-size: 1.1rem; font-weight: 650; margin: 0 0 .5rem; }
+.confirm-facts { margin: 0 0 .9rem; padding-left: 1.2rem; }
+.confirm-facts li { margin: .2rem 0; }
+.confirm-typed { margin: 0 0 .9rem; }
+.confirm-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .6rem; margin-top: .9rem; }
+.confirm-acts [hidden] { display: none; }
+.panel-dialog { width: min(32rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow: auto; border: 1px solid var(--border); border-radius: calc(var(--radius) + 4px);
+  padding: 1.25rem; background: var(--surface); color: var(--text); box-shadow: 0 1rem 3rem rgb(0 0 0 / .3); }
+.panel-dialog::backdrop { background: rgb(0 0 0 / .5); }
+@media (max-width: 48rem) {
+  .panel-dialog { margin: auto auto 0; width: 100%; max-width: 100%; border-radius: 1rem 1rem 0 0; padding-bottom: calc(1.25rem + env(safe-area-inset-bottom)); }
+  .confirm-acts > * { flex: 1 1 8rem; justify-content: center; }
+}
+
+@media (max-width: 48rem) {  /* a home's list of what is wrong: whose, its state, then why on a line of its own */
+  .dashboard-panel.wide .own-phone, .dashboard-panel.wide .own-phone tbody { display: block; }
+  .dashboard-panel.wide .own-phone thead { display: none; }
+  .dashboard-panel.wide .own-phone tr { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .75rem; padding: .3rem 0 .5rem; border-bottom: 1px solid var(--border); }
+  .dashboard-panel.wide .own-phone tr:last-child { border-bottom: 0; }
+  .dashboard-panel.wide .own-phone td { border: 0; padding: 0; width: auto; }
+  .dashboard-panel.wide .own-phone td:first-child { flex: 1 1 8rem; font-weight: 600; }
+  .dashboard-panel.wide .own-phone td:nth-child(3) { flex: 1 0 100%; white-space: normal; }
+}
+
+.tile { align-content: start; }  /* figures and labels of a row stand level */
+.panel-shell .panel-main .card-head + .cards { margin-top: .6rem; }
+@media (min-width: 48.01rem) { .panel-shell .dashboard-panel .tiles { grid-template-columns: repeat(auto-fill, minmax(min(100%, 12.75rem), 1fr)); } }  /* (a tile's value may be a name) */
+
+/* --- numbers: the bell, the menu, the phone's bar -------------------------------------------------- */
+.panel-shell .panel-bell { display: inline-flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; padding: 0; color: var(--text); }
+.panel-shell .panel-bell .badge-count { top: .15rem; right: 0; }
+.admin-nav a .count { display: inline-block; min-width: 1.4rem; padding: 0 .35rem; margin-left: .35rem; border-radius: 999px; font-size: .78rem; text-align: center;
+  background: color-mix(in srgb, var(--danger) 13%, transparent); color: var(--danger); }
+.panel-shell .panel-bottom-icon { min-height: 1.2rem; display: inline-flex; align-items: center; }
+
+/* --- the menu's sheet from the keyboard: the button's checkbox takes the focus, a closed sheet has none --- */
+@media (max-width: 64rem) {
+  .panel-shell > .admin-menu-toggle { display: block; position: fixed; top: 1rem; left: 1rem; opacity: 0; pointer-events: none; }
+  .panel-shell .admin-menu-toggle:focus-visible ~ .panel-body .panel-menu-button { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .panel-shell .panel-menu-button { flex: none; align-items: center; gap: .5rem; cursor: pointer; padding: .4rem .7rem; margin: 0;
+    border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); font-weight: 600; }
+  .panel-shell .panel-menu-button::before { content: ""; width: 1rem; height: .7rem; border-top: 2px solid currentColor; border-bottom: 2px solid currentColor;
+    background: linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat; }
+  .panel-shell .panel-rail { visibility: hidden; transition: transform .18s ease-out, visibility 0s .18s; }
+  .panel-shell .admin-menu-toggle:checked ~ .panel-rail { visibility: visible; transition: transform .18s ease-out; }
+}
+@media (max-width: 48rem) {
+  .admin-side > .admin-menu-toggle { display: block; position: absolute; opacity: 0; pointer-events: none; }
+  .admin-side > .admin-menu-toggle:focus-visible + .admin-menu-button { outline: 2px solid var(--focus); outline-offset: 2px; }
+}
+
+/* --- a finger's size: 44 px for whatever is tapped --------------------------------------------------- */
+@media (pointer: coarse), (max-width: 48rem) {
+  :is(.panel-shell, .admin) :is(button, .button, select), .panel-dialog :is(button, .button),
+  :is(.panel-shell, .admin) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="hidden"]) { min-height: 2.75rem; }
+  :is(.panel-shell, .admin) button.link { min-width: 2.75rem; justify-content: center; }
+  :is(.panel-shell, .admin) :is(.tabs a, .admin-nav a, .row > a, .card-head > a, .language a, .panel-rail-foot a) { display: inline-flex; align-items: center; gap: .3rem; min-height: 2.75rem; }
+  :is(.panel-shell, .admin) .admin-nav a { display: flex; }
+  :is(.panel-shell, .admin) summary { min-height: 2.75rem; padding-block: .65rem; }
+  :is(.panel-shell, .admin) .confirm > summary { padding-block: .5rem; }
+  :is(.panel-shell, .admin) label:has(> input:is([type="checkbox"], [type="radio"])) { display: flex; width: fit-content; max-width: 100%; align-items: center; min-height: 2.75rem; }
+  .panel-shell :is(.panel-menu-button, .panel-close) { min-height: 2.75rem; min-width: 2.75rem; align-items: center; justify-content: center; }
+  .panel-shell .panel-crumbs a { padding-block: .65rem; }
+  :is(.panel-shell, .admin) :is(td, th).cell-title > a:first-child { display: block; padding: .6rem 0; }
+  :is(.panel-shell, .admin) :is(td, li, p, h2, h3) > a:only-child { display: inline-block; padding-block: .55rem; }
+  .cards-on-phone tbody [data-label]:not(.cell-title) > a:only-child { margin-block: -.55rem; }  /* its room to tap, level with its label */
+  .tabs-row > .tabs-more { width: 2.75rem; }
+  .tabs.slides.more-left { --more-left: 4rem; }
+  .tabs.slides.more-right { --more-right: 4rem; }
+}
