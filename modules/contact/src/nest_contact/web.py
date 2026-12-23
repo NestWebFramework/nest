@@ -38,7 +38,7 @@ def _photos_on(state: dict[str, Any]) -> int:
     if n <= 0 or state.get("storage") is None:
         return 0
     try:
-        import nest_media  # noqa: F401, PLC0415
+        from nest_media import clean_sent  # noqa: F401, PLC0415 - (an older one is not enough)
     except ImportError:
         return 0
     return min(n, 10)
@@ -104,6 +104,13 @@ async def send(request: Request, db: Database = bound(Database)):
         if sent and photos.pending_count(db) >= int(settings.get("photos_waiting_max") or 300):
             raise ContactError("Too many photos are waiting to be seen; please try again in a few days.")
         max_bytes = int(settings.get("photo_max_mb") or 8) * 2**20
+        max_length = int(settings.get("max_length") or 5000)
+        max_links = int(settings.get("max_links") or 3)
+        per_hour = int(settings.get("per_hour") or 3)
+        if sent:  # what would refuse the message is looked at before its photos are read
+            service.check(email=values["email"], body=values["body"], max_length=max_length, max_links=max_links)
+            tries = int(settings.get("photo_tries") or 0)
+            await run_in_threadpool(service.may_send_photos, db, address, per_hour, tries)
         for f in sent:
             data = await f.read(max_bytes + 1)
             prepared.append(await run_in_threadpool(photos.prepare, data, max_bytes))
@@ -117,9 +124,9 @@ async def send(request: Request, db: Database = bound(Database)):
                 body=values["body"],
                 address=address,
                 allowed_topics=[k for k, _ in service.topics(settings.get("topics"))],
-                max_length=int(settings.get("max_length") or 5000),
-                max_links=int(settings.get("max_links") or 3),
-                per_hour=int(settings.get("per_hour") or 3),
+                max_length=max_length,
+                max_links=max_links,
+                per_hour=per_hour,
                 consent=bool(prepared) and str(form.get("consent", "")) == "1",
             )
         )

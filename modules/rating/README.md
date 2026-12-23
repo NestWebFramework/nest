@@ -3,7 +3,7 @@
 
 Stars, useful-or-not and up/down votes on any module's records, anonymous and one per visitor.
 
-**Version 0.2.0** · module · works with Nest `>=0.4.6,<1` · licence MIT
+**Version 0.2.1** · module · works with Nest `>=0.4.6,<1` · licence MIT
 
 | | |
 |---|---|
@@ -28,6 +28,7 @@ modules:
 |---|---|---|
 | `min_votes` | int | `5` |
 | `per_minute` | int | `10` |
+| `members_only` | bool | `False` |
 | `schema` | bool | `True` |
 
 What each does: the reference page, or the admin panel's Settings.
@@ -62,7 +63,9 @@ Summaries for lists and sorting: `host.lookup("rating.summary", subject)`,
   address and browser: up to 3 votes a day on one subject count apart from one address
   and browser (a few people share a mobile network's address, and browsers look alike);
   beyond, clearing the cookie again only changes the latest vote. Neither the address nor
-  the browser string is kept. A signed-in visitor votes as themselves.
+  the browser string is kept. A signed-in visitor votes as themselves, whoever else votes
+  from their address. The cookie is taken only as the module makes it.
+- `members_only`: only signed-in members vote (visitors read the result and are asked to sign in).
 - `per_minute` votes per address; an average only from `min_votes` votes.
 - The admin panel: the subjects lately rated (close voting, reset), and the visitors with
   many votes in a day (forget all their votes, recounted).

@@ -17,7 +17,7 @@ from starlette.concurrency import run_in_threadpool
 from nest import admin_url, bound, render, translator
 from nest.host import module_state
 from nest_chat import service
-from nest_chat.policy import access
+from nest_chat.policy import access, policy_for
 from nest_chat.service import ChatError
 
 router = APIRouter()
@@ -56,6 +56,8 @@ def messages(
         "me": {"speaker": a.speaker, "name": a.name},
         "write": a.write,
         "messages": shown,
+        # whom the reader blocked: a script leaves out what they say live in a room
+        "blocked": sorted(service.blocked(db, user.id)),
     }
 
 
@@ -157,19 +159,39 @@ async def post(
                 f"{_state(request)['base']}/{room}?error={e.code}{until}", status_code=303
             )
         raise HTTPException(400, t(e.key, **e.params)) from None
-    deliver(request, room, m, a.members)
+    refused = await run_in_threadpool(_refused_by, db, room, a.speaker, a.members)
+    deliver(request, room, m, a.members, refused)
     if form is not None:
         return RedirectResponse(f"{_state(request)['base']}/{room}", status_code=303)
     return m
 
 
-def deliver(request: Request, room: str, m: dict[str, Any], members: Any = ()) -> None:
-    """To whoever has the room open (chat.room.<key>), and to a talk's two (chat.inbox.<speaker>)."""
+def _refused_by(db: Any, room: str, speaker: str, members: Any) -> set[str]:
+    """Which of a talk's members blocked the speaker (as the room's policy knows their accounts)."""
+    account = getattr(policy_for(room), "account", None)
+    if account is None:
+        return set()
+    accounts = {who: account(who) for who, _name in members if who != speaker}
+    found = set(service.blocked_by(db, speaker, [i for i in accounts.values() if i is not None]))
+    return {who for who, i in accounts.items() if i in found}
+
+
+def deliver(
+    request: Request,
+    room: str,
+    m: dict[str, Any],
+    members: Any = (),
+    refused: set[str] | frozenset[str] = frozenset(),
+) -> None:
+    """To whoever has the room open (chat.room.<key>), and to a talk's two (chat.inbox.<speaker>);
+    a talk one of whom blocked the speaker (``refused``) reaches the others' inboxes only."""
     rt = _state(request)["realtime"]
     data = json.dumps(m)
-    rt.publish(f"chat.room.{room}", "chat", data)
+    if not refused:
+        rt.publish(f"chat.room.{room}", "chat", data)
     for who, _name in members:
-        rt.publish(f"chat.inbox.{who}", "chat", data)
+        if who not in refused:
+            rt.publish(f"chat.inbox.{who}", "chat", data)
 
 
 @router.get("/{room}")

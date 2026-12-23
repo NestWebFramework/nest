@@ -3,7 +3,7 @@
 
 Threaded comments on any module's records, with moderation and spam defences.
 
-**Version 0.2.0** · module · works with Nest `>=0.2,<1` · licence MIT
+**Version 0.2.1** · module · works with Nest `>=0.2,<1` · licence MIT
 
 | | |
 |---|---|
@@ -31,6 +31,7 @@ modules:
 | `max_depth` | int | `3` |
 | `min_seconds` | float | `3` |
 | `per_hour` | int | `10` |
+| `members_per_hour` | int | `0` |
 
 What each does: the reference page, or the admin panel's Settings.
 <!-- /nest:readme -->

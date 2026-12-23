@@ -120,6 +120,7 @@ refreshing its addresses and search index. Nobody has to know who listens.
 | `geo.near` | maps | geo (gather) | `{lat, lon, km, limit}` → `{title, places: [...]}` |
 | `maps.element` | maps | any module showing a map on its pages | `{request, data, lat, lng, zoom, title, fit}` → a map's HTML |
 | `map.points` | content | maps (gather) | `{locale}` → places to show on a map |
+| `comments.may_write` | an application | comments (gather) | `{"user_id", "subject"}` → `False`, a message or `(message, params)` when this member may not write now; none otherwise |
 | `admin.waiting` | comments | admin (gather) | none → `{module: count}` of what waits for a moderator |
 | `translations.save`, `translations.states`, `translations.check`, `translations.kinds` | translations | content, gallery | the editors' side of translated text |
 | `translations.changed` | content | translations (gather) | `{subject, ids, locales}`: a translation was written |

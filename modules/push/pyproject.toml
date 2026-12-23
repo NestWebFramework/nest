@@ -1,6 +1,6 @@
 [project]
 name = "nest-push"
-version = "0.1.0"
+version = "0.1.1"
 description = "Notifications on a visitor's device (Web Push): scheduled by any module, rechecked before sending, nothing kept after."
 requires-python = ">=3.12"
 license = "MIT"

@@ -3,7 +3,7 @@
 
 Notifications on a visitor's device (Web Push) - scheduled by any module, rechecked before sending, nothing kept after.
 
-**Version 0.1.0** · module · works with Nest `>=0.4.5,<1` · licence MIT
+**Version 0.1.1** · module · works with Nest `>=0.4.5,<1` · licence MIT
 
 | | |
 |---|---|
@@ -28,6 +28,7 @@ modules:
 |---|---|---|
 | `contact` | str |  |
 | `per_address` | int | `20` |
+| `new_per_hour` | int | `30` |
 | `forget_days` | int | `30` |
 
 What each does: the reference page, or the admin panel's Settings.
@@ -51,7 +52,8 @@ The site's service worker shows it (the pwa module's worker handles `push` and
 - The browser's push address (endpoint and keys), sealed under the site's key: no name, no
   account. Found by a hash of the endpoint, which the browser sends in a POST body.
 - What is scheduled for it. A notification is deleted once sent; an address the push
-  service says is gone, or with nothing scheduled for `forget_days`, is deleted.
+  service says is gone, that never answered in five tries while its push service answered
+  others, or with nothing scheduled for `forget_days`, is deleted.
 - Only the browsers' own push services are posted to (Google, Mozilla, Apple, Microsoft).
 
 ## The protocol

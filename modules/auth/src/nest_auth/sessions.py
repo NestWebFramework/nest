@@ -11,11 +11,12 @@ import hashlib
 import re
 import secrets
 import time
+import unicodedata
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select
 
 from nest_auth.models import Session, User, utcnow
 from nest_auth.passwords import (
@@ -393,11 +394,53 @@ def rename(db: Any, user_id: int, name: str) -> None:
 
 def name_taken(db: Any, name: str, *, but: int | None = None) -> bool:
     """Whether another account (not ``but``) already goes by this name, whatever its case."""
+    name = name.strip()
     with db.session() as s:
-        q = select(User.id).where(func.lower(User.name) == name.strip().lower())
+        # (the database's lower() too: SQLite's leaves "Ș" and "Ă" as they are, Python's does not)
+        q = select(User.id).where(
+            or_(func.lower(User.name) == name.lower(), func.lower(User.name) == func.lower(name))
+        )
         if but is not None:
             q = q.where(User.id != but)
         return s.scalar(q.limit(1)) is not None
+
+
+NAME_MIN, NAME_MAX = 3, 40  # characters of a name others know a member by
+
+
+def tidy_name(name: str) -> str:
+    """A name as it reads: one space between words, no invisible or control characters (two
+    names that look the same would differ by them)."""
+    name = unicodedata.normalize("NFKC", str(name or ""))
+    return " ".join("".join(c for c in name if c.isspace() or unicodedata.category(c)[0] != "C").split())
+
+
+def _plain(text: str) -> str:
+    """Lower case, without accents: "Moderatór" reads as "moderator"."""
+    return "".join(c for c in unicodedata.normalize("NFKD", text.casefold()) if not unicodedata.combining(c))
+
+
+def name_reserved(name: str, reserved: str) -> bool:
+    """Whether a word of the name begins with one of ``reserved`` (separated by commas)."""
+    kept = tuple(w for w in (_plain(x.strip()) for x in str(reserved or "").split(",")) if w)
+    return bool(kept) and any(w.startswith(kept) for w in re.split(r"[\W_]+", _plain(name)))
+
+
+def name_problem(
+    db: Any, name: str, *, user: CurrentUser | None = None, unique: bool = True, reserved: str = ""
+) -> str:
+    """Why this member (``user``; none: a new one) may not take a name others know them by: ""
+    (they may), "reserved" (kept for those with a role), and when names are ``unique`` "length"
+    (NAME_MIN to NAME_MAX), "address" (an email, a site's) or "taken" (another account's)."""
+    if not (user is not None and user.roles) and name_reserved(name, reserved):
+        return "reserved"
+    if not unique:
+        return ""
+    if not NAME_MIN <= len(name) <= NAME_MAX:
+        return "length"
+    if "@" in name or "://" in name:
+        return "address"
+    return "taken" if name_taken(db, name, but=user.id if user is not None else None) else ""
 
 
 def change_password(db: Any, user_id: int, current: str, new: str, *, min_length: int = 10) -> None:

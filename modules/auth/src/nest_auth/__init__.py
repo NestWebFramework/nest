@@ -30,10 +30,12 @@ from nest_auth.sessions import (
     find_user,
     keyless_accounts,
     known_as,
+    name_problem,
     name_taken,
     remove_account,
     rename,
     sessions_of,
+    tidy_name,
     token_id,
     users_by_ids,
 )
@@ -63,7 +65,9 @@ __all__ = [
     "keyless_accounts",
     "make_throttle",
     "remove_account",
+    "name_problem",
     "name_taken",
+    "tidy_name",
     "rename",
     "sessions_of",
     "active_user",
@@ -100,6 +104,8 @@ def setup(host: ModuleHost) -> None:
         first_account_admin=host.live("first_account_admin", str),
         after_register=host.live("after_register", str),
         min_password_length=host.live("min_password_length", int),
+        unique_names=host.live("unique_names", bool),
+        reserved_names=host.live("reserved_names", str),
         # counted where every worker sees it: a shared cache, else the database
         throttle=make_throttle(
             host.bound("nest.db"),

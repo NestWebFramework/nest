@@ -3,7 +3,7 @@
 
 Members report what is wrong from inside a site or game, with its context attached; errors nobody reports are caught; the keeper triages them.
 
-**Version 0.4.0** · module · works with Nest `>=0.4,<1` · licence MIT
+**Version 0.4.1** · module · works with Nest `>=0.4,<1` · licence MIT
 
 | | |
 |---|---|
@@ -36,6 +36,7 @@ modules:
 | `context_max` | int | `8000` |
 | `screenshot` | bool | `True` |
 | `screenshot_max_mb` | int | `5` |
+| `screenshot_tries` | int | `10` |
 | `client_errors_per_minute` | int | `10` |
 | `keep_days` | int | `365` |
 | `errors_keep_days` | int | `90` |

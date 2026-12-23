@@ -13,7 +13,7 @@
       <div class="nest-rating-row">
         <span class="nest-rating-ask">{% if mine %}{{ _("Your rating") }}{% else %}{{ _("Rate it") }}{% endif %}</span>
         <span class="nest-rating-stars" role="group" aria-label="{{ _('Rate it') }}">
-          {%- for n in range(1, 6) %}<button type="submit" name="value" value="{{ n }}" class="nest-star{{ ' on' if mine and n <= mine }}" aria-label="{{ ngettext('{n} star', '{n} stars', n) }}"{% if s.closed %} disabled{% endif %}>★</button>{% endfor -%}
+          {%- for n in range(1, 6) %}<button type="submit" name="value" value="{{ n }}" class="nest-star{{ ' on' if mine and n <= mine }}" aria-label="{{ ngettext('{n} star', '{n} stars', n) }}"{% if s.closed or not may_vote %} disabled{% endif %}>★</button>{% endfor -%}
         </span>
       </div>
       <p class="nest-rating-summary">
@@ -24,18 +24,19 @@
     {% elif kind == "helpful" %}
       <div class="nest-rating-row">
         <span class="nest-rating-ask">{{ _("Was this useful?") }}</span>
-        <button type="submit" name="value" value="1" class="nest-pill{{ ' on' if mine == 1 }}"{% if s.closed %} disabled{% endif %}>{{ _("Yes") }}</button>
-        <button type="submit" name="value" value="-1" class="nest-pill{{ ' on' if mine == -1 }}"{% if s.closed %} disabled{% endif %}>{{ _("No") }}</button>
+        <button type="submit" name="value" value="1" class="nest-pill{{ ' on' if mine == 1 }}"{% if s.closed or not may_vote %} disabled{% endif %}>{{ _("Yes") }}</button>
+        <button type="submit" name="value" value="-1" class="nest-pill{{ ' on' if mine == -1 }}"{% if s.closed or not may_vote %} disabled{% endif %}>{{ _("No") }}</button>
         {% if s.count and enough %}<span class="nest-rating-summary">{{ _("{share}% said yes", share=s.share) }} · {{ ngettext("{n} vote", "{n} votes", s.count) }}</span>{% endif %}
       </div>
     {% else %}
       <div class="nest-rating-row nest-updown">
-        <button type="submit" name="value" value="1" class="nest-arrow{{ ' on' if mine == 1 }}" aria-label="{{ _('Up') }}"{% if s.closed %} disabled{% endif %}>▲</button>
+        <button type="submit" name="value" value="1" class="nest-arrow{{ ' on' if mine == 1 }}" aria-label="{{ _('Up') }}"{% if s.closed or not may_vote %} disabled{% endif %}>▲</button>
         <b class="nest-score">{{ s.score }}</b>
-        <button type="submit" name="value" value="-1" class="nest-arrow{{ ' on' if mine == -1 }}" aria-label="{{ _('Down') }}"{% if s.closed %} disabled{% endif %}>▼</button>
+        <button type="submit" name="value" value="-1" class="nest-arrow{{ ' on' if mine == -1 }}" aria-label="{{ _('Down') }}"{% if s.closed or not may_vote %} disabled{% endif %}>▼</button>
       </div>
     {% endif %}
-    {% if s.closed %}<p class="nest-rating-note">{{ _("Voting is closed here.") }}</p>{% endif %}
+    {% if s.closed %}<p class="nest-rating-note">{{ _("Voting is closed here.") }}</p>
+    {% elif not may_vote %}<p class="nest-rating-note">{{ _("Sign in to vote.") }}</p>{% endif %}
     <!--note-->
   </form>
   {% if ld %}<script type="application/ld+json">{{ ld | safe }}</script>{% endif %}

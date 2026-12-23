@@ -16,12 +16,14 @@ from nest_auth import (
     find_person,
     find_user,
     known_as,
-    name_taken,
+    name_problem,
     rename,
     require,
     require_user,
+    tidy_name,
     users_by_ids,
 )
+from nest_auth.sessions import NAME_MAX, NAME_MIN
 from nest_db import Database
 from starlette.concurrency import run_in_threadpool
 
@@ -121,9 +123,6 @@ def _label(u: Any) -> str:
     return "" if name == "?" else name
 
 
-NAME_MIN, NAME_MAX = 3, 40
-
-
 def needs_name(request: Request, b: Any, user: Any) -> bool:
     """Whether this member must choose the name they post under first: a public board of the
     accounts' own names, and an account with no name nor one the application knows it by (a
@@ -136,19 +135,27 @@ def needs_name(request: Request, b: Any, user: Any) -> bool:
     return not _label(known_as(nest, db, [user.id]).get(user.id))
 
 
-def take_name(db: Any, user: Any, given: str) -> str:
-    """The name a member chose to post under, kept as their account's (ForumError: not one)."""
-    name = " ".join(str(given or "").split())
+def take_name(db: Any, user: Any, given: str, *, reserved: str = "") -> str:
+    """The name a member chose to post under, kept as their account's (ForumError: not one);
+    ``reserved``: the words kept for those with a role (the accounts' setting)."""
+    name = tidy_name(given)
     if not name:
         raise ForumError("Choose the name you post under first.")
-    if not NAME_MIN <= len(name) <= NAME_MAX:
+    why = name_problem(db, name, user=user, reserved=reserved)
+    if why == "length":
         raise ForumError("A name has {a} to {b} characters.", a=NAME_MIN, b=NAME_MAX)
-    if "@" in name or "://" in name:
+    if why == "address":
         raise ForumError("A name is neither an email nor an address.")
-    if name_taken(db, name, but=user.id):
+    if why == "reserved":
+        raise ForumError("This name is kept for those who look after the site: choose another.")
+    if why:
         raise ForumError("Someone already posts under this name.")
     rename(db, user.id, name)
     return name
+
+
+def _reserved(request: Request) -> str:
+    return str(module_state(request, "auth").get("reserved_names") or "")
 
 
 def search_index(request: Request) -> Any:
@@ -564,7 +571,7 @@ async def create_topic(
         if question and not 2 <= len(options) <= community.OPTIONS_MOST:
             raise ForumError("A poll has from 2 to {n} choices.", n=community.OPTIONS_MOST)
         if need_name:
-            await run_in_threadpool(take_name, db, user, values["forum_name"])
+            await run_in_threadpool(lambda: take_name(db, user, values["forum_name"], reserved=_reserved(request)))
             need_name = False
         t, p = await run_in_threadpool(
             service.start_topic, db, b, user.id, values["title"], values["body"]
@@ -713,7 +720,7 @@ async def reply(
         await run_in_threadpool(_not_muted, request, db, user)
         pictures = await _pictures(request, form, allowed=pictures_on(request))
         if need_name:
-            await run_in_threadpool(take_name, db, user, str(form.get("forum_name", "")))
+            await run_in_threadpool(lambda: take_name(db, user, str(form.get("forum_name", "")), reserved=_reserved(request)))
             need_name = False
         p = await run_in_threadpool(service.reply, db, topic_id, user.id, body)
         if pictures:

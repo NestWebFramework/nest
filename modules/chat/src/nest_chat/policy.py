@@ -1,6 +1,7 @@
 """Who may read and write a room, and as whom: the application's, by its keys' prefix.
 
     nest_chat.register("mygame.", policy)   # policy.access(request, room) -> Access | None
+                                            # policy.account(speaker) -> their account, if it has it
 
 The site's own rooms (``site.``) are for signed-in members: ``site.room.<name>`` for all of
 them, ``site.talk.u<a>.u<b>`` for those two.
@@ -49,6 +50,10 @@ class SitePolicy:
 
     def __init__(self, names: Any):
         self.names = names  # (request, [user ids]) -> {id: name}
+
+    def account(self, speaker: str) -> int | None:
+        """The account behind a speaker (``u7``): whose blocks hold back a talk's messages."""
+        return int(speaker[1:]) if speaker[:1] == "u" and speaker[1:].isdigit() else None
 
     def access(self, request: Any, room: str) -> Access | None:
         from nest_auth import current_user  # noqa: PLC0415

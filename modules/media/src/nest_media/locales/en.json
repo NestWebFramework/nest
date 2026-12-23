@@ -1,5 +1,8 @@
 {
  "Only JPEG, PNG, WebP and GIF pictures.": "Only JPEG, PNG, WebP and GIF pictures.",
  "The picture is too large ({w}×{h} pixels).": "The picture is too large ({w}×{h} pixels).",
- "The picture cannot be read: it is damaged, or not what it claims to be.": "The picture cannot be read: it is damaged, or not what it claims to be."
+ "The picture cannot be read: it is damaged, or not what it claims to be.": "The picture cannot be read: it is damaged, or not what it claims to be.",
+ "A still picture, please, not an animation.": "A still picture, please, not an animation.",
+ "The animation is too large ({n} frames of {w}×{h} pixels).": "The animation is too large ({n} frames of {w}×{h} pixels).",
+ "Many pictures are arriving just now: please send it again in a minute.": "Many pictures are arriving just now: please send it again in a minute."
 }

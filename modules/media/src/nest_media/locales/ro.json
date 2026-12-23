@@ -3,5 +3,8 @@
  "The picture is too large ({w}×{h} pixels).": "Imaginea este prea mare ({w}×{h} pixeli).",
  "The picture cannot be read: it is damaged, or not what it claims to be.": "Imaginea nu poate fi citită: este deteriorată sau nu este ce pretinde că este.",
  "@title": "Media",
- "@description": "Servește fișierele stocate cu antete sigure, imagini la lățimile cerute de pagini."
+ "@description": "Servește fișierele stocate cu antete sigure, imagini la lățimile cerute de pagini.",
+ "A still picture, please, not an animation.": "O imagine nemișcată, vă rugăm, nu o animație.",
+ "The animation is too large ({n} frames of {w}×{h} pixels).": "Animația este prea mare ({n} cadre de {w}×{h} pixeli).",
+ "Many pictures are arriving just now: please send it again in a minute.": "Sosesc multe imagini chiar acum: vă rugăm trimiteți-o din nou peste un minut."
 }

@@ -23,6 +23,7 @@ EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,24}$")
 LINK = re.compile(r"(https?://|www\.)", re.I)
 CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 ABOUT = re.compile(r"^/[\w\-./%]{0,290}$")
+TOO_MANY = "Too many messages from here; please try again later."
 
 
 class ContactError(ValueError):
@@ -74,6 +75,48 @@ def about_path(raw: Any) -> str:
     return value if ABOUT.match(value) and "//" not in value and ".." not in value else ""
 
 
+def check(*, email: str, body: str, max_length: int, max_links: int) -> str:
+    """A message's own words, before anything costly is done for it (its photos read): its
+    text cleaned; ContactError when it would be refused."""
+    body = clean(body)
+    email = str(email or "").strip()[:254]
+    if len(body) < 10:
+        raise ContactError("Please write a little more.")
+    if len(body) > max_length:
+        raise ContactError("The message is too long.")
+    if email and not EMAIL.match(email):
+        raise ContactError("That email address does not look right.")
+    if len(LINK.findall(body)) > max_links:
+        raise ContactError("Too many links in the message.")
+    return body
+
+
+def _room(s: Any, address: str, per_hour: int) -> None:
+    """ContactError when ``per_hour`` messages came from this address in the last hour."""
+    recent = s.scalar(
+        select(func.count(Message.id)).where(
+            Message.address == address, Message.created_at > utcnow() - timedelta(hours=1)
+        )
+    )
+    if recent >= per_hour:
+        raise ContactError(TOO_MANY)
+
+
+def may_send_photos(db: Any, address: str, per_hour: int, tries: int) -> None:
+    """A message with photos, before they are read: within the hour's messages, and within its
+    tries (each counted here, sent or refused: reading a photo costs more than keeping a
+    message). ContactError when not."""
+    from nest_auth import make_throttle  # noqa: PLC0415 - counted in the database, for every worker
+
+    with db.session() as s:
+        _room(s, address, per_hour)
+    counter = make_throttle(db, None, per_hour + tries, 3600)
+    key = f"contact-photos|{address}"
+    if counter.blocked(key):
+        raise ContactError(TOO_MANY)
+    counter.fail(key)
+
+
 def add(
     db: Any,
     *,
@@ -91,27 +134,13 @@ def add(
 ) -> tuple[int, bool]:
     """A message kept: its id, and whether it is new (False: the same sent twice, kept once);
     ContactError when it is refused."""
-    body = clean(body)
+    body = check(email=email, body=body, max_length=max_length, max_links=max_links)
     name = clean(name).replace("\n", " ")[:120]
     email = str(email or "").strip()[:254]
-    if len(body) < 10:
-        raise ContactError("Please write a little more.")
-    if len(body) > max_length:
-        raise ContactError("The message is too long.")
-    if email and not EMAIL.match(email):
-        raise ContactError("That email address does not look right.")
-    if len(LINK.findall(body)) > max_links:
-        raise ContactError("Too many links in the message.")
     if allowed_topics and topic not in allowed_topics:
         topic = allowed_topics[-1]
     with db.session() as s, s.begin():
-        recent = s.scalar(
-            select(func.count(Message.id)).where(
-                Message.address == address, Message.created_at > utcnow() - timedelta(hours=1)
-            )
-        )
-        if recent >= per_hour:
-            raise ContactError("Too many messages from here; please try again later.")
+        _room(s, address, per_hour)
         same = s.scalar(
             select(Message.id).where(
                 Message.address == address,

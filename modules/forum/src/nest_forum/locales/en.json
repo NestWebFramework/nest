@@ -220,5 +220,7 @@
  "From 2 to {n} choices. A choice someone chose can be reworded, not removed: no vote is moved or lost.": "From 2 to {n} choices. A choice someone chose can be reworded, not removed: no vote is moved or lost.",
  "A poll needs its question.": "A poll needs its question.",
  "This topic has no poll.": "This topic has no poll.",
- "A choice someone chose stays: {text}": "A choice someone chose stays: {text}"
+ "A choice someone chose stays: {text}": "A choice someone chose stays: {text}",
+ "This name is kept for those who look after the site: choose another.": "This name is kept for those who look after the site: choose another.",
+ "The picture is too large ({w}×{h} pixels).": "The picture is too large ({w}×{h} pixels)."
 }

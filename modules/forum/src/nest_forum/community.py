@@ -8,8 +8,11 @@ Pillow, no pictures are taken.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import io
+import threading
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
 
@@ -124,6 +127,29 @@ class Limits:
                    total_bytes=max(1, int(state.get("pictures_total_mb") or 300)) * mb)
 
 
+MOST_PIXELS = 25_000_000  # of a picture sent, as it is decoded (a 24 megapixel camera's fits)
+MOST_JPEG_PIXELS = 65_000_000  # of a JPEG decoded smaller (a phone's 48, 50 or 64 megapixels)
+_one = threading.Lock()  # one picture decoded at a time, where the media module does not say
+
+
+@contextlib.contextmanager
+def _turn() -> Iterator[None]:
+    """One's turn to decode a picture: the media module's (one count for the whole process)
+    when it is there. ForumError when too many wait."""
+    try:
+        from nest_media.clean import ImageError, turn  # noqa: PLC0415
+    except ImportError:
+        with _one:
+            yield
+        return
+    with contextlib.ExitStack() as held:
+        try:
+            held.enter_context(turn(sent=True))
+        except ImageError as e:
+            raise ForumError(e.message) from None
+        yield
+
+
 def encode(data: bytes, most_px: int, *, square: bool = False, limits: Limits | None = None) -> tuple[bytes, int, int]:
     """A picture sent, made anew as WebP (no metadata; at most ``most_px`` on its longer side;
     ``square``: cut to its middle square). ForumError: not a picture, or not one taken here."""
@@ -135,20 +161,30 @@ def encode(data: bytes, most_px: int, *, square: bool = False, limits: Limits | 
     except ImportError:
         raise ForumError("Pictures are not taken here.") from None
     try:
-        Image.MAX_IMAGE_PIXELS = 40_000_000
-        img = Image.open(io.BytesIO(data))
-        if img.format not in limits.types:
-            raise ForumError("A picture of these kinds: {kinds}.", kinds=", ".join(limits.types))
-        img = ImageOps.exif_transpose(img)
-        img = img.convert("RGBA" if img.mode in ("RGBA", "LA", "P") else "RGB")
-        if square:
-            side = min(img.size)
-            left, top = (img.width - side) // 2, (img.height - side) // 2
-            img = img.crop((left, top, left + side, top + side))
-        img.thumbnail((most_px, most_px))
-        out = io.BytesIO()
-        img.save(out, "WEBP", quality=80, method=4)
-        return out.getvalue(), img.width, img.height
+        with _turn():
+            img = Image.open(io.BytesIO(data))
+            if img.format not in limits.types:
+                raise ForumError("A picture of these kinds: {kinds}.", kinds=", ".join(limits.types))
+            w, h = img.size  # said by its header, before any of its pixels is decoded
+            large = ForumError("The picture is too large ({w}×{h} pixels).", w=w, h=h)
+            row_by_row = img.format == "JPEG" and not img.info.get("progressive")
+            if w * h > (MOST_JPEG_PIXELS if row_by_row else MOST_PIXELS):
+                raise large
+            side = min(w, h) if square else max(w, h)
+            if img.format == "JPEG" and side > most_px:  # decoded at 1/2, 1/4 or 1/8 of its size
+                img.draft(None, (max(1, w * most_px // side), max(1, h * most_px // side)))
+            if img.width * img.height > MOST_PIXELS:
+                raise large
+            img = ImageOps.exif_transpose(img)
+            img = img.convert("RGBA" if img.mode in ("RGBA", "LA", "P") else "RGB")
+            if square:
+                side = min(img.size)
+                left, top = (img.width - side) // 2, (img.height - side) // 2
+                img = img.crop((left, top, left + side, top + side))
+            img.thumbnail((most_px, most_px))
+            out = io.BytesIO()
+            img.save(out, "WEBP", quality=80, method=4)
+            return out.getvalue(), img.width, img.height
     except ForumError:
         raise
     except Exception:  # noqa: BLE001 - whatever Pillow says of a file that is not a picture

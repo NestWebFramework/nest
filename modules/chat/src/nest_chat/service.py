@@ -150,12 +150,17 @@ def read(db: Database, room: str, speaker: str, upto: int) -> None:
         s.commit()
 
 
-def talks(db: Database, speakers: list[str]) -> list[dict[str, Any]]:
+def talks(
+    db: Database, speakers: list[str], *, user_id: int | None = None
+) -> list[dict[str, Any]]:
     """The talks between two of these speakers, the latest first: the other's name, the last
-    message, how many are unread."""
+    message, how many are unread. For a reader (``user_id``), nothing said by whom they
+    blocked: the talk stays in the list, marked ``blocked`` (so they may take it back), with no
+    word of theirs and nothing unread."""
     if not speakers:
         return []
     out = []
+    refused = blocked(db, user_id) if user_id is not None else set()
     with db.session() as s:
         mine = s.scalars(
             select(ChatMember)
@@ -171,7 +176,11 @@ def talks(db: Database, speakers: list[str]) -> list[dict[str, Any]]:
             ).first()
             last = s.scalars(
                 select(ChatMessage)
-                .where(ChatMessage.room == me.room, ChatMessage.hidden.is_(False))
+                .where(
+                    ChatMessage.room == me.room,
+                    ChatMessage.hidden.is_(False),
+                    ChatMessage.speaker.not_in(refused),
+                )
                 .order_by(ChatMessage.id.desc())
                 .limit(1)
             ).first()
@@ -183,6 +192,7 @@ def talks(db: Database, speakers: list[str]) -> list[dict[str, Any]]:
                     ChatMessage.id > me.last_read,
                     ChatMessage.speaker != me.speaker,
                     ChatMessage.hidden.is_(False),
+                    ChatMessage.speaker.not_in(refused),
                 )
             )
             out.append(
@@ -193,12 +203,14 @@ def talks(db: Database, speakers: list[str]) -> list[dict[str, Any]]:
                     "name": other.name if other else "",
                     "last": as_dict(last) if last else None,
                     "unread": int(unread or 0),
+                    "blocked": other is not None and other.speaker in refused,
                 }
             )
     return out
 
 
 def block(db: Database, user_id: int, speaker: str, on: bool = True) -> None:
+    """A member hears a speaker no more (``on=False``: hears them again)."""
     with db.session() as s:
         row = s.get(ChatBlock, (user_id, speaker))
         if on and row is None:
@@ -209,8 +221,24 @@ def block(db: Database, user_id: int, speaker: str, on: bool = True) -> None:
 
 
 def blocked(db: Database, user_id: int) -> set[str]:
+    """The speakers a member blocked."""
     with db.session() as s:
         return set(s.scalars(select(ChatBlock.speaker).where(ChatBlock.user_id == user_id)))
+
+
+def blocked_by(db: Database, speaker: str, among: list[int]) -> list[int]:
+    """Who, among these accounts, blocked this speaker (one query): a new message is neither
+    sent live to them nor told on their devices. The speaker is not told of it."""
+    if not among:
+        return []
+    with db.session() as s:
+        return list(
+            s.scalars(
+                select(ChatBlock.user_id).where(
+                    ChatBlock.speaker == speaker, ChatBlock.user_id.in_(among)
+                )
+            )
+        )
 
 
 def report(db: Database, message_id: int, user_id: int, reason: str = "") -> bool:

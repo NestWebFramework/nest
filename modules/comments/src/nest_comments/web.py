@@ -66,6 +66,20 @@ def _status_for(state: dict[str, Any], user: CurrentUser | None) -> str:
     return "approved"
 
 
+def _kept_from_writing(nest: Any, t: Any, user_id: int, subject: str) -> str:
+    """Why this member may not write now, as the application says it: any module may answer
+    "comments.may_write" ({"user_id", "subject"}) with False, a message, or (a message, its
+    params); None, it has nothing against it. How a mute given elsewhere holds here too."""
+    for answer in nest.gather("comments.may_write", {"user_id": user_id, "subject": subject}):
+        if answer is False:
+            return t("You may not write here for now.")
+        if isinstance(answer, str) and answer:
+            return t(answer)
+        if isinstance(answer, tuple) and len(answer) == 2:
+            return t(answer[0], **answer[1])
+    return ""
+
+
 @router.post("/post")
 async def post(request: Request, db: Database = bound(Database)):
     nest = request.app.state.nest
@@ -105,22 +119,27 @@ async def post(request: Request, db: Database = bound(Database)):
     address = service.address_hash(nest.secret, request.client.host if request.client else "")
 
     def recent() -> int:
+        whose = Comment.user_id == user.id if user is not None else Comment.address == address
         with db.session() as s:
             return (
                 s.scalar(
                     select(func.count())
                     .select_from(Comment)
-                    .where(
-                        Comment.address == address,
-                        Comment.created_at > utcnow() - timedelta(hours=1),
-                    )
+                    .where(whose, Comment.created_at > utcnow() - timedelta(hours=1))
                 )
                 or 0
             )
 
-    # Members are accountable for what they write; the limit is for guests.
-    if user is None and await run_in_threadpool(recent) >= state["per_hour"]:
-        return again(t("Too many comments from here; try again later."))
+    if user is None:
+        if await run_in_threadpool(recent) >= state["per_hour"]:
+            return again(t("Too many comments from here; try again later."))
+    elif not user.can("comments.moderate"):
+        # members are accountable for what they write: a limit only where the site sets one
+        most = int(state["members_per_hour"] or 0)
+        if most > 0 and await run_in_threadpool(recent) >= most:
+            return again(t("You have written many comments this hour; try again later."))
+        if why := await run_in_threadpool(_kept_from_writing, nest, t, user.id, subject):
+            return again(why)
     twice = await run_in_threadpool(
         lambda: service.repeated(
             db, subject, values["body"], user_id=user.id if user else None, address=address

@@ -15,7 +15,7 @@ module:
   id: nest.module.auth
   type: module
   title: Accounts
-  version: 0.12.0
+  version: 0.12.1
   description: >
     Accounts with roles, sign-in and sign-out, server-side sessions on the
     bound database, and the dependencies other modules protect routes with.
@@ -31,7 +31,7 @@ main: nest_auth
 
 provides:
   import: nest_auth
-  exports: [handoff, CurrentUser, current_user, require_user, require_role, require, require_in, require_somewhere, record, hash_password, verify_password, find_user, find_person, known_as, users_by_ids, active_user, create_keyless, sign_in, session_token, token_id, close_session, close_all_sessions, close_session_id, close_other_sessions, sessions_of, SessionInfo, keyless_accounts, remove_account, make_throttle, name_taken, rename]
+  exports: [handoff, CurrentUser, current_user, require_user, require_role, require, require_in, require_somewhere, record, hash_password, verify_password, find_user, find_person, known_as, users_by_ids, active_user, create_keyless, sign_in, session_token, token_id, close_session, close_all_sessions, close_session_id, close_other_sessions, sessions_of, SessionInfo, keyless_accounts, remove_account, make_throttle, name_taken, name_problem, tidy_name, rename]
 
 requires:
   interfaces: [nest.db]
@@ -60,6 +60,16 @@ settings:
     default: auto
     choices: [auto, "yes", "no"]
     description: "Whether, while the site has no account, the first to register (even with registration off) becomes its administrator. auto: yes in development, no in production (NEST_ENV=production), where the administrator is made with nest auth create-user APP EMAIL --role admin."
+  unique_names:
+    label: Each account a name of its own
+    type: bool
+    default: false
+    description: "Whether a member's name must be theirs alone (from 3 to 40 characters, neither an email nor an address), where names are what others know each other by. Off: two people may share one. The names accounts already have stay; the rule is for the next change."
+  reserved_names:
+    label: Names kept for those with a role
+    type: str
+    default: ""
+    description: "Words no member without a role may have in their name, separated by commas (\"admin, moderator\": neither Administrator nor Moderatorul). Empty: none."
   session_days:
     restart: true
     type: int

@@ -23,7 +23,7 @@ module:
   id: nest.module.contact
   type: module
   title: Contact
-  version: 0.4.0
+  version: 0.4.1
   description: A contact form whose messages are kept for the site's admins, with spam defences and no captcha service.
   license: MIT
   created: "2026-11-29"
@@ -87,6 +87,10 @@ settings:
     type: int
     default: 8
     description: The largest photo a visitor may send, in MB.
+  photo_tries:
+    type: int
+    default: 10
+    description: "Messages with photos an address may try in an hour beyond per_hour (one refused, its photo too large or not a photo, counts too: reading a photo costs)."
   photos_waiting_max:
     type: int
     default: 300

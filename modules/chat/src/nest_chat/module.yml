@@ -13,7 +13,7 @@ module:
   id: nest.module.chat
   type: module
   title: Chat
-  version: 0.3.0
+  version: 0.3.1
   description: Live chat rooms and talks between two, with their history and moderation.
   license: MIT
   created: "2026-12-01"

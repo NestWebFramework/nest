@@ -28,5 +28,7 @@
   "{n} comment",
   "{n} comments"
  ],
- "Moderate the comments: approve, spam, hide": "Moderate the comments: approve, spam, hide"
+ "Moderate the comments: approve, spam, hide": "Moderate the comments: approve, spam, hide",
+ "You have written many comments this hour; try again later.": "You have written many comments this hour; try again later.",
+ "You may not write here for now.": "You may not write here for now."
 }

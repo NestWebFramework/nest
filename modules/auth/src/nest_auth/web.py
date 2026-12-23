@@ -395,6 +395,18 @@ def _account_again(request: Request, user: CurrentUser, error: str) -> Response:
     return render(request, "auth/account.html", me=user, saved="", error=error, status_code=400)
 
 
+def _name_refused(request: Request, why: str) -> str:
+    """What a member reads of a name they may not take (sessions.name_problem)."""
+    t = translator(request)
+    if why == "length":
+        return t("A name has {a} to {b} characters.", a=sessions.NAME_MIN, b=sessions.NAME_MAX)
+    if why == "address":
+        return t("A name is neither an email nor an address.")
+    if why == "reserved":
+        return t("This name is kept for those who look after the site: choose another.")
+    return t("Another account already has this name: choose another.")
+
+
 @router.post("/account/name")
 def account_name(
     request: Request,
@@ -402,6 +414,15 @@ def account_name(
     user: CurrentUser = Depends(require_user),
     db: Database = bound(Database),
 ):
+    state = _state(request)
+    unique, reserved = bool(state["unique_names"]), str(state["reserved_names"] or "")
+    if unique or reserved:
+        name = sessions.tidy_name(name)
+    # (no name: the account goes by what the application knows it as; its own again: as it was)
+    if name not in ("", user.name) and (
+        why := sessions.name_problem(db, name, user=user, unique=unique, reserved=reserved)
+    ):
+        return _account_again(request, user, _name_refused(request, why))
     sessions.rename(db, user.id, name)
     toast(request, translator(request)("Your name is saved."))
     return RedirectResponse(f"{_state(request)['urls']['account']}?saved=name", status_code=303)
@@ -487,6 +508,12 @@ def register(
         )
     if not first:  # every try counts: an address makes only so many accounts an hour
         tries[0].fail(tries[1])
+    unique, reserved = bool(state["unique_names"]), str(state["reserved_names"] or "")
+    if unique or reserved:
+        name = sessions.tidy_name(name)
+    if not first and name and (why := sessions.name_problem(db, name, unique=unique, reserved=reserved)):
+        return _form_page(request, "auth/register.html", 400, email=email, name=name,
+                          error=_name_refused(request, why), first=first)
     try:
         user = sessions.create_user(
             db,

@@ -40,6 +40,7 @@ The content module's pages already do this.
 | `max_depth` | 3 | How deep replies nest; a deeper reply sits beside its parent |
 | `min_seconds` | 3 | A form sent back sooner than this after it was shown is refused |
 | `per_hour` | 10 | Comments a guest may send per address per hour |
+| `members_per_hour` | 0 | Comments a member may send per hour, by account (0: no limit) |
 
 Members with the `moderator` role are always published at once. Bodies are plain
 text, shown with paragraphs, and links get `rel="nofollow ugc"`.
@@ -60,6 +61,9 @@ Robots meet several cheap checks before a comment is stored:
 - **A minimum time.** A form sent back within `min_seconds` is refused.
 - **A per-address limit** for guests (`per_hour`). The address is kept only as a
   keyed hash, never in clear.
+- **A limit for members**, where the site sets one (`members_per_hour`); moderators are not
+  held to it. An application that keeps a member from writing elsewhere (a mute) answers
+  the lookup `comments.may_write`, and the member is told why.
 
 Comments come in from old sites with `nest comments import-wordpress APP dump.sql`.
 They are attached to the pages the old posts became, found through a lookup the content

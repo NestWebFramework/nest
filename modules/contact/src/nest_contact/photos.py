@@ -2,7 +2,7 @@
 
 A photo is refused unless it is a JPEG, PNG or WebP that can be read whole (not a file
 that only starts like one, not a decompression bomb, not an animation): nest_media's
-clean_image reads it and writes it again, upright, without its metadata (the place it was
+clean_sent reads it and writes it again, upright, without its metadata (the place it was
 taken, the camera, the time). One larger than MAX_EDGE pixels is made that large (the
 pages never show more; the media module makes the smaller sizes, as WebP). It is kept in
 storage under private/, which the media module never serves: only the site's admins see
@@ -32,7 +32,7 @@ MIN_EDGE = 200  # smaller than this on its shorter side: an icon, not a photo
 def prepare(data: bytes, max_bytes: int) -> tuple[bytes, str, int, int]:
     """A sent photo made safe to keep: (its bytes, its type, width, height); ContactError
     when it is refused."""
-    from nest_media import ImageError, clean_image  # noqa: PLC0415
+    from nest_media import ImageError, clean_sent  # noqa: PLC0415
     from nest_media.clean import sniff  # noqa: PLC0415
     from PIL import Image  # noqa: PLC0415
 
@@ -41,31 +41,14 @@ def prepare(data: bytes, max_bytes: int) -> tuple[bytes, str, int, int]:
     if sniff(data[:16]) not in TYPES:
         raise ContactError("Only JPEG, PNG or WebP photos.")
     try:
-        cleaned, kind = clean_image(data)
+        cleaned, kind = clean_sent(data, max_edge=MAX_EDGE)
     except ImageError as e:
         raise ContactError(e.message, **e.params) from e
-    if kind not in TYPES:
-        raise ContactError("Only JPEG, PNG or WebP photos.")
-    with Image.open(io.BytesIO(cleaned)) as img:
-        if getattr(img, "is_animated", False):
-            raise ContactError("A photo, please, not an animation.")
-        w, h = img.size
-        if min(w, h) < MIN_EDGE:
+    with Image.open(io.BytesIO(data)) as img:  # its size as it came (a long panorama is made low)
+        if min(img.size) < MIN_EDGE:
             raise ContactError("The photo is too small.")
-        if max(w, h) > MAX_EDGE:
-            fmt, icc = img.format, img.info.get("icc_profile")
-            img.load()
-            pic = img.copy()
-            pic.thumbnail((MAX_EDGE, MAX_EDGE))
-            out = io.BytesIO()
-            kept: dict[str, Any] = {"icc_profile": icc} if icc else {}
-            if fmt == "JPEG":
-                pic.save(out, "JPEG", quality=88, optimize=True, **kept)
-            elif fmt == "PNG":
-                pic.save(out, "PNG", optimize=True, **kept)
-            else:
-                pic.save(out, "WEBP", quality=88, **kept)
-            cleaned, (w, h) = out.getvalue(), pic.size
+    with Image.open(io.BytesIO(cleaned)) as img:
+        w, h = img.size
     return cleaned, kind, w, h
 
 

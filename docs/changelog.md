@@ -11,6 +11,30 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **Pictures sent by visitors and members can no longer fill the memory (media 0.1.3, contact 0.4.1, issues 0.4.1,
+  forum 0.11.1).** `nest_media.clean_sent`: a still picture only (an animation is refused before a frame of it is
+  decoded), of at most 25 megapixels, or a JPEG of up to 65 decoded at a fraction of its size (a phone's 48-50 megapixel
+  photo is taken as before), one at a time in a process, few waiting. The contact form's photos, a report's screenshot
+  and the forum's pictures go through these limits; a message is checked, and its hour's limit, before its pictures are
+  read, and each try with pictures counts (`photo_tries`, `screenshot_tries`). An editor's animation has a limit of all
+  its frames together.
+- **Votes (rating 0.2.1).** A visitor's cookie is taken only as this module makes it: one written by hand could change
+  or take back a member's vote. Members behind one address never take over each other's vote. `members_only` (off):
+  only signed-in members vote.
+- **Names (auth 0.12.1, forum 0.11.1).** `unique_names` (off): an account's name is its own alone, a name of 3 to 40
+  characters, neither an email nor an address; `reserved_names` (empty): words only accounts with a role may have in
+  theirs. The forum's own choice of a name keeps to the reserved words too. `name_problem`, `tidy_name` exported;
+  `name_taken` finds a name with a capital Ș or Ă on SQLite.
+- **Comments (comments 0.2.1).** `members_per_hour` (0: none): how many a member may send, counted by account. An
+  application may keep a member from writing by answering `comments.may_write` (a mute given elsewhere).
+- **Push (push 0.1.1).** An address with another port, or a key no message can be sealed with (one stopped every run),
+  is refused; `new_per_hour` (30) new browsers from one network address. What is due is sent eight at once, four seconds
+  each at most, a run at most about twenty; an address that never answers while its push service does is forgotten. The
+  forum tells a member's ten latest browsers.
+- **Blocks in the chat (chat 0.3.1).** A blocked speaker's words in a talk are no longer sent live to whoever blocked
+  them, nor shown in their list of talks (`talks(..., user_id=)`: the talk marked `blocked`). `blocked_by(db, speaker,
+  among)`: which accounts blocked a speaker, for an application that delivers the messages itself.
+
 - **Ticked letters handled in place (messages 0.9.1).** Deleting or putting aside the ticked letters of a folder
   answers htmx with the folder's list again, so one stays where one was (a game's book included). The live refresh
   sits on a wrapper, not on the form.

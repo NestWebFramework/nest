@@ -3,7 +3,7 @@
 
 A contact form whose messages are kept for the site's admins, with spam defences and no captcha service.
 
-**Version 0.4.0** · module · works with Nest `>=0.4,<1` · licence MIT
+**Version 0.4.1** · module · works with Nest `>=0.4,<1` · licence MIT
 
 | | |
 |---|---|
@@ -35,6 +35,7 @@ modules:
 | `max_length` | int | `5000` |
 | `photos` | int | `3` |
 | `photo_max_mb` | int | `8` |
+| `photo_tries` | int | `10` |
 | `photos_waiting_max` | int | `300` |
 | `album` | str | `fotografii-vizitatori` |
 | `album_title` | str | `Visitors' photos` |

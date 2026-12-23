@@ -40,7 +40,13 @@ def _voter(request: Request) -> str:
     uid = _user_id(request)
     if uid:
         return f"u:{uid}"
-    return request.cookies.get(service.COOKIE, "")
+    cookie = request.cookies.get(service.COOKIE, "")
+    # written by whoever sends it: taken only as this module makes it, never as it comes
+    return cookie if service.is_voter(cookie) else ""
+
+
+def _may_vote(request: Request) -> bool:
+    return bool(_user_id(request)) or not _state(request)["host"].settings.get("members_only")
 
 
 def widget(
@@ -63,6 +69,7 @@ def widget(
         "sig": service.sign(nest.secret, subject, kind),
         "s": summed,
         "mine": service.mine(db, subject, _voter(request)),
+        "may_vote": _may_vote(request),
         "enough": summed.count >= int(st["host"].settings.get("min_votes") or 5),
         "action": (st["base"] or "") + "/vot",
         "ld": _ld(st, summed, name, item),
@@ -123,11 +130,14 @@ async def vote(request: Request, db: Database = bound(Database)):
         raise HTTPException(400) from None
     t = translator(request)
     voter = _voter(request)
-    fresh = not voter
+    allowed = _may_vote(request)
+    fresh = allowed and not voter
     if fresh:
         voter = service.new_voter()
     note = ""
-    if _too_many(request, int(st["host"].settings.get("per_minute") or 10)):
+    if not allowed:
+        note = t("Sign in to vote.")
+    elif _too_many(request, int(st["host"].settings.get("per_minute") or 10)):
         note = t("Too many votes in a minute from here: try again in a minute.")
     else:
         agent = request.headers.get("user-agent", "")

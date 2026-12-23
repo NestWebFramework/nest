@@ -19,7 +19,7 @@ module:
   id: nest.module.push
   type: module
   title: Push notifications
-  version: 0.1.0
+  version: 0.1.1
   description: Notifications on a visitor's device (Web Push) - scheduled by any module, rechecked before sending, nothing kept after.
   license: MIT
   created: "2026-11-23"
@@ -54,6 +54,10 @@ settings:
     type: int
     default: 20
     description: How many notifications may wait for one browser at once.
+  new_per_hour:
+    type: int
+    default: 30
+    description: "New browsers one network address may subscribe in an hour, counted by each worker (0: no limit). One already subscribed renews freely; a mobile network's many visitors share an address."
   forget_days:
     type: int
     default: 30

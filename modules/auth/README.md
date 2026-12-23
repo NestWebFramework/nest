@@ -3,7 +3,7 @@
 
 Accounts with roles, sign-in and sign-out, server-side sessions on the bound database, and the dependencies other modules protect routes with.
 
-**Version 0.12.0** · module · works with Nest `>=0.2,<1` · licence MIT
+**Version 0.12.1** · module · works with Nest `>=0.5,<1` · licence MIT
 
 | | |
 |---|---|
@@ -29,6 +29,8 @@ modules:
 | `after_register` | str | `/` |
 | `allow_registration` | bool | `False` |
 | `first_account_admin` | str | `auto` |
+| `unique_names` | bool | `False` |
+| `reserved_names` | str |  |
 | `session_days` | int | `14` |
 | `min_password_length` | int | `10` |
 | `login_attempts` | int | `5` |
@@ -37,8 +39,9 @@ modules:
 | `address_attempts` | int | `20` |
 | `registrations_per_hour` | int | `5` |
 | `implies` | str |  |
+| `grants` | str |  |
 | `handoff_key` | str | *(secret)* |
-| `handoff_roles` | str | `keeper,admin` |
+| `handoff_roles` | str | `keeper,admin,gamemaster,moderator,editor,viewer` |
 
 What each does: the reference page, or the admin panel's Settings.
 <!-- /nest:readme -->

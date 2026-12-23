@@ -11,6 +11,7 @@ import urllib.parse
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from sqlalchemy import delete, func, select
 
@@ -58,23 +59,33 @@ def endpoint_key(endpoint: str) -> str:
     return hashlib.sha256(endpoint.encode()).hexdigest()
 
 
+def service_of(endpoint: str) -> str:
+    """The push service (of SERVICES) an address belongs to; "" when none."""
+    try:
+        host = (urllib.parse.urlsplit(endpoint).hostname or "").lower()
+    except ValueError:
+        return ""
+    return next((s for s in SERVICES if host == s or host.endswith("." + s)), "")
+
+
 def valid(sub: Any) -> dict[str, str] | None:
     """A browser's subscription (PushSubscription.toJSON()), checked: an https address of a
-    known push service, keys of the right sizes."""
+    known push service on its usual port, a key and a secret a message can be sealed with."""
     if not isinstance(sub, dict):
         return None
     endpoint = str(sub.get("endpoint") or "")
     keys = sub.get("keys") if isinstance(sub.get("keys"), dict) else {}
     p256dh, auth = str(keys.get("p256dh") or ""), str(keys.get("auth") or "")
-    u = urllib.parse.urlsplit(endpoint)
-    host = (u.hostname or "").lower()
-    if u.scheme != "https" or len(endpoint) > 1000:
-        return None
-    if not any(host == s or host.endswith("." + s) for s in SERVICES):
+    if len(endpoint) > 1000 or not service_of(endpoint):
         return None
     try:
-        if len(base64.urlsafe_b64decode(p256dh + "==")) != 65:
+        u = urllib.parse.urlsplit(endpoint)
+        if u.scheme != "https" or u.port not in (None, 443):  # (another port: closed, a wait each time)
             return None
+        point = base64.urlsafe_b64decode(p256dh + "==")
+        if len(point) != 65:
+            return None
+        ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), point)  # a point of the curve
         if len(base64.urlsafe_b64decode(auth + "==")) != 16:
             return None
     except Exception:  # noqa: BLE001

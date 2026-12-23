@@ -31,6 +31,11 @@ def sign(secret: str, subject: str, kind: str) -> str:
     ).hexdigest()[:24]
 
 
+def is_voter(value: str) -> bool:
+    """Whether a cookie holds an id this module gave (new_voter's): never a member's "u:12"."""
+    return bool(re.fullmatch(r"[A-Za-z0-9_-]{24}", value or ""))
+
+
 def new_voter() -> str:
     return secrets.token_urlsafe(18)
 
@@ -147,7 +152,9 @@ def _recount(s: Any, subject: str, kind: str) -> Summary:
 
 def vote(db: Any, subject: str, kind: str, value: int, voter: str, print_: str = "") -> str:
     """Records (or changes, or takes back with the same value again for helpful and updown)
-    a vote: "ok", "removed", "closed" or "bad"."""
+    a vote: "ok", "removed", "closed" or "bad". A member's vote ("u:<id>") is theirs alone: the
+    day-hash of an address and browser (``print_``) is kept with it, but never joins it to
+    another's."""
     if kind not in KINDS or value not in KINDS[kind] or not SUBJECT.match(subject) or not voter:
         return "bad"
     with db.session() as s, s.begin():
@@ -155,7 +162,7 @@ def vote(db: Any, subject: str, kind: str, value: int, voter: str, print_: str =
         if row is not None and row.closed:
             return "closed"
         mine = s.scalar(select(Vote).where(Vote.subject == subject, Vote.voter == voter))
-        if mine is None and print_:
+        if mine is None and print_ and not voter.startswith("u:"):
             # a new cookie on an address and browser that voted here today: a few people
             # share one address (a mobile network's) and browsers look alike, so up to
             # PRINT_MOST votes count apart; beyond, it is the same visitor clearing its
@@ -164,7 +171,12 @@ def vote(db: Any, subject: str, kind: str, value: int, voter: str, print_: str =
             same = list(
                 s.scalars(
                     select(Vote)
-                    .where(Vote.subject == subject, Vote.print == print_, Vote.updated >= since)
+                    .where(
+                        Vote.subject == subject,
+                        Vote.print == print_,
+                        Vote.updated >= since,
+                        Vote.voter.not_like("u:%"),
+                    )
                     .order_by(Vote.updated.desc())
                 )
             )

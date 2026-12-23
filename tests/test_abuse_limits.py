@@ -1,0 +1,492 @@
+"""What one visitor or one member could do to everyone else, held back: a few KB of pictures
+filling the memory, votes put in another's name, a moderator's name taken, comments without
+end, push addresses that hold up all the others', a blocked member still heard."""
+
+import base64
+import importlib
+import io
+import json
+import re
+import textwrap
+import threading
+from datetime import timedelta
+from types import SimpleNamespace
+
+import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from fastapi.testclient import TestClient
+from nest_auth import sessions
+from nest_chat import service as chat
+from nest_comments.models import Comment, utcnow
+from nest_forum import community, notify
+from nest_forum.service import ForumError
+from nest_media import ImageError, clean_image, clean_sent
+from nest_push import jobs, store
+from nest_push.models import Job, Subscription
+from nest_rating import service as rating
+from PIL import Image, ImageFile
+from sqlalchemy import func, select
+
+from nest import create_app
+
+pictures = importlib.import_module("nest_media.clean")
+
+PASSWORD = "correct horse battery"
+APP = """
+module: {name: site, id: test.app.site, type: application, version: 0.1.0}
+application: {title: Satul, port: 8000, theme: base, languages: [ro, en]}
+modules:
+  - {name: admin, route: /admin}
+  - {name: auth, route: /cont, config: {AUTH}}
+  - {name: media, route: /media}
+  - {name: contact, route: /contact, config: {min_seconds: 0, per_hour: 2, photo_tries: 2}}
+  - {name: issues, route: /probleme, config: {min_seconds: 0, per_hour: 2, screenshot_tries: 1}}
+  - {name: rating, route: /nota, config: {per_minute: 50, RATING}}
+  - {name: comments, route: /comentarii, config: {min_seconds: 0, COMMENTS}}
+  - {name: push, route: /push, config: {new_per_hour: 3}}
+  - {name: chat, route: /taifas}
+  - {name: forum, route: /forum, config: {public_names: account}}
+bind:
+  nest.db: {providers: [db-sqlite]}
+  nest.storage: {providers: [storage-local]}
+"""
+STRICT = {
+    "AUTH": 'unique_names: true, reserved_names: "admin, moderator"',
+    "RATING": "members_only: true",
+    "COMMENTS": "members_per_hour: 2",
+}
+
+
+def make(tmp_path, strict):
+    root = tmp_path / "site"
+    root.mkdir()
+    manifest = textwrap.dedent(APP)
+    for word, config in STRICT.items():
+        manifest = manifest.replace(word, config if strict else "")
+    manifest = manifest.replace(", }", "}")
+    (root / "module.yml").write_text(manifest, encoding="utf-8")
+    return create_app(root, environ={"NEST_APP_WORKSPACE": str(tmp_path / "ws")})
+
+
+@pytest.fixture
+def plain(tmp_path):
+    """A site that sets nothing: as before."""
+    with TestClient(make(tmp_path, False)) as c:
+        c.db = c.app.state.nest.bindings.get("nest.db")
+        yield c
+
+
+@pytest.fixture
+def strict(tmp_path):
+    with TestClient(make(tmp_path, True)) as c:
+        c.db = c.app.state.nest.bindings.get("nest.db")
+        yield c
+
+
+def member(c, who, roles=()):
+    m = TestClient(c.app)
+    m.uid = sessions.create_user(c.db, f"{who.lower()}@example.ro", PASSWORD, name=who, roles=roles).id
+    m.get("/healthz")
+    r = m.post("/cont/login", data={"csrf_token": m.cookies["nest_csrf"], "email": f"{who.lower()}@example.ro",
+                                    "password": PASSWORD}, follow_redirects=False)
+    assert r.status_code == 303, r.text
+    return m
+
+
+def head(c):
+    c.get("/healthz")
+    return {"X-CSRF-Token": c.cookies["nest_csrf"]}
+
+
+# --- pictures ------------------------------------------------------------------------------
+
+
+def animation(frames=8, size=(300, 300)) -> bytes:
+    """A few KB, whatever its frames: each the same but for one corner."""
+    made = []
+    for i in range(frames):
+        im = Image.new("RGB", size, "blue")
+        im.putpixel((0, 0), (i, 0, 0))
+        made.append(im)
+    out = io.BytesIO()
+    made[0].save(out, "WEBP", save_all=True, append_images=made[1:], duration=40, lossless=True)
+    return out.getvalue()
+
+
+def picture(fmt="PNG", size=(400, 300), **how) -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", size, "blue").save(out, fmt, **how)
+    return out.getvalue()
+
+
+def test_an_animation_sent_is_refused_before_a_frame_is_decoded(monkeypatch):
+    data = animation()
+    assert len(data) < 10_000
+    assert clean_image(data)[1] == "image/webp"  # the site's own editors may still put one in
+    monkeypatch.setattr(pictures, "_write", lambda *a, **k: pytest.fail("decoded"))
+    with pytest.raises(ImageError, match="not an animation"):
+        clean_sent(data)
+    monkeypatch.setattr(pictures, "MAX_ANIMATED_PIXELS", 7 * 300 * 300)  # theirs has a limit too, of all its frames
+    with pytest.raises(ImageError, match="8 frames"):
+        clean_image(data)
+
+
+def test_a_phone_s_large_photo_is_taken_and_a_large_png_is_not(monkeypatch):
+    turned = Image.Exif()
+    turned[0x0112] = 6
+    photo = picture("JPEG", (8160, 6120), exif=turned.tobytes())  # 50 megapixels
+    decoded, load = [], ImageFile.ImageFile.load
+    monkeypatch.setattr(ImageFile.ImageFile, "load", lambda self: decoded.append(self.size) or load(self))
+    cleaned, kind = clean_sent(photo)
+    assert kind == "image/jpeg" and max(decoded, key=lambda s: s[0] * s[1]) == (4080, 3060)  # half its size
+    with Image.open(io.BytesIO(cleaned)) as img:
+        assert img.size == (1920, 2560) and not img.getexif()  # upright, small enough
+    data, w, h = community.encode(picture("JPEG", (8160, 6120)), 1280)
+    assert (w, h) == (1280, 960)
+    wide, _kind = clean_sent(picture("JPEG", (16000, 1600)))  # a panorama keeps its shape
+    with Image.open(io.BytesIO(wide)) as img:
+        assert img.size == (2560, 256)
+    monkeypatch.setattr(pictures, "_write", lambda *a, **k: pytest.fail("decoded"))
+    large = picture("PNG", (5200, 5000))
+    with pytest.raises(ImageError, match="too large"):
+        clean_sent(large)
+    with pytest.raises(ImageError, match="too large"):
+        clean_sent(picture("JPEG", (5200, 5000), progressive=True))  # one libjpeg keeps whole
+    with pytest.raises(ForumError, match="too large"):
+        community.encode(large, 1280)
+
+
+def test_few_pictures_are_decoded_at_once_and_the_editors_never_wait_for_visitors(monkeypatch):
+    monkeypatch.setattr(pictures, "WAIT", 0.05)
+    with pictures.turn(sent=True):
+        with pictures.turn():  # the site's own have the other slot
+            pass
+        with pytest.raises(ImageError, match="Many pictures"):
+            clean_sent(picture())
+        with pytest.raises(ForumError, match="Many pictures"):
+            community.encode(picture(), 100)
+    assert clean_sent(picture())[1] == "image/png"  # its turn given back, refused or not
+    monkeypatch.setattr(pictures, "WAIT", 5.0)
+    done = []
+
+    def wait():
+        with pictures.turn(sent=True):
+            done.append(1)
+
+    with pictures.turn(sent=True):
+        others = [threading.Thread(target=wait) for _ in range(pictures.QUEUE - 1)]
+        for t in others:
+            t.start()
+        for _ in range(200):
+            if pictures._sent_queue._value == 0:
+                break
+            threading.Event().wait(0.01)
+        with pytest.raises(ImageError, match="Many pictures"):  # the queue is full: at once
+            clean_sent(picture())
+    for t in others:
+        t.join()
+    assert len(done) == pictures.QUEUE - 1  # those waiting had their turn
+
+
+def contact(c, photo=None, body="Biserica veche din sat, iarna."):
+    page = c.get("/contact/").text
+    data = {**dict(re.findall(r'name="(csrf_token|stamp)" value="([^"]*)"', page)), "topic": "story", "body": body}
+    files = [("photos", ("a.webp", photo, "image/webp"))] if photo else None
+    return c.post("/contact/", data=data, files=files, follow_redirects=False)
+
+
+def test_a_message_that_would_be_refused_has_its_photos_unread_and_tries_are_counted(plain, monkeypatch):
+    from nest_contact import photos  # noqa: PLC0415
+
+    read = []
+    prepare = photos.prepare
+    monkeypatch.setattr(photos, "prepare", lambda *a: read.append(1) or prepare(*a))
+    assert contact(plain, picture(), body="scurt").status_code == 400 and not read
+    for _ in range(4):  # two messages an hour and two more tries
+        r = contact(plain, animation())
+        assert r.status_code == 400 and "nu o animație" in r.text
+    r = contact(plain, animation())
+    assert "Prea multe mesaje" in r.text and len(read) == 4  # refused before it is read
+    assert contact(plain).status_code == 303  # without a photo one may still write
+
+
+def test_past_the_hour_s_messages_no_photo_is_read(plain, monkeypatch):
+    from nest_contact import photos  # noqa: PLC0415
+
+    assert contact(plain, picture(), body="Primul mesaj, cu poză.").status_code == 303
+    assert contact(plain, picture(), body="Al doilea mesaj, cu poză.").status_code == 303
+    monkeypatch.setattr(photos, "prepare", lambda *a: pytest.fail("read"))
+    assert "Prea multe mesaje" in contact(plain, picture(), body="Al treilea mesaj, cu poză.").text
+
+
+def test_a_screenshot_is_read_last_never_animated_and_its_tries_are_counted(plain, monkeypatch):
+    from nest_issues import screenshots  # noqa: PLC0415
+    from nest_issues import service as issues  # noqa: PLC0415
+
+    ana = member(plain, "Ana")
+
+    def report(shot, body="Am apăsat pe Târg și pagina a rămas goală."):
+        page = ana.get("/probleme/nou").text
+        data = {**dict(re.findall(r'name="(csrf_token|stamp)" value="([^"]*)"', page)), "kind": "bug", "body": body}
+        return ana.post("/probleme/nou", data=data, files=[("screenshot", ("a", shot, "image/png"))],
+                        follow_redirects=False)
+
+    read = []
+    prepare = screenshots.prepare
+    monkeypatch.setattr(screenshots, "prepare", lambda *a: read.append(1) or prepare(*a))
+    assert report(picture(), body="scurt").status_code == 400 and not read
+    assert "nu o animație" in report(animation()).text
+    assert report(picture(size=(3000, 1500))).status_code == 303  # a large one: smaller, as WebP
+    (row,) = issues.listing(plain.db)
+    kept = plain.app.state.nest.bindings.get("nest.storage")
+    with kept.open(row.screenshot_key) as f, Image.open(f) as img:
+        assert img.format == "WEBP" and img.size == (2560, 1280)
+    assert "nu o animație" in report(animation()).text and len(read) == 3
+    assert "Prea multe semnalări" in report(picture()).text and len(read) == 3
+
+
+# --- votes ---------------------------------------------------------------------------------
+
+
+def vote(c, value, subject="issues.issue:1"):
+    h = head(c)
+    return c.post("/nota/vot", headers={**h, "HX-Request": "true"}, data={
+        "subject": subject, "kind": "updown", "value": str(value),
+        "sig": rating.sign(c.app.state.nest.secret, subject, "updown")})
+
+
+def test_a_forged_cookie_never_votes_as_a_member(plain):
+    ana = member(plain, "Ana")
+    vote(ana, 1)
+    forger = TestClient(plain.app)
+    forger.headers["user-agent"] = "another"
+    forger.cookies.set(rating.COOKIE, f"u:{ana.uid}")
+    vote(forger, -1)
+    assert rating.voted_by(plain.db, ana.uid) == {"issues.issue:1": 1}  # hers, as she gave it
+    s = rating.summary(plain.db, "issues.issue:1", "updown")
+    assert (s.up, s.down) == (1, 1)  # a visitor's vote of its own: visitors may, by default
+    assert rating.is_voter(rating.new_voter()) and not rating.is_voter("u:12")
+
+
+def test_members_behind_one_address_each_keep_their_vote(plain):
+    for i in range(5):
+        vote(member(plain, f"Membru{i}"), 1)
+    for _ in range(5):  # and a visitor there never takes over one of theirs
+        vote(TestClient(plain.app), -1)
+    s = rating.summary(plain.db, "issues.issue:1", "updown")
+    assert (s.up, s.down) == (5, rating.PRINT_MOST)
+
+
+def test_where_only_members_vote_a_visitor_is_told_so(strict):
+    r = vote(strict, 1)
+    assert r.status_code == 200 and "Intră în cont ca să votezi." in r.text and r.text.count("disabled") == 2
+    assert rating.summary(strict.db, "issues.issue:1", "updown").count == 0 and not strict.cookies.get(rating.COOKIE)
+    assert "disabled" not in vote(member(strict, "Ana"), 1).text
+    assert rating.summary(strict.db, "issues.issue:1", "updown").count == 1
+
+
+# --- names ---------------------------------------------------------------------------------
+
+
+def named(c, name):
+    return c.post("/cont/account/name", data={"name": name}, headers=head(c), follow_redirects=False)
+
+
+def name_of(c):
+    return sessions.users_by_ids(c.app.state.nest.bindings.get("nest.db"), [c.uid])[c.uid].name
+
+
+def test_where_names_are_unique_no_one_takes_another_s_nor_the_keepers(strict):
+    ana, ion = member(strict, "Ștefana"), member(strict, "Ion")
+    member(strict, "Paznic", roles=("moderator",))
+    for bad, why in (("Paznic", "Alt cont"), ("  paznic ", "Alt cont"), ("Paz\u200bnic", "Alt cont"),
+                     ("Ștefana", "Alt cont"), ("Administrator", "păstrat"), ("Marele Ádmin", "păstrat"),
+                     ("moderatorul-satului", "păstrat"), ("x@example.ro", "adresă"), ("Io", "între 3 și 40")):
+        r = named(ion, bad)
+        assert r.status_code == 400 and why in r.text, bad
+    assert name_of(ion) == "Ion"
+    assert named(ana, "Ștefana").status_code == 303  # her own, again
+    assert named(ion, "Ion  al Mariei").status_code == 303 and name_of(ion) == "Ion al Mariei"
+    assert named(ion, "").status_code == 303 and name_of(ion) == ""  # none: as the application knows them
+    keeper = member(strict, "Radu", roles=("moderator",))
+    assert named(keeper, "Moderator Radu").status_code == 303  # those who look after the site may
+
+
+def test_elsewhere_two_people_may_share_a_name(plain):
+    ana, ion = member(plain, "Ana"), member(plain, "Ion")
+    assert named(ion, "Ana").status_code == 303 and name_of(ion) == name_of(ana) == "Ana"
+    assert named(ion, "Administrator").status_code == 303
+
+
+# --- comments ------------------------------------------------------------------------------
+
+
+def comment(c, body):
+    from nest_comments import service  # noqa: PLC0415
+
+    secret = c.app.state.nest.secret
+    return c.post("/comentarii/post", headers={**head(c), "HX-Request": "true"}, data={
+        "subject": "issues.issue:1", "sig": service.sign(secret, "issues.issue:1"),
+        "stamp": service.stamp(secret), "body": body}).text
+
+
+def test_a_member_s_comments_have_the_limit_a_site_sets_and_moderators_none(strict):
+    ana, ion, mod = member(strict, "Ana"), member(strict, "Ion"), member(strict, "Paznic", roles=("moderator",))
+    for i in range(2):
+        assert "a fost publicat" in comment(ana, f"Cuvântul {i}.")
+    assert "multe comentarii în ora aceasta" in comment(ana, "Încă unul.")
+    assert "a fost publicat" in comment(ion, "Și eu, de la aceeași adresă.")  # by account, not by address
+    for i in range(4):
+        assert "a fost publicat" in comment(mod, f"Răspunsul {i}.")
+    with strict.db.session() as s, s.begin():
+        s.query(Comment).update({Comment.created_at: utcnow() - timedelta(hours=2)})
+    assert "a fost publicat" in comment(ana, "După o oră.")
+
+
+def test_by_default_a_member_has_none_and_the_application_may_keep_one_from_writing(plain):
+    ana, ion = member(plain, "Ana"), member(plain, "Ion")
+    for i in range(12):
+        assert "a fost publicat" in comment(ana, f"Cuvântul {i}.")
+    asked = []
+    said = [None]
+    plain.app.state.nest._lookups.setdefault("comments.may_write", []).append(
+        ("game", lambda q: asked.append(q) or (said[0] if q["user_id"] == ana.uid else None)))
+    assert "a fost publicat" in comment(ana, "Nimeni nu are nimic împotrivă.")
+    assert asked[-1] == {"user_id": ana.uid, "subject": "issues.issue:1"}
+    said[0] = ("A moderator has kept you from writing in the chat until {until}.", {"until": "12.12.2026 18:00"})
+    assert "până la 12.12.2026 18:00" in comment(ana, "Cu gura închisă.")
+    said[0] = False
+    assert "Deocamdată nu poți scrie aici." in comment(ana, "Tot așa.")
+    assert "a fost publicat" in comment(ion, "Celălalt scrie mai departe.")
+
+
+# --- push ----------------------------------------------------------------------------------
+
+
+def browser(endpoint="https://fcm.googleapis.com/fcm/send/a", p256dh=None):
+    point = ec.generate_private_key(ec.SECP256R1()).public_key().public_bytes(
+        serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
+    b64 = lambda b: base64.urlsafe_b64encode(b).decode().rstrip("=")  # noqa: E731
+    return {"endpoint": endpoint, "keys": {"p256dh": b64(p256dh or point), "auth": b64(b"0" * 16)}}
+
+
+def test_only_an_address_a_message_can_reach_is_kept():
+    assert store.valid(browser()) and store.valid(browser("https://fcm.googleapis.com:443/x"))
+    for bad in ("https://fcm.googleapis.com:81/x", "https://fcm.googleapis.com:x/x", "http://fcm.googleapis.com/x",
+                "https://fcm.googleapis.com.evil.example/x", "https://[::1/x"):
+        assert store.valid(browser(bad)) is None, bad
+    assert store.valid(browser(p256dh=b"\x04" + b"\x00" * 64)) is None  # not a point of the curve
+
+
+def test_an_address_subscribes_so_many_new_browsers_an_hour_and_known_ones_freely(plain):
+    from nest_push import web  # noqa: PLC0415
+
+    web._new.clear()
+    subs = [browser(f"https://fcm.googleapis.com/fcm/send/{i}") for i in range(4)]
+    send = lambda sub: plain.post("/push/abonare", content=json.dumps(sub), headers=head(plain))  # noqa: E731
+    assert [send(s).status_code for s in subs] == [200, 200, 200, 429]
+    assert "dispozitive" in send(subs[3]).text
+    assert send(subs[0]).status_code == 200  # renewed: not a new one
+    with plain.db.session() as s:
+        assert s.scalar(select(func.count(Subscription.id))) == 3
+
+
+@pytest.fixture
+def pushing(plain):
+    """(the host a job is given, an address that waits for a notification)."""
+    host = plain.app.state.nest.module_state["push"]["host"]
+    key = store.key_of(host)
+
+    def wait_for(name, service="fcm.googleapis.com", tries=0):
+        endpoint = f"https://{service}/{name}"
+        store.subscribe(plain.db, key, {"endpoint": endpoint, **browser()["keys"]})
+        assert store.schedule(plain.db, key, endpoint, "x", store.now(), {"title": name}) == "ok"
+        with plain.db.session() as s, s.begin():
+            job = s.scalar(select(Job).where(Job.subscription_id == store.find(plain.db, endpoint)))
+            job.tries = tries
+        return endpoint
+
+    return SimpleNamespace(ctx=SimpleNamespace(host=host), db=plain.db, wait_for=wait_for)
+
+
+def test_addresses_that_do_not_answer_hold_up_no_other(pushing, monkeypatch):
+    dead = [pushing.wait_for(f"dead{i}") for i in range(7)]
+    alive = pushing.wait_for("alive")
+    together = threading.Barrier(8)  # all eight on their way at once, else this breaks
+
+    def post(endpoint, _body, _headers):
+        together.wait(timeout=10)
+        return 0 if "dead" in endpoint else 201
+
+    assert jobs.send(pushing.ctx, post) == "1 sent, 0 moved, 0 dropped, 7 failed"
+    assert store.find(pushing.db, alive) and all(store.find(pushing.db, d) for d in dead)  # tried again later
+    monkeypatch.setattr(jobs, "BUDGET", -1.0)
+    pushing.wait_for("later")
+    assert jobs.send(pushing.ctx, lambda *a: pytest.fail("sent")).startswith("0 sent")  # the run's time is over
+
+
+def test_an_address_never_answering_is_forgotten_unless_its_service_is_down(pushing):
+    last = jobs.TRIES - 1
+    dead = pushing.wait_for("dead", tries=last)
+    fox = pushing.wait_for("fox", service="updates.push.services.mozilla.com", tries=last)
+    alive = pushing.wait_for("alive")
+    jobs.send(pushing.ctx, lambda endpoint, *_: 201 if "alive" in endpoint else 0)
+    assert store.find(pushing.db, dead) is None and store.find(pushing.db, alive)
+    assert store.find(pushing.db, fox)  # no one of that service answered: the service is down, not the browser
+    with pushing.db.session() as s:
+        assert s.scalar(select(func.count(Job.id))) == 0  # the notifications given up all the same
+
+
+def test_keys_no_message_can_be_sealed_with_do_not_stop_the_run(pushing):
+    """One kept before its keys were checked: forgotten, the others told."""
+    host, db = pushing.ctx.host, pushing.db
+    endpoint = "https://fcm.googleapis.com/bad"
+    store.subscribe(db, store.key_of(host), {"endpoint": endpoint, **browser(p256dh=b"\x04" + b"\x00" * 64)["keys"]})
+    store.schedule(db, store.key_of(host), endpoint, "x", store.now() - timedelta(minutes=5), {"title": "bad"})
+    pushing.wait_for("alive")
+    assert jobs.send(pushing.ctx, lambda *a: 201).startswith("1 sent")
+    assert store.find(db, endpoint) is None
+
+
+def test_a_member_s_forum_notices_go_to_their_latest_browsers(plain):
+    for i in range(notify.ENDPOINTS_MOST):
+        notify.add_endpoint(plain.db, 7, f"https://push.example/{i}")
+    notify.add_endpoint(plain.db, 7, "https://push.example/0")  # the oldest, still used
+    notify.add_endpoint(plain.db, 7, "https://push.example/new")
+    kept = notify.endpoints(plain.db, 7)
+    assert len(kept) == notify.ENDPOINTS_MOST and "https://push.example/1" not in kept
+    assert {"https://push.example/0", "https://push.example/new"} <= set(kept)
+
+
+# --- blocks in the chat --------------------------------------------------------------------
+
+
+def test_a_blocked_speaker_is_not_heard_live_nor_in_the_list_of_talks(plain):
+    ana, ion = member(plain, "Ana"), member(plain, "Ion")
+    a, i = f"u{ana.uid}", f"u{ion.uid}"
+    talk = f"site.talk.{a}.{i}"
+    say = lambda c, body: c.post(f"/taifas/{talk}", json={"body": body}, headers=head(c))  # noqa: E731
+    heard = []
+    realtime = plain.app.state.nest.module_state["chat"]["realtime"]
+    publish = realtime.publish
+    realtime_publish = lambda topic, *a, **k: heard.append(topic) or publish(topic, *a, **k)  # noqa: E731
+    plain.app.state.nest.module_state["chat"]["realtime"] = SimpleNamespace(publish=realtime_publish)
+    assert say(ion, "Bună ziua.").status_code == 200 and f"chat.inbox.{a}" in heard
+    say(ana, "Lasă-mă în pace.")
+    ana.post("/taifas/block", json={"speaker": i}, headers=head(ana))
+    assert chat.blocked_by(plain.db, i, [ana.uid, ion.uid]) == [ana.uid] and chat.blocked_by(plain.db, a, [ion.uid]) == []
+    heard.clear()
+    assert say(ion, "Ba nu te las.").status_code == 200  # he is not told
+    assert heard == [f"chat.inbox.{i}"]
+    (t,) = chat.talks(plain.db, [a], user_id=ana.uid)
+    assert t["blocked"] and t["unread"] == 0 and t["last"]["body"] == "Lasă-mă în pace."
+    assert chat.talks(plain.db, [a])[0]["last"]["body"] == "Ba nu te las."  # with no reader named: as before
+    got = ana.get(f"/taifas/{talk}/messages").json()
+    assert got["blocked"] == [i] and [m["body"] for m in got["messages"]] == ["Lasă-mă în pace."]
+    ana.post("/taifas/block", json={"speaker": i, "on": False}, headers=head(ana))  # taken back
+    heard.clear()
+    say(ion, "Iertare.")
+    assert f"chat.inbox.{a}" in heard and chat.blocked_by(plain.db, i, [ana.uid]) == []
+    (t,) = chat.talks(plain.db, [a], user_id=ana.uid)
+    assert not t["blocked"] and t["last"]["body"] == "Iertare."

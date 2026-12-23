@@ -105,5 +105,13 @@
  "None.": "None.",
  "Role": "Role",
  "In": "In",
- "Give": "Give"
+ "Give": "Give",
+ "Each account a name of its own": "Each account a name of its own",
+ "Whether a member's name must be theirs alone (from 3 to 40 characters, neither an email nor an address), where names are what others know each other by. Off: two people may share one. The names accounts already have stay; the rule is for the next change.": "Whether a member's name must be theirs alone (from 3 to 40 characters, neither an email nor an address), where names are what others know each other by. Off: two people may share one. The names accounts already have stay; the rule is for the next change.",
+ "Names kept for those with a role": "Names kept for those with a role",
+ "Words no member without a role may have in their name, separated by commas (\"admin, moderator\": neither Administrator nor Moderatorul). Empty: none.": "Words no member without a role may have in their name, separated by commas (\"admin, moderator\": neither Administrator nor Moderatorul). Empty: none.",
+ "A name has {a} to {b} characters.": "A name has {a} to {b} characters.",
+ "A name is neither an email nor an address.": "A name is neither an email nor an address.",
+ "This name is kept for those who look after the site: choose another.": "This name is kept for those who look after the site: choose another.",
+ "Another account already has this name: choose another.": "Another account already has this name: choose another."
 }

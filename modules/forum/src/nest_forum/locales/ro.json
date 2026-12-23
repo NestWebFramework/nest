@@ -227,5 +227,7 @@
  "From 2 to {n} choices. A choice someone chose can be reworded, not removed: no vote is moved or lost.": "Între 2 și {n} variante. O variantă aleasă de cineva se poate reformula, nu scoate: niciun vot nu se mută și nu se pierde.",
  "A poll needs its question.": "Un sondaj are nevoie de întrebarea lui.",
  "This topic has no poll.": "Subiectul acesta n-are sondaj.",
- "A choice someone chose stays: {text}": "O variantă aleasă de cineva rămâne: {text}"
+ "A choice someone chose stays: {text}": "O variantă aleasă de cineva rămâne: {text}",
+ "This name is kept for those who look after the site: choose another.": "Numele acesta e păstrat pentru cei care au grijă de site: alege altul.",
+ "The picture is too large ({w}×{h} pixels).": "Imaginea este prea mare ({w}×{h} pixeli)."
 }

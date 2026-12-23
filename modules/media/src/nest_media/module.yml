@@ -13,7 +13,7 @@ module:
   id: nest.module.media
   type: module
   title: Media
-  version: 0.1.2
+  version: 0.1.3
   description: >
     Serves stored files with safe headers, pictures at the widths pages need, and gives
     templates media_url(key, width) and media_srcset(key).
@@ -29,7 +29,7 @@ main: nest_media
 
 provides:
   import: nest_media
-  exports: [media_base, media_url, media_srcset, responsive_images, forget_sizes, SIZES, clean_image, ImageError]
+  exports: [media_base, media_url, media_srcset, responsive_images, forget_sizes, SIZES, clean_image, clean_sent, ImageError]
 
 requires:
   interfaces: [nest.storage]

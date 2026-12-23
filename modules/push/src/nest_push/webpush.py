@@ -26,6 +26,7 @@ from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 RECORD = 4096
+TIMEOUT = 4  # seconds a push service has to answer; past it, the message is tried again later
 
 
 def b64(data: bytes) -> str:
@@ -138,7 +139,7 @@ def send(
         return post(sub["endpoint"], body, headers)
     req = urllib.request.Request(sub["endpoint"], data=body, headers=headers, method="POST")
     try:
-        with urllib.request.urlopen(req, timeout=10) as r:  # noqa: S310 - the browser's push service
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:  # noqa: S310 - the browser's push service
             return r.status
     except urllib.error.HTTPError as e:
         return e.code

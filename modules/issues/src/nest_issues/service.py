@@ -27,6 +27,9 @@ PAGE = re.compile(r"^/[\w\-./%#?=&]{0,290}$")
 KEEP_VERSIONS, KEEP_SAMPLES = 10, 5
 
 
+TOO_MANY = "Too many reports in an hour; please try again later."
+
+
 class IssueError(ValueError):
     """A report refused, with what to tell its writer (an English phrase, translated, and its
     params)."""
@@ -125,6 +128,45 @@ def loads(text: str, default: Any) -> Any:
 # --- reports -------------------------------------------------------------------------------
 
 
+def check(body: str, *, max_length: int, max_links: int) -> str:
+    """A report's own words, before anything costly is done for it (its screenshot read): its
+    text cleaned; IssueError when it would be refused."""
+    body = clean(body)
+    if len(body) < 10:
+        raise IssueError("Please write a little more: what you did and what happened.")
+    if len(body) > max_length:
+        raise IssueError("The report is too long.")
+    if len(LINK.findall(body)) > max_links:
+        raise IssueError("Too many links in the report.")
+    return body
+
+
+def _room(s: Any, user_id: int | None, address: str, per_hour: int) -> None:
+    """IssueError when this member (or this address) sent ``per_hour`` reports in the last hour."""
+    whose = Issue.user_id == user_id if user_id is not None else Issue.address == address
+    recent = s.scalar(
+        select(func.count(Issue.id)).where(
+            or_(whose, Issue.address == address), Issue.created_at > utcnow() - timedelta(hours=1)
+        )
+    )
+    if recent >= per_hour:
+        raise IssueError(TOO_MANY)
+
+
+def may_send_screenshot(db: Any, user_id: int, address: str, per_hour: int, tries: int) -> None:
+    """A report with a screenshot, before it is read: within the hour's reports, and within the
+    member's tries (each counted here, sent or refused). IssueError when not."""
+    from nest_auth import make_throttle  # noqa: PLC0415 - counted in the database, for every worker
+
+    with db.session() as s:
+        _room(s, user_id, address, per_hour)
+    counter = make_throttle(db, None, per_hour + tries, 3600)
+    key = f"issues-screenshot|{user_id}"
+    if counter.blocked(key):
+        raise IssueError(TOO_MANY)
+    counter.fail(key)
+
+
 def add(
     db: Any,
     *,
@@ -144,25 +186,12 @@ def add(
 ) -> int:
     """A report kept; IssueError when it is refused. Its category, as its writer chose it (one
     of the board's, else none): the admins keep or change it when they publish it."""
-    body = clean(body)
-    if len(body) < 10:
-        raise IssueError("Please write a little more: what you did and what happened.")
-    if len(body) > max_length:
-        raise IssueError("The report is too long.")
-    if len(LINK.findall(body)) > max_links:
-        raise IssueError("Too many links in the report.")
+    body = check(body, max_length=max_length, max_links=max_links)
     if allowed_kinds and kind not in allowed_kinds:
         kind = allowed_kinds[0]
-    since = utcnow() - timedelta(hours=1)
     with db.session() as s, s.begin():
+        _room(s, user_id, address, per_hour)
         whose = Issue.user_id == user_id if user_id is not None else Issue.address == address
-        recent = s.scalar(
-            select(func.count(Issue.id)).where(
-                or_(whose, Issue.address == address), Issue.created_at > since
-            )
-        )
-        if recent >= per_hour:
-            raise IssueError("Too many reports in an hour; please try again later.")
         same = s.scalar(
             select(Issue.id).where(
                 whose, Issue.body == body, Issue.created_at > utcnow() - timedelta(days=1)

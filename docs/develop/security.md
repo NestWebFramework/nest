@@ -176,6 +176,12 @@ that only starts like a picture, or a broken one, is refused, and so is one larg
 its camera said, without its EXIF and XMP metadata (the place it was taken, the camera),
 its colour profile kept.
 
+What a visitor or a member sends goes through `clean_sent(data)`: the same, but a still
+picture only (an animation is refused before a frame is decoded) of at most 25 million
+pixels, or a JPEG of up to 65 million decoded at a fraction of its size; one of these is
+decoded at a time in a process, and past a few waiting the sender is asked to try again.
+Check what else would refuse a form, and its limits, before its pictures are read.
+
 ## Hosts and proxies
 
 | Setting | Effect |

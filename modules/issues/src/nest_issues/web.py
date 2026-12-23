@@ -131,17 +131,25 @@ async def send(
     shot = form.get("screenshot")
     has_shot = bool(getattr(shot, "filename", "")) and hasattr(shot, "read")
     prepared: tuple[bytes, str] | None = None
+    max_length = _int(settings, "max_length", 4000)
+    max_links = _int(settings, "max_links", 5)
+    per_hour = _int(settings, "per_hour", 6)
     try:
-        if has_shot:
-            if not _shots_on(state):
-                raise IssueError("This form takes no screenshot.")
-            max_bytes = _int(settings, "screenshot_max_mb", 5) * 2**20
-            data = await shot.read(max_bytes + 1)
-            prepared = await run_in_threadpool(screenshots.prepare, data, max_bytes)
+        if has_shot and not _shots_on(state):
+            raise IssueError("This form takes no screenshot.")
         if str(form.get("anyway", "")) != "1":  # published ones like it: shown first, to vote on
             alike = await run_in_threadpool(board.similar, db, values["body"])
             if alike:
                 return _form(request, values=values, known=alike)
+        if has_shot:  # read last: what would refuse the report is looked at first
+            service.check(values["body"], max_length=max_length, max_links=max_links)
+            tries = int(settings.get("screenshot_tries") or 0)
+            await run_in_threadpool(
+                service.may_send_screenshot, db, user.id, _address(request), per_hour, tries
+            )
+            max_bytes = _int(settings, "screenshot_max_mb", 5) * 2**20
+            data = await shot.read(max_bytes + 1)
+            prepared = await run_in_threadpool(screenshots.prepare, data, max_bytes)
         context = service.context_of(values["context"], _int(settings, "context_max", 8000))
         context.update(
             _running(state)
@@ -159,9 +167,9 @@ async def send(
                 allowed_kinds=[k for k, _ in service.kinds(settings.get("kinds"))],
                 category=values["category"],
                 allowed_categories=[k for k, _ in board.categories(settings.get("categories"))],
-                max_length=_int(settings, "max_length", 4000),
-                max_links=_int(settings, "max_links", 5),
-                per_hour=_int(settings, "per_hour", 6),
+                max_length=max_length,
+                max_links=max_links,
+                per_hour=per_hour,
             )
         )
     except IssueError as e:

@@ -3,7 +3,7 @@
 
 Live chat rooms and talks between two, with their history and moderation.
 
-**Version 0.3.0** · module · works with Nest `>=0.2,<1` · licence MIT
+**Version 0.3.1** · module · works with Nest `>=0.2,<1` · licence MIT
 
 | | |
 |---|---|
@@ -45,6 +45,13 @@ messages; who may read and write a room, and under what name, is the application
 registers a **policy** for its keys' prefix (`nest_chat.register("mygame.", policy)`), or uses
 the service from its own routes (a game with its own gate does that, and delivers the
 messages on its own live topics).
+
+**Blocks.** `POST /<route>/block` with `{"speaker": "u7"}` (`"on": false` takes it back): the member no
+longer reads that speaker, and a talk's new messages are not sent live to them. An application that
+delivers messages itself asks `service.blocked_by(db, speaker, accounts)` (those to leave out, on their
+devices too), and passes the reader to `service.talks(db, speakers, user_id=...)`. A shared room's live
+message goes to all: the page leaves out the reader's `blocked` (in the room's `messages` answer, or
+`service.blocked(db, account)`).
 
 The site's own rooms (`site.`) are for signed-in members: `GET /<route>/site.room.lobby` shows a
 room with a form; new messages arrive live (`chat.room.<key>`).

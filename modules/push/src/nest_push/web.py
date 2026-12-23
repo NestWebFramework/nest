@@ -10,17 +10,39 @@ The endpoint travels in the body, never in an address (it would land in logs).
 
 from __future__ import annotations
 
+import threading
+import time
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from nest_db import Database
 
-from nest import bound
+from nest import bound, translator
 from nest.host import module_state
 from nest_push import store, webpush
 
 router = APIRouter()
+# an address: when it subscribed new browsers (this worker, the last hour)
+_new: dict[str, list[float]] = {}
+_new_lock = threading.Lock()
+
+
+def _too_many(request: Request, most: int) -> bool:
+    """Whether this address subscribed ``most`` new browsers in the last hour (0: no limit);
+    counted when not."""
+    if most <= 0:
+        return False
+    who = request.client.host if request.client else "-"
+    now = time.monotonic()
+    with _new_lock:
+        for k in [k for k, v in _new.items() if now - v[-1] > 3600]:
+            del _new[k]
+        hits = [t for t in _new.get(who, []) if now - t <= 3600]
+        if len(hits) >= most:
+            return True
+        _new[who] = [*hits, now]
+    return False
 
 
 def _host(request: Request) -> Any:
@@ -50,7 +72,15 @@ async def subscribe(request: Request, db: Database = bound(Database)):
     sub = store.valid(await _body(request))
     if sub is None:
         raise HTTPException(400, "not a push subscription of a known push service")
-    store.subscribe(db, store.key_of(_host(request)), sub)
+    host = _host(request)
+    # one known already renews its keys as often as it likes: only new ones are counted
+    if store.find(db, sub["endpoint"]) is None and _too_many(
+        request, int(host.settings.get("new_per_hour") or 0)
+    ):
+        raise HTTPException(
+            429, translator(request)("Too many devices were added from here; try again in an hour.")
+        )
+    store.subscribe(db, store.key_of(host), sub)
     return JSONResponse({"ok": True}, headers={"cache-control": "no-store"})
 
 

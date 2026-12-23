@@ -33,5 +33,7 @@
   "{n} comentarii",
   "{n} de comentarii"
  ],
- "Moderate the comments: approve, spam, hide": "Moderarea comentariilor: aprobate, spam, ascunse"
+ "Moderate the comments: approve, spam, hide": "Moderarea comentariilor: aprobate, spam, ascunse",
+ "You have written many comments this hour; try again later.": "Ai scris multe comentarii în ora aceasta; încearcă mai târziu.",
+ "You may not write here for now.": "Deocamdată nu poți scrie aici."
 }

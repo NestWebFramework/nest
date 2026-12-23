@@ -26,6 +26,7 @@ def setup(host: ModuleHost) -> None:
         max_depth=host.live("max_depth", int),
         min_seconds=host.live("min_seconds", float),
         per_hour=host.live("per_hour", int),
+        members_per_hour=host.live("members_per_hour", int),
         login="/",
     )
 

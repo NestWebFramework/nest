@@ -212,16 +212,23 @@ def read_post(db: Any, user_id: int, post_ids: list[int]) -> None:
 # --- push --------------------------------------------------------------------------------------
 
 
+ENDPOINTS_MOST = 10  # a member's browsers told of their notices: past it, the oldest goes
+
+
 def add_endpoint(db: Any, user_id: int, endpoint: str) -> None:
+    """A member's browser told of their notices from now on (again: the latest of them)."""
     endpoint = str(endpoint or "")[:1000]
     if not endpoint.startswith("https://"):
         return
     with db.session() as s, s.begin():
-        row = s.scalar(select(PushEndpoint).where(PushEndpoint.endpoint == endpoint))
-        if row is None:
-            s.add(PushEndpoint(user_id=user_id, endpoint=endpoint))
-        else:
-            row.user_id = user_id  # the browser now of this member
+        # (one there already is put in anew: now of this member, and the latest registered)
+        s.execute(delete(PushEndpoint).where(PushEndpoint.endpoint == endpoint))
+        s.add(PushEndpoint(user_id=user_id, endpoint=endpoint))
+        s.flush()
+        old = s.scalars(select(PushEndpoint.id).where(PushEndpoint.user_id == user_id)
+                        .order_by(PushEndpoint.id.desc()).offset(ENDPOINTS_MOST)).all()
+        if old:
+            s.execute(delete(PushEndpoint).where(PushEndpoint.id.in_(old)))
         for p in [s.get(Prefs, user_id)]:
             if p is None:
                 s.add(Prefs(user_id=user_id, auto_follow=True, email_daily=False, push=True))
