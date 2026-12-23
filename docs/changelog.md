@@ -11,6 +11,8 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **The list of conversations has a class name of its own (messages 0.9.3):** `conversations`, not `talk`, a word an
+  application showing the module's pages inside its own may already style (one hid the whole list by it).
 - **An unread letter is opened to be read (messages 0.9.2).** The inbox's own tab shows how many conversations have
   something new, as the folders' tabs do, and an unread one is marked in the list: a letter counted elsewhere is found
   where it waits.
