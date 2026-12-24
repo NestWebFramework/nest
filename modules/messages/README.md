@@ -44,3 +44,6 @@ the unread count as JSON.
 
 What each does: the reference page, or the admin panel's Settings.
 <!-- /nest:readme -->
+
+**The audit log.** A reported letter hidden or kept is in auth's audit log, under its writer's account; the text of a
+hidden one goes from the log with that account.

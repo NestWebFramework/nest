@@ -615,6 +615,20 @@ def test_an_answer_a_shared_cache_may_keep_carries_no_session(site, tmp_path):
         assert _shareable(Headers(said)) is kept, said
 
 
+def test_a_worker_lets_an_idle_connection_go_before_the_engine_closes_it():
+    """Else a request sent just as the engine closes it is lost, and its visitor told the game is starting."""
+    from types import SimpleNamespace
+
+    import uvicorn
+
+    from nest.engine import EngineProxy
+
+    proxy = EngineProxy(None, nest=SimpleNamespace(secret="s"), url="unix:/run/engine.sock")
+    closes = uvicorn.Config(None).timeout_keep_alive
+    for client in (proxy._http(), proxy._http("unix:/run/engine-mirror-0.sock")):
+        assert client._transport._pool._keepalive_expiry < closes
+
+
 def test_a_worker_that_slides_a_session_has_the_engine_renew_the_cookie(site, tmp_path):
     """The engine's answers go out as it made them, past the worker's own middleware: the
     worker's word of who asks says the cookie is to be renewed, and the engine's answer does."""

@@ -250,6 +250,11 @@ def bursts(db: Any, hours: int = 24, most: int = 20) -> list[tuple[str, int]]:
     return [(p, n) for p, n in rows]
 
 
+def votes_of(db: Any, print_: str) -> int:
+    with db.session() as s:
+        return s.scalar(select(func.count()).select_from(Vote).where(Vote.print == print_)) or 0
+
+
 def forget_print(db: Any, print_: str) -> int:
     """Deletes every vote of one day-hash (a script's), and recounts what they touched."""
     with db.session() as s, s.begin():

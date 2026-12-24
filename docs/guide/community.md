@@ -47,6 +47,10 @@ text, shown with paragraphs, and links get `rel="nofollow ugc"`.
 
 ### Moderation
 
+What a moderator does, here, in the forum, the chat or the reported letters, is in the site's
+[audit log](admin-panel.md#the-audit-log); where auth's `audit_reasons` is on, hiding or deleting what
+somebody wrote, or keeping them from writing, asks why.
+
 Moderators work at **Admin → Comments**: the comments waiting, those approved and
 those marked spam, each changed with one click. The panel's home shows how many wait,
 as a badge on the Comments tile.

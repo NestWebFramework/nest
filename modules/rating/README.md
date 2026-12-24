@@ -69,3 +69,6 @@ Summaries for lists and sorting: `host.lookup("rating.summary", subject)`,
 - `per_minute` votes per address; an average only from `min_votes` votes.
 - The admin panel: the subjects lately rated (close voting, reset), and the visitors with
   many votes in a day (forget all their votes, recounted).
+
+**The audit log.** Voting closed or opened, votes deleted and a visitor's votes forgotten are in auth's audit log (how many
+they were, never the visitor's mark).

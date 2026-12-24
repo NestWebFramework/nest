@@ -8,7 +8,7 @@ here; a secret is set here (kept encrypted), never shown again: left empty it st
 (``host.check_settings``). Administrators reach every section; a module may let another
 role change its own (admin: settings_role:, a game's masters its rules), as long as that role
 also holds the permission ``panel.settings`` (it does, unless the application or the matrix says
-otherwise). Each value changed is in the audit log, a secret's without its value.
+otherwise). Each value changed is in the audit log first, a secret's without its value.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
-from nest_auth import CurrentUser, record, require_role, require_user
+from nest_auth import AccountError, CurrentUser, act, asks_why, require_role, require_user, why
 
 from nest import render, toast, translator
 from nest.manifest import SettingSpec
@@ -222,6 +222,11 @@ async def save_settings(request: Request, owner: str, user: CurrentUser = Depend
                 continue
             wanted[key] = typed
     problems: list[str] = []
+    if asks_why(nest) or str(form.get("why") or "").strip():  # said here: a secret typed goes on no other page
+        try:
+            why(form.get("why"))
+        except AccountError as e:
+            problems.append(t(e.message, **e.params))
     check = nest.settings_checks.get(owner)
     if check is not None:
         values = {i["name"]: i["value"] for i in section["items"]}
@@ -234,26 +239,30 @@ async def save_settings(request: Request, owner: str, user: CurrentUser = Depend
     changed: list[str] = []
     specs = {i["key"]: i["spec"] for i in section["items"]}
 
-    def note(key: str, before: Any) -> None:
-        """In the audit log: its value before and after; a secret's, only that it changed."""
-        changed.append(key)
-        after: Any = nest.settings.get(key)
+    def change(key: str, after: Any, do: Any) -> None:
+        """One value changed, in the audit log before it is: from what to what; a secret's, only that it
+        changed. ``after`` None: back to its default, known once it is."""
+        before = nest.settings.get(key)
         if specs[key].secret:
             before, after = "", "changed"
-        record(nest.bindings.get("nest.db"), user, PERMISSION, f"setting:{key}", level="danger", before=before, after=after)
+        with act(request, user, PERMISSION, f"setting:{key}", level="danger", before=before, after=after) as a:
+            try:
+                do()
+            except SettingsError as e:
+                a.refused("" if specs[key].secret else e)
+                raise
+            changed.append(key)
+            if after is None:
+                a.done(nest.settings.get(key))
 
     if not problems:
         try:
             # only what the form changes: a value written stays, whatever its default becomes later
             wanted = {k: v for k, v in wanted.items() if not _same(specs[k], v, nest.settings.get(k), k)}
             for key in reset:
-                before = nest.settings.get(key)
-                nest.settings.reset(key)
-                note(key, before)
+                change(key, None, lambda key=key: nest.settings.reset(key))
             for key, value in wanted.items():
-                before = nest.settings.get(key)
-                nest.settings.set(key, value)
-                note(key, before)
+                change(key, _coerce(specs[key], value, key), lambda key=key, value=value: nest.settings.set(key, value))
         except SettingsError as e:
             problems = [str(e)]
     if problems:

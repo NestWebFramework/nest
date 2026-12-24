@@ -115,5 +115,10 @@
  "OK": "OK",
  "No, thanks": "No, thanks",
  "Helps us see which pages are useful, so we can make the site better.": "Helps us see which pages are useful, so we can make the site better.",
- "2 years": "2 years"
+ "2 years": "2 years",
+ "{n} pages": "{n} pages",
+ "Search descriptions proposed for the pages without one": "Search descriptions proposed for the pages without one",
+ "Search fields changed for many pages at once": "Search fields changed for many pages at once",
+ "The last change of many pages undone": "The last change of many pages undone",
+ "The site's pages": "The site's pages"
 }

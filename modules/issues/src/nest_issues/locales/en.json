@@ -119,5 +119,15 @@
  "What the admins know is wrong and what members proposed: if yours is here, vote for it instead of writing again, and say what you think; you will see its answer.": "What the admins know is wrong and what members proposed: if yours is here, vote for it instead of writing again, and say what you think; you will see its answer.",
  "About what": "About what",
  "I do not know": "I do not know",
- "Issues and petitions: answer, note, publish, status, delete": "Issues and petitions: answer, note, publish, status, delete"
+ "Issues and petitions: answer, note, publish, status, delete": "Issues and petitions: answer, note, publish, status, delete",
+ "Report answered": "Report answered",
+ "Internal note on a report": "Internal note on a report",
+ "Everyone answered, on the board": "Everyone answered, on the board",
+ "Report published on the board": "Report published on the board",
+ "Report taken off the board": "Report taken off the board",
+ "Report: its state changed": "Report: its state changed",
+ "Report deleted": "Report deleted",
+ "Error: its state changed": "Error: its state changed",
+ "Report {n}": "Report {n}",
+ "Error {n}": "Error {n}"
 }

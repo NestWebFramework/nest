@@ -16,6 +16,7 @@
     {% for _i in range([free, 3] | min) %}<div class="row forum-poll-edit"><input name="new_option" maxlength="200" placeholder="{{ _('A new choice') }}" aria-label="{{ _('A new choice') }}"></div>{% endfor %}
   </fieldset>
   <p class="muted">{{ _("From 2 to {n} choices. A choice someone chose can be reworded, not removed: no vote is moved or lost.", n=most) }}</p>
+  {% if asks_why %}<label>{{ _("Why") }} <input name="why" required maxlength="500" autocomplete="off"></label>{% endif %}
   <button type="submit">{{ _("Save") }}</button>
 </form>
 {% endblock %}

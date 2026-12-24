@@ -10,7 +10,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
-from nest_auth import CurrentUser, require_role
+from nest_auth import CurrentUser, act, require_role
 
 from nest import regions as nest_regions
 from nest import render, toast, translator
@@ -67,7 +67,8 @@ async def add_block(request: Request, user: CurrentUser = Depends(admin_only)):
     placed.setdefault(region, []).append(
         nest_regions.Placement(module, block, {k: v for k, v in settings.items() if v})
     )
-    nest_regions.save(nest.workspace, placed)
+    async with act(request, user, "panel.block_placed", f"block:{module}.{block}", after=region):
+        nest_regions.save(nest.workspace, placed)
     toast(request, t("The block is placed."))
     return _back(request, str(form.get("back", "")))
 
@@ -84,6 +85,10 @@ async def change_block(
     items = placed.get(region, [])
     if not 0 <= index < len(items):
         raise HTTPException(404)
+    if action not in ("up", "down", "remove", "save"):
+        raise HTTPException(400)
+    kind = "removed" if action == "remove" else "set" if action == "save" else "moved"
+    what = f"block:{items[index].module}.{items[index].block}"
     if action == "up" and index > 0:
         items[index - 1], items[index] = items[index], items[index - 1]
     elif action == "down" and index < len(items) - 1:
@@ -96,5 +101,7 @@ async def change_block(
         items[index].settings = {
             k: v for k in keys if (v := str(form.get(f"setting:{k}", "")).strip()[:200])
         }
-    nest_regions.save(nest.workspace, placed)
+    async with act(request, user, f"panel.block_{kind}", what, before=region if kind == "removed" else "",
+                   after="" if kind == "removed" else region):
+        nest_regions.save(nest.workspace, placed)
     return _back(request, str(form.get("back", "")))

@@ -12,7 +12,8 @@
                  one's data downloaded (/cont/date), the account deleted (/cont/sterge)
 /invitatie       a one-time invitation's link lands here (its code after #, as the key's):
                  a new account with the invitation's role
-/acces...        passkeys (JSON, for the page's script)
+/acces           a passkey offered as an account comes in by its password (?next=)
+/acces/...       passkeys (JSON, for the page's script)
 """
 
 from __future__ import annotations
@@ -23,17 +24,17 @@ from typing import Any
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from nest_auth import (
+    act,
     current_user,
     key_refused,
     name_for_new,
     other_way_in,
-    record,
     session_token,
     sign_in,
 )
 from nest_db import Database
 
-from nest import bound, render, toast, translator
+from nest import bound, local_path, render, toast, translator
 from nest.host import module_state
 from nest_keys import service
 
@@ -402,8 +403,11 @@ def stop_key(request: Request, db: Database = bound(Database)):
     user = current_user(request)
     if user is None or not entrusted(request, user.id) or not other_way_in(request.app.state.nest, db, user.id):
         raise HTTPException(403)
-    if service.drop_key(db, user.id):
-        record(db, user, "keys.stop", f"account:{user.id}")
+    with act(request, user, "keys.stop", f"account:{user.id}", ask_why=False) as a:  # (its own, by its owner)
+        stopped = service.drop_key(db, user.id)
+        if not stopped:
+            a.refused("There was no key.")
+    if stopped:
         toast(request, translator(request)("The key no longer works."))
     return RedirectResponse(f"{_base(request)}/cont", status_code=303)
 
@@ -515,6 +519,15 @@ async def passkey_register(request: Request, db: Database = bound(Database)):
     except passkeys.PasskeyError as e:
         return _fail(e)
     return {"ok": True}
+
+
+@router.get("/acces")
+def passkey_offer(request: Request, next: str = "/"):
+    """A passkey offered as an account comes in by its password: set here, or not now."""
+    user = current_user(request)
+    if user is None:
+        return RedirectResponse(f"{_base(request)}/", status_code=303)
+    return render(request, "keys/offer.html", base=_base(request), next=local_path(next))
 
 
 @router.post("/acces/optiuni")

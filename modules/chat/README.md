@@ -67,3 +67,7 @@ holding a role the moderator does not (an administrator's). The mute is kept
 in `service.say` itself, so an application's own routes refuse a muted member too: a
 `ChatError` with code `muted` and `until` (in `timezone`, "12.12.2026 18:00") and `until_iso`
 (UTC) for its own words. A new mute replaces an older one; an ended one is forgotten.
+
+**The audit log.** What the moderators do is in auth's audit log: a message hidden or kept, a writer muted or let
+write again, with the account it concerns. On a site that asks reasons (`audit_reasons`) the JSON routes want one too:
+`{"hours": N, "reason": "…"}`, `{"reason": "…"}`; without it, 400.

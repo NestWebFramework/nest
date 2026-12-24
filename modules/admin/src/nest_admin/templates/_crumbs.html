@@ -5,7 +5,7 @@
 {% for c in admin_crumbs %}
 {% if c.get("text") %}{% set at.all = at.all + [(c.text, c.get("href"))] %}
 {% elif c.get("group") is not none and not c.get("href") %}{% set at.all = at.all + [(about("group", c.group, c.group | capitalize), None)] %}
-{% else %}{% set at.all = at.all + [(about(c.module, "admin.title", c.title) if c.get("module") else _(c.title), c.href)] %}{% endif %}
+{% else %}{% set at.all = at.all + [(c.said if c.get("said") else about(c.module, "admin.title", c.title) if c.get("module") else _(c.title), c.href)] %}{% endif %}
 {% endfor %}
 {% if admin_trail is defined and admin_trail %}
 {% for text, href in admin_trail %}{% if not (loop.first and at.all and at.all[-1][0] == text) %}{% set at.all = at.all + [(text, href)] %}{% endif %}{% endfor %}
@@ -13,7 +13,7 @@
 {% set at.page = admin_page_title.split(" · ")[0] | trim %}
 {% if at.page and at.page != at.all[-1][0] | escape and at.page != _("Admin") %}{% set at.all = at.all + [(at.page, None)] %}{% endif %}
 {% endif %}
-<a href="{{ admin_root or '' }}/"{% if not at.all %} aria-current="page"{% endif %}>{{ _("Overview") }}</a>
+<a href="{{ admin_root or '' }}/"{% if not at.all %} aria-current="page"{% endif %}>{{ about("menu", "Overview", _("Overview")) }}</a>
 {% for words, href in at.all %}{{ " " }}<span class="crumb-sep" aria-hidden="true">›</span>
   {% if loop.last %}{% if href %}<a href="{{ href }}" aria-current="page">{{ words }}</a>{% else %}<span aria-current="page">{{ words }}</span>{% endif %}
   {% elif href %}<a href="{{ href }}">{{ words }}</a>{% else %}<span class="muted">{{ words }}</span>{% endif %}

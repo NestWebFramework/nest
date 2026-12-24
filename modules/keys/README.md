@@ -65,6 +65,9 @@ another way in (its password, a passkey, a hand-off); its owner may stop it (`PO
 a passkey. Such accounts are neither cleaned up nor deleted by their owner. A key made in the
 panel and every invitation are in the audit log, without the code.
 
+A staff account (auth's) has no key at all: one it had before opens nothing. At its first sign-in it is
+offered a passkey (`<route>/acces`), which it may leave for later.
+
 ## The account's own data, and invitations
 
 The account page (`<route>/cont`) downloads what the site keeps of the account as JSON
@@ -81,3 +84,6 @@ A one-time invitation makes an account with a role among `invite_roles` (a teste
 prints `<base><route>/invitatie#<code>` (the code after `#`, kept only as its SHA-256, good
 once, until it ends); the admin panel's *Keys* page makes one too. Opened, it signs that
 browser in as a new account with the role and goes to `play`.
+
+Another module makes, extends and takes back invitations with the lookups `keys.invite_make`, `keys.invite_extend` and
+`keys.invite_delete`; `by` (what it calls itself) and `why` in their data go to the audit log.

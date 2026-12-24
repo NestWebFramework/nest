@@ -44,3 +44,7 @@ modules:
 
 What each does: the reference page, or the admin panel's Settings.
 <!-- /nest:readme -->
+
+**The audit log.** Answers, notes, states, what goes on the board or off it, and deletions are in auth's audit log, those made
+through the keeper's API as the *keeper*'s. A reason is asked, on a site that wants them (`audit_reasons`), only to delete a
+report, to show a proposal's text to everyone and to take it off the board.

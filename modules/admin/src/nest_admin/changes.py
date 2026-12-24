@@ -18,10 +18,18 @@ import os
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 FILE = Path("run") / "admin-change.json"
+
+
+def signed(user: Any) -> str:
+    """How the modules' own history names who asked for a change: never by an email."""
+    return user.name or f"#{user.id}"
+
+
 SETTLE = 4.0  # seconds after a change is done before the page reloads (the workers made again)
 SHOWN = 300.0  # seconds a finished change is still told on the page
 
@@ -79,9 +87,10 @@ def start(
     name: str = "",
     tab: str = "",
     loop: asyncio.AbstractEventLoop | None = None,
+    ended: Callable[[bool, list[str]], None] | None = None,
 ) -> dict[str, Any] | None:
     """Run ``run(args, who) -> (ok, lines)`` in a thread, then reload the site. The job,
-    or None when another change is under way."""
+    or None when another change is under way. ``ended(ok, lines)`` hears what came of it."""
     with _lock:
         now = read(nest)
         if now and now.get("state") == "running":
@@ -108,6 +117,8 @@ def start(
             ok, lines = run(args, who)
         except Exception as e:  # noqa: BLE001 - told on the page
             ok, lines = False, [str(e)]
+        if ended is not None:
+            ended(ok, lines)
         job.update(ok=ok)
         if ok:
             job["steps"] = [

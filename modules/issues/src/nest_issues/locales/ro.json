@@ -119,5 +119,15 @@
  "What the admins know is wrong and what members proposed: if yours is here, vote for it instead of writing again, and say what you think; you will see its answer.": "Ce știu administratorii că nu merge și ce au propus membrii: dacă a ta e aici, votează-o în loc să scrii din nou și spune ce crezi; vei vedea răspunsul.",
  "About what": "Despre ce",
  "I do not know": "Nu știu",
- "Issues and petitions: answer, note, publish, status, delete": "Probleme și jalbe: răspuns, notă, publicare, stare, ștergere"
+ "Issues and petitions: answer, note, publish, status, delete": "Probleme și jalbe: răspuns, notă, publicare, stare, ștergere",
+ "Report answered": "Semnalare la care s-a răspuns",
+ "Internal note on a report": "Notă internă la o semnalare",
+ "Everyone answered, on the board": "Răspuns pentru toți, pe panou",
+ "Report published on the board": "Semnalare publicată pe panou",
+ "Report taken off the board": "Semnalare luată de pe panou",
+ "Report: its state changed": "Semnalare: stare schimbată",
+ "Report deleted": "Semnalare ștearsă",
+ "Error: its state changed": "Eroare: stare schimbată",
+ "Report {n}": "Semnalarea {n}",
+ "Error {n}": "Eroarea {n}"
 }

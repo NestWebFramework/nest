@@ -11,12 +11,13 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
-from nest_auth import CurrentUser, find_person, require, users_by_ids
+from nest_auth import CurrentUser, act, changed, find_person, require, users_by_ids
 from nest_db import Database
 
 from nest import admin_url, bound, render, translator
 from nest.host import module_state
 from nest_forum import finding, moderation, service
+from nest_forum.acts import opening
 from nest_forum.web import search_index
 
 admin = APIRouter()
@@ -95,13 +96,15 @@ def add_board(
     inside = _board(db, parent) if parent else None
     if inside is not None and service.archived_in(db, inside):
         return _page(request, db, error=_("This board is closed."), status_code=400)
-    service.ensure_board(
-        db,
-        title,
-        slug=f"{inside.slug}-{title}" if inside is not None else title,
-        description=description.strip()[:2000],
-        parent=inside,
-    )
+    with act(request, user, "forum.board_add", ask_why=False, after=title) as a:
+        b = service.ensure_board(
+            db,
+            title,
+            slug=f"{inside.slug}-{title}" if inside is not None else title,
+            description=description.strip()[:2000],
+            parent=inside,
+        )
+        a.done(title, target=f"forum.board:{b.id}")
     return RedirectResponse(_here(request) + "/", status_code=303)
 
 
@@ -158,8 +161,11 @@ def save_board(
         at = int(position) if position.strip() else None
     except ValueError:
         at = None
-    service.update_board(db, b.id, title=title, description=description.strip()[:2000], position=at,
-                         staff_topics=staff_topics == "1", statuses=statuses)
+    new = {"title": title, "description": description.strip()[:2000], "position": b.position if at is None else at,
+           "staff_topics": staff_topics == "1", "statuses": statuses}
+    before, after = changed({k: getattr(b, k) for k in new}, new)
+    with act(request, user, "forum.board_save", f"forum.board:{b.id}", ask_why=False, before=before, after=after):
+        service.update_board(db, b.id, **{**new, "position": at})
     return RedirectResponse(f"{_here(request)}/boards/{b.slug}", status_code=303)
 
 
@@ -169,6 +175,7 @@ def board_moderator(
     slug: str,
     who: str = Form(""),
     remove: str = Form(""),
+    why: str = Form(""),
     user: CurrentUser = Depends(keeper),
     db: Database = bound(Database),
 ):
@@ -176,12 +183,14 @@ def board_moderator(
     _ = translator(request)
     b = _board(db, slug)
     if remove.strip().isdigit():
-        moderation.remove_moderator(db, b.id, int(remove))
+        with act(request, user, "forum.moderator_remove", f"forum.board:{b.id}", account=int(remove), reason=why, level="danger"):
+            moderation.remove_moderator(db, b.id, int(remove))
         return RedirectResponse(f"{_here(request)}/boards/{b.slug}", status_code=303)
     person = find_person(request.app.state.nest, db, who.strip()) if who.strip() else None
     if person is None:
         return board_page(request, slug, user, db, error=_("No member by that name or email."))
-    moderation.add_moderator(db, b.id, person.id)
+    with act(request, user, "forum.moderator_add", f"forum.board:{b.id}", account=person.id, reason=why, level="danger"):
+        moderation.add_moderator(db, b.id, person.id)
     return RedirectResponse(f"{_here(request)}/boards/{b.slug}", status_code=303)
 
 
@@ -191,12 +200,15 @@ def archive_board(
     slug: str,
     archived: str = Form("1"),
     back: str = Form(""),
+    why: str = Form(""),
     user: CurrentUser = Depends(keeper),
     db: Database = bound(Database),
 ):
     """Put a board away, with every board in it (read, never written), or take it out."""
     b = _board(db, slug)
-    service.archive_board(db, b.id, archived == "1")
+    code = "forum.board_archive" if archived == "1" else "forum.board_unarchive"
+    with act(request, user, code, f"forum.board:{b.id}", reason=why):
+        service.archive_board(db, b.id, archived == "1")
     to = f"{_here(request)}/boards/{b.slug}" if back == "board" else f"{_here(request)}/"
     return RedirectResponse(to, status_code=303)
 
@@ -221,12 +233,18 @@ def confirm_board_delete(
 
 @admin.post("/boards/{slug}/delete")
 def delete_board(
-    request: Request, slug: str, user: CurrentUser = Depends(keeper), db: Database = bound(Database)
+    request: Request,
+    slug: str,
+    why: str = Form(""),
+    user: CurrentUser = Depends(keeper),
+    db: Database = bound(Database),
 ):
     """The board, every board in it, their topics and posts: gone."""
     b = _board(db, slug)
-    gone = finding.posts_in(db, board_ids=service.subtree(db, b.id))
-    service.delete_board(db, b.id)
+    gone, n = finding.posts_in(db, board_ids=service.subtree(db, b.id)), service.reach(db, b.id)
+    with act(request, user, "forum.board_delete", f"forum.board:{b.id}", reason=why, level="danger",
+             before=f"{n['boards']}/{n['topics']}/{n['posts']}/{b.title}"):
+        service.delete_board(db, b.id)
     finding.forget_posts(search_index(request), gone)  # found no more
     up = service.board_by_id(db, b.parent_id) if b.parent_id else None
     to = f"{_here(request)}/boards/{up.slug}" if up is not None else f"{_here(request)}/"
@@ -249,7 +267,9 @@ def archive_topic(
     db: Database = bound(Database),
 ):
     t = _topic(db, topic_id)
-    service.moderate_topic(db, t.id, "archive" if archived == "1" else "unarchive")
+    action = "archive" if archived == "1" else "unarchive"
+    with act(request, user, f"forum.topic_{action}", f"forum.topic:{t.id}", account=t.author_id, ask_why=False):
+        service.moderate_topic(db, t.id, action)
     b = service.board_by_id(db, t.board_id)
     return RedirectResponse(f"{_here(request)}/boards/{b.slug}", status_code=303)
 
@@ -280,12 +300,15 @@ def confirm_topic_delete(
 def delete_topic(
     request: Request,
     topic_id: int,
+    why: str = Form(""),
     user: CurrentUser = Depends(keeper),
     db: Database = bound(Database),
 ):
     t = _topic(db, topic_id)
     gone = finding.posts_in(db, topic_id=t.id)
-    service.delete_topic(db, t.id)
+    with act(request, user, "forum.topic_delete", f"forum.topic:{t.id}", account=t.author_id, reason=why,
+             level="danger", before=f"//{t.posts}/", words=(opening(db, t), "")):
+        service.delete_topic(db, t.id)
     finding.forget_posts(search_index(request), gone)  # found no more
     b = service.board_by_id(db, t.board_id)
     return RedirectResponse(f"{_here(request)}/boards/{b.slug}", status_code=303)

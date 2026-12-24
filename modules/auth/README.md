@@ -32,6 +32,9 @@ modules:
 | `unique_names` | bool | `False` |
 | `reserved_names` | str |  |
 | `session_days` | int | `14` |
+| `staff_session_days` | int | `3` |
+| `staff_session_most_days` | int | `14` |
+| `password_link_days` | int | `2` |
 | `min_password_length` | int | `10` |
 | `login_attempts` | int | `5` |
 | `lockout_minutes` | int | `15` |
@@ -42,6 +45,9 @@ modules:
 | `grants` | str |  |
 | `revokes` | str |  |
 | `admin_only_permissions` | str |  |
+| `matrix_groups` | str |  |
+| `audit_reasons` | bool | `False` |
+| `audit_export_most` | int | `10000` |
 | `handoff_key` | str | *(secret)* |
 | `handoff_roles` | str | `keeper,admin,gamemaster,moderator,editor,viewer` |
 
@@ -67,6 +73,57 @@ config:
 A session opened by the account's key alone (the keys module) does not reach the admin panel when
 the account has a role that gives rights and another way in: its password, a hand-off, or what a
 module answers for it (`auth.way_in`, the account's id).
+
+## Staff accounts and the team
+
+*The team* (`<admin>/auth/team`, permission `auth.accounts`) lists every account that a role gives
+rights, or that is marked as staff: its role, whether it has a passkey, its last sign-in, whether it is
+active, suspended or waiting for its password.
+
+A staff account does the panel's work and nothing else. *New staff account* asks its name, email, role
+(none above one's own; the administrator's is not given here) and why, and shows, once, a link with which
+its holder sets the password: `/password#<code>`. The code is after `#`, so it reaches no server log; the
+database keeps the hash of its secret half alone. The link works once, `password_link_days` long; a new one
+(from the account's page) replaces it, and wrong codes count against the address (`address_attempts`).
+
+Such an account:
+
+- is signed in for `staff_session_days` after its last use and `staff_session_most_days` at most, however
+  the session was opened;
+- gets no key, and is neither cleaned up nor deleted by its owner: it ends by being suspended, which signs
+  it out at once, with a reason, and leaves its name in the log;
+- is offered, at its first sign-in, what a module has for it (`auth.first_sign_in`; the keys module: a passkey).
+
+An account of the team may be marked as staff from the same page, unless a module knows it for a member's.
+The mark is not taken off. An account's number is never given again, whatever became of the account.
+
+What modules may answer or ask:
+
+| | |
+|---|---|
+| `auth.staff` | asked with an account's id: whether it is a staff one (`CurrentUser.staff` says the same) |
+| `auth.staff_refused` | answered with an account's id: why it may not be marked as staff, or nothing |
+| `auth.first_sign_in` | answered with `{user, next}`: the page a staff account sees at its first sign-in, or nothing |
+| `auth.fixed_rights` | answered with a list of `{label, roles, level, group}`: rights opened by a role's name, shown among the roles and rights as fixed |
+
+*Roles and rights* (`<admin>/auth/matrix`) is read first; *Change the rights* opens its ticks, and saving
+asks why. Its rows stand in the groups of the panel's menu, or as `matrix_groups` says
+(`"people: auth. players.view; site: panel.settings"`; a name ending in a dot takes all that begin so). An
+application words a role with `auth::<role>` and what it does with `auth::role:<role>` in its catalogues.
+
+## The audit log
+
+`<admin>/auth/audit` (permission `audit.view`) shows what the team did, and why. It is only added to: the
+database's triggers refuse a change or a deletion, each start looks for them, and no page deletes a row.
+`audit_reasons` makes every act of the panel ask for a reason; off, only those on the team's accounts and rights
+do. `audit_export_most` is the most rows of one CSV file.
+
+A row holds numbers and short values. Names are looked up when it is shown, and what a member wrote is in
+`auth_audit_words`, erased with the account. A deleted account's name is kept, there too, only if it had done
+something in the log. `nest auth`'s own commands are recorded.
+
+Modules write in it with `nest_auth.act` and `nest_auth.record`, and name their acts by answering `audit.acts`,
+`audit.names` and `audit.find`: see the documentation, *The audit log*.
 
 ## A session and its cookie
 

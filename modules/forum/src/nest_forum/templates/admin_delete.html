@@ -1,4 +1,5 @@
 {% extends "admin/layout.html" %}
+{% import "admin/ui.html" as ui with context %}
 {# Before a delete: what goes with it, and a last chance to keep it. #}
 {% block title %}{{ title }} · {{ app.title }}{% endblock %}
 {% block admin_content %}
@@ -10,7 +11,7 @@
   <li>{{ _("{n} posts", n=reach.posts) }}</li>
 </ul>
 <p class="muted">{{ _("To keep them readable but closed, archive instead.") }}</p>
-<form class="row" method="post" action="{{ action }}">{{ csrf_field }}
+<form class="row" method="post" action="{{ action }}">{{ csrf_field }}{{ ui.why() }}
   <button class="danger">{{ _("Delete for good") }}</button>
   <a class="button secondary" href="{{ back }}">{{ _("Keep it") }}</a>
 </form>

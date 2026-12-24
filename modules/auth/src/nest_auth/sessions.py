@@ -18,7 +18,7 @@ from typing import Any
 
 from sqlalchemy import delete, func, select
 
-from nest_auth.models import Session, User, utcnow
+from nest_auth.models import PasswordLink, Session, User, utcnow
 from nest_auth.passwords import (
     MAX_PASSWORD,
     dummy_hash,
@@ -58,6 +58,7 @@ class CurrentUser:
     # the roles that give any right on this site (nest_auth.permissions; None: not known, all count)
     giving: frozenset[str] | None = None
     via: str = ""  # how its session was opened: "key", by the account's key alone
+    staff: bool = False  # an account for the site's work alone (User.staff)
 
     @property
     def label(self) -> str:
@@ -75,7 +76,9 @@ class CurrentUser:
 
     @property
     def entrusted(self) -> bool:
-        """Whether one of its roles, everywhere or in a scope, gives any right."""
+        """Whether one of its roles, everywhere or in a scope, gives any right (or it is staff)."""
+        if self.staff:
+            return True
         held = set(self.roles).union(*(roles for _sc, roles in self.scoped))
         return bool(held if self.giving is None else held & (self.giving | {"admin"}))
 
@@ -135,7 +138,7 @@ def parse_implies(text: str) -> dict[str, set[str]]:
 
 def _current(user: User) -> CurrentUser:
     roles = frozenset(r for r in (user.roles or "").split(",") if r)
-    return CurrentUser(id=user.id, email=user.email or "", name=user.name or "", roles=roles)
+    return CurrentUser(id=user.id, email=user.email or "", name=user.name or "", roles=roles, staff=bool(user.staff))
 
 
 def normalize_email(email: str) -> str:
@@ -163,12 +166,7 @@ def create_user(
     email = normalize_email(email)
     if not _EMAIL.match(email) or len(email) > 254:
         raise AccountError("That does not look like an email address.")
-    if len(password) < min_length:
-        raise AccountError("A password has at least {n} characters.", n=min_length)
-    if len(password) > MAX_PASSWORD:
-        raise AccountError("That password is too long.")
-    if why := weak(password, email):
-        raise AccountError(why)
+    _refuse_password(password, email, min_length)
     with db.session() as s, s.begin():
         if s.scalar(select(User.id).where(User.email == email)) is not None:
             raise AccountError("An account with this email already exists.")
@@ -223,11 +221,17 @@ def open_session(
 ) -> str:
     """A new session for the account; the browser's token (the database keeps its SHA-256).
     ``slide_days``: the session slides by these days, not the site's (a device's: a year).
-    ``via``: "key" when the account's key alone opened it."""
+    ``via``: "key" when the account's key alone opened it. A staff account's lasts by STAFF, however
+    it was opened."""
     token = secrets.token_urlsafe(32)
     now = utcnow()
     with db.session() as s, s.begin():
         s.execute(delete(Session).where(Session.user_id == user.id, Session.expires_at < now))
+        account = s.get(User, user.id)
+        if account is not None:
+            account.last_login_at = now  # (by whatever way in)
+            if account.staff:
+                days, slide_days = min(days, STAFF["days"]), None
         s.add(
             Session(
                 id=token_id(token),
@@ -243,10 +247,22 @@ def open_session(
     return token
 
 
+# a staff account's session: it ends unused after ``days``, and ``most`` days after it was opened
+# however much it is used (auth's staff_session_days, staff_session_most_days)
+STAFF: dict[str, int] = {"days": 3, "most": 14}
+
+
+def session_span(user: CurrentUser, days: int) -> int:
+    """How many days a session of this account lasts unused, where another's would last ``days``."""
+    return min(days, STAFF["days"], STAFF["most"]) if user.staff else days
+
+
 # who a session is, remembered a little while in each process: every request asks it (a game's
 # player asks every few seconds), and each answer from the database waited its turn there (SQLite
 # lets one thread in at a time): ~60% of a game engine's time under 250 players (2026-12-04).
-# Signing out forgets it at once in the process that did it; in others within CACHE_SECONDS.
+# Signing out forgets it at once in the process that did it; in others within CACHE_SECONDS. A staff
+# account is never remembered, nor asked for of what is (``fresh``) one with a role that gives rights:
+# suspended, they are out at once in every process.
 CACHE_SECONDS = 30.0
 _known: dict[str, tuple[CurrentUser, float, datetime]] = {}  # session id: who, until (monotonic), expires
 
@@ -278,6 +294,8 @@ def to_vouch(user: CurrentUser | None, renew: int = 0) -> str:
     said = {"id": user.id, "email": user.email, "name": user.name, "roles": sorted(user.roles)}
     if user.via:
         said["via"] = user.via
+    if user.staff:
+        said["staff"] = True
     return json.dumps({**said, "renew": renew} if renew else said)
 
 
@@ -290,7 +308,8 @@ def from_vouch(text: str) -> tuple[CurrentUser | None, int]:
     try:
         d = json.loads(text)
         user = CurrentUser(id=int(d["id"]), email=str(d.get("email") or ""), name=str(d.get("name") or ""),
-                           roles=frozenset(str(r) for r in d.get("roles") or ()), via=str(d.get("via") or ""))
+                           roles=frozenset(str(r) for r in d.get("roles") or ()), via=str(d.get("via") or ""),
+                           staff=bool(d.get("staff")))
         return user, int(d.get("renew") or 0)
     except (ValueError, KeyError, TypeError):
         return None, 0
@@ -301,15 +320,16 @@ def user_for(db: Any, token: str, *, days: int) -> CurrentUser | None:
     return user_and_slide(db, token, days=days)[0]
 
 
-def user_and_slide(db: Any, token: str, *, days: int) -> tuple[CurrentUser | None, int]:
+def user_and_slide(db: Any, token: str, *, days: int, fresh: bool = False) -> tuple[CurrentUser | None, int]:
     """Who a session is and, if this very question slid it forward, the days it slid by (else
     0): its cookie is then given anew for as long, or the browser would drop it while the
-    session still lives. At most once in SLIDE_AFTER a session, never for a remembered answer."""
+    session still lives. At most once in SLIDE_AFTER a session, never for a remembered answer.
+    ``fresh``: the database is asked, whatever is remembered."""
     if not token or len(token) > 128:
         return None, 0
     sid = token_id(token)
     hit = _known.get(sid)
-    if hit is not None and hit[1] > time.monotonic() and hit[2] > utcnow():
+    if not fresh and hit is not None and hit[1] > time.monotonic() and hit[2] > utcnow():
         return hit[0], 0
     found = _user_for(db, token, days=days)
     if found is None:
@@ -319,7 +339,10 @@ def user_and_slide(db: Any, token: str, *, days: int) -> tuple[CurrentUser | Non
         for k in list(_known)[: len(_known) // 2]:
             _known.pop(k, None)
     user, until, expires, slid = found
-    _known[sid] = (user, until, expires)
+    if user.staff:
+        _known.pop(sid, None)
+    else:
+        _known[sid] = (user, until, expires)
     return user, slid
 
 
@@ -336,10 +359,18 @@ def _user_for(db: Any, token: str, *, days: int) -> tuple[CurrentUser, float, da
         if user is None or not user.active:
             s.delete(session)
             return None
+        end = None
+        if user.staff:  # by the limits as they are now, also a session opened before they or the mark were
+            days, end = STAFF["days"], session.created_at + timedelta(days=STAFF["most"])
+            if min(end, session.last_seen_at + timedelta(days=days)) <= now:
+                s.delete(session)
+                return None
         if now - session.last_seen_at > SLIDE_AFTER:
             session.last_seen_at = now
-            slid = session.slide_days or days
+            slid = days if user.staff else session.slide_days or days
             session.expires_at = now + timedelta(days=slid)
+            if end is not None:
+                session.expires_at = min(session.expires_at, end)
         who = replace(_current(user), via=session.via or "")
         return who, time.monotonic() + CACHE_SECONDS, session.expires_at, slid
 
@@ -407,9 +438,12 @@ def keyless_accounts(db: Any) -> list[tuple[int, datetime, datetime | None]]:
 
 def remove_account(db: Any, user_id: int) -> None:
     """An account and its sessions, gone (the modules holding its data are told first by
-    whoever removes it: account.forget)."""
+    whoever removes it: account.forget). The audit log keeps its number and loses its words."""
+    from nest_auth.audit import account_gone  # noqa: PLC0415
+
     _forget()
     with db.session() as s, s.begin():
+        account_gone(s, user_id, s.scalar(select(User.name).where(User.id == user_id)) or "")
         s.execute(delete(Session).where(Session.user_id == user_id))
         s.execute(delete(User).where(User.id == user_id))
 
@@ -526,6 +560,16 @@ def name_for_new(nest: Any, db: Any, name: str) -> str:
     return "" if name_problem(db, name, unique=unique, reserved=reserved, nest=nest) else name
 
 
+def _refuse_password(new: str, email: str, min_length: int) -> None:
+    """AccountError when a new password is too short, too long, or easy to guess."""
+    if len(new) < min_length:
+        raise AccountError("A password has at least {n} characters.", n=min_length)
+    if len(new) > MAX_PASSWORD:
+        raise AccountError("That password is too long.")
+    if why := weak(new, email):
+        raise AccountError(why)
+
+
 def change_password(db: Any, user_id: int, current: str, new: str, *, min_length: int = 10) -> None:
     """A member's new password, given the one they have."""
     if len(new) < min_length:
@@ -615,6 +659,8 @@ class Account:
     active: bool
     created_at: datetime
     last_login_at: datetime | None
+    staff: bool = False
+    has_password: bool = False
 
 
 def _account(u: User) -> Account:
@@ -626,6 +672,8 @@ def _account(u: User) -> Account:
         u.active,
         u.created_at,
         u.last_login_at,
+        bool(u.staff),
+        bool(u.password_hash),
     )
 
 
@@ -684,12 +732,15 @@ def update_account(db: Any, user_id: int, *, roles: list[str] | None, active: bo
             ]
             if len(admins) <= 1:
                 raise AccountError("this is the last administrator")
+        if set(roles) - set((u.roles or "").split(",")):  # a link made while it could do less opens nothing more
+            s.execute(delete(PasswordLink).where(PasswordLink.user_id == user_id))
         u.roles = ",".join(roles)
         _forget()  # who it is changed: asked again of the database
         u.active = bool(active)
         if not active:
             _forget()
             s.execute(delete(Session).where(Session.user_id == user_id))
+            s.execute(delete(PasswordLink).where(PasswordLink.user_id == user_id))
         return _account(u)
 
 
@@ -745,13 +796,18 @@ def handoff_account(db: Any, email: str, name: str, roles: set[str], managed: se
             raise HandoffRefused("An account with this email was not made by a hand-off.")
         elif not user.active:
             return None
-        kept = {r for r in (user.roles or "").split(",") if r and r not in managed}
+        had = user.roles or ""
+        kept = {r for r in had.split(",") if r and r not in managed}
         user.roles = ",".join(sorted(kept | (set(roles) & managed)))[:255]
         if name and not user.name:
             user.name = name.strip()[:120]
         user.last_login_at = utcnow()
         _forget()  # its roles may have changed: asked again of the database
         s.flush()
+        if user.roles != had:  # in the audit log with the change itself, by the hand-off
+            from nest_auth.audit import keep  # noqa: PLC0415
+
+            keep(s, "hand-off", "auth.accounts", f"account:{user.id}", level="danger", before=had, after=user.roles)
         return _current(user)
 
 

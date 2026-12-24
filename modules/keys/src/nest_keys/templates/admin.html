@@ -1,4 +1,5 @@
 {% extends "admin/layout.html" %}
+{% import "admin/ui.html" as ui with context %}
 {% block title %}{{ _("Keys") }} · {{ app.title }}{% endblock %}
 {% block admin_content %}
 <h1>{{ _("Keys") }}</h1>
@@ -41,7 +42,7 @@
     <label>{{ _("Days") }} <input name="days" type="number" min="1" value="{{ days }}"></label>
     <label>{{ _("How many people") }} <input name="uses" type="number" min="1" max="1000" value="1"></label>
     <label>{{ _("Name") }} <input name="name" maxlength="120"></label>
-    <button class="secondary">{{ _("Make an invitation") }}</button>
+    {{ ui.why() }}<button class="secondary">{{ _("Make an invitation") }}</button>
   </form>
 </section>{% endif %}
 {% endif %}

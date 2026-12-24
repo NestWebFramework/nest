@@ -340,6 +340,12 @@ def reports(db: Any, *, resolved: bool = False) -> list[dict[str, Any]]:
     return list(out.values())
 
 
+def reported(db: Any, message_id: int) -> Message | None:
+    """The message, if somebody reported it."""
+    with db.session() as s:
+        return s.scalar(select(Message).where(Message.id == message_id, Message.id.in_(select(Report.message_id))))
+
+
 def judge(db: Any, message_id: int, *, hide: bool) -> bool:
     """A reported message hidden, or kept. Only a reported one (else False, nothing done): the
     moderators judge what was shown to them, not any letter by its number."""
@@ -530,6 +536,11 @@ def dispatch_reports(db: Any, *, resolved: bool = False) -> list[dict[str, Any]]
         if r.reason:
             row["reasons"].append(r.reason)
     return list(out.values())
+
+
+def reported_dispatch(db: Any, dispatch_id: int) -> Dispatch | None:
+    with db.session() as s:
+        return s.scalar(select(Dispatch).where(Dispatch.id == dispatch_id, Dispatch.id.in_(select(DispatchReport.dispatch_id))))
 
 
 def judge_dispatch(db: Any, dispatch_id: int, *, hide: bool) -> bool:

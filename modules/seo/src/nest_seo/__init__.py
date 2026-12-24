@@ -16,13 +16,31 @@ from typing import Any
 
 from markupsafe import Markup
 
-from nest import ModuleHost
+from nest import ModuleHost, translator
 from nest_seo import service
 from nest_seo.analytics import analytics
 from nest_seo.head import head, title
 from nest_seo.service import SeoError
 
 __all__ = ["SUBJECT_FIELDS"]
+
+
+def _pages(s: Any, before: str, after: str) -> tuple[str, str]:
+    """"12/Articles": how many pages, of which groups."""
+    n, _, groups = after.partition("/")
+    return before, " · ".join(x for x in (s._("{n} pages", n=n) if n else "", groups) if x)
+
+
+ACTS = {  # what the editors did, in the audit log's words
+    "seo.propose": ("Search descriptions proposed for the pages without one", _pages),
+    "seo.batch": ("Search fields changed for many pages at once", _pages),
+    "seo.undo": "The last change of many pages undone",
+}
+
+
+def _names(asked: tuple[Any, set[tuple[str, str]]]) -> dict[tuple[str, str], dict[str, Any]]:
+    said = translator(asked[0]).scoped("seo")[0]("The site's pages")
+    return {(target, scope): {"name": said, "href": None} for target, scope in asked[1] if target == "seo:pages"}
 
 SUBJECT_FIELDS = (
     "seo_title",
@@ -94,6 +112,8 @@ def setup(host: ModuleHost) -> None:
             return e.message
         return None
 
+    host.answer("audit.acts", lambda _key=None: ACTS)
+    host.answer("audit.names", _names)
     host.answer("seo.save", save)
     host.answer("seo.check", check)
     host.answer("seo.forget", lambda subject: service.forget(db, str(subject)) or True)

@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
-from nest_auth import CurrentUser, find_person, known_as, require, require_user
+from nest_auth import CurrentUser, act, find_person, known_as, require, require_user
 from nest_db import Database
 from starlette.concurrency import run_in_threadpool
 
@@ -18,7 +18,8 @@ from nest_messages.service import MessageError
 router = APIRouter()
 # the admin panel mounts it at <admin route>/messages: reported messages, for the moderators only
 # (the panel guards nothing by itself: a page without its own guard was open to anyone)
-admin = APIRouter(dependencies=[Depends(require("messages.judge"))])
+moderator = require("messages.judge")
+admin = APIRouter(dependencies=[Depends(moderator)])
 
 
 def _state(request: Request) -> dict[str, Any]:
@@ -570,17 +571,34 @@ def reports(request: Request, judged: int = 0, db: Database = bound(Database)):
     )
 
 
+def _judging(request: Request, user: CurrentUser, form: Any, hide: bool, target: str, letter: Any, said: str) -> Any:
+    """A reported letter hidden or kept, in the audit log: its text only when hidden, under its writer."""
+    return act(request, user, "messages.hide" if hide else "messages.keep", target, account=letter.sender_id,
+               judged=str(form.get("judged") or ""), before="hidden" if letter.hidden else "shown",
+               after="hidden" if hide else "shown", words=(said, "") if hide else None)
+
+
 @admin.post("/d/{dispatch_id:int}")
-async def judge_dispatch(request: Request, dispatch_id: int, db: Database = bound(Database)):
+async def judge_dispatch(request: Request, dispatch_id: int, user: CurrentUser = Depends(moderator),
+                         db: Database = bound(Database)):
     form = await request.form()
-    if not service.judge_dispatch(db, dispatch_id, hide=str(form.get("do")) == "hide"):
+    d = await run_in_threadpool(service.reported_dispatch, db, dispatch_id)
+    if d is None:
         raise HTTPException(404)  # nobody reported it
+    hide = str(form.get("do")) == "hide"
+    async with _judging(request, user, form, hide, f"messages.dispatch:{d.id}", d, f"{d.subject}\n\n{d.body}"):
+        await run_in_threadpool(service.judge_dispatch, db, dispatch_id, hide=hide)
     return RedirectResponse(str(request.url.path).rsplit("/", 2)[0] + "/", status_code=303)
 
 
 @admin.post("/{message_id:int}")
-async def judge(request: Request, message_id: int, db: Database = bound(Database)):
+async def judge(request: Request, message_id: int, user: CurrentUser = Depends(moderator),
+                db: Database = bound(Database)):
     form = await request.form()
-    if not service.judge(db, message_id, hide=str(form.get("do")) == "hide"):
+    m = await run_in_threadpool(service.reported, db, message_id)
+    if m is None:
         raise HTTPException(404)  # nobody reported it
+    hide = str(form.get("do")) == "hide"
+    async with _judging(request, user, form, hide, f"messages.message:{m.id}", m, m.body):
+        await run_in_threadpool(service.judge, db, message_id, hide=hide)
     return RedirectResponse(str(request.url.path).rsplit("/", 1)[0] + "/", status_code=303)

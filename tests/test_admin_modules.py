@@ -73,7 +73,7 @@ def test_disable_from_the_panel_is_logged_and_applies_on_restart(site, tmp_path)
     assert "Waiting for the site to restart: forum." in r.text
     log = history(tmp_path / "ws")
     assert log[0]["disable"] == ["forum"] and log[0]["outcome"] == "done"
-    assert log[0]["who"] == "ana@example.ro"
+    assert log[0]["who"] == "Ana"  # never the email
     with TestClient(
         create_app(site, environ={"NEST_APP_WORKSPACE": str(tmp_path / "ws")})
     ) as fresh:

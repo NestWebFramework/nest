@@ -211,6 +211,11 @@ def queue(db: Any, status: str = "pending", limit: int = 100) -> list[Comment]:
         )
 
 
+def comment(db: Any, comment_id: int) -> Comment | None:
+    with db.session() as s:
+        return s.get(Comment, comment_id)
+
+
 def set_status(db: Any, comment_id: int, status: str) -> Comment | None:
     if status not in STATUSES:
         raise CommentError("Unknown status '{status}'.", status=status)

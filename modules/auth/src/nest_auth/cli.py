@@ -24,6 +24,17 @@ def _db(app: str) -> Any:
     return nest, nest.bindings.get("nest.db")
 
 
+def _note(db: Any, action: str, user_id: int, after: str = "") -> None:
+    """In the audit log, by the command's name: whoever has the server did it, and must be able to
+    even while the log's table is not made yet."""
+    from nest_auth.audit import record
+
+    try:
+        record(db, "nest auth", action, f"account:{user_id}", level="danger", after=after)
+    except Exception as e:  # noqa: BLE001
+        print(f"  not in the audit log: {type(e).__name__}")
+
+
 def _create(args: argparse.Namespace) -> int:
     from nest_auth.sessions import AccountError, create_user
 
@@ -47,6 +58,7 @@ def _create(args: argparse.Namespace) -> int:
     except AccountError as e:
         print(f"✗ {e}")
         return 1
+    _note(db, "auth.accounts", user.id, ",".join(sorted(user.roles)))
     print(f"✓ {user.email} (roles: {', '.join(sorted(user.roles)) or 'none'})")
     return 0
 
@@ -67,6 +79,7 @@ def _set_password(args: argparse.Namespace) -> int:
     except AccountError as e:
         print(f"✗ {e}")
         return 1
+    _note(db, "auth.password", user.id)
     print(f"✓ {user.email}: a new password; its sessions have ended")
     return 0
 
@@ -82,6 +95,7 @@ def _sign_out(args: argparse.Namespace) -> int:
         print("✗ no such account")
         return 1
     close_all_sessions(db, user_id)
+    _note(db, "auth.sign_out", user_id)
     print("✓ every session of that account has ended")
     return 0
 
@@ -95,6 +109,7 @@ def _allow_handoff(args: argparse.Namespace) -> int:
     except AccountError as e:
         print(f"✗ {e}")
         return 1
+    _note(db, "auth.handoff", user.id, "not allowed" if args.off else "allowed")
     said = "no longer signed in by a keeper's hand-off" if args.off else "a keeper's hand-off may sign it in and give it roles"
     print(f"✓ {user.email}: {said}")
     return 0

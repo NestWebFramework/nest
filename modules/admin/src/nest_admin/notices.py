@@ -4,6 +4,8 @@
   sent from, with the reason as a notice and the values typed kept (never a secret's). Only
   a browser's form: a script, htmx and an API client get the JSON answer they always did.
 * Any other error inside the panel is a page of the panel, with its reason and a way back.
+* An act the audit log wants a reason for (``nest_auth.act``), sent without one: the reason is asked on a
+  page of its own, which sends the same form again with it.
 * ``nest.toast()`` is shown as a notice atop the page when the application has no
   notifications module (with it, that module shows them, as everywhere).
 
@@ -24,7 +26,7 @@ from urllib.parse import urlsplit
 
 from fastapi import Request
 from fastapi.responses import RedirectResponse, Response
-from nest_auth import current_user
+from nest_auth import ActRefused, current_user
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -40,6 +42,8 @@ MAX_COOKIE = 3600  # what a browser surely keeps
 PAGES = (401, 403, 404, 405, 410)  # refusals with no form to come back to
 # never carried: a secret, the form's own token, and a confirmation (given again each time)
 NEVER = re.compile(r"pass|secret|token|csrf|key|pin$|^code$|^sure$|^confirm", re.IGNORECASE)
+
+SECRET = re.compile(r"pass|secret|token(?<!csrf_token)|pin$|(^|[_.-])key$", re.IGNORECASE)
 
 
 def _text(value: Any) -> str:
@@ -124,13 +128,35 @@ def _reason(request: Request, status: int, detail: Any) -> str:
     }.get(status, t("The server could not do it. Try again; if it goes on, look at its log."))
 
 
+def ask_why(request: Request, exc: ActRefused) -> Response | None:
+    """The reason asked for on a page of its own, the form's values beside it; None where they cannot be
+    sent again (a file, a secret: never written into a page)."""
+    form = getattr(request, "_form", None)
+    pairs = form.multi_items() if hasattr(form, "multi_items") else []
+    if any(not isinstance(v, str) or (v and SECRET.search(k)) for k, v in pairs):
+        return None
+    t = translator(request)
+    typed = str(form.get("why") or "") if form is not None else ""
+    return render(
+        request, "admin/why.html", status_code=exc.status_code, action=request.url.path, typed=typed[:MAX_TEXT],
+        said=t(exc.message, **exc.params) if typed.strip() else "",
+        values=[(k, v) for k, v in pairs if k not in ("why", "csrf_token", BACK)],
+        back=came_from(request) or f"{request.app.state.nest.admin_root or ''}/",
+    )  # fmt: skip
+
+
 def answer_error(key: tuple[Request, Any]) -> Response | None:
     """The panel's answer to a refused request (``admin.error``: the request, the exception)."""
     request, exc = key
     if current_user(request) is None:
         return None  # the site's own page: a stranger is told nothing of the panel
     status = exc.status_code
-    why = _reason(request, status, exc.detail)
+    if isinstance(exc, ActRefused):
+        if exc.needs_why and request.method == "POST" and (page := ask_why(request, exc)) is not None:
+            return page
+        why = _text(translator(request)(exc.message, **exc.params))
+    else:
+        why = _reason(request, status, exc.detail)
     back = came_from(request)
     if request.method == "POST" and status not in PAGES and back:
         return refuse(request, why, back=back)

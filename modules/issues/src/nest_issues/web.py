@@ -8,7 +8,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
-from nest_auth import CurrentUser, require, require_user
+from nest_auth import CurrentUser, act, changed, require, require_user
 from nest_db import Database
 from starlette.concurrency import run_in_threadpool
 
@@ -22,6 +22,7 @@ router = APIRouter()
 keeper = APIRouter()  # the keeper's API, at <route>/_keeper/v1, to a bearer token
 admin = APIRouter()  # the admin panel mounts it at <admin route>/issues
 reader = require("issues.answer")
+KEEPER = "keeper"  # who acts through the API, in the audit log (the name sent is only for the answers)
 
 
 def _state(request: Request) -> dict[str, Any]:
@@ -467,6 +468,23 @@ def admin_report(
     return _admin_page(request, row, db)
 
 
+def _on(request: Request, user: Any, row: Any, code: str, *, ask_why: bool | None = False, **more: Any) -> Any:
+    """An act on a report, in the audit log, under its writer: a reason only where their words are deleted, shown
+    to everyone or taken off the board; answers, notes and states need none."""
+    return act(request, user, f"issues.{code}", f"issues.issue:{row.id}", account=row.user_id, ask_why=ask_why, **more)
+
+
+def _state_changed(row: Any, sent: Any, statuses: tuple[str, ...]) -> tuple[str, str]:
+    """What a form (or the keeper) changes of a report's or an error's state, as before and after."""
+    now = {"status": str(sent.get("status") or ""), "fixed_in": service.line(sent.get("fixed_in") or "", 80)}
+    now = {k: v for k, v in now.items() if v and (k != "status" or v in statuses)}
+    if now.get("status") == "duplicate" and hasattr(row, "duplicate_of"):
+        now["duplicate_of"] = service.line(sent.get("duplicate_of") or "", 12)
+    if sent.get("github") is not None:
+        now["github"] = service.line(sent.get("github"), 300)
+    return changed({k: str(getattr(row, k) or "") for k in now}, now)
+
+
 @admin.post("/{issue_id:int}")
 async def admin_act(
     request: Request,
@@ -477,27 +495,36 @@ async def admin_act(
     form = await request.form()
     do = str(form.get("do", ""))
     back = RedirectResponse(f"{admin_url(request, 'issues')}/{issue_id}", status_code=303)
+    r = await run_in_threadpool(service.one, db, issue_id)
+    if r is None:
+        raise HTTPException(404)
     if do == "delete":
-        await run_in_threadpool(service.remove, db, issue_id, _state(request).get("storage"))
+        async with _on(request, user, r, "delete", ask_why=None, level="danger", before=r.kind, words=(r.body, "")):
+            await run_in_threadpool(service.remove, db, issue_id, _state(request).get("storage"))
         return RedirectResponse(admin_url(request, "issues") + "/", status_code=303)
     if do in ("publish", "unpublish", "answer_all"):
         try:
             if do == "publish":
-                await run_in_threadpool(
-                    lambda: board.publish(
-                        db,
-                        issue_id,
-                        str(form.get("public_title", "")),
-                        str(form.get("public_title_en", "")),
-                        str(form.get("category", "")),
+                title = service.line(str(form.get("public_title", "")), 200)
+                shows = board.is_proposal(r.kind) and not r.public  # its writer's text, to everyone
+                async with _on(request, user, r, "publish", ask_why=None if shows else False, before=r.public_title, after=title):
+                    await run_in_threadpool(
+                        lambda: board.publish(
+                            db,
+                            issue_id,
+                            title,
+                            str(form.get("public_title_en", "")),
+                            str(form.get("category", "")),
+                        )
                     )
-                )
             elif do == "unpublish":
-                await run_in_threadpool(board.unpublish, db, issue_id)
+                async with _on(request, user, r, "unpublish", ask_why=None, before=r.public_title):
+                    await run_in_threadpool(board.unpublish, db, issue_id)
             else:
-                await run_in_threadpool(
-                    lambda: board.answer_all(db, issue_id, str(form.get("body", "")), user.label)
-                )
+                async with _on(request, user, r, "answer_all"):
+                    await run_in_threadpool(
+                        lambda: board.answer_all(db, issue_id, str(form.get("body", "")), user.label)
+                    )
         except IssueError as e:
             row = service.one(db, issue_id)
             if row is None:
@@ -508,16 +535,17 @@ async def admin_act(
         return back
     if do in ("answer", "note"):
         try:
-            await run_in_threadpool(
-                lambda: service.add_note(
-                    db,
-                    issue_id,
-                    str(form.get("body", "")),
-                    staff=True,
-                    name=user.label,
-                    internal=do == "note",
+            async with _on(request, user, r, "reply" if do == "answer" else "note"):
+                await run_in_threadpool(
+                    lambda: service.add_note(
+                        db,
+                        issue_id,
+                        str(form.get("body", "")),
+                        staff=True,
+                        name=user.label,
+                        internal=do == "note",
+                    )
                 )
-            )
         except IssueError as e:
             row = service.one(db, issue_id)
             if row is None:
@@ -526,16 +554,18 @@ async def admin_act(
                 request, row, db, error=_said(translator(request), e), status_code=400
             )
         return back
-    await run_in_threadpool(
-        lambda: service.change(
-            db,
-            issue_id,
-            status=str(form.get("status", "")),
-            fixed_in=str(form.get("fixed_in", "")),
-            duplicate_of=str(form.get("duplicate_of", "")),
-            github=str(form.get("github", "")),
+    before, after = _state_changed(r, {"github": "", **form}, STATUSES)
+    async with _on(request, user, r, "state", before=before, after=after):
+        await run_in_threadpool(
+            lambda: service.change(
+                db,
+                issue_id,
+                status=str(form.get("status", "")),
+                fixed_in=str(form.get("fixed_in", "")),
+                duplicate_of=str(form.get("duplicate_of", "")),
+                github=str(form.get("github", "")),
+            )
         )
-    )
     return back
 
 
@@ -596,11 +626,16 @@ async def admin_error_act(
     db: Database = bound(Database),
 ):
     form = await request.form()
-    await run_in_threadpool(
-        lambda: service.change_error(
-            db, error_id, status=str(form.get("status", "")), fixed_in=str(form.get("fixed_in", ""))
+    e = await run_in_threadpool(service.error, db, error_id)
+    if e is None:
+        raise HTTPException(404)
+    before, after = _state_changed(e, {**form, "github": None}, ERROR_STATUSES)
+    async with act(request, user, "issues.error", f"issues.error:{e.id}", ask_why=False, before=before, after=after):
+        await run_in_threadpool(
+            lambda: service.change_error(
+                db, error_id, status=str(form.get("status", "")), fixed_in=str(form.get("fixed_in", ""))
+            )
         )
-    )
     return RedirectResponse(f"{admin_url(request, 'issues')}/errors", status_code=303)
 
 
@@ -668,35 +703,45 @@ async def keeper_issue_act(
     The report as it is now."""
     sent = await _sent(request)
     name = service.line(sent.get("name") or "", 120)
+    r = await run_in_threadpool(service.one, db, issue_id)
+    if r is None:
+        return _reply({"error": "No such report."}, 404)
     try:
         if isinstance(sent.get("publish"), dict):
             p = sent["publish"]
-            await run_in_threadpool(
-                lambda: board.publish(
-                    db,
-                    issue_id,
-                    str(p.get("title") or ""),
-                    str(p.get("title_en") or ""),
-                    str(p["category"]) if "category" in p else None,
-                )
-            )
-        elif sent.get("publish") is False:
-            await run_in_threadpool(board.unpublish, db, issue_id)
-        if str(sent.get("answer_all") or "").strip():
-            await run_in_threadpool(
-                lambda: board.answer_all(db, issue_id, str(sent["answer_all"]), name)
-            )
-        for key, internal in (("answer", False), ("note", True)):
-            if str(sent.get(key) or "").strip():
+            title = service.line(str(p.get("title") or ""), 200)
+            async with _on(request, KEEPER, r, "publish", before=r.public_title, after=title):
                 await run_in_threadpool(
-                    lambda k=key, i=internal: service.add_note(
-                        db, issue_id, str(sent[k]), staff=True, name=name, internal=i
+                    lambda: board.publish(
+                        db,
+                        issue_id,
+                        title,
+                        str(p.get("title_en") or ""),
+                        str(p["category"]) if "category" in p else None,
                     )
                 )
+        elif sent.get("publish") is False:
+            async with _on(request, KEEPER, r, "unpublish", before=r.public_title):
+                await run_in_threadpool(board.unpublish, db, issue_id)
+        if str(sent.get("answer_all") or "").strip():
+            async with _on(request, KEEPER, r, "answer_all"):
+                await run_in_threadpool(
+                    lambda: board.answer_all(db, issue_id, str(sent["answer_all"]), name)
+                )
+        for key, internal in (("answer", False), ("note", True)):
+            if str(sent.get(key) or "").strip():
+                async with _on(request, KEEPER, r, "note" if internal else "reply"):
+                    await run_in_threadpool(
+                        lambda k=key, i=internal: service.add_note(
+                            db, issue_id, str(sent[k]), staff=True, name=name, internal=i
+                        )
+                    )
     except IssueError as e:
         return _reply({"error": e.message}, 400 if e.message != "No such report." else 404)
-    found = await run_in_threadpool(
-        lambda: service.change(
+    before, after = _state_changed(r, sent, STATUSES)
+
+    def change() -> bool:
+        return service.change(
             db,
             issue_id,
             status=str(sent.get("status") or ""),
@@ -704,7 +749,12 @@ async def keeper_issue_act(
             duplicate_of=sent.get("duplicate_of"),
             github=sent.get("github"),
         )
-    )
+
+    if before or after:
+        async with _on(request, KEEPER, r, "state", before=before, after=after):
+            found = await run_in_threadpool(change)
+    else:  # (nothing of it changes; its time does, for the keeper's next reading)
+        found = await run_in_threadpool(change)
     if not found:
         return _reply({"error": "No such report."}, 404)
     row = service.one(db, issue_id)
@@ -717,17 +767,20 @@ async def keeper_error_act(
 ):
     """{status?, fixed_in?, github?}: an error group's status, its GitHub issue."""
     sent = await _sent(request)
-    found = await run_in_threadpool(
-        lambda: service.change_error(
-            db,
-            error_id,
-            status=str(sent.get("status") or ""),
-            fixed_in=str(sent.get("fixed_in") or ""),
-            github=sent.get("github"),
-        )
-    )
-    if not found:
+    e = await run_in_threadpool(service.error, db, error_id)
+    if e is None:
         return _reply({"error": "No such error."}, 404)
+    before, after = _state_changed(e, sent, ERROR_STATUSES)
+    async with act(request, KEEPER, "issues.error", f"issues.error:{e.id}", ask_why=False, before=before, after=after):
+        await run_in_threadpool(
+            lambda: service.change_error(
+                db,
+                error_id,
+                status=str(sent.get("status") or ""),
+                fixed_in=str(sent.get("fixed_in") or ""),
+                github=sent.get("github"),
+            )
+        )
     return _reply(service.error_shown(service.error(db, error_id)))
 
 

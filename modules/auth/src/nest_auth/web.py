@@ -17,10 +17,10 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from nest.security import cookie_name
 from nest import bound, is_htmx, local_path, render, toast, translator
 from nest.host import module_state
-from nest_auth import permissions, sessions
+from nest.security import cookie_name
+from nest_auth import permissions, sessions, staff
 from nest_auth.sessions import WRONG_CURRENT, AccountError, CurrentUser
 
 log = logging.getLogger("nest.auth")
@@ -75,10 +75,13 @@ class AuthMiddleware:
         if not token:
             return None, 0
         known = sessions.known(token)
-        if known is not None:
+        # (one with a role that gives rights is asked of the database each time: suspended, or its role
+        # taken away, it is so at once in every process)
+        fresh = known is not None and bool(known.roles) and with_permissions(scope["app"], known).entrusted
+        if known is not None and not fresh:
             return known, 0
         db = scope["app"].state.nest.bindings.get("nest.db")
-        return await run_in_threadpool(sessions.user_and_slide, db, token, days=self.days)
+        return await run_in_threadpool(sessions.user_and_slide, db, token, days=self.days, fresh=fresh)
 
     async def vouch(self, scope: Scope) -> str:
         """For an engine (auth.vouch): who the visitor is, as this worker finds it, written. The
@@ -281,14 +284,13 @@ def _state(request: Request) -> dict[str, Any]:
     return module_state(request, "auth")
 
 
-def _signed_in(request: Request, token: str, target: str) -> Response:
-    state = _state(request)
+def _signed_in(request: Request, token: str, target: str, user: CurrentUser) -> Response:
     response: Response
     if is_htmx(request):
         response = Response(status_code=200, headers={"HX-Redirect": target})
     else:
         response = RedirectResponse(target, status_code=303)
-    _set_cookie(request.app, response, token, state["session_days"])
+    _set_cookie(request.app, response, token, sessions.session_span(user, _state(request)["session_days"]))
     return response
 
 
@@ -305,7 +307,7 @@ def sign_in(
     token = sessions.open_session(
         db, user, days=span, user_agent=request.headers.get("user-agent", ""), slide_days=days, via=via
     )
-    _set_cookie(request.app, response, token, span)
+    _set_cookie(request.app, response, token, sessions.session_span(user, span))
     return token
 
 
@@ -351,6 +353,7 @@ def login_page(request: Request, next: str = "/", db: Database = bound(Database)
         email="",
         error=None,
         can_register=_can_register(request, db),
+        password_set=request.query_params.get("ready") == "1",  # come from the link that sets it
         # sent here from the panel with a session its key opened: told why, and the way by a passkey
         by_key=user is not None and key_refused(nest, user),
         keys_pages=(nest.lookup("keys.pages", None) or "").rstrip("/") if nest.answered("keys.pages") else None,
@@ -371,6 +374,7 @@ def login(
     counted = _counters(request, email)
     if paused := _paused(counted):
         return _too_many(request, "auth/login.html", paused, **values)
+    first = staff.never_in(db, email)
     user = sessions.authenticate(db, email, password)
     if user is None:
         _failed(counted)
@@ -386,7 +390,60 @@ def login(
     token = sessions.open_session(
         db, user, days=state["session_days"], user_agent=request.headers.get("user-agent", "")
     )
-    return _signed_in(request, token, target)
+    if first:  # a staff account's first time: a module may offer it a better way in (a passkey), then on
+        target = request.app.state.nest.lookup("auth.first_sign_in", {"user": user.id, "next": target}) or target
+    return _signed_in(request, token, target, user)
+
+
+# --- the link that sets a staff account's password, once ------------------------------------------
+
+
+def password_link(request: Request, code: str) -> str:
+    """The link's address: its code after #, which a browser sends to no server (nor a chat's preview)."""
+    return f"{str(request.base_url).rstrip('/')}{_state(request)['urls']['password']}#{code}"
+
+
+def _password_page(request: Request, status: int = 200, **values: Any) -> Response:
+    page = render(request, "auth/password.html", status_code=status, **({"code": "", "error": None} | values))
+    page.headers["Cache-Control"] = "no-store"
+    return page
+
+
+@router.get("/password")
+def password_page(request: Request):
+    return _password_page(request)
+
+
+@router.post("/password")
+def password_set(
+    request: Request,
+    code: str = Form(""),
+    new: str = Form(""),
+    again: str = Form(""),
+    db: Database = bound(Database),
+):
+    """The password chosen by whoever the link was given to; then they sign in with it."""
+    t, state = translator(request), _state(request)
+    client = request.client.host if request.client else "-"
+    counted = [(state["address_throttle"], f"password-link|{client}")]
+    if paused := _paused(counted):
+        page = _password_page(request, 429, code=staff.code_in(code), error=t(
+            "Too many attempts. Try again in {minutes} minutes.", minutes=max(1, paused // 60)))
+        page.headers["Retry-After"] = str(paused)
+        return page
+    if new != again:
+        return _password_page(request, 400, code=staff.code_in(code), error=t("The two new passwords differ."))
+    try:
+        user = staff.set_password(db, code, new, min_length=state["min_password_length"])
+    except AccountError as e:
+        gone = e.message == staff.LINK_GONE
+        if gone:
+            _failed(counted)
+        return _password_page(request, 400, code="" if gone else staff.code_in(code), error=t(e.message, **e.params))
+    permissions.record(db, user, "auth.password", f"account:{user.id}", after="set by its link")
+    log.info("password set by its link: account %s", user.id)
+    root = request.app.state.nest.admin_root
+    return RedirectResponse(f"{state['urls']['login']}?ready=1{f'&next={quote(root)}/' if root else ''}", status_code=303)
 
 
 def _counters(request: Request, email: str) -> list[tuple[Any, str]]:
@@ -603,7 +660,7 @@ def register(
     )
     # where a new account goes: the application's choice (a game: its play page), else home
     target = safe_next(str(state["after_register"] or "/"))
-    return _signed_in(request, token, target)
+    return _signed_in(request, token, target, user)
 
 
 @router.get("/handoff")

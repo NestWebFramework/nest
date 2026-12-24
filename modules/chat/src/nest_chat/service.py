@@ -411,6 +411,14 @@ def mutes(db: Database, *, now: datetime | None = None) -> list[dict[str, Any]]:
         return out
 
 
+def reported(db: Database, message_id: int) -> ChatMessage | None:
+    """The message, if somebody reported it: the moderators judge what was shown to them, not any message
+    (of a talk between two, say) by its number."""
+    with db.session() as s:
+        return s.scalar(select(ChatMessage).where(
+            ChatMessage.id == message_id, ChatMessage.id.in_(select(ChatReport.message_id))))
+
+
 def author(db: Database, message_id: int) -> int | None:
     """The account behind a message (None: no such message, or none behind it)."""
     with db.session() as s:

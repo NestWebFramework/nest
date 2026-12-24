@@ -329,6 +329,12 @@ def poll(db: Any, topic_id: int, user_id: int | None) -> dict[str, Any] | None:
                              "share": round(100 * votes.get(o.id, 0) / total) if total else 0} for o in opts]}
 
 
+def poll_words(db: Any, topic_id: int) -> str:
+    """A poll as text: its question, then a choice on each line."""
+    p = poll(db, topic_id, None)
+    return "\n".join([p["question"], *(f"- {o['text']}" for o in p["options"])]) if p else ""
+
+
 def vote(db: Any, topic_id: int, user_id: int, option_id: int) -> None:
     with db.session() as s, s.begin():
         p = s.get(Poll, topic_id)

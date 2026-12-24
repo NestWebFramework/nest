@@ -12,10 +12,11 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, Request
-from nest_auth import CurrentUser, current_user, key_only, require_user
+from nest_auth import JUDGED, CurrentUser, asks_why, current_user, key_only, require_user
 
 from nest import AdminPage, ModuleHost, render, translator
-from nest_admin import notices
+from nest_admin import history, notices
+from nest_admin import links as named_links
 from nest_admin.confirm import ask, confirmed
 from nest_admin.notices import refuse
 from nest_admin.times import lasted, when, words
@@ -36,11 +37,15 @@ def state_words(request: Request) -> dict[str, str]:
 
 
 def visible_pages(request: Request, user: Any) -> list[AdminPage]:
-    """The admin pages the user's roles or permissions open, in their order."""
+    """The admin pages the user's roles or permissions open, in their order (found once a request)."""
     if user is None:
         return []
-    nest = request.app.state.nest
-    return sorted((p for p in nest.admin_pages if p.opens_to(user, nest.permissions)), key=lambda p: (p.order, p.title))
+    kept = request.scope.setdefault("state", {}).get("admin_visible")
+    if kept is None or kept[0] is not user:
+        nest = request.app.state.nest
+        found = sorted((p for p in nest.admin_pages if p.opens_to(user, nest.permissions)), key=lambda p: (p.order, p.title))
+        kept = request.scope["state"]["admin_visible"] = (user, found)
+    return list(kept[1])
 
 
 ACCENTS = ("blue", "slate", "violet")  # the panel's own accents (admin.css); else the theme's
@@ -48,15 +53,21 @@ SITE = "site"  # the panel's own pages' group (settings, modules, languages, the
 
 
 def settings_owners(request: Request) -> set[str]:
-    """The modules with settings the admin panel shows to change."""
+    """The modules with settings the admin panel shows to change (read once: they are declared as the
+    application starts, and a game has a thousand)."""
     nest = request.app.state.nest
-    return {owner for _k, owner, _n, spec in nest.settings.specs() if spec.editable}
+    kept = nest.module_state.setdefault("admin", {})
+    if "owners" not in kept:
+        kept["owners"] = {owner for _k, owner, _n, spec in nest.settings.specs() if spec.editable}
+    return kept["owners"]
 
 
 def menu(request: Request, user: Any) -> list[dict[str, Any]]:
     """The admin panel's menu: links of their own, and groups of links (a group open when the
     page shown is in it). Groups come in the application's order (application.admin_menu),
-    then by their first page's order; the panel's own pages are in the Site group."""
+    then by their first page's order; the panel's own pages are in the Site group. The links the
+    application names itself (nest_admin.links) stand first in their group; the pages they hold
+    are not links of their own."""
     nest = request.app.state.nest
     root = nest.admin_root or ""
     path = request.url.path
@@ -66,7 +77,14 @@ def menu(request: Request, user: Any) -> list[dict[str, Any]]:
 
     owners = settings_owners(request)
     roles = {r for m, r in settings_roles(nest).items() if m in owners}
-    if not user.has("admin") and any(lets(user, r) for r in roles):  # a game master: the rules
+    own_rules = not user.has("admin") and any(lets(user, r) for r in roles)  # a game master: the rules
+    plan = named_links.plan(nest)
+    at = plan.at(named_links.rest(request)) if plan else None
+
+    def named(module: str, page: str = "/") -> bool:
+        return plan is not None and plan.named(module, page)
+
+    if own_rules and not named("settings"):
         links.append(
             (
                 "",
@@ -85,6 +103,8 @@ def menu(request: Request, user: Any) -> list[dict[str, Any]]:
             ("/languages", "Languages"),
             ("/themes", "Themes"),
         ):
+            if named(href[1:]):
+                continue
             links.append(
                 (
                     SITE,
@@ -104,9 +124,13 @@ def menu(request: Request, user: Any) -> list[dict[str, Any]]:
             inside = [s for s in mine if s["path"] != "/" and path.startswith(p.base + s["path"])]
             current = max(inside, key=lambda s: len(s["path"]))["path"] if inside else ("/" if here else None)
             for i, s in enumerate(mine):
+                if named(p.module, s["path"]):
+                    continue
                 links.append((s["group"], {"href": p.base + (s["path"] if s["path"] != "/" else "/"),
                                            "title": say(s["title"]), "here": s["path"] == current, "own": False,
                                            "count": counts.get(p.module, 0) if i == 0 else 0}))
+            continue
+        if named(p.module):
             continue
         links.append(
             (
@@ -131,6 +155,12 @@ def menu(request: Request, user: Any) -> list[dict[str, Any]]:
     ordered = [group for group, _m in nest.admin_menu]
     out: list[dict[str, Any]] = []
     groups: dict[str, dict[str, Any]] = {}
+    if plan:
+        if at is not None:  # the page shown is a named link's, whoever else's address it begins with
+            for _group, link in links:
+                link["here"] = False
+        out = named_groups(plan, named_links.Eyes(request, user, visible_pages(request, user), own_rules or user.has("admin")), at, counts)
+        groups = {g["id"]: g for g in out if g["id"]}
     for group, link in links:
         if not group:
             out.append({"id": "", "links": [link], "open": link["here"]})
@@ -145,16 +175,64 @@ def menu(request: Request, user: Any) -> list[dict[str, Any]]:
     out.sort(
         key=lambda g: (
             site_last(g),
-            ordered.index(g["id"]) if g["id"] in ordered else len(ordered),
+            g["place"] if "place" in g else ordered.index(g["id"]) if (g["id"] or not plan) and g["id"] in ordered else len(ordered),
             first[id(g)],
         )
     )
     return out
 
 
+def named_groups(plan: named_links.Plan, eyes: named_links.Eyes, at: Any, counts: dict[str, int]) -> list[dict[str, Any]]:
+    """The links the application names, as the menu holds them: those this user is shown, each to
+    the first of its pages open to them, with what waits in all of them."""
+    out: list[dict[str, Any]] = []
+    groups: dict[str, dict[str, Any]] = {}
+    for place, group, roles, links in plan.groups:
+        for link in links:
+            pages = eyes.link(link, roles)
+            if not pages:
+                continue
+            here = at is not None and at[0] is link
+            said = {"href": pages[0].href, "said": eyes.named(link.title), "title": link.title, "here": here, "own": False,
+                    "count": sum(counts.get(p.module, 0) for p in pages if p.whole), "phone": link.phone}
+            if not group:
+                out.append({"id": "", "links": [said], "open": here, "place": place})
+                continue
+            if group not in groups:
+                groups[group] = {"id": group, "links": [], "open": False, "place": place}
+                out.append(groups[group])
+            groups[group]["links"].append(said)
+            groups[group]["open"] = groups[group]["open"] or here
+    return out
+
+
+def named_tabs(request: Request, user: Any) -> list[dict[str, Any]] | None:
+    """On a page of a link the application names: the link's pages open to this user, then the
+    settings of the module shown, when they may change them. None on any other page."""
+    from nest_admin.settings import lets, settings_roles
+
+    nest = request.app.state.nest
+    plan = named_links.plan(nest)
+    at = plan.at(named_links.rest(request)) if plan else None
+    if at is None or at[1].parts == ("settings",):  # (a module's settings: its page and they, as without links)
+        return None
+    link, shown = at
+    counts = waiting(request)
+    eyes = named_links.Eyes(request, user, visible_pages(request, user), user.has("admin"))
+    out = [{"href": p.href, "title": p.own_title, "said": eyes.title(p), "here": p is shown,
+            "count": counts.get(p.module, 0) if p.whole else 0} for p in eyes.tabs(link)]
+    if shown.module in settings_owners(request) and shown.of.settings_tab and lets(user, settings_roles(nest).get(shown.module)):
+        out.append({"href": f"{nest.admin_root}/settings/{shown.module}", "title": "Settings", "said": eyes.words.scoped("admin")[0]("Settings"),
+                    "here": False})
+    return out if len(out) > 1 else []
+
+
 def tabs(request: Request, user: Any) -> list[dict[str, Any]]:
     """On a module's admin pages: its pages, and its settings, when it has settings this user
     may change."""
+    named = named_tabs(request, user)
+    if named is not None:
+        return named
     nest = request.app.state.nest
     root = nest.admin_root or ""
     path = request.url.path.rstrip("/")
@@ -166,10 +244,11 @@ def tabs(request: Request, user: Any) -> list[dict[str, Any]]:
         on_page, on_settings = path.startswith(p.base), path == f"{root}/settings/{p.module}"
         may = lets(user, roles.get(p.module))
         if (on_page or on_settings) and p.module in owners and may and getattr(p, "settings_tab", True):
-            return [
-                {"href": p.base + "/", "title": p.title, "module": p.module, "here": on_page},
-                {"href": f"{root}/settings/{p.module}", "title": "Settings", "here": on_settings},
-            ]
+            first = {"href": p.base + "/", "title": p.title, "module": p.module, "here": on_page}
+            if named_links.plan(nest):  # its words as on the link's own row of tabs
+                say = translator(request)
+                first["said"] = say.about(p.module, "admin.title", say.scoped(p.module)[0](p.title))
+            return [first, {"href": f"{root}/settings/{p.module}", "title": "Settings", "here": on_settings}]
     return []
 
 
@@ -191,6 +270,11 @@ def crumbs(groups: list[dict[str, Any]], request: Request | None = None) -> list
         for link in g["links"]:
             if link.get("here") and not found:
                 found = ([{"group": g["id"]}] if g["id"] else []) + [link]
+    if request is not None and not found:  # a page of a link this user is not shown: at least its own name
+        plan = named_links.plan(request.app.state.nest)
+        at = plan.at(named_links.rest(request)) if plan else None
+        if at is not None:
+            found = [{"text": translator(request).about("menu", at[0].title, at[0].title), "href": None}]
     if request is not None and request.app.state.nest.answered("admin.trail"):
         try:
             said = request.app.state.nest.lookup("admin.trail", request) or []
@@ -203,8 +287,8 @@ def crumbs(groups: list[dict[str, Any]], request: Request | None = None) -> list
 def primary(groups: list[dict[str, Any]], most: int = 3, request: Request | None = None) -> list[dict[str, Any]]:
     """The phone's bottom bar: what a module answers to ``admin.bottom`` (the request) with
     ``[{"href", "title", "here", "count"}, ...]``, four at most (``icon``: place, list, flag, bell;
-    ``trouble``: its count is of what is wrong, red also under an accent of the panel's own); else each of the first groups by
-    its first link, with what waits in it (the rest behind "More")."""
+    ``trouble``: its count is of what is wrong, red also under an accent of the panel's own); else the links the application
+    gives a place there (``phone:``), then each of the first groups by its first link, with what waits in it (the rest behind "More")."""
     if request is not None and request.app.state.nest.answered("admin.bottom"):
         try:
             said = request.app.state.nest.lookup("admin.bottom", request)
@@ -212,9 +296,12 @@ def primary(groups: list[dict[str, Any]], most: int = 3, request: Request | None
             said = None
         if said:
             return [{"group": "", "here": False, "count": 0, **link} for link in said[:4]]
-    out = []
+    placed = sorted((x for g in groups for x in g["links"] if x.get("phone")), key=lambda x: x["phone"])[:most]
+    out = [{**x, "group": ""} for x in placed]
     for g in groups:
-        if not g["links"] or g["id"] == SITE:
+        if len(out) >= most:
+            break
+        if not g["links"] or g["id"] == SITE or any(x in placed for x in g["links"]):
             continue
         first = g["links"][0]
         out.append({**first, "group": g["id"], "here": g["open"], "count": sum(x.get("count") or 0 for x in g["links"])})
@@ -261,7 +348,8 @@ def home(request: Request, user: CurrentUser = Depends(require_user)):
     pages = visible_pages(request, user)
     found = panels(request, user)
     by_module = {p.module: p for p in pages}
-    tiles = [{"value": n, "label": by_module[m].title, "href": by_module[m].base + "/", "warn": True}
+    say = translator(request)
+    tiles = [{"value": n, "label": say.about(m, "admin.title", say.scoped(m)[0](by_module[m].title)), "href": by_module[m].base + "/", "warn": True}
              for m, n in sorted(counts.items()) if m in by_module]
     if tiles:  # what waits for someone, a tile a module (those whose pages this user opens)
         found.insert(0, {"title": translator(request)("Waiting for someone"), "order": 0, "tiles": tiles})
@@ -314,6 +402,9 @@ def setup(host: ModuleHost) -> None:
             "admin_lasted": lambda seconds, parts=2: lasted(request, seconds, parts),
             "admin_words": words(request) if inside else {},
             "admin_states": state_words(request) if inside else {},
+            # whether the audit log wants a reason for every act, and the short list for a reported message
+            "admin_asks_why": inside and asks_why(request.app.state.nest),
+            "admin_judged": JUDGED,
             **notices.context(request),
         }
 
@@ -324,9 +415,16 @@ def setup(host: ModuleHost) -> None:
     from nest_admin.themes import ThemePreview
     from nest_admin.themes import router as themes
 
+    host.answer("audit.acts", lambda _key=None: history.ACTS)
+    host.answer("audit.names", history.names)
     host.add_middleware(notices.NoticeMiddleware, host=host)
     host.answer("admin.error", notices.answer_error)  # a refusal inside the panel, said in the panel
+    # the panel's own pages, on the page of roles and rights: the administrators', no permission opens them
+    host.answer("auth.fixed_rights", lambda _key=None: [
+        {"label": "Modules, languages and themes: add, change, take away", "level": "danger", "group": SITE}])
 
+    host.state["addresses"] = {  # the panel's own pages, which a named link may lead to
+        r.path for own in (settings, modules, regions, themes, languages, router) for r in own.routes if "GET" in (getattr(r, "methods", None) or ())}
     host.state["sign"] = host.sign  # the theme preview's cookie
     host.add_middleware(ThemePreview, unsign=host.unsign)
 

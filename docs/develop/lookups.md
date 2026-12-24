@@ -125,6 +125,9 @@ refreshing its addresses and search index. Nobody has to know who listens.
 | `admin.trail` | any module with pages in the panel | admin | a request → `[(words, address or None), ...]`, the breadcrumb below the menu's link |
 | `admin.bottom` | any module | admin | a request → up to four `{href, title, here, count, icon, trouble}`, the phone's bottom bar |
 | `admin.error` | admin | the host | `(request, exception)` → the panel's answer to a refused browser request, or `None` |
+| `audit.acts` | any module whose acts are in the audit log | auth (gather) | none → `{code: "Words"}`, or `{code: ("Words", say)}` ([the audit log](audit-log.md#in-words)) |
+| `audit.names` | any module with such things | auth (gather) | `(request, {(target, scope)})` → `{(target, scope): {name, href}}` |
+| `audit.find` | the same | auth (gather) | `(request, text)` → the targets a name typed may mean |
 | `translations.save`, `translations.states`, `translations.check`, `translations.kinds` | translations | content, gallery | the editors' side of translated text |
 | `translations.changed` | content | translations (gather) | `{subject, ids, locales}`: a translation was written |
 | `redirects.request` | redirects | a module that answers old addresses itself | a request → a redirect response, or `None` |

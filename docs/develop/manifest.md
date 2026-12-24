@@ -259,7 +259,7 @@ bind:
 | `max_body_mb` | `32` | the largest request body, in MB (`NEST_MAX_BODY_MB` wins) |
 | `type` | `site` | what it is: `site`, `game`, `registry` or `keeper`; the packages offered to it are those whose `fits` names it |
 | `admin_frame` | `standalone` | the admin panel as a page of its own, or `site` (in the site's theme) |
-| `admin_menu` | `[]` | the panel menu's groups in order, `[{group: community, modules: [forum, comments]}]` (identifiers; labels are `group@<id>` in a catalog); it overrides the modules' own `group` |
+| `admin_menu` | `[]` | the panel menu's groups in order, `[{group: community, modules: [forum, comments]}]` (identifiers; labels are `group@<id>` in a catalog); it overrides the modules' own `group`. A group may be made of `links` instead, each to several pages: see [The admin panel](../guide/admin-panel.md#links-of-the-applications-own) |
 
 | Key of a `modules:` entry | Meaning |
 |---|---|

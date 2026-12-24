@@ -1,6 +1,7 @@
 {#- A module's admin pages and its settings, a tab each (when it has settings to change); above
-    them, a module's bar (admin.bar: what the page is about, as a game's world). -#}
+    them, a module's bar (admin.bar: what the page is about, as a game's world). On a page of a link the
+    application names itself: that link's pages. -#}
 {% if admin_bar %}{{ admin_bar }}{% endif %}
 {% if admin_tabs %}<nav class="tabs admin-tabs" aria-label="{{ _('Sections') }}">
-  {% for t in admin_tabs %}<a href="{{ t.href }}"{% if t.here %} aria-current="page"{% endif %}>{{ about(t.module, "admin.title", t.title) if t.get("module") else _(t.title) }}</a>{% endfor %}
+  {% for t in admin_tabs %}<a href="{{ t.href }}"{% if t.here %} aria-current="page"{% endif %}>{{ t.said if t.get("said") else about(t.module, "admin.title", t.title) if t.get("module") else _(t.title) }}{% if t.get("count") %} <span class="count warn">{{ t.count }}<span class="visually-hidden"> {{ _("waiting") }}</span></span>{% endif %}</a>{% endfor %}
 </nav>{% endif %}

@@ -35,5 +35,13 @@
  ],
  "Moderate the comments: approve, spam, hide": "Moderarea comentariilor: aprobate, spam, ascunse",
  "You have written many comments this hour; try again later.": "Ai scris multe comentarii în ora aceasta; încearcă mai târziu.",
- "You may not write here for now.": "Deocamdată nu poți scrie aici."
+ "You may not write here for now.": "Deocamdată nu poți scrie aici.",
+ "Comment published": "Comentariu publicat",
+ "Comment marked as spam": "Comentariu marcat ca spam",
+ "Comment deleted": "Comentariu șters",
+ "Comment put back to wait": "Comentariu trecut înapoi în așteptare",
+ "Comment changed": "Comentariu schimbat",
+ "Comment {n}": "Comentariul {n}",
+ "comments::Published": "publicat",
+ "comments::Deleted": "șters"
 }

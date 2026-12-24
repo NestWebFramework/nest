@@ -102,14 +102,24 @@ def _vkey(v: str) -> Any:
         return Version("0")
 
 
-def dist_of(entry: Any) -> str | None:
-    """The distribution a catalog entry comes from (nest-forum)."""
+def _by_package() -> dict[str, str]:
+    """The distribution of each Nest package installed, by its import name (editable installs too)."""
+    out: dict[str, str] = {}
+    for ep in metadata.entry_points(group="nest.modules"):
+        if ep.dist is not None:
+            out.setdefault(ep.value.split(":")[0].split(".")[0], _norm(ep.dist.metadata["Name"] or ep.dist.name))
+    return out
+
+
+def dist_of(entry: Any, known: Mapping[str, str] | None = None) -> str | None:
+    """The distribution a catalog entry comes from (nest-forum); ``known``: ``_by_package()``, read
+    once by who asks about many."""
     if entry is None or not entry.package:
         return None
     top = entry.package.split(".")[0]
-    for ep in metadata.entry_points(group="nest.modules"):  # editable installs too
-        if ep.value.split(":")[0].split(".")[0] == top and ep.dist is not None:
-            return _norm(ep.dist.metadata["Name"] or ep.dist.name)
+    named = (_by_package() if known is None else known).get(top)
+    if named is not None:
+        return named
     found = metadata.packages_distributions().get(top)
     return _norm(found[0]) if found else None
 
@@ -134,9 +144,10 @@ def installed(
     overlay.activate(workspace)
     used, aside_why, _rebased = overlay.check(workspace)
     aside = {d: p for d, (p, _w) in aside_why.items()}
+    known, image = _by_package(), overlay.image_versions(workspace)
     out = []
     for entry in Catalog.discover(app_dir):
-        dist = dist_of(entry)
+        dist = dist_of(entry, known)
         if dist is None or dist == CORE:
             continue
         m = entry.manifest
@@ -148,7 +159,7 @@ def installed(
                 type=entry.type,
                 title=m.module.title or entry.name,
                 running=m.module.version,
-                image=overlay.image_version(dist, workspace),
+                image=image.get(dist),
                 pinned=used[dist].version if dist in used else None,
                 aside=aside[dist].version if dist in aside else None,
                 aside_why=aside_why[dist][1] if dist in aside_why else "",
@@ -488,7 +499,7 @@ def migrations(nest: Any, name: str) -> dict[str, Any] | None:
     if m is None or "nest.db" not in nest.bindings.by_interface:
         return None
     db = nest.bindings.get("nest.db")
-    script = m.script()
+    script = m.script()  # (its files read once: the heads are asked of it too)
     current = migrate.current(db, m)
     applied: set[str] = set()
     for head in current:
@@ -503,7 +514,7 @@ def migrations(nest: Any, name: str) -> dict[str, Any] | None:
         }
         for rev in script.walk_revisions()
     ]
-    head = sorted(migrate.heads(m))
+    head = sorted(script.get_heads())
     return {
         "revisions": revisions,
         "current": sorted(current),

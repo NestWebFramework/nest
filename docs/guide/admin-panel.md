@@ -88,6 +88,20 @@ rest of the site's settings. The role also needs the permission `panel.settings`
 unless the application (auth's `revokes`) or the matrix takes it away. Saving writes only what was
 changed, and each change is in the audit log (a secret's without its value).
 
+## The audit log
+
+**Audit log** (`/admin/auth/audit`, permission `audit.view`: the administrators, and the roles the matrix gives it) shows what the
+team did, the last first: who, what, to whom, why, and what was before and after. The lists above it choose a person, an act,
+a name and the days; **Older** goes back. An act that was refused, or broke off, says so. **Download as CSV** takes the rows
+shown, up to `audit_export_most`, and is itself in the log; what members wrote stays out of the file.
+
+Nobody can delete or change a row, an administrator neither: the database refuses. When a member's account is deleted, their
+name and what they wrote leave the log, and what was done stays.
+
+With auth's setting `audit_reasons` on, every act of the panel asks **why**, in a few words without emails in them, and
+is not done without an answer. It is off at first; acts on the team's accounts and rights always ask.
+How a module writes in it: [The audit log](../develop/audit-log.md).
+
 ### The Themes tab
 
 The last tab, **Themes**, holds the settings of every installed theme, each theme in
@@ -169,6 +183,21 @@ lists every account with a search box, and opens one to:
 Whether visitors may register themselves is the `auth` module's
 `allow_registration` setting, off by default.
 
+### The team
+
+**The team** (`/admin/auth/team`) lists the accounts that have rights here: their role, whether they have a
+passkey, their last sign-in and state. **New staff account** makes one for a person who helps: a name, an
+email, a role and why. You get a link to send them; with it they set their own password, once, within two
+days (`password_link_days`). Nobody else knows the password, and you never choose it. Give the account another role
+while the link waits and the link ends: make a new one on its page.
+
+A staff account is for the panel alone. It is signed in for three days after its last use and fourteen at
+most (`staff_session_days`, `staff_session_most_days`), has no key, and is suspended rather than deleted:
+suspended, it is signed out at once and its name stays in the audit log.
+
+**Roles and rights** (`/admin/auth/matrix`) shows what each role may do. **Change the rights** opens the
+ticks; saving asks why, and the reason is kept in the audit log.
+
 ## Module pages
 
 Each module with admin pages is mounted at `<admin route>/<module>`:
@@ -183,7 +212,7 @@ Each module with admin pages is mounted at `<admin route>/<module>`:
 | SEO | `seo` | editor | How each page shows in search results, and what is missing |
 | Redirects | `redirects` | editor | Old addresses and their hit counts |
 | Translations | `translations` | editor | What is missing or outdated in each language |
-| Accounts | `auth` | admin | Accounts and roles |
+| Accounts, The team, Roles and rights | `auth` | admin | Accounts, who has rights here, what each role may do |
 
 The guides describe them: [Content and media](content-and-media.md),
 [Community](community.md), [Search and SEO](search-and-seo.md).
@@ -219,6 +248,48 @@ Nothing is found by its words: a group's label is `group@<id>` in a catalog
 (`"group@community": "Comunitate"`), a page's title is its module's `@admin.title` (see
 [catalogs](../develop/templates-and-assets.md)), and the manifest's English is what
 shows when no catalog says otherwise. See [A module](../develop/a-module.md).
+
+### Links of the application's own
+
+A large application may lay its menu out by the work people do instead of by its modules. A group then says its
+`links`, and a link the pages behind it: it leads to the first one open to the user, and each is a tab above the page.
+Without `links` a menu is as above.
+
+```yaml
+application:
+  admin_menu:
+    - links:                                   # without a group: links that stand alone
+        - {title: History, pages: [auth/audit], permission: audit.view, phone: 2}
+    - group: community
+      links:
+        - title: To moderate
+          phone: 1
+          pages:
+            - comments/                        # a module's first page: its own title
+            - messages/
+            - {path: /forum/reports, title: Forum, permission: forum.moderate}   # one of the site's pages
+    - group: shops
+      for: [manager]
+      links:
+        - {title: Prices, pages: [{path: "shop/*/prices", title: Prices}, {path: "shop/*/till", tab: false}]}
+```
+
+| Key | Of | Meaning |
+|---|---|---|
+| `for` | a group, a link | the roles shown it (and those that include them) |
+| `permission` | a link, a page | who is shown it, by a permission |
+| `title` | a link, a page | its words, `menu@<title>` in a catalog (`"menu@History": "Istoric"`); a page without one takes its module's |
+| `path` | a page | `<module>/<path>`; `/<path>` is the site's own; everything below the address is the same page's, unless another is named |
+| `tab: false` | a page | its addresses belong to the link, without a tab |
+| `phone` | a link | its place on the phone's bar, from 1; what is left there goes to the first groups |
+
+- A `*` stands for one part of an address: `shop/*/prices` is every `shop/<one>/prices`. The menu leads to `shop/prices`, which
+  the module must answer, usually by sending on to the one last shown.
+- **No page is lost.** One that no link names stays in its module's own group; one that is named before its module has it is
+  passed over until it does.
+- `for` and `permission` only hide. Who may open a page is still what the page asks.
+- A module's settings stay a tab after the link's pages, for those who may change them.
+- The first link of the menu, the panel's home, is `menu@Overview` where a catalog wants another word for it.
 
 ## Its frame: standalone or site
 

@@ -7,7 +7,7 @@ sections:
   - title: Building sites
     pages: [guide/modules-and-applications, modules, themes, languages, guide/admin-panel, guide/content-and-media, guide/community, guide/search-and-seo]
   - title: Developing modules
-    pages: [develop/a-module, develop/manifest, develop/lookups, develop/database, develop/scheduling, develop/templates-and-assets, develop/security, develop/testing, registry]
+    pages: [develop/a-module, develop/manifest, develop/lookups, develop/audit-log, develop/database, develop/scheduling, develop/templates-and-assets, develop/security, develop/testing, registry]
   - title: Running sites
     pages: [operate/overview, deploy, deploy-ispconfig, registry-deploy, operate/backups-and-upgrades, operate/keeper, operate/agent-status]
   - title: Modules

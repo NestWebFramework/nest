@@ -2,8 +2,27 @@
 
 from __future__ import annotations
 
-from nest import ModuleHost
+from typing import Any
+
+from nest_auth import current_user, in_words, numbered
+
+from nest import ModuleHost, admin_url
 from nest_contact.web import admin, router
+
+STATES = {"new": "contact::new", "read": "contact::read", "archived": "contact::archived", "spam": "Spam"}
+ACTS = {  # what the administrators did, in the audit log's words
+    "contact.status": ("Contact message: its state changed", in_words(STATES)),
+    "contact.delete": ("Contact message deleted", in_words(STATES)),
+    "contact.photo_publish": ("Visitor's photo published", lambda s, before, after: (s._("Contact message {n}", n=before[1:]), after)),
+    "contact.photo_reject": ("Visitor's photo rejected, deleted", lambda s, before, after: (s._("Contact message {n}", n=before[1:]), after)),
+}
+
+
+def _opens(request: Any, kind: str, number: str) -> str | None:
+    user = current_user(request)
+    if kind != "contact.message" or user is None or not user.can("contact.manage"):
+        return None
+    return f"{admin_url(request, 'contact')}/{number}"
 
 
 def setup(host: ModuleHost) -> None:
@@ -20,6 +39,8 @@ def setup(host: ModuleHost) -> None:
         n, _oldest = service.waiting(db)
         return {"contact": n} if n else None
 
+    host.answer("audit.acts", lambda _key=None: ACTS)
+    host.answer("audit.names", numbered("contact", {"contact.message": "Contact message {n}", "contact.photo": "Photo {n}"}, _opens))
     host.answer("admin.waiting", waiting_count)  # the panel shows how many are new
 
     def attention(_key: object = None) -> list[dict]:

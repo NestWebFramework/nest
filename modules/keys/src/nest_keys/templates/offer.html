@@ -1,0 +1,14 @@
+{% extends "layout.html" %}
+{% block title %}{{ _("A quicker, safer way in") }} · {{ app.title }}{% endblock %}
+{% block head %}<script src="{{ asset('keys', 'keys.js') }}" defer></script>{% endblock %}
+{% block content %}
+<section class="card narrow stack keys-offer">
+  <h1>{{ _("A quicker, safer way in") }}</h1>
+  <p>{{ _("Next time, come in with this device's fingerprint, face or PIN. It cannot be guessed, nor given away by a false page as a password can.") }}</p>
+  {% include "keys/_passkeys_open.html" %}
+    <p><button type="button" data-passkey-register data-next="{{ next }}" hidden>{{ _("Use this device's fingerprint, face or PIN") }}</button></p>
+    <p class="notice danger" data-passkey-say hidden role="alert"></p>
+  </div>
+  <p><a href="{{ next }}">{{ _("Not now") }}</a></p>
+</section>
+{% endblock %}

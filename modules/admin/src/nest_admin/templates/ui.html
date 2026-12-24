@@ -39,6 +39,19 @@
 </table></div>
 {% endmacro %}
 
+{#- why something is done, for the audit log (nest_auth.act reads the field "why"): drawn where the site asks a
+    reason for every act; always=True, wherever the act itself never goes without one -#}
+{% macro why(value="", always=False, label=None) %}
+{% if always or admin_asks_why %}<label class="why">{{ label or _("Why") }} <input name="why" value="{{ value }}" required maxlength="500" autocomplete="off"></label>{% endif %}
+{% endmacro %}
+
+{#- why a reported message is kept or hidden: one of the short list (the field "judged", for nest_auth.act's
+    judged=), or a reason of one's own, asked on the next page. Drawn as why() is. must=False: for a form
+    one of whose buttons needs no reason -#}
+{% macro judged(chosen="", always=False, must=True) %}
+{% if always or admin_asks_why %}<label class="why">{{ _("Why") }} <select name="judged"{% if must %} required{% endif %}><option value=""></option>{% for key, words in admin_judged.items() %}<option value="{{ key }}"{% if key == chosen %} selected{% endif %}>{{ _(words) }}</option>{% endfor %}<option value="other">{{ _("another reason…") }}</option></select></label>{% endif %}
+{% endmacro %}
+
 {#- a question before a risky action: a dialog; without script, the same form opened in place.
     typed: a name to be typed for the worst (the server checks it: nest_admin.confirmed).
     {% call ui.confirm(url, _("Stop"), title=..., facts=[...]) %}more fields{% endcall %} -#}

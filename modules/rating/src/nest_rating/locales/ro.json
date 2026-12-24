@@ -45,5 +45,11 @@
  ],
  "{share}% said yes": "{share}% au spus da",
  "Ratings: close, reset, forget a voter": "Evaluări: închise, golite, un votant uitat",
- "Sign in to vote.": "Intră în cont ca să votezi."
+ "Sign in to vote.": "Intră în cont ca să votezi.",
+ "Voting closed": "Votare închisă",
+ "Voting open again": "Votare redeschisă",
+ "Votes deleted, counted anew": "Voturi șterse, numărate de la zero",
+ "One visitor's votes deleted": "Voturile unui vizitator, șterse",
+ "{n} votes": "{n} voturi",
+ "a visitor": "un vizitator"
 }

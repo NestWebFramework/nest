@@ -62,6 +62,14 @@ The same pair moves a site: back it up where it was imported, copy the archive, 
 it on the server. (Each site's `deploy/DEPLOY.md` moves the whole workspace folder instead,
 with rsync: the same data, and the settings and `.env` with them.)
 
+### The audit log
+
+The audit log's table refuses changes, by triggers of the database. They are part of it, so they go where it goes:
+an archive holds them, `nest restore` puts them back with the rows (it replaces the whole database, a guarded one too), and
+an archive of SQLite restored into an application on PostgreSQL has its rows copied with the target's own triggers on again
+at the end. A restore does take the log back to the day of the archive, like everything else: keep the archives, they are the only copy of
+what came after. Each start checks the triggers and says so if they were gone.
+
 ## On a server: a service per image
 
 On a server set up as in [the ISPConfig guide](../deploy-ispconfig.md), each application

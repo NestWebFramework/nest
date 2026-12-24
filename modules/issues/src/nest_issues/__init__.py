@@ -4,9 +4,41 @@ caught; the keeper triages them. See module.yml."""
 from __future__ import annotations
 
 import logging
+from typing import Any
 
-from nest import ModuleHost
+from nest_auth import by_field, current_user, numbered
+
+from nest import ModuleHost, admin_url
 from nest_issues.web import admin, keeper, router
+
+STATES = {
+    "new": "Sent",
+    "seen": "Seen",
+    "planned": "Being fixed",
+    "fixed": "Fixed",
+    "wontfix": "Will not be changed",
+    "duplicate": "Already reported",
+    "open": "Open",
+    "ignored": "Ignored",
+}
+FIELDS = {"status": "Status", "fixed_in": "Fixed in (version)", "duplicate_of": "Duplicate of #", "github": "GitHub issue"}
+ACTS: dict[str, Any] = {  # what the administrators (and the keeper) did, in the audit log's words
+    "issues.reply": "Report answered",
+    "issues.note": "Internal note on a report",
+    "issues.answer_all": "Everyone answered, on the board",
+    "issues.publish": "Report published on the board",
+    "issues.unpublish": "Report taken off the board",
+    "issues.state": ("Report: its state changed", by_field(FIELDS, STATES)),
+    "issues.delete": "Report deleted",
+    "issues.error": ("Error: its state changed", by_field(FIELDS, STATES)),
+}
+
+
+def _opens(request: Any, kind: str, number: str) -> str | None:
+    user = current_user(request)
+    if kind != "issues.issue" or user is None or not user.can("issues.answer"):
+        return None
+    return f"{admin_url(request, 'issues')}/{number}"
 
 
 def setup(host: ModuleHost) -> None:
@@ -31,6 +63,8 @@ def setup(host: ModuleHost) -> None:
         n, _oldest = service.waiting(db)
         return {"issues": n} if n else None
 
+    host.answer("audit.acts", lambda _key=None: ACTS)
+    host.answer("audit.names", numbered("issues", {"issues.issue": "Report {n}", "issues.error": "Error {n}"}, _opens))
     host.answer("admin.waiting", waiting_count)  # the panel shows how many are new
 
     def add_report(item: dict) -> int | None:

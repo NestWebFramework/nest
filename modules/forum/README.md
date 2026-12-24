@@ -47,3 +47,10 @@ modules:
 
 What each does: the reference page, or the admin panel's Settings.
 <!-- /nest:readme -->
+
+**The audit log.** What the moderators and the keepers of the boards do is in auth's audit log: posts hidden, shown again,
+kept, or edited by another than their writer, topics, polls, mutes, boards and their moderators. The text of what is hidden,
+changed or merged away stays beside the row, under its writer's account, and goes with it; of a deleted topic, its
+title and its writer's first post; of a deleted board, only its name and how much was in it. On a site that asks reasons
+(`audit_reasons`) the forum's own pages ask for one, except for a moderator's own writing; a mute's reason is the one its
+member is told.

@@ -82,5 +82,14 @@
  "A photograph of a place": "O fotografie a unui loc",
  "Page": "Pagina",
  "Kept in the admin panel:": "Păstrat în panoul de administrare:",
- "Contact messages: read, status, delete": "Mesaje de contact: citite, stare, șterse"
+ "Contact messages: read, status, delete": "Mesaje de contact: citite, stare, șterse",
+ "contact::new": "nou",
+ "contact::read": "citit",
+ "contact::archived": "arhivat",
+ "Contact message: its state changed": "Mesaj de contact: stare schimbată",
+ "Contact message deleted": "Mesaj de contact șters",
+ "Visitor's photo published": "Fotografia unui vizitator, publicată",
+ "Visitor's photo rejected, deleted": "Fotografia unui vizitator, respinsă și ștearsă",
+ "Contact message {n}": "Mesajul de contact {n}",
+ "Photo {n}": "Fotografia {n}"
 }

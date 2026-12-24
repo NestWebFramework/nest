@@ -28,10 +28,11 @@ module:
 nest: ">=0.5,<1"
 
 main: nest_auth
+admin_styles: [team.css]  # the team, a new staff account, the roles and rights
 
 provides:
   import: nest_auth
-  exports: [handoff, CurrentUser, current_user, covers_account, key_only, key_refused, other_way_in, require_user, require_role, require, require_in, require_somewhere, record, hash_password, verify_password, find_user, find_person, known_as, users_by_ids, active_user, create_keyless, sign_in, session_token, token_id, close_session, close_all_sessions, close_session_id, close_other_sessions, sessions_of, SessionInfo, keyless_accounts, remove_account, make_throttle, name_taken, name_problem, name_for_new, tidy_name, rename, NAME_MIN, NAME_MAX, with_permissions]
+  exports: [handoff, CurrentUser, current_user, covers_account, key_only, key_refused, other_way_in, require_user, require_role, require, require_in, require_somewhere, record, hash_password, verify_password, find_user, find_person, known_as, users_by_ids, active_user, create_keyless, sign_in, session_token, token_id, close_session, close_all_sessions, close_session_id, close_other_sessions, sessions_of, SessionInfo, act, Act, ActRefused, AccountError, AuditEntry, JUDGED, why, asks_why, changed, by_field, in_words, numbered, cell, audit_page, copy_in, erase_words, keyless_accounts, remove_account, make_throttle, name_taken, name_problem, name_for_new, tidy_name, rename, NAME_MIN, NAME_MAX, with_permissions]
 
 requires:
   interfaces: [nest.db]
@@ -43,7 +44,7 @@ deps:
 db:
   migrations: migrations
   metadata: "nest_auth.models:Base"
-  only_up: true  # the audit log is here: the panel neither takes its tables down nor puts an older version
+  only_up: true  # the audit log is here, and only grows: the panel neither takes its tables down nor puts an older version
 
 settings:
   after_register:
@@ -76,6 +77,34 @@ settings:
     type: int
     default: 14
     description: A session ends after this many days without use.
+  staff_session_days:
+    label: A staff account's session unused
+    restart: true
+    type: int
+    default: 3
+    min: 1
+    max: 90
+    description: "A staff account (made for the site's work alone: Accounts, The team) is signed out after this many days without use, however it signed in; never later than session_days would."
+  staff_session_most_days:
+    label: A staff account's session at most
+    restart: true
+    type: int
+    default: 14
+    min: 1
+    max: 365
+    description: A staff account signs in anew this many days after it last did, however much it is used.
+  password_link_days:
+    label: Days a password link lasts
+    type: int
+    default: 2
+    min: 1
+    max: 30
+    description: "The link that lets a staff account set its password (a new account's, a forgotten one's) ends after this many days, or once used."
+  matrix_groups:
+    label: The permissions' groups
+    type: str
+    default: ""
+    description: "How the page of roles and rights groups what it lists: a group of the panel's menu and the permissions it holds, by name or by how they begin, separated by semicolons (\"people: players.; community: chat. forum.moderate\"). The rest go by their module's group in the menu."
   min_password_length:
     type: int
     default: 10
@@ -115,7 +144,7 @@ settings:
     restart: true
     type: str
     default: ""
-    description: "This site's defaults beyond the modules' own: a role and the permissions it holds, separated by semicolons: \"moderator: issues.answer; gamemaster: issues.answer\". The matrix (Accounts → Permissions) may still change any of them."
+    description: "This site's defaults beyond the modules' own: a role and the permissions it holds, separated by semicolons: \"moderator: issues.answer; gamemaster: issues.answer\". The matrix (Accounts → Roles and rights) may still change any of them."
   revokes:
     label: Permissions a role does not hold here
     restart: true
@@ -128,6 +157,18 @@ settings:
     type: str
     default: ""
     description: "Permissions no role but the administrator's may hold, separated by spaces: the matrix refuses to give them, and one given before counts no more (\"auth.accounts auth.matrix\": with either, a role could make itself administrator). Empty: the matrix may give any."
+  audit_reasons:
+    label: A reason for every act
+    type: bool
+    default: false
+    description: "Whether the panel asks why before each act its log keeps (a setting, a role, a module, a key), and does nothing without an answer. Off: only the acts on the team's accounts and rights ask."
+  audit_export_most:
+    label: Acts in one file at most
+    type: int
+    default: 10000
+    min: 1
+    max: 200000
+    description: The most acts one CSV file of the audit log holds, the last ones first; the rest by choosing earlier days.
   handoff_key:
     label: Hand-off key
     type: str
@@ -155,11 +196,12 @@ admin:
   description: Who has an account, their roles, and whether it is active.
   pages:
     - {path: /, title: Accounts}
-    - {path: /matrix, title: Permissions, permission: auth.matrix}
+    - {path: /team, title: The team, permission: auth.accounts}
+    - {path: /matrix, title: Roles and rights, permission: auth.matrix}
     - {path: /audit, title: Audit log, permission: audit.view}
 
 # what may be done here; the modules of an application add theirs (module.yml permissions:), and
-# the matrix (Accounts → Permissions) says which role holds which, over these defaults
+# the matrix (Accounts → Roles and rights) says which role holds which, over these defaults
 permissions:
   auth.accounts: {label: "Accounts: their roles, active or not, signed out", level: danger, roles: []}
   auth.matrix: {label: "The permission matrix: which role holds what", level: danger, roles: []}

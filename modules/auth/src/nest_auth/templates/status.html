@@ -2,8 +2,13 @@
 {% if user %}
 <form class="row" method="post" action="{{ auth.logout }}">
   {{ csrf_field }}
+  {%- if admin_root is defined and admin_root and request.app.state.nest.admin_links and request.url.path.startswith(admin_root ~ "/") %}{# (in a panel laid out by the application: with the role, and out of the panel) #}
+  <span class="who"><a href="{{ auth.account }}">{{ user.label }}</a>{% if user.roles %} <small class="muted">{% for r in user.roles | sort %}{{ role_word(r) }}{% if not loop.last %}, {% endif %}{% endfor %}</small>{% endif %}</span>
+  <button class="secondary" type="submit">{{ _("Leave the panel") }}</button>
+  {%- else %}
   <a class="muted" href="{{ auth.account }}">{{ user.label }}</a>
   <button class="secondary" type="submit">{{ _("Sign out") }}</button>
+  {%- endif %}
 </form>
 {% else %}
 <a href="{{ auth.login }}">{{ _("Sign in") }}</a>

@@ -14,7 +14,7 @@ from xml.sax.saxutils import escape as xml
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, Response
-from nest_auth import CurrentUser, require_role
+from nest_auth import CurrentUser, act, require_role
 from starlette.concurrency import run_in_threadpool
 
 from nest import render
@@ -201,7 +201,7 @@ async def propose_missing(request: Request, user: CurrentUser = Depends(editor))
     group = str(form.get("group", ""))
     db = request.app.state.nest.bindings.get("nest.db")
     rows, metas = _rows(request)
-    done = 0
+    found: dict[str, service.Values] = {}
     for r in rows:
         item = r["item"]
         subject = item.get("subject")
@@ -219,8 +219,12 @@ async def propose_missing(request: Request, user: CurrentUser = Depends(editor))
             canonical=meta.canonical if meta else "",
             noindex=bool(meta and meta.noindex),
         )
-        service.save(db, subject, values)
-        done += 1
+        found[subject] = values
+    if found:
+        async with act(request, user, "seo.propose", "seo:pages", ask_why=False, after=f"{len(found)}/{group}"):
+            for subject, values in found.items():
+                service.save(db, subject, values)
+    done = len(found)
     t = translator(request)
     toast(
         request,
@@ -317,7 +321,11 @@ async def batch_apply(request: Request, user: CurrentUser = Depends(editor)):
     }
     t = translator(request)
     try:
-        done = batch.apply(request.app.state.nest, db, chosen) if chosen else 0
+        done = 0
+        if chosen:
+            told = f"{len(chosen)}/{', '.join(groups)}"
+            async with act(request, user, "seo.batch", "seo:pages", ask_why=False, after=told):
+                done = batch.apply(request.app.state.nest, db, chosen)
     except service.SeoError as e:
         toast(request, t(e.message, **e.params), "error")
         done = 0
@@ -340,7 +348,10 @@ def batch_undo(request: Request, user: CurrentUser = Depends(editor)):
     from nest_seo import batch
 
     db = request.app.state.nest.bindings.get("nest.db")
-    done = batch.undo(request.app.state.nest, db)
+    with act(request, user, "seo.undo", "seo:pages", ask_why=False) as a:
+        done = batch.undo(request.app.state.nest, db)
+        if not done:
+            a.refused("There is no batch to undo.")
     t = translator(request)
     toast(
         request,

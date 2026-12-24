@@ -1,0 +1,15 @@
+{% extends "admin/layout.html" %}
+{% import "admin/ui.html" as ui with context %}
+{% set admin_trail = [(_("The link for the password"), None)] %}
+{% block title %}{{ _("The link for the password") }} · {{ app.title }}{% endblock %}
+{% block head %}<script src="{{ asset('auth', 'link.js') }}" defer></script>{% endblock %}
+{% block admin_content %}
+{% call ui.head(_("The link for the password")) %}<a class="button secondary" href="{{ base }}/team">{{ _("Back to the team") }}</a>{% endcall %}
+<section class="card staff-link">
+  <p class="notice ok" role="status">{% if new %}{{ _("The account of {name} is ready.", name=acct.name or ("#" ~ acct.id)) }}{% else %}{{ _("A new link for {name}. The one before no longer works.", name=acct.name or ("#" ~ acct.id)) }}{% endif %}</p>
+  <p>{{ _("Send them this link. They set their own password with it, once, until {when}. It is not shown again.", when=ends|local("%d.%m.%Y, %H:%M")) }}</p>
+  <input class="link-once" value="{{ link }}" readonly data-link aria-label="{{ _('The link for the password') }}">
+  <p class="row"><button type="button" class="secondary" data-link-copy hidden data-done="{{ _('Copied') }}">{{ _("Copy the link") }}</button></p>
+  <p class="muted">{{ _("Whoever has the link can set the password: send it only to them, in a private message.") }}</p>
+</section>
+{% endblock %}

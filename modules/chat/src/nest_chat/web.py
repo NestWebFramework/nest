@@ -10,7 +10,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
-from nest_auth import CurrentUser, covers_account, require, require_user
+from nest_auth import ActRefused, CurrentUser, act, covers_account, require, require_user
 from nest_db import Database
 from starlette.concurrency import run_in_threadpool
 
@@ -96,17 +96,37 @@ def mute(
     db: Database = bound(Database),
 ):
     """From a message's menu: its writer kept from writing for one of the choices (hours)."""
-    who, until = _mute_author(request, db, message_id, hours, user, reason)
+    try:
+        who, until = _mute_author(request, db, message_id, hours, user, reason)
+    except ActRefused as e:
+        raise _told(request, e) from None
     return {"muted": who, **service.told(until, _state(request)["limits"]().timezone)}
 
 
 @router.post("/unmute/{user_id:int}")
 def unmute(
-    request: Request, user_id: int, user: CurrentUser = Depends(moderator), db: Database = bound(Database)
+    request: Request,
+    user_id: int,
+    reason: str = Body("", embed=True),
+    user: CurrentUser = Depends(moderator),
+    db: Database = bound(Database),
 ):
-    _may_act_on(request, db, user_id, user)
-    service.unmute(db, user_id)
+    try:
+        _unmute(request, db, user_id, user, reason)
+    except ActRefused as e:
+        raise _told(request, e) from None
     return {"unmuted": user_id}
+
+
+def _told(request: Request, e: ActRefused) -> HTTPException:
+    """A script told in its reader's language that a reason is wanted, or that the log cannot be written."""
+    return HTTPException(e.status_code, translator(request)(e.message, **e.params))
+
+
+def _unmute(request: Request, db: Any, who: int, by: CurrentUser, reason: str) -> None:
+    _may_act_on(request, db, who, by)
+    with act(request, by, "chat.unmute", f"account:{who}", reason=reason):
+        service.unmute(db, who)
 
 
 def _may_act_on(request: Request, db: Any, who: int, by: CurrentUser) -> None:
@@ -132,7 +152,8 @@ def _mute_author(
     if who == by.id:
         raise HTTPException(400, "not one's own")
     _may_act_on(request, db, who, by)
-    return who, service.mute(db, who, hours, by=by.id, reason=reason)
+    with act(request, by, "chat.mute", f"account:{who}", reason=reason, after=hours):
+        return who, service.mute(db, who, hours, by=by.id, reason=reason)
 
 
 @router.post("/{room}")
@@ -251,8 +272,16 @@ def reports(
 async def judge(
     request: Request, message_id: int, user: CurrentUser = Depends(moderator), db: Database = bound(Database)
 ):
+    """A reported message hidden, or kept: its reports are closed."""
     form = await request.form()
-    service.judge(db, message_id, hide=str(form.get("do")) == "hide")
+    hide = str(form.get("do")) == "hide"
+    m = await run_in_threadpool(service.reported, db, message_id)
+    if m is None:
+        raise HTTPException(404)  # nobody reported it
+    async with act(request, user, "chat.hide" if hide else "chat.keep", f"chat.message:{m.id}", account=m.user_id,
+                   judged=str(form.get("judged") or ""), before="hidden" if m.hidden else "shown",
+                   after="hidden" if hide else "shown", words=(m.body, "") if hide else None):
+        await run_in_threadpool(service.judge, db, message_id, hide=hide)
     return RedirectResponse(admin_url(request, "chat") + "/", status_code=303)
 
 
@@ -263,14 +292,16 @@ async def mute_from_panel(
     """The moderation queue: a reported message's writer muted for one of the choices."""
     form = await request.form()
     hours = str(form.get("hours", ""))
-    _mute_author(request, db, message_id, int(hours) if hours.isdigit() else 0, user)
+    await run_in_threadpool(
+        _mute_author, request, db, message_id, int(hours) if hours.isdigit() else 0, user, str(form.get("why") or "")
+    )
     return RedirectResponse(admin_url(request, "chat") + "/", status_code=303)
 
 
 @admin.post("/unmute/{user_id:int}")
-def unmute_from_panel(
+async def unmute_from_panel(
     request: Request, user_id: int, user: CurrentUser = Depends(moderator), db: Database = bound(Database)
 ):
-    _may_act_on(request, db, user_id, user)
-    service.unmute(db, user_id)
+    form = await request.form()
+    await run_in_threadpool(_unmute, request, db, user_id, user, str(form.get("why") or ""))
     return RedirectResponse(admin_url(request, "chat") + "/", status_code=303)

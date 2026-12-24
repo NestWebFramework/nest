@@ -1,0 +1,49 @@
+/* team.css: the panel's pages of the team, a new staff account, and the roles and rights */
+.team-table td:last-child { text-align: right; }
+.team-table .badge { font-weight: 400; }
+.staff-new { display: grid; gap: 1rem; align-items: start; }
+@media (min-width: 64.01rem) { .staff-new { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); } }
+.staff-new > .card { margin: 0; }
+.staff-two { display: grid; gap: .75rem; }
+@media (min-width: 40rem) { .staff-two { grid-template-columns: 1fr 1fr; } }
+.staff-roles { border: 0; margin: 0; padding: 0; display: grid; gap: .5rem; min-width: 0; }
+.staff-roles legend { font-weight: 600; padding: 0; margin-bottom: .35rem; }
+.staff-role { display: flex; box-sizing: border-box; width: 100%; align-items: flex-start; gap: .6rem; border: 1px solid var(--border); border-radius: var(--radius); padding: .6rem .8rem; cursor: pointer; font-weight: 400; }
+.staff-role input { margin-top: .3rem; flex: none; }
+.staff-role small { display: block; font-size: .9rem; }
+.staff-role:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.staff-new .hint { display: block; font-weight: 400; font-size: .9rem; color: var(--muted); }
+.staff-facts { margin: 0; padding-left: 1.1rem; display: grid; gap: .35rem; }
+.staff-link { max-width: 46rem; }
+.link-once { width: 100%; font-family: ui-monospace, monospace; font-size: .9rem; border-style: dashed; }
+/* the roles and rights */
+.rights th[scope="col"] { text-align: center; white-space: normal; min-width: 5.5rem; vertical-align: bottom; }
+.rights thead th:first-child { text-align: left; }
+.rights .yes { color: var(--ok); font-weight: 700; } .rights .no { color: var(--muted); }
+.rights .badge { margin-left: .25rem; font-weight: 400; white-space: nowrap; }
+.rights tr.group th { background: color-mix(in srgb, var(--text) 4%, var(--surface)); padding-top: .6rem; }
+.rights-save { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: flex-end; gap: .75rem; margin: 1rem 0; padding: .75rem 1rem;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.rights-save label { flex: 1 1 16rem; }
+@media (max-width: 48rem) {  /* the roles slide under what they may do, which stays in view */
+  .panel-shell .matrix.rights { overflow-x: auto; }
+  .panel-shell .matrix.rights table { display: table; }
+  .panel-shell .matrix.rights th[scope="row"] { min-width: 10.5rem; max-width: 10.5rem; white-space: normal; background: var(--surface); }
+  .panel-shell .matrix.rights thead th:first-child { position: sticky; left: 0; background: var(--surface); }
+  .rights tr:not(.group) > :nth-child(2) { display: none; }  /* the administrator's column: a tick in every row */
+  .rights-save { bottom: 4rem; padding: .5rem .75rem; }
+  .rights-save label { flex-basis: 6rem; }
+}
+/* the audit log */
+.audit-find { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .6rem; align-items: end; margin: 0 0 1rem; }
+.audit-find label { min-width: 0; }
+.audit-find label:not(.checks) { font-weight: 600; }
+.audit-find select, .audit-find input:not([type="checkbox"]) { width: 100%; min-height: 2.75rem; box-sizing: border-box; font-weight: 400; }
+.audit-find > button { min-height: 2.75rem; justify-content: center; text-align: center; }
+.audit-find .audit-grave { grid-column: 1 / -1; font-weight: 400; }
+.audit-table td { overflow-wrap: anywhere; vertical-align: top; }
+.audit-said { display: block; color: var(--muted); }
+.audit-long { white-space: pre-line; } .audit-long summary { cursor: pointer; }
+.audit-pages { display: flex; gap: 1.25rem; }
+@media (min-width: 48.01rem) { .audit-table td:first-child { min-width: 6.5rem; overflow-wrap: normal; } }
+@media (max-width: 48rem) { .audit-find { grid-template-columns: 1fr 1fr; } .audit-find > button { grid-column: 1 / -1; order: 1; } }

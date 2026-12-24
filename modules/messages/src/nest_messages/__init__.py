@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from nest_auth import current_user
+from nest_auth import current_user, in_words, numbered
 
 from nest import ModuleHost
 from nest.text import render_plain
@@ -20,6 +20,13 @@ from nest_messages import service
 from nest_messages.web import admin, router, send_dispatch, send_letter
 
 __all__ = ["send_dispatch", "send_letter"]
+
+
+ACTS = {  # what the moderators did, in the audit log's words
+    "messages.hide": ("Reported message hidden", in_words()),
+    "messages.keep": ("Reported message kept", in_words()),
+}
+KINDS = {"messages.message": "Message {n}", "messages.dispatch": "Official letter {n}"}
 
 
 def setup(host: ModuleHost) -> None:
@@ -52,5 +59,7 @@ def setup(host: ModuleHost) -> None:
         return {"messages": n} if n else None
 
     host.answer("admin.waiting", waiting)
+    host.answer("audit.acts", lambda _key=None: ACTS)
+    host.answer("audit.names", numbered("messages", KINDS))
     host.admin(admin)
     host.mount(router)

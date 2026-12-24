@@ -219,7 +219,8 @@
           return post("/acces/inregistrare", { ticket: got.ticket, credential: c });
         });
       }).then(function (r) {
-        if (r.ok) location.reload();
+        if (r.ok && b.dataset.next) location.assign(b.dataset.next); // offered on the way in: on to there
+        else if (r.ok) location.reload();
         else { tell(r.why || "refused"); b.disabled = false; }
       }).catch(function () { tell("cancelled"); b.disabled = false; });
     });

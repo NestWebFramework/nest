@@ -107,14 +107,15 @@ def drop_key(db: Any, user_id: int) -> bool:
 
 
 def by_key(db: Any, code: str) -> CurrentUser | None:
-    """The account whose key this is (an active one), else None."""
+    """The account whose key this is (an active one), else None. A staff account's opens nothing: it may
+    have had one before it was made staff, and comes in otherwise."""
     plain = clean(code)
     if len(plain.replace("-", "")) != CODE_LENGTH:
         return None
     with db.session() as s, s.begin():
         key = s.get(AccountKey, digest(plain))
         user = active_user(db, key.user_id) if key else None
-        if key is None or user is None:
+        if key is None or user is None or user.staff:
             return None
         key.used_at = utcnow()
         key.saved = 1  # it was kept somewhere: it is saved
@@ -307,17 +308,22 @@ def roles_allowed(text: str) -> list[str]:
     return [r.strip() for r in (text or "").split(",") if r.strip()]
 
 
-def new_invite(db: Any, role: str, days: int, name: str = "", *, allowed: list[str], uses: int = 1) -> str:
-    """An invitation giving ``role`` (one of ``allowed``), good ``days``, for ``uses`` accounts (one
-    by default; a group's: many); its code, to show once."""
-    from nest_keys.models import Invite
-
+def check_invite(role: str, days: int, *, allowed: list[str], uses: int = 1) -> None:
+    """InviteError where such an invitation may not be made."""
     if role not in allowed:
         raise InviteError("role")
     if days <= 0:
         raise InviteError("days")
     if not 1 <= int(uses) <= 1000:
         raise InviteError("uses")
+
+
+def new_invite(db: Any, role: str, days: int, name: str = "", *, allowed: list[str], uses: int = 1) -> str:
+    """An invitation giving ``role`` (one of ``allowed``), good ``days``, for ``uses`` accounts (one
+    by default; a group's: many); its code, to show once."""
+    from nest_keys.models import Invite
+
+    check_invite(role, days, allowed=allowed, uses=uses)
     code = new_code()
     now = utcnow()
     with db.session() as s, s.begin():
@@ -332,13 +338,17 @@ def invite_id(code: str) -> str:
     return digest(clean(code))
 
 
-def note_invite(db: Any, user: Any, invite: str, *, reason: str = "", **what: Any) -> None:
-    """What was done to an invitation, in the audit log: named by the start of its id, never its code
-    (``user`` None: another module's or the command line's act, told by ``reason``)."""
+def invite_target(invite: str) -> str:
+    """An invitation as the audit log names it: by the start of its id, never its code."""
+    return f"invitation:{invite[:12]}"
+
+
+def note_invite(db: Any, user: Any, invite: str, *, action: str = "keys.invite", reason: str = "", **what: Any) -> None:
+    """What was done to an invitation by no page of the panel, in the audit log (``user``: what the
+    other module or the command calls itself)."""
     from nest_auth import record
 
-    record(db, user, "keys.invite", f"invitation:{invite[:12]}", reason=reason,
-           after=", ".join(f"{k}: {v}" for k, v in what.items()))
+    record(db, user, action, invite_target(invite), reason=reason, after=", ".join(f"{k}: {v}" for k, v in what.items()))
 
 
 def list_invites(db: Any, *, most: int = 200) -> list[dict[str, Any]]:

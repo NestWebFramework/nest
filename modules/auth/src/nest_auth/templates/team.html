@@ -1,0 +1,20 @@
+{% extends "admin/layout.html" %}
+{% import "admin/ui.html" as ui with context %}
+{% block title %}{{ _("The team") }} · {{ app.title }}{% endblock %}
+{% block admin_content %}
+{% call ui.head(_("The team")) %}<a class="button" href="{{ base }}/new">{{ _("New staff account") }}</a>{% endcall %}
+<div class="table-wrap cards-on-phone team-table"><table>
+  <thead><tr><th scope="col">{{ _("Who") }}</th><th scope="col">{{ _("Role") }}</th>{% if passkeys %}<th scope="col">{{ _("Passkey") }}</th>{% endif %}<th scope="col">{{ _("Last sign-in") }}</th><th scope="col">{{ _("State") }}</th><th></th></tr></thead>
+  <tbody>
+  {% for r in rows %}{% set a = r.account %}<tr>
+    <td class="cell-title"><a href="{{ base }}/{{ a.id }}">{{ a.name or a.email or ("#" ~ a.id) }}</a>{% if a.staff %} <span class="badge">{{ _("staff account") }}</span>{% endif %}</td>
+    <td data-label="{{ _('Role') }}">{{ r.roles | join(", ") or "—" }}</td>
+    {% if passkeys %}<td data-label="{{ _('Passkey') }}">{{ _("yes") if r.passkey else _("not yet") }}</td>{% endif %}
+    <td data-label="{{ _('Last sign-in') }}">{% if a.last_login_at %}{{ ui.when(a.last_login_at) }}{% else %}<span class="muted">{{ _("not signed in yet") }}</span>{% endif %}</td>
+    <td data-label="{{ _('State') }}">{% if r.state == "active" %}{{ ui.state("up", _("active")) }}{% elif r.state == "suspended" %}{{ ui.state("down", _("suspended")) }}{% elif r.state == "waits" %}{{ ui.state("held", _("waiting for its password")) }}{% else %}{{ ui.state("warn", _("its link has ended")) }}{% endif %}</td>
+    <td>{% if r.may_mark %}{% call ui.confirm(base ~ "/" ~ a.id ~ "/staff", _("Make it a staff account"), title=_("Make {name} a staff account?", name=a.name or ("#" ~ a.id)), danger=False,
+          facts=[_("It is signed out everywhere and signs in anew."), _("It gets no key, its sessions are short, and it does the site's work only."), _("It cannot be made a member's again.")]) %}<label>{{ _("Why") }} <input name="why" required maxlength="500"></label>{% endcall %}{% endif %}</td>
+  </tr>{% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

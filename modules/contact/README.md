@@ -44,3 +44,6 @@ modules:
 
 What each does: the reference page, or the admin panel's Settings.
 <!-- /nest:readme -->
+
+**The audit log.** What the administrators do with the messages is in auth's audit log, by number only: nothing a visitor wrote,
+nor their name, is kept there, since they have no account whose going would take it away.

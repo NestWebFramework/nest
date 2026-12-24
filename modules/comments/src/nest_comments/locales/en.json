@@ -30,5 +30,13 @@
  ],
  "Moderate the comments: approve, spam, hide": "Moderate the comments: approve, spam, hide",
  "You have written many comments this hour; try again later.": "You have written many comments this hour; try again later.",
- "You may not write here for now.": "You may not write here for now."
+ "You may not write here for now.": "You may not write here for now.",
+ "Comment published": "Comment published",
+ "Comment marked as spam": "Comment marked as spam",
+ "Comment deleted": "Comment deleted",
+ "Comment put back to wait": "Comment put back to wait",
+ "Comment changed": "Comment changed",
+ "Comment {n}": "Comment {n}",
+ "comments::Published": "Published",
+ "comments::Deleted": "Deleted"
 }

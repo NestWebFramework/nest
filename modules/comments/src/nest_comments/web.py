@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 from markupsafe import Markup
-from nest_auth import CurrentUser, current_user, require
+from nest_auth import CurrentUser, act, current_user, require
 from nest_db import Database
 from starlette.concurrency import run_in_threadpool
 
@@ -182,9 +182,19 @@ async def change(
     user: CurrentUser = Depends(moderator),
     db: Database = bound(Database),
 ):
+    """A comment published, marked as an advert or deleted: the last two with a reason, its text kept."""
     form = await request.form()
+    was, status = await run_in_threadpool(service.comment, db, comment_id), str(form.get("status", ""))
+    if was is None:
+        raise HTTPException(404)
+    judged = str(form.get("judged") or "") or ("advert" if status == "spam" else "")
+    down = status in ("spam", "deleted")
     try:
-        c = await run_in_threadpool(service.set_status, db, comment_id, str(form.get("status", "")))
+        async with act(request, user, f"comments.{status if status in service.STATUSES else 'change'}",
+                       f"comments.comment:{was.id}", account=was.user_id, judged=judged if down else "",
+                       ask_why=None if down else False, before=was.status, after=status,
+                       words=(was.body, "") if down else None):
+            c = await run_in_threadpool(service.set_status, db, comment_id, status)
     except CommentError as e:
         raise HTTPException(400, e.message) from None
     if c is None:

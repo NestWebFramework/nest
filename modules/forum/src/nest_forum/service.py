@@ -295,23 +295,25 @@ def may_edit(p: Post, user: Any, minutes: int) -> bool:
     return p.author_id == user.id and utcnow() - p.created_at < timedelta(minutes=minutes)
 
 
+TOPIC_ACTIONS = {
+    "pin": ("pinned", True),
+    "unpin": ("pinned", False),
+    "lock": ("locked", True),
+    "unlock": ("locked", False),
+    "hide": ("hidden", True),
+    "show": ("hidden", False),
+    "archive": ("archived", True),
+    "unarchive": ("archived", False),
+}
+
+
 def moderate_topic(db: Any, topic_id: int, action: str) -> Topic | None:
-    flags = {
-        "pin": ("pinned", True),
-        "unpin": ("pinned", False),
-        "lock": ("locked", True),
-        "unlock": ("locked", False),
-        "hide": ("hidden", True),
-        "show": ("hidden", False),
-        "archive": ("archived", True),
-        "unarchive": ("archived", False),
-    }
-    if action not in flags:
+    if action not in TOPIC_ACTIONS:
         raise ForumError("Unknown action.")
     with db.session() as s, s.begin():
         t = s.get(Topic, topic_id)
         if t is not None:
-            setattr(t, *flags[action])
+            setattr(t, *TOPIC_ACTIONS[action])
         return t
 
 

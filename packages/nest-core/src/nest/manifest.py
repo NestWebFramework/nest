@@ -28,6 +28,8 @@ from pydantic import (
 )
 
 MANIFEST_FILE = "module.yml"
+# libyaml's reader where PyYAML came with it: the same safe loader, some ten times quicker
+_Loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
 _DOTTED = re.compile(r"^[a-z0-9][a-z0-9_-]*(\.[a-z0-9][a-z0-9_-]*)+$")
 _NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
@@ -238,12 +240,58 @@ class Binding(_Section):
     config: dict[str, dict[str, Any]] = Field(default_factory=dict)
 
 
+class AdminLinkPage(_Section):
+    """A page behind a link of the panel's menu: its address in the panel, as ``<module>/<path>``
+    (``forum/``, ``content/menus``), or one of the site's (``/forum/reports``). A ``*`` stands for
+    one part of an address: ``shop/*/prices`` is every ``shop/<one>/prices``, and the menu leads to
+    ``shop/prices``, which the module sends on to the one shown."""
+
+    path: str
+    title: str = ""  # its tab's words ("menu@<title>" in a catalog); none: the page's own
+    permission: str = ""  # who is shown it, beside what its module asks
+    tab: bool = True  # False: its addresses belong to the link, without a tab of their own
+
+    @field_validator("path")
+    @classmethod
+    def _path(cls, v: str) -> str:
+        if not re.fullmatch(r"/?[\w.*-]+(/[\w.*-]+)*/?", v) or ".." in v or v.startswith("*"):
+            raise ValueError("a page of the menu is written '<module>/<path>', or '/<path>' for one of the site's")
+        return v
+
+
+class AdminLink(_Section):
+    """A link of the panel's menu that the application names itself: it leads to the first of its
+    pages open to the user, and each of them is a tab above the page. ``permission`` and ``for``
+    (roles) say who is shown it; what a page asks is still its own guard's."""
+
+    title: str  # its words ("menu@<title>" in a catalog)
+    pages: list[AdminLinkPage] = Field(min_length=1)
+    permission: str = ""
+    for_: list[str] = Field(default_factory=list, alias="for")
+    phone: int = 0  # its place on the phone's bar, from 1 (0: none of its own)
+
+    @field_validator("pages", mode="before")
+    @classmethod
+    def _pages(cls, v: Any) -> Any:
+        return [{"path": x} if isinstance(x, str) else x for x in v] if isinstance(v, list) else v
+
+
 class AdminGroup(_Section):
     """A group of the admin panel's menu: its identifier (its label is "group@<id>" in a
-    catalog) and the modules whose pages it holds."""
+    catalog) and the modules whose pages it holds, or the ``links`` it is made of. A page no link
+    names stays in its module's own group. Links without a ``group`` stand alone in the menu;
+    ``for``: the roles shown the group's links."""
 
-    group: str
+    group: str = ""
     modules: list[str] = Field(default_factory=list)
+    links: list[AdminLink] = Field(default_factory=list)
+    for_: list[str] = Field(default_factory=list, alias="for")
+
+    @model_validator(mode="after")
+    def _of_something(self) -> AdminGroup:
+        if "group" not in self.model_fields_set and not self.links:
+            raise ValueError("a group of the admin menu has a name (group:), or links of its own (links:)")
+        return self
 
 
 class MenuOffer(_Section):
@@ -603,7 +651,7 @@ def load_manifest(path: Path) -> Manifest:
     if path.is_dir():
         path = path / MANIFEST_FILE
     try:
-        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+        raw = yaml.load(path.read_text(encoding="utf-8"), Loader=_Loader)  # noqa: S506 - a safe loader
     except FileNotFoundError:
         raise ManifestError(str(path), ["no such file"]) from None
     except yaml.YAMLError as e:

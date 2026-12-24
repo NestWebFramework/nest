@@ -363,6 +363,10 @@ class Nest:
         self.admin_menu = [
             (g.group, list(g.modules)) for g in (application.admin_menu if application else [])
         ]
+        # ... and the links the application names itself: (its place in the order, the group)
+        self.admin_links = [
+            (i, g) for i, g in enumerate(application.admin_menu if application else []) if g.links
+        ]
         self.admin_languages = list(
             (application.admin_languages if application else None) or languages
         )

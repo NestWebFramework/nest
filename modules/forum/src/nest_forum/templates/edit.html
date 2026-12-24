@@ -6,9 +6,10 @@
 <ol class="posts">
 {% block edit %}
 <li id="post-{{ p.id }}" class="post">
-  <form class="stack" method="post" action="{{ base }}/p/{{ p.id }}/edit" hx-post="{{ base }}/p/{{ p.id }}/edit" hx-target="#post-{{ p.id }}" hx-swap="outerHTML">
+  <form class="stack" method="post" action="{{ base }}/p/{{ p.id }}/edit"{% if not asks_why %} hx-post="{{ base }}/p/{{ p.id }}/edit" hx-target="#post-{{ p.id }}" hx-swap="outerHTML"{% endif %}>
     {{ csrf_field }}
     <textarea name="body" rows="6" required aria-label="{{ _('Edit') }}"{% if editor_on is defined %} data-rich{% endif %}>{{ p.body }}</textarea>
+    {% if asks_why %}<label>{{ _("Why") }} <input name="why" required maxlength="500" autocomplete="off"></label>{% endif %}
     <button type="submit">{{ _("Save") }}</button>
   </form>
 </li>

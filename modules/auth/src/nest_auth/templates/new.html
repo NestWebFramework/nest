@@ -1,0 +1,33 @@
+{% extends "admin/layout.html" %}
+{% import "admin/ui.html" as ui with context %}
+{% set admin_trail = [(_("New staff account"), None)] %}
+{% block title %}{{ _("New staff account") }} · {{ app.title }}{% endblock %}
+{% block admin_content %}
+{% call ui.head(_("New staff account")) %}<a class="button secondary" href="{{ base }}/team">{{ _("Back to the team") }}</a>{% endcall %}
+{% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
+<div class="staff-new">
+<form method="post" action="{{ base }}/new" class="card stack">{{ csrf_field }}
+  <div class="staff-two">
+    <label>{{ _("Name") }} <input name="name" value="{{ name }}" required maxlength="120" autocomplete="off"></label>
+    <label>{{ _("Email") }} <input name="email" type="email" value="{{ email }}" required maxlength="254" autocomplete="off"></label>
+  </div>
+  <fieldset class="staff-roles"><legend>{{ _("Role") }}</legend>
+    {% for r in roles %}<label class="staff-role"><input type="radio" name="role" value="{{ r.role }}" required{% if r.role == role %} checked{% endif %}>
+      <span><strong>{{ r.name | capitalize }}</strong>{% if r.about %}<small class="muted">{{ r.about }}</small>{% endif %}</span></label>
+    {% else %}<p class="muted">{{ _("No role here gives rights yet: see the roles and rights.") }}</p>{% endfor %}
+  </fieldset>
+  <label>{{ _("Why") }} <input name="why" value="{{ why }}" required maxlength="500" autocomplete="off">
+    <span class="hint">{{ _("Kept in the log: no emails in it.") }}</span></label>
+  <div><button>{{ _("Make the account and show its link") }}</button></div>
+</form>
+<section class="card">
+  <h2>{{ _("A staff account") }}</h2>
+  <ul class="staff-facts">
+    <li>{{ _("signs in with its email and password, or a passkey; it gets no key;") }}</li>
+    <li>{{ _("chooses its own password, by a link that works once;") }}</li>
+    <li>{{ _("is for the site's work only: whoever has it takes part with an account of their own;") }}</li>
+    <li>{{ _("is suspended, not deleted: its name stays in the log.") }}</li>
+  </ul>
+</section>
+</div>
+{% endblock %}

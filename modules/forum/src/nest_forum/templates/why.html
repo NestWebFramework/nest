@@ -1,0 +1,17 @@
+{% extends "layout.html" %}
+{#- The reason asked for where the site wants one for what a moderator does (nest_forum.acts.Asking): the
+    form's values are sent again with it. -#}
+{% block title %}{{ _("Why") }} · {{ _("Forum") }}{% endblock %}
+{% block nav %}{% if theme_setting is defined and theme_setting("menu") %}{{ super() }}{% elif menu is defined %}{% include "content/menu.html" %}{% endif %}{% include "auth/status.html" %}{% endblock %}
+{% block content %}
+<h1>{{ _("Why?") }}</h1>
+<p>{{ _("It is done once you say why. The reason is kept in the site's log.") }}</p>
+{% if said %}<p class="notice danger" role="alert">{{ said }}</p>{% endif %}
+<form class="stack card" method="post" action="{{ action }}">{{ csrf_field }}
+  <input type="hidden" name="came" value="{{ back }}">
+  {% for k, v in values %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+  <label>{{ _("One of these") }} <select name="judged"><option value=""></option>{% for key, words in judged.items() %}<option value="{{ key }}"{% if key == chosen %} selected{% endif %}>{{ _(words) }}</option>{% endfor %}</select></label>
+  <label>{{ _("or in your own words, with no email address in them") }} <input name="why" value="{{ typed }}" maxlength="500" autocomplete="off"></label>
+  <div class="row"><button>{{ _("Go on") }}</button> <a class="button secondary" href="{{ back }}">{{ _("Cancel") }}</a></div>
+</form>
+{% endblock %}

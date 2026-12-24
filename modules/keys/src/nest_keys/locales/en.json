@@ -107,5 +107,19 @@
  "The key no longer works.": "The key no longer works.",
  "This account looks after the site: it cannot be deleted from here. An administrator takes its role away first.": "This account looks after the site: it cannot be deleted from here. An administrator takes its role away first.",
  "This account has a role that gives rights: it gets no key from here. Take its role away first, or let it sign in with its fingerprint, face or PIN.": "This account has a role that gives rights: it gets no key from here. Take its role away first, or let it sign in with its fingerprint, face or PIN.",
- "has a role: no key": "has a role: no key"
+ "has a role: no key": "has a role: no key",
+ "A quicker, safer way in": "A quicker, safer way in",
+ "Next time, come in with this device's fingerprint, face or PIN. It cannot be guessed, nor given away by a false page as a password can.": "Next time, come in with this device's fingerprint, face or PIN. It cannot be guessed, nor given away by a false page as a password can.",
+ "Not now": "Not now",
+ "The accounts kept by a key; a new key for a player who lost theirs; one-time invitations.": "The accounts kept by a key; a new key for a player who lost theirs; one-time invitations.",
+ "Invitation made": "Invitation made",
+ "Invitation made longer": "Invitation made longer",
+ "Invitation taken back": "Invitation taken back",
+ "A new key made": "A new key made",
+ "Key stopped": "Key stopped",
+ "an invitation": "an invitation",
+ "role": "role",
+ "uses": "uses",
+ "days": "days",
+ "There was no key.": "There was no key."
 }

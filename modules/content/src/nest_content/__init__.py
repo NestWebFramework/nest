@@ -10,6 +10,7 @@ from __future__ import annotations
 from nest import ModuleHost, translator
 from nest.host import HostError
 from nest_content import seo as seo_files
+from nest_content.acts import ACTS, names
 from nest_content.rich_editor import rich_editor
 from nest_content.seo import absolute
 from nest_content.service import KIND, EntryData
@@ -291,6 +292,8 @@ def setup(host: ModuleHost) -> None:
             translated.mirror_menu_item(s, registry, s.get(MenuItem, item.id))
         return {"id": item.id, "menu": m.slug}
 
+    host.answer("audit.acts", lambda _key=None: ACTS)  # what the editors did, in the audit log
+    host.answer("audit.names", names)
     host.answer("content.menus", site_menus)
     host.answer("content.menu.link", menu_link)
 

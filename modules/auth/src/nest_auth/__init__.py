@@ -16,10 +16,22 @@ from __future__ import annotations
 from typing import Any
 
 from nest import ModuleHost
+from nest_auth import audit_guard, audit_page, handoff, sessions, staff  # noqa: E402
+from nest_auth.audit import JUDGED, Act, ActRefused, act, asks_why, changed, copy_in, erase_words, record, why
+from nest_auth.audit_page import ACTS, by_field, cell, in_words, numbered
+from nest_auth.models import AuditEntry
 from nest_auth.passwords import hash_password, verify_password
+from nest_auth.permissions import (
+    Matrix,
+    covers_account,
+    entrusted_accounts,
+    named_roles,
+    other_way_in,
+)
 from nest_auth.sessions import (
     NAME_MAX,
     NAME_MIN,
+    AccountError,
     CurrentUser,
     SessionInfo,
     active_user,
@@ -42,10 +54,8 @@ from nest_auth.sessions import (
     token_id,
     users_by_ids,
 )
-from nest_auth import handoff, sessions  # noqa: E402
 from nest_auth.throttle import make_throttle
 from nest_auth.users import admin
-from nest_auth.permissions import Matrix, covers_account, entrusted_accounts, named_roles, other_way_in, record
 from nest_auth.web import (
     AuthMiddleware,
     current_user,
@@ -64,6 +74,21 @@ from nest_auth.web import (
 )
 
 __all__ = [
+    "JUDGED",
+    "AccountError",
+    "Act",
+    "ActRefused",
+    "AuditEntry",
+    "act",
+    "asks_why",
+    "audit_page",
+    "by_field",
+    "cell",
+    "changed",
+    "copy_in",
+    "erase_words",
+    "in_words",
+    "numbered",
     "NAME_MAX",
     "NAME_MIN",
     "CurrentUser",
@@ -104,6 +129,7 @@ __all__ = [
     "users_by_ids",
     "verify_password",
     "with_permissions",
+    "why",
 ]
 
 
@@ -112,6 +138,8 @@ def setup(host: ModuleHost) -> None:
     days = int(settings.get("session_days"))
     sessions.IMPLIES.clear()
     sessions.IMPLIES.update(sessions.parse_implies(str(settings.get("implies") or "")))
+    sessions.STAFF.update(days=max(1, int(settings.get("staff_session_days"))),
+                          most=max(1, int(settings.get("staff_session_most_days"))))
     host.state.update(
         session_days=days,
         allow_registration=host.live("allow_registration", bool),
@@ -120,6 +148,10 @@ def setup(host: ModuleHost) -> None:
         min_password_length=host.live("min_password_length", int),
         unique_names=host.live("unique_names", bool),
         reserved_names=host.live("reserved_names", str),
+        password_link_days=host.live("password_link_days", int),
+        matrix_groups=host.live("matrix_groups", str),
+        audit_reasons=host.live("audit_reasons", bool),
+        audit_export_most=host.live("audit_export_most", int),
         # counted where every worker sees it: a shared cache, else the database
         throttle=make_throttle(
             host.bound("nest.db"),
@@ -188,12 +220,16 @@ def setup(host: ModuleHost) -> None:
         "logout": host.url("logout"),
         "register": host.url("register"),
         "account": host.url("account"),
+        "password": host.url("password"),
     }
     host.state["urls"] = urls
 
     @host.context
     def _user(request):  # every page can say who is signed in
-        return {"user": getattr(request.state, "user", None), "auth": urls}
+        from nest.i18n import translator  # noqa: PLC0415
+
+        return {"user": getattr(request.state, "user", None), "auth": urls,
+                "role_word": lambda role: translator(request).scoped("auth")[0](role)}  # a role as the site names it, on any page
 
     host.add_middleware(AuthMiddleware, session_days=days)
     voucher = AuthMiddleware(None, session_days=days)  # its way of finding who asks, for an engine's
@@ -211,4 +247,11 @@ def setup(host: ModuleHost) -> None:
                                   named=lambda: named_roles(host))
     # the accounts with a role that gives any right (all of them, or the one asked about): a set of ids
     host.answer("auth.entrusted", lambda only: entrusted_accounts(matrix, db, only))
+    # whether an account is for the site's work alone (nest_auth.staff): what only members do asks first
+    host.answer("auth.staff", lambda uid: staff.is_staff(db, uid))
     host.guard_admin(guard_page)
+    host.answer("audit.acts", lambda _key=None: ACTS)
+
+    @host.on_startup
+    def _guard() -> None:  # the audit log only grows: looked at each start, after the migrations
+        audit_guard.ensure(db)

@@ -46,22 +46,22 @@
         <td class="module-actions">
           {% set target = here ~ "/" ~ r.name %}
           {% if v and v in updates %}
-          <form method="post" action="{{ target }}/version" hx-post="{{ target }}/version" hx-target="#modules-panel" hx-swap="outerHTML" hx-indicator="#modules-busy">{{ csrf_field }}<input type="hidden" name="version" value="{{ v.latest }}"><button type="submit">{{ _("Update to {v}", v=v.latest) }}</button></form>
+          <form method="post" action="{{ target }}/version"{% if not admin_asks_why %} hx-post="{{ target }}/version" hx-target="#modules-panel" hx-swap="outerHTML" hx-indicator="#modules-busy"{% endif %}>{{ csrf_field }}<input type="hidden" name="version" value="{{ v.latest }}"><button type="submit">{{ _("Update to {v}", v=v.latest) }}</button></form>
           {% endif %}
           {% if not r.locked and not r.part_of %}
           {% if r.state == "enabled" %}
-          <form method="post" action="{{ target }}/disable" hx-post="{{ target }}/disable" hx-target="#modules-panel" hx-swap="outerHTML" hx-indicator="#modules-busy">{{ csrf_field }}<button type="submit" class="secondary">{{ _("Disable") }}</button></form>
+          <form method="post" action="{{ target }}/disable"{% if not admin_asks_why %} hx-post="{{ target }}/disable" hx-target="#modules-panel" hx-swap="outerHTML" hx-indicator="#modules-busy"{% endif %}>{{ csrf_field }}<button type="submit" class="secondary">{{ _("Disable") }}</button></form>
           {% elif r.state == "disabled" %}
-          <form method="post" action="{{ target }}/enable" hx-post="{{ target }}/enable" hx-target="#modules-panel" hx-swap="outerHTML" hx-indicator="#modules-busy">{{ csrf_field }}<button type="submit">{{ _("Enable") }}</button></form>
+          <form method="post" action="{{ target }}/enable"{% if not admin_asks_why %} hx-post="{{ target }}/enable" hx-target="#modules-panel" hx-swap="outerHTML" hx-indicator="#modules-busy"{% endif %}>{{ csrf_field }}<button type="submit">{{ _("Enable") }}</button></form>
           {% elif r.state == "available" %}
-          <form method="post" action="{{ target }}/enable" class="add" hx-post="{{ target }}/enable" hx-target="#modules-panel" hx-swap="outerHTML" hx-indicator="#modules-busy">{{ csrf_field }}
+          <form method="post" action="{{ target }}/enable" class="add"{% if not admin_asks_why %} hx-post="{{ target }}/enable" hx-target="#modules-panel" hx-swap="outerHTML" hx-indicator="#modules-busy"{% endif %}>{{ csrf_field }}
             <label for="route-{{ r.name }}" class="visually-hidden">{{ _("At the address") }}</label>
             <input id="route-{{ r.name }}" name="route" value="/{{ r.name }}" size="10" autocomplete="off" spellcheck="false">
             <button type="submit">{{ _("Add") }}</button></form>
           {% endif %}
           {% if r.state in ("enabled", "disabled") %}
           <details class="uninstall"><summary>{{ _("Uninstall…") }}</summary>
-            <form method="post" action="{{ target }}/uninstall" hx-post="{{ target }}/uninstall" hx-target="#modules-panel" hx-swap="outerHTML" hx-indicator="#modules-busy">{{ csrf_field }}
+            <form method="post" action="{{ target }}/uninstall"{% if not admin_asks_why %} hx-post="{{ target }}/uninstall" hx-target="#modules-panel" hx-swap="outerHTML" hx-indicator="#modules-busy"{% endif %}>{{ csrf_field }}
               <p class="hint">{{ _("Its data and settings are removed (a backup is made first). Type its name to confirm.") }}</p>
               <label for="confirm-{{ r.name }}" class="visually-hidden">{{ _("The module's name") }}</label>
               <input id="confirm-{{ r.name }}" name="confirm" placeholder="{{ r.name }}" autocomplete="off" spellcheck="false" required>
@@ -84,7 +84,7 @@
   <div class="row between">
     <p>{{ _("Newer versions in the registry ({url}) that work with this site's Nest.", url=registry_url) }}</p>
     {% if updates | length > 1 %}
-    <form method="post" action="{{ here }}/update-all" hx-post="{{ here }}/update-all" hx-target="#modules-panel" hx-swap="outerHTML" hx-indicator="#modules-busy">{{ csrf_field }}<button type="submit">{{ _("Update all ({n})", n=updates | length) }}</button></form>
+    <form method="post" action="{{ here }}/update-all"{% if not admin_asks_why %} hx-post="{{ here }}/update-all" hx-target="#modules-panel" hx-swap="outerHTML" hx-indicator="#modules-busy"{% endif %}>{{ csrf_field }}<button type="submit">{{ _("Update all ({n})", n=updates | length) }}</button></form>
     {% endif %}
   </div>
   <div class="table-wrap"><table>
@@ -92,7 +92,7 @@
     <tbody>{% for v in updates %}<tr>
       <td><a href="{{ here }}/{{ v.name }}"><strong>{{ about(v.name, "title", v.title) }}</strong></a> <code>{{ v.name }}</code> <span class="badge">{{ _(v.type) }}</span></td>
       <td>{{ v.running }}</td><td><strong>{{ v.latest }}</strong></td>
-      <td class="module-actions"><form method="post" action="{{ here }}/{{ v.name }}/version" hx-post="{{ here }}/{{ v.name }}/version" hx-target="#modules-panel" hx-swap="outerHTML" hx-indicator="#modules-busy">{{ csrf_field }}<input type="hidden" name="version" value="{{ v.latest }}"><button type="submit">{{ _("Update") }}</button></form>
+      <td class="module-actions"><form method="post" action="{{ here }}/{{ v.name }}/version"{% if not admin_asks_why %} hx-post="{{ here }}/{{ v.name }}/version" hx-target="#modules-panel" hx-swap="outerHTML" hx-indicator="#modules-busy"{% endif %}>{{ csrf_field }}<input type="hidden" name="version" value="{{ v.latest }}"><button type="submit">{{ _("Update") }}</button></form>
         <a href="{{ here }}/{{ v.name }}">{{ _("Other versions…") }}</a></td>
     </tr>{% endfor %}</tbody>
   </table></div>
@@ -120,7 +120,7 @@
       <td>{{ about("category", o.category, o.category | capitalize) if o.category else "—" }}{% if o.type == "theme" %} · {{ _("theme") }}{% endif %}{% if not r.usable %}<br><small class="muted">{{ _("not for this application") }}</small>{% endif %}</td><td>{{ o.version }}</td>
       <td class="module-actions">{% if r.installed %}<span class="badge lock">{{ _("installed") }}</span> <a href="{{ here }}/{{ o.name }}">{{ _("Versions…") }}</a>
         {% elif r.usable and o.type in ("module", "subsystem", "content", "theme") %}
-        <form method="post" action="{{ here }}/add" class="add" hx-post="{{ here }}/add" hx-target="#modules-panel" hx-swap="outerHTML" hx-indicator="#modules-busy">{{ csrf_field }}<input type="hidden" name="name" value="{{ o.name }}">
+        <form method="post" action="{{ here }}/add" class="add"{% if not admin_asks_why %} hx-post="{{ here }}/add" hx-target="#modules-panel" hx-swap="outerHTML" hx-indicator="#modules-busy"{% endif %}>{{ csrf_field }}<input type="hidden" name="name" value="{{ o.name }}">
           {% if o.type == "module" %}<label for="add-{{ o.name }}" class="visually-hidden">{{ _("At the address") }}</label><input id="add-{{ o.name }}" name="route" value="/{{ o.name }}" size="10" autocomplete="off" spellcheck="false">{% endif %}
           <button type="submit">{{ _("Add") if o.type != "theme" else _("Install") }}</button></form>
         {% else %}<span class="muted">{{ _("set up by the server's administrator") }}</span>{% endif %}</td>

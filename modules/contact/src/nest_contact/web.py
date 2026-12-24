@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
-from nest_auth import CurrentUser, require
+from nest_auth import CurrentUser, act, require
 from nest_db import Database
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
@@ -249,32 +249,37 @@ async def decide(
     settings = state["settings"]
     form = await request.form()
     back = RedirectResponse(f"{admin_url(request, 'contact')}/{message_id}", status_code=303)
-    if str(form.get("do", "")) == "reject":
-        await run_in_threadpool(photos.reject, db, state.get("storage"), message_id, photo_id)
-        return back
-    m = service.one(db, message_id)
-    if m is None:
+    p = await run_in_threadpool(photos.one, db, message_id, photo_id)
+    m = await run_in_threadpool(service.one, db, message_id)
+    if m is None or p is None:
         raise HTTPException(404)
+    if str(form.get("do", "")) == "reject":
+        async with act(request, user, "contact.photo_reject", f"contact.photo:{p.id}", before=f"#{m.id}"):
+            await run_in_threadpool(photos.reject, db, state.get("storage"), message_id, photo_id)
+        return back
     where = str(form.get("gallery", ""))
-    try:
-        await run_in_threadpool(
-            lambda: photos.publish(
-                db,
-                state.get("storage"),
-                state["lookup"],
-                message_id,
-                photo_id,
-                caption=service.clean(str(form.get("caption", "")))[:2000],
-                alt=service.clean(str(form.get("alt", ""))).replace("\n", " ")[:300],
-                credit=service.clean(str(form.get("credit", ""))).replace("\n", " ")[:200],
-                gallery=int(where) if where.isdigit() else None,
-                page=m.about if where == "page" else "",
-                title=" ".join(str(form.get("title", "")).split())[:300] or service.title_of(m.about),
-                album=str(settings.get("album") or ""),
-                album_title=str(settings.get("album_title") or ""),
-                user_id=getattr(user, "id", None),
-            )
+
+    def publish() -> Any:
+        return photos.publish(
+            db,
+            state.get("storage"),
+            state["lookup"],
+            message_id,
+            photo_id,
+            caption=service.clean(str(form.get("caption", "")))[:2000],
+            alt=service.clean(str(form.get("alt", ""))).replace("\n", " ")[:300],
+            credit=service.clean(str(form.get("credit", ""))).replace("\n", " ")[:200],
+            gallery=int(where) if where.isdigit() else None,
+            page=m.about if where == "page" else "",
+            title=" ".join(str(form.get("title", "")).split())[:300] or service.title_of(m.about),
+            album=str(settings.get("album") or ""),
+            album_title=str(settings.get("album_title") or ""),
+            user_id=getattr(user, "id", None),
         )
+
+    try:
+        async with act(request, user, "contact.photo_publish", f"contact.photo:{p.id}", ask_why=False, before=f"#{m.id}"):
+            await run_in_threadpool(publish)
     except ContactError as e:
         return _message_page(request, m, db, error=_said(translator(request), e), status_code=400)
     return back
@@ -282,10 +287,17 @@ async def decide(
 
 @admin.post("/{message_id:int}/status")
 async def change(request: Request, message_id: int, user: CurrentUser = Depends(reader), db: Database = bound(Database)):
+    """A message's state, or the message deleted. The log keeps nothing of what a visitor wrote, nor who
+    they were: they have no account whose going would take it away."""
     form = await request.form()
     status = str(form.get("status", ""))
+    m = await run_in_threadpool(service.one, db, message_id)
+    if m is None:
+        raise HTTPException(404)
     if status == "delete":
-        await run_in_threadpool(service.remove, db, message_id, _state(request).get("storage"))
-    else:
-        await run_in_threadpool(service.set_status, db, message_id, status)
+        async with act(request, user, "contact.delete", f"contact.message:{m.id}", level="danger", before=m.status):
+            await run_in_threadpool(service.remove, db, message_id, _state(request).get("storage"))
+    elif status in STATUSES:
+        async with act(request, user, "contact.status", f"contact.message:{m.id}", ask_why=False, before=m.status, after=status):
+            await run_in_threadpool(service.set_status, db, message_id, status)
     return RedirectResponse(admin_url(request, "contact") + "/", status_code=303)

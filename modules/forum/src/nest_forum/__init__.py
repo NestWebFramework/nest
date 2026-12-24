@@ -25,6 +25,7 @@ __all__: list[str] = []
 
 
 def setup(host: ModuleHost) -> None:
+    from nest_forum.acts import ACTS, names
     from nest_forum.admin import admin
 
     host.state["url"] = "" if host.route in (None, "/") else host.route
@@ -88,6 +89,8 @@ def setup(host: ModuleHost) -> None:
         return True
 
     host.answer("account.forget", forget)
+    host.answer("audit.acts", lambda _key=None: ACTS)  # what the moderators did, in the audit log
+    host.answer("audit.names", names)
     host.realtime.topic("forum.topic.*", authorize=may_follow)
     host.answer("forum.board", board_for)
     host.state.update(

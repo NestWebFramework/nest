@@ -108,5 +108,19 @@
  "The key no longer works.": "Cheia nu mai merge.",
  "This account looks after the site: it cannot be deleted from here. An administrator takes its role away first.": "Contul acesta are grijă de site: nu se poate șterge de aici. Mai întâi un administrator îi ia rolul.",
  "This account has a role that gives rights: it gets no key from here. Take its role away first, or let it sign in with its fingerprint, face or PIN.": "Contul acesta are un rol care dă drepturi: de aici nu primește cheie. Ia-i mai întâi rolul sau lasă-l să intre cu amprenta, fața ori PIN-ul.",
- "has a role: no key": "are un rol: fără cheie"
+ "has a role: no key": "are un rol: fără cheie",
+ "A quicker, safer way in": "O intrare mai rapidă și mai sigură",
+ "Next time, come in with this device's fingerprint, face or PIN. It cannot be guessed, nor given away by a false page as a password can.": "Data viitoare intră cu amprenta, fața sau PIN-ul acestui dispozitiv. Nu se poate ghici și nici nu poate fi furată de o pagină falsă, ca o parolă.",
+ "Not now": "Nu acum",
+ "The accounts kept by a key; a new key for a player who lost theirs; one-time invitations.": "Conturile păstrate de o cheie; o cheie nouă pentru cine și-a pierdut-o; invitații de o singură dată.",
+ "Invitation made": "Invitație făcută",
+ "Invitation made longer": "Invitație prelungită",
+ "Invitation taken back": "Invitație retrasă",
+ "A new key made": "Cheie nouă făcută",
+ "Key stopped": "Cheie oprită",
+ "an invitation": "o invitație",
+ "keys::role": "rol",
+ "keys::uses": "folosiri",
+ "keys::days": "zile",
+ "There was no key.": "Nu era nicio cheie."
 }

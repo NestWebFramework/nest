@@ -73,5 +73,10 @@
   "Gone from your lists, only yours; it comes back if someone writes in it again.": "Dispare din listele tale, doar ale tale; revine dacă cineva scrie iar în ea.",
   "Yes, delete it": "Da, șterge-o",
   "Gone from your lists, only yours.": "Dispare din listele tale, doar ale tale.",
-  "Unread: open it": "Necitită: deschide-o"
+  "Unread: open it": "Necitită: deschide-o",
+  "Reported message hidden": "Mesaj semnalat, ascuns",
+  "Reported message kept": "Mesaj semnalat, păstrat",
+  "Message {n}": "Mesajul {n}",
+  "Official letter {n}": "Scrisoarea oficială {n}",
+  "shown": "arătat"
 }

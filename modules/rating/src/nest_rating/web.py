@@ -10,8 +10,9 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from markupsafe import Markup
-from nest_auth import require
+from nest_auth import CurrentUser, act, require
 from nest_db import Database
+from starlette.concurrency import run_in_threadpool
 
 from nest import bound, is_htmx, render, translator
 from nest.host import module_state
@@ -20,7 +21,8 @@ from nest_rating import service
 router = APIRouter()
 # the admin panel: the administrators only (the panel guards nothing by itself: a page without
 # its own guard was open to anyone)
-admin = APIRouter(dependencies=[Depends(require("ratings.manage"))])
+keeper = require("ratings.manage")
+admin = APIRouter(dependencies=[Depends(keeper)])
 _hits: dict[str, list[float]] = {}
 _hits_lock = threading.Lock()
 YEAR = 365 * 86400
@@ -197,23 +199,38 @@ def overview(request: Request, db: Database = bound(Database)):
     )
 
 
-@admin.post("/inchide")
-async def close(request: Request, db: Database = bound(Database)):
-    form = await request.form()
+def _subject(form: Any) -> str:
     subject = str(form.get("subject", ""))
-    service.close(db, subject, str(form.get("closed", "")) == "1")
+    if not service.SUBJECT.match(subject):
+        raise HTTPException(400)
+    return subject
+
+
+@admin.post("/inchide")
+async def close(request: Request, user: CurrentUser = Depends(keeper), db: Database = bound(Database)):
+    form = await request.form()
+    subject, closed = _subject(form), str(form.get("closed", "")) == "1"
+    async with act(request, user, "rating.close" if closed else "rating.open", subject):
+        await run_in_threadpool(service.close, db, subject, closed)
     return RedirectResponse("./", status_code=303)
 
 
 @admin.post("/sterge")
-async def reset(request: Request, db: Database = bound(Database)):
+async def reset(request: Request, user: CurrentUser = Depends(keeper), db: Database = bound(Database)):
     form = await request.form()
-    service.reset(db, str(form.get("subject", "")))
+    subject = _subject(form)
+    votes = (await run_in_threadpool(service.summary, db, subject)).count
+    async with act(request, user, "rating.reset", subject, level="danger", before=votes, after=0):
+        await run_in_threadpool(service.reset, db, subject)
     return RedirectResponse("./", status_code=303)
 
 
 @admin.post("/uita")
-async def forget(request: Request, db: Database = bound(Database)):
+async def forget(request: Request, user: CurrentUser = Depends(keeper), db: Database = bound(Database)):
+    """Every vote of one visitor deleted (the log keeps how many, never the visitor's mark)."""
     form = await request.form()
-    service.forget_print(db, str(form.get("print", "")))
+    mark = str(form.get("print", ""))
+    votes = await run_in_threadpool(service.votes_of, db, mark)
+    async with act(request, user, "rating.forget", "rating:visitor", level="danger", before=votes, after=0):
+        await run_in_threadpool(service.forget_print, db, mark)
     return RedirectResponse("./", status_code=303)

@@ -1,7 +1,7 @@
 """The keys in the admin panel: the accounts kept by a key (no email, no password), found by
 their name or number, and a new key for one whose player lost theirs (shown once; the old one
 stops working), never for one with a role that gives rights; a one-time invitation with a role
-(a tester's), its link shown once. Both are in the audit log, without the key. The
+(a tester's), its link shown once. Both are in the audit log before they are made, without the key. The
 administrator's alone."""
 
 from __future__ import annotations
@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
-from nest_auth import CurrentUser, record, require_role
+from nest_auth import CurrentUser, act, require_role
 from nest_auth.models import User
 from nest_db import Database
 from sqlalchemy import or_, select
@@ -65,10 +65,13 @@ def invite(
     span = int(days) if days.strip().isdigit() else int(st["invite_days"] or 7)
     try:
         many = int(uses) if uses.strip().isdigit() else 1
-        code = service.new_invite(db, role, span, name, allowed=service.roles_allowed(st["invite_roles"]), uses=many)
+        allowed = service.roles_allowed(st["invite_roles"])
+        service.check_invite(role, span, allowed=allowed, uses=many)
     except service.InviteError as e:
         return _page(request, rows=_found(request, db, ""), error=e.code)
-    service.note_invite(db, user, service.invite_id(code), role=role, uses=many, days=span)
+    with act(request, user, "keys.invite", "invitation", after=f"role: {role}, uses: {many}, days: {span}") as a:
+        code = service.new_invite(db, role, span, name, allowed=allowed, uses=many)
+        a.done(target=service.invite_target(service.invite_id(code)))
     return _page(request, invited={"role": role, "days": span, "name": name.strip(), "uses": many,
                                    "link": invite_link(request, code)})
 
@@ -84,6 +87,6 @@ def new_key(request: Request, user_id: int, user: CurrentUser = Depends(owner), 
         name = who.name
     if request.app.state.nest.lookup("auth.entrusted", user_id):
         return _page(request, 403, rows=_found(request, db, str(user_id)), q=str(user_id), error="entrusted")
-    code = service.new_key(db, user_id)
-    record(db, user, "keys.new_key", f"account:{user_id}", level="danger")
+    with act(request, user, "keys.new_key", f"account:{user_id}", level="danger"):
+        code = service.new_key(db, user_id)
     return _page(request, code=code, link=key_link(request, code), who={"id": user_id, "name": name})

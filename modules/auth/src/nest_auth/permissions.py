@@ -14,7 +14,7 @@ matrix says (``admin_only_permissions``). A request's user carries its permissio
 worked out once per request from the matrix, which every worker reads again every
 ``REFRESH`` seconds (a change on one worker reaches the others).
 
-The audit log (``auth_audit``) keeps what someone changed: ``record(db, user, action, ...)``.
+The audit log (``auth_audit``) keeps what someone changed: nest_auth.audit.
 """
 
 from __future__ import annotations
@@ -27,7 +27,8 @@ from typing import Any
 
 from sqlalchemy import delete, select
 
-from nest_auth.models import AuditEntry, Grant, RolePermission, User, utcnow
+from nest_auth.audit import entries, record  # noqa: F401 - found here before
+from nest_auth.models import Grant, PasswordLink, RolePermission, User, utcnow
 
 REFRESH = 30.0  # seconds a worker keeps the matrix before reading it again
 
@@ -181,15 +182,16 @@ def named_roles(host: Any) -> set[str]:
 
 
 def entrusted_accounts(matrix: Matrix, db: Any, only: int | None = None) -> set[int]:
-    """The accounts with a role that gives any right, everywhere or in a scope (``only``: that
-    account, or none): what cleans up, or gives a way in, asks first (the lookup ``auth.entrusted``)."""
+    """The accounts with a role that gives any right, everywhere or in a scope, and the staff ones
+    whatever their roles (``only``: that account, or none): what cleans up, or gives a way in, asks
+    first (the lookup ``auth.entrusted``)."""
     giving = matrix.fresh(db).giving()
     with db.session() as s:
-        held = select(User.id, User.roles).where(User.roles != "")
+        held = select(User.id, User.roles, User.staff).where((User.roles != "") | User.staff)
         scoped = select(Grant.user_id, Grant.role)
         if only is not None:
             held, scoped = held.where(User.id == only), scoped.where(Grant.user_id == only)
-        out = {uid for uid, roles in s.execute(held) if giving & set((roles or "").split(","))}
+        out = {uid for uid, roles, staff in s.execute(held) if staff or giving & set((roles or "").split(","))}
         return out | {uid for uid, role in s.execute(scoped) if role in giving}
 
 
@@ -203,53 +205,6 @@ def other_way_in(nest: Any, db: Any, user_id: int) -> bool:
         if u.email and (u.password_hash or (u.via_handoff and nest.settings.get("auth.handoff_key"))):
             return True
     return any(nest.gather("auth.way_in", user_id))
-
-
-def record(
-    db: Any,
-    user: Any,
-    action: str,
-    target: str = "",
-    *,
-    reason: str = "",
-    before: Any = "",
-    after: Any = "",
-    scope: str = "",
-    level: str = "write",
-) -> None:
-    """Keep in the audit log what ``user`` did (a CurrentUser, or None for the system)."""
-    with db.session() as s:
-        s.add(
-            AuditEntry(
-                at=utcnow(),
-                user_id=getattr(user, "id", None),
-                who=str(getattr(user, "label", "") or "")[:254],
-                action=str(action)[:120],
-                target=str(target)[:200],
-                scope=str(scope)[:120],
-                level=str(level)[:12],
-                reason=str(reason or "")[:500],
-                before=str(before if before is not None else "")[:2000],
-                after=str(after if after is not None else "")[:2000],
-            )
-        )
-        s.commit()
-
-
-def entries(db: Any, *, target: str = "", action: str = "", scope: str = "", limit: int = 200, before_id: int = 0) -> list[AuditEntry]:
-    with db.session() as s:
-        q = select(AuditEntry).order_by(AuditEntry.id.desc()).limit(limit)
-        if target:
-            q = q.where(AuditEntry.target == target)
-        if action:
-            q = q.where(AuditEntry.action.like(f"{action}%"))
-        if scope:
-            q = q.where(AuditEntry.scope == scope)
-        if before_id:
-            q = q.where(AuditEntry.id < before_id)
-        rows = list(s.scalars(q))
-        s.expunge_all()
-        return rows
 
 
 def grants_of(db: Any, user_id: int) -> list[Grant]:
@@ -276,6 +231,7 @@ def grant(db: Any, user_id: int, role: str, scope: str, by: int | None = None) -
         if s.scalar(select(Grant.id).where(Grant.user_id == user_id, Grant.role == role, Grant.scope == scope)):
             return False
         s.add(Grant(user_id=user_id, role=role, scope=scope, created_at=utcnow(), by=by))
+        s.execute(delete(PasswordLink).where(PasswordLink.user_id == user_id))  # (as update_account: it was made for less)
         s.commit()
     return True
 

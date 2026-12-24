@@ -17,13 +17,14 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
-from nest_auth import CurrentUser, require_role
+from nest_auth import CurrentUser, act, require_role
 from starlette.concurrency import run_in_threadpool
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from nest import render, toast, translator
 from nest.modules import history, reload_app
 from nest.themes import ThemeError, themes, use
+from nest_admin.changes import signed
 
 router = APIRouter()
 admin_only = require_role("admin")
@@ -74,9 +75,15 @@ async def themes_use(request: Request, name: str, user: CurrentUser = Depends(ad
     nest = request.app.state.nest
     t = translator(request)
     try:
-        await run_in_threadpool(
-            lambda: use(_app_dir(nest), name, dict(nest.environ), who=user.email, reload=False)
-        )
+        now = nest.plan.theme.name if nest.plan.theme is not None else ""
+        async with act(request, user, "panel.theme", f"theme:{name}", level="danger", before=now, after=name) as a:
+            try:
+                await run_in_threadpool(
+                    lambda: use(_app_dir(nest), name, dict(nest.environ), who=signed(user), reload=False)
+                )
+            except ThemeError as e:
+                a.refused("; ".join(e.problems))
+                raise
     except ThemeError as e:
         return _page(request, problems=e.problems, status_code=400)
     steps = [t("{name} is the site's theme now.", name=name)]

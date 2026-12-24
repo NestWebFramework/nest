@@ -42,5 +42,11 @@
  ],
  "{share}% said yes": "{share}% said yes",
  "Ratings: close, reset, forget a voter": "Ratings: close, reset, forget a voter",
- "Sign in to vote.": "Sign in to vote."
+ "Sign in to vote.": "Sign in to vote.",
+ "Voting closed": "Voting closed",
+ "Voting open again": "Voting open again",
+ "Votes deleted, counted anew": "Votes deleted, counted anew",
+ "One visitor's votes deleted": "One visitor's votes deleted",
+ "{n} votes": "{n} votes",
+ "a visitor": "a visitor"
 }

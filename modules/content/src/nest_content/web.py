@@ -28,6 +28,7 @@ from starlette.concurrency import run_in_threadpool
 from nest import admin_url, bound, is_htmx, render, toast, translator
 from nest.host import module_state
 from nest_content import seo, service, translated
+from nest_content.acts import did, differs
 from nest_content.html import embed_videos, link_list, sanitize, video, youtube_id
 from nest_content.models import STATUSES, Entry
 from nest_content.service import ContentError, EntryData
@@ -474,17 +475,18 @@ async def admin_upload(request: Request, user: CurrentUser = Depends(editor)):
     except ImageError as e:
         return JSONResponse({"error": t(e.message, **e.params)}, status_code=415)
     key = await run_in_threadpool(service.upload_key, db, upload.filename or "", kind)
-    m = await run_in_threadpool(
-        service.add_media,
-        db,
-        storage,
-        key,
-        data,
-        filename=(upload.filename or key.rsplit("/", 1)[-1])[:300],
-        alt=str(form.get("alt", ""))[:300],
-        content_type=kind,
-        uploaded_by=user.id,
-    )
+    async with did(request, user, "media_add", f"content.media:{key}"):
+        m = await run_in_threadpool(
+            service.add_media,
+            db,
+            storage,
+            key,
+            data,
+            filename=(upload.filename or key.rsplit("/", 1)[-1])[:300],
+            alt=str(form.get("alt", ""))[:300],
+            content_type=kind,
+            uploaded_by=user.id,
+        )
     return JSONResponse(_media_item(request, m), status_code=201)
 
 
@@ -587,7 +589,7 @@ def admin_term(
     return _term_form(request, db, taxonomy, term, values)
 
 
-async def _save_term(request: Request, taxonomy: str, term_id: int | None) -> Response:
+async def _save_term(request: Request, taxonomy: str, user: CurrentUser, term_id: int | None) -> Response:
     db, index, _storage = _bindings(request)
     nest = request.app.state.nest
     t = translator(request)
@@ -607,20 +609,26 @@ async def _save_term(request: Request, taxonomy: str, term_id: int | None) -> Re
         )
         if problem:
             raise ContentError(problem)
-        saved, moves = await run_in_threadpool(
-            service.save_term,
-            db,
-            index,
-            _state(request)["types"],
-            taxonomy,
-            service.TermData(
-                name=values["name"],
-                slug=values["slug"],
-                parent_id=values["parent_id"] or None,
-                description=values["description"],
-            ),
-            term_id,
-        )
+        new = {k: values[k] for k in ("name", "slug", "description") if k != "slug" or values[k]}
+        said = differs({k: getattr(term, k) for k in new} if term is not None else {}, new)
+        what, target = ("term_save", f"content.term:{term.id}") if term is not None else ("term_new", "")
+        async with did(request, user, what, target, **said) as a:
+            saved, moves = await run_in_threadpool(
+                service.save_term,
+                db,
+                index,
+                _state(request)["types"],
+                taxonomy,
+                service.TermData(
+                    name=values["name"],
+                    slug=values["slug"],
+                    parent_id=values["parent_id"] or None,
+                    description=values["description"],
+                ),
+                term_id,
+            )
+            if term is None:
+                a.done(said["after"], target=f"content.term:{saved.id}")
     except ContentError as err:
         message = t(err.message, **err.params)
         toast(request, t("Not saved: {reason}", reason=message), "error")
@@ -663,14 +671,14 @@ async def _save_term(request: Request, taxonomy: str, term_id: int | None) -> Re
 
 @admin.post("/taxonomies/{taxonomy}/new")
 async def admin_term_create(request: Request, taxonomy: str, user: CurrentUser = Depends(editor)):
-    return await _save_term(request, taxonomy, None)
+    return await _save_term(request, taxonomy, user, None)
 
 
 @admin.post("/taxonomies/{taxonomy}/{term_id:int}")
 async def admin_term_update(
     request: Request, taxonomy: str, term_id: int, user: CurrentUser = Depends(editor)
 ):
-    return await _save_term(request, taxonomy, term_id)
+    return await _save_term(request, taxonomy, user, term_id)
 
 
 @admin.post("/taxonomies/{taxonomy}/{term_id:int}/delete")
@@ -685,7 +693,8 @@ def admin_term_delete(
     term = service.term_by_id(db, term_id)
     if term is None or term.taxonomy != taxonomy:
         raise HTTPException(404)
-    moves = service.delete_term(db, index, _state(request)["types"], term_id)
+    with did(request, user, "term_delete", f"content.term:{term.id}", level="danger", before=term.name):
+        moves = service.delete_term(db, index, _state(request)["types"], term_id)
     request.app.state.nest.lookup("seo.forget", f"content.term:{term_id}")
     _redirect_moves(request, moves, f"{taxonomy} {term.slug} deleted")
     toast(
@@ -1056,16 +1065,18 @@ async def admin_restore_version(
     only_body = str(form.get("what", "all")) == "text"
     t = translator(request)
     try:
-        await run_in_threadpool(
-            service.restore_revision,
-            db,
-            index,
-            _state(request)["types"],
-            entry_id,
-            revision_id,
-            author_id=user.id,
-            only_body=only_body,
-        )
+        async with did(request, user, "entry_restore", f"content.entry:{e.id}",
+                       after=rev.created_at.strftime("%d.%m.%Y %H:%M")):
+            await run_in_threadpool(
+                service.restore_revision,
+                db,
+                index,
+                _state(request)["types"],
+                entry_id,
+                revision_id,
+                author_id=user.id,
+                only_body=only_body,
+            )
     except ContentError as err:
         toast(request, t(err.message, **err.params), "error")
         return RedirectResponse(
@@ -1126,9 +1137,12 @@ def admin_untrash(
     db: Database = bound(Database),
     index: Search = bound(Search),
 ):
-    e = service.untrash_entry(db, index, entry_id, _state(request)["types"])
+    e = service.entry(db, entry_id)
     if e is None or e.type != type_name:
         raise HTTPException(404)
+    with did(request, user, "entry_untrash", f"content.entry:{e.id}", before=e.status) as a:
+        e = service.untrash_entry(db, index, entry_id, _state(request)["types"])
+        a.done(e.status, before=service.TRASH)
     toast(request, translator(request)("“{title}” is back from the trash.", title=e.title))
     return RedirectResponse(
         admin_url(request, "content", f"{quote(type_name)}/{e.id}"), status_code=303
@@ -1147,7 +1161,8 @@ def admin_purge(
     e = service.entry(db, entry_id)
     if e is None or e.type != type_name or e.status != service.TRASH:
         raise HTTPException(404)  # only what is in the trash is deleted for good
-    service.delete_entry(db, index, entry_id)
+    with did(request, user, "entry_delete", f"content.entry:{e.id}", level="danger", before=e.title):
+        service.delete_entry(db, index, entry_id)
     request.app.state.nest.lookup("seo.forget", f"content.entry:{entry_id}")
     toast(request, translator(request)("Deleted for good."))
     return RedirectResponse(
@@ -1164,8 +1179,9 @@ def admin_empty_trash(
     index: Search = bound(Search),
 ):
     gone = 0
-    for e in service.trashed(db, type_name):
-        service.delete_entry(db, index, e.id)
+    for e in service.trashed(db, type_name):  # a row for each: what went is told by its title
+        with did(request, user, "entry_delete", f"content.entry:{e.id}", level="danger", before=e.title):
+            service.delete_entry(db, index, e.id)
         request.app.state.nest.lookup("seo.forget", f"content.entry:{e.id}")
         gone += 1
     t = translator(request)
@@ -1237,9 +1253,16 @@ async def _save(
         )
         if seo_problem:
             raise ContentError(seo_problem)
-        e = await run_in_threadpool(
-            service.save_entry, db, index, registry, data, existing_id=existing_id
-        )
+        was = await run_in_threadpool(service.entry, db, existing_id) if existing_id else None
+        told = {k: values[k] for k in ("title", "slug", "status", "excerpt", "body") if k != "slug" or values[k]}
+        said = differs({k: getattr(was, k) or "" for k in told} if was is not None else {}, told)
+        what, target = ("entry_save", f"content.entry:{was.id}") if was is not None else ("entry_new", "")
+        async with did(request, user, what, target, **said) as a:
+            e = await run_in_threadpool(
+                service.save_entry, db, index, registry, data, existing_id=existing_id
+            )
+            if was is None:
+                a.done(said["after"], target=f"content.entry:{e.id}")
         await run_in_threadpool(
             nest.lookup, "seo.save", {"subject": f"content.entry:{e.id}", "form": form}
         )
@@ -1291,9 +1314,11 @@ def admin_delete(
     db: Database = bound(Database),
     index: Search = bound(Search),
 ):
-    e = service.trash_entry(db, index, entry_id, author_id=user.id)
+    e = service.entry(db, entry_id)
     if e is None or e.type != type_name:
         raise HTTPException(404)
+    with did(request, user, "entry_trash", f"content.entry:{e.id}", before=e.status, after=service.TRASH):
+        e = service.trash_entry(db, index, entry_id, author_id=user.id)
     toast(
         request,
         translator(request)(

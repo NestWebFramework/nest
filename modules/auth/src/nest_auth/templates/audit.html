@@ -1,34 +1,39 @@
 {% extends "admin/layout.html" %}
-{% block title %}{{ _("Audit log") }}{% endblock %}
+{% import "admin/ui.html" as ui with context %}
+{#- What the team did: found by lists, older pages, a file of what is shown. No button of it deletes. -#}
+{% block title %}{{ _("Audit log") }} · {{ app.title }}{% endblock %}
 {% block admin_content %}
-<h1>{{ _("Audit log") }}</h1>
-<form method="get" action="{{ base }}/audit" class="inline-form">
-  <label>{{ _("What") }} <input name="action" value="{{ action }}" placeholder="players.orders"></label>
-  <label>{{ _("To") }} <input name="target" value="{{ target }}" placeholder="account:12"></label>
-  <label>{{ _("Where") }} <input name="scope" value="{{ scope }}" placeholder="world:alfa"></label>
-  <button class="secondary">{{ _("Filter") }}</button>
+{% set note %}{{ ngettext("{n} act of the team.", "{n} acts of the team.", total) }}{% if guard == "ok" %} {{ _("They cannot be deleted, nor changed.") }}{% endif %}{% endset %}
+{% call ui.head(_("Audit log"), note=note) %}<form method="post" action="{{ base }}.csv">{{ csrf_field }}{% for k, v in asked.values().items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}<button class="secondary"{% if not total %} disabled{% endif %}>{{ _("Download as CSV") if total <= most else _("Download the last {n} as CSV", n=most) }}</button></form>{% endcall %}
+{% if guard == "open" %}{{ ui.notice(_("The database does not guard the log now: its rows could be changed. Whoever runs the server finds why in its log."), "danger") }}{% endif %}
+<form method="get" action="{{ base }}" class="audit-find">
+  <label>{{ _("Who") }} <select name="who"><option value="">{{ _("the whole team") }}</option>{% for value, words in choices.people %}<option value="{{ value }}"{% if value == asked.who %} selected{% endif %}>{{ words }}</option>{% endfor %}</select></label>
+  <label>{{ _("What") }} <select name="action"><option value="">{{ _("any act") }}</option>{% for value, words in choices.acts %}<option value="{{ value }}"{% if value == asked.action %} selected{% endif %}>{{ words }}</option>{% endfor %}</select></label>
+  <label>{{ _("To whom, where") }} <input name="q" value="{{ asked.q }}" placeholder="{{ _('a name') }}" maxlength="200" autocomplete="off"></label>
+  {% if choices.parts %}<label>{{ _("In") }} <select name="scope"><option value="">{{ _("everywhere") }}</option>{% for value, words in choices.parts %}<option value="{{ value }}"{% if value == asked.scope %} selected{% endif %}>{{ words }}</option>{% endfor %}</select></label>{% endif %}
+  <label>{{ _("From day") }} <input name="since" type="date" value="{{ asked.since or '' }}"></label>
+  <label>{{ _("To day") }} <input name="until" type="date" value="{{ asked.until or '' }}"></label>
+  <button>{{ _("Show") }}</button>
+  <label class="checks audit-grave"><input type="checkbox" name="grave" value="1"{% if asked.grave %} checked{% endif %}> {{ _("only the grave ones") }}</label>
 </form>
-<div class="table-wrap cards-on-phone">
-<table>
-  <thead><tr><th>{{ _("When") }}</th><th>{{ _("Who") }}</th><th>{{ _("What") }}</th><th>{{ _("To") }}</th><th>{{ _("Before") }}</th><th>{{ _("After") }}</th><th>{{ _("Why") }}</th></tr></thead>
+<div class="table-wrap cards-on-phone audit-table"><table>
+  <thead><tr><th scope="col">{{ _("When") }}</th><th scope="col">{{ _("Who") }}</th><th scope="col">{{ _("What they did") }}</th><th scope="col">{{ _("To whom, where") }}</th><th scope="col">{{ _("Why") }}</th><th scope="col">{{ _("Before → after") }}</th></tr></thead>
   <tbody id="rows">
   {% block rows %}
-  {% for r in rows %}
-    <tr class="level-{{ r.level }}">
-      <td data-label="{{ _('When') }}">{{ r.at|local("%d.%m.%Y %H:%M") }}</td>
-      <td data-label="{{ _('Who') }}">{{ r.who or "—" }}</td>
-      <td data-label="{{ _('What') }}"><code>{{ r.action }}</code>{% if r.scope %} <span class="muted">{{ r.scope }}</span>{% endif %}</td>
-      <td data-label="{{ _('To') }}">{{ r.target }}</td>
-      <td data-label="{{ _('Before') }}">{{ r.before }}</td>
-      <td data-label="{{ _('After') }}">{{ r.after }}</td>
-      <td data-label="{{ _('Why') }}">{{ r.reason }}</td>
-    </tr>
-  {% else %}
-    <tr><td colspan="7" class="muted">{{ _("Nothing yet.") }}</td></tr>
+  {#- a value; a long one (a letter taken down) opened when asked -#}
+  {%- macro value(said) -%}{% if said|length > 200 %}<details class="audit-long"><summary>{{ said[:160] }}…</summary>{{ said }}</details>{% else %}{{ said }}{% endif %}{%- endmacro %}
+  {% for r in rows %}<tr id="act-{{ r.id }}">
+    <td data-label="{{ _('When') }}">{{ r.at | local("%d.%m.%Y %H:%M") }}</td>
+    <td data-label="{{ _('Who') }}">{{ r.who.name }}{% if r.who.gone %} <span class="muted">{{ _("(account deleted)") }}</span>{% endif %}</td>
+    <td data-label="{{ _('What they did') }}" title="{{ r.code }}">{{ r.what }}{% if r.outcome == "refused" %} <span class="badge warn">{{ _("refused") }}</span>{% elif r.outcome == "failed" %} <span class="badge danger">{{ _("broke off") }}</span>{% endif %}{% if choices.parts and r.scope %} <span class="muted">{{ dict(choices.parts).get(r.scope, r.scope) }}</span>{% endif %}</td>
+    <td data-label="{{ _('To whom, where') }}">{% for x in r.whom %}{% if x.href %}<a href="{{ x.href }}">{{ x.name }}</a>{% elif x.code %}<code>{{ x.name }}</code>{% else %}{{ x.name }}{% endif %}{% if x.gone %} <span class="muted">{{ _("(account deleted)") }}</span>{% endif %}{% if not loop.last %}, {% endif %}{% else %}—{% endfor %}</td>
+    <td data-label="{{ _('Why') }}">{{ r.why or "—" }}</td>
+    <td data-label="{{ _('Before → after') }}">{% if r.before and r.after %}{{ value(r.before) }} → {{ value(r.after) }}{% elif r.before %}{{ value(r.before) }}{% if not r.words %} → —{% endif %}{% elif r.after %}{{ value(r.after) }}{% elif not r.erased %}—{% endif %}{% if r.erased %} <span class="muted">{{ _("the words were erased") }}</span>{% endif %}{% if r.said %}<span class="audit-said">{{ r.said }}</span>{% endif %}</td>
+  </tr>
+  {% else %}<tr><td colspan="6" class="muted">{{ _("Nothing found for what was asked.") if asked.values() else _("Nothing yet.") }}</td></tr>
   {% endfor %}
   {% endblock %}
   </tbody>
-</table>
-</div>
-{% if more %}<p><a href="{{ base }}/audit?action={{ action|urlencode }}&target={{ target|urlencode }}&scope={{ scope|urlencode }}&before={{ more }}">{{ _("Older") }} →</a></p>{% endif %}
+</table></div>
+<p class="audit-pages">{% if not first %}<a href="{{ base }}{% if asked.values() %}?{{ asked.values() | urlencode }}{% endif %}">← {{ _("The last ones") }}</a>{% endif %}{% if more %} <a href="{{ more }}">{{ _("Older") }} →</a>{% endif %}</p>
 {% endblock %}

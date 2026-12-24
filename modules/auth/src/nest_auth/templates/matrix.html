@@ -1,25 +1,28 @@
 {% extends "admin/layout.html" %}
-{% block title %}{{ _("Permissions") }}{% endblock %}
+{% import "admin/ui.html" as ui with context %}
+{% block title %}{{ _("Roles and rights") }}{% endblock %}
+{% macro words(p) %}{{ p.label }}{% if p.level == "danger" %} <span class="badge danger">{{ _("with care") }}</span>{% endif %}{% if p.admin_only %} <span class="badge">{{ _("the administrators' alone") }}</span>{% elif p.fixed %} <span class="badge">{{ _("fixed") }}</span>{% endif %}{% endmacro %}
+{% macro held(yes) %}{% if yes %}<span class="yes"><span aria-hidden="true">✓</span><span class="visually-hidden">{{ _("yes") }}</span></span>{% else %}<span class="no"><span aria-hidden="true">–</span><span class="visually-hidden">{{ _("no") }}</span></span>{% endif %}{% endmacro %}
 {% block admin_content %}
-<h1>{{ _("Permissions") }}</h1>
-<p class="muted">{{ _("Which role holds what. The modules say who holds each by default (a dot); a tick changed from it is kept. An administrator holds everything. A role also holds what the roles it includes hold.") }}</p>
-{% if implies %}<p class="muted">{% for head, rest in implies.items() %}<b>{{ _(head) }}</b> ⊃ {{ rest|map("string")|join(", ") }}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
-<form method="post" action="{{ base }}/matrix" class="stack">
-  {{ csrf_field }}
-  <div class="table-wrap matrix">
-  <table>
-    <thead><tr><th>{{ _("Permission") }}</th>{% for r in roles %}<th scope="col">{{ _(r) }}</th>{% endfor %}</tr></thead>
-    {% for module, perms in modules.items() %}
+{% call ui.head(_("Roles and rights")) %}{% if change %}<a class="button secondary" href="{{ base }}/matrix">{{ _("Leave them as they are") }}</a>{% else %}<a class="button secondary" href="{{ base }}/matrix?change=1">{{ _("Change the rights") }}</a>{% endif %}{% endcall %}
+{% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
+{% if change %}<p class="muted">{{ _("A tick gives a role the right itself. A dot: so from the start. An arrow: it has it anyway, through a role it includes.") }}</p>{% endif %}
+{% if change %}<form method="post" action="{{ base }}/matrix">{{ csrf_field }}{% endif %}
+  <div class="table-wrap matrix rights">
+  <table class="own-phone">
+    <thead><tr><th scope="col">{{ _("What they may do") }}</th><th scope="col">{{ owner.name | capitalize }}</th>{% for r in roles %}<th scope="col">{{ r.name | capitalize }}</th>{% endfor %}</tr></thead>
+    {% for group, rights in groups %}
     <tbody>
-      <tr class="group"><th colspan="{{ roles|length + 1 }}" scope="rowgroup">{{ about(module, "admin.title", module) }} <span class="muted"><code>{{ module }}</code></span></th></tr>
-      {% for p in perms %}
+      <tr class="group"><th colspan="{{ roles|length + 2 }}" scope="rowgroup">{{ about("group", group, group | capitalize) }}</th></tr>
+      {% for p in rights %}
       <tr>
-        <th scope="row"><span class="level level-{{ p.level }}">{{ _(p.level) }}</span> {{ p.label }}<br><code class="muted">{{ p.name }}</code>{% if p.admin_only %} <small class="muted">{{ _("the administrators' alone") }}</small>{% endif %}</th>
+        <th scope="row"{% if change and not p.fixed %} title="{{ p.name }}"{% endif %}>{{ words(p) }}</th>
+        <td>{{ held(true) }}</td>
         {% for c in p.cells %}
-        <td>{% if p.admin_only %}<input type="checkbox" disabled aria-label="{{ c.role }} · {{ p.name }}">{% else %}
+        <td>{% if not change or p.fixed or p.admin_only %}{{ held(c.holds) }}{% else %}
           <input type="hidden" name="shown" value="{{ c.role }}|{{ p.name }}">
-          <label class="cell" title="{{ c.role }} · {{ p.name }}{% if c.through %} · {{ _('through') }} {{ c.through|join(', ') }}{% endif %}">
-            <input type="checkbox" name="cell" value="{{ c.role }}|{{ p.name }}"{% if c.on %} checked{% endif %}>{% if c.default %}<span class="default" aria-label="{{ _('default') }}">•</span>{% endif %}{% if c.through %}<span class="through" aria-label="{{ _('through') }}">↑</span>{% endif %}
+          <label class="cell" title="{{ _(c.role) }}: {{ p.label }}{% if c.through %} · {{ _('through') }} {% for x in c.through %}{{ _(x) }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}">
+            <input type="checkbox" name="cell" value="{{ c.role }}|{{ p.name }}" aria-label="{{ _(c.role) }}: {{ p.label }}"{% if c.on %} checked{% endif %}>{% if c.default %}<span class="default" aria-label="{{ _('default') }}">•</span>{% endif %}{% if c.through %}<span class="through" aria-label="{{ _('through') }}">↑</span>{% endif %}
           </label>
         {% endif %}</td>
         {% endfor %}
@@ -29,7 +32,10 @@
     {% endfor %}
   </table>
   </div>
-  <button>{{ _("Save") }}</button>
+{% if change %}
+  <div class="rights-save"><label>{{ _("Why") }} <input name="why" value="{{ why }}" required maxlength="500" autocomplete="off"></label><button>{{ _("Save the rights") }}</button></div>
 </form>
-<p><a href="{{ base }}/audit?action=auth.matrix">{{ _("What was changed here") }} →</a></p>
+{% endif %}
+{% if implies %}<ul class="muted">{% for head, rest in implies %}<li>{{ _("{role} also has all that these have: {others}.", role=head | capitalize, others=rest | join(", ")) }}</li>{% endfor %}</ul>{% endif %}
+<p class="muted">{{ _("Fixed: opened by the role itself, no tick changes it.") }}{% if user.can("audit.view") %} <a href="{{ base }}/audit?action=auth.matrix">{{ _("What was changed here") }} →</a>{% endif %}</p>
 {% endblock %}

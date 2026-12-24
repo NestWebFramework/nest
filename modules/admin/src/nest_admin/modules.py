@@ -20,7 +20,8 @@ Enabling, disabling, uninstalling go through nest.modules.change; versions and
 migrations through nest.versions, in a process of their own (``nest modules … version``),
 then the running site is reloaded (nest serve's workers one by one, or the application
 made again under nest run). Every change is checked first, backed up, undone if the site
-cannot start that way, and logged. Only administrators reach it.
+cannot start that way, and logged; asked for here, it is in the audit log before it
+begins. Only administrators reach it.
 """
 
 from __future__ import annotations
@@ -33,12 +34,13 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from nest_auth import CurrentUser, require_role
+from nest_auth import CurrentUser, act, require_role
 from starlette.concurrency import run_in_threadpool
 
 from nest import is_htmx, render, toast, translator
 from nest.modules import ChangeError, change, history, reload_app, status
 from nest_admin import changes
+from nest_admin.changes import signed
 
 router = APIRouter()
 admin_only = require_role("admin")
@@ -263,29 +265,46 @@ def _after(request: Request, done: list[str], tab: str, place: str = "") -> Any:
 async def _versions_change(
     request: Request, wanted: dict[str, str], user: CurrentUser, tab: str
 ) -> Any:
-    args = ["version", *[f"{n}={v}" for n, v in wanted.items()]]
-    if not _start(request, args, user, tab=tab):
+    if not await _start(request, wanted, user, tab=tab):
         return _page(request, tab=tab, problems=[_busy(request)], status_code=409)
     return _page(request, tab=tab)
 
 
-def _start(request: Request, args: list[str], user: CurrentUser, **where: str) -> bool:
-    """A version change begun in the background (see changes.py); False when another runs."""
+def _running(nest: Any, name: str) -> str:
+    unit = nest.plan.unit(name)
+    return unit.entry.manifest.module.version if unit is not None else ""
+
+
+async def _start(request: Request, wanted: dict[str, str], user: CurrentUser, **where: str) -> bool:
+    """A version change begun in the background (see changes.py), in the audit log before it: a row a
+    module; False when another runs."""
     import asyncio  # noqa: PLC0415
 
     nest = request.app.state.nest
     nest.module_state.setdefault("admin", {}).pop("registry", None)
-    return (
-        changes.start(
-            nest,
-            lambda a, who: _run_nest(request, a, who),
-            args,
-            user.email,
-            loop=asyncio.get_running_loop(),
-            **where,
-        )
-        is not None
+    acts = [act(request, user, "panel.version", f"module:{n}", level="danger", before=_running(nest, n), after=v)
+            for n, v in wanted.items()]
+
+    def ended(ok: bool, lines: list[str]) -> None:
+        for a in acts:
+            if not ok:
+                a.refused("; ".join(lines[:3]))
+            a.close()
+
+    for a in acts:
+        await run_in_threadpool(a.open)
+    job = changes.start(
+        nest,
+        lambda args, who: _run_nest(request, args, who),
+        ["version", *[f"{n}={v}" for n, v in wanted.items()]],
+        signed(user),
+        loop=asyncio.get_running_loop(),
+        ended=ended,
+        **where,
     )
+    if job is None:
+        await run_in_threadpool(ended, False, ["Another change is under way: wait until it is done."])
+    return job is not None
 
 
 def _busy(request: Request) -> str:
@@ -334,7 +353,7 @@ def _kept(request: Request, name: str, user: CurrentUser, **asked: list[str]) ->
     """The refusal said, and written in the modules' history as any other."""
     from nest.modules import _record  # noqa: PLC0415
 
-    _record(Path(request.app.state.nest.workspace), user.email, asked, "refused",
+    _record(Path(request.app.state.nest.workspace), signed(user), asked, "refused",
             [f"{name} only goes up from the panel (db: only_up)"])
     return translator(request)(
         "{name} keeps a history that must not be lost: from here it takes no older version, its tables do not go down, "
@@ -384,23 +403,26 @@ async def add(request: Request, user: CurrentUser = Depends(admin_only)):
     for dep in offer.deps:  # the Nest packages it needs that the site does not have
         if dep not in have and dep in offers:
             wanted[dep] = offers[dep].version
-    ok, said = await run_in_threadpool(
-        _run_nest, request, ["version", *[f"{n}={v}" for n, v in wanted.items()]], user.email
-    )
-    if not ok:
-        return _page(request, tab="registry", problems=said, status_code=400)
-    done = [s for s in said if "→" in s]
-    if offer.type in ("module", "subsystem", "content"):
-        args = ["enable", name, *(["--route", route] if route else [])]
-        ok, said = await run_in_threadpool(_run_nest, request, args, user.email)
+    async with act(request, user, "panel.add", f"module:{name}", level="danger", after=offer.version) as a:
+        ok, said = await run_in_threadpool(
+            _run_nest, request, ["version", *[f"{n}={v}" for n, v in wanted.items()]], signed(user)
+        )
         if not ok:
-            return _page(
-                request,
-                tab="installed",
-                problems=[t("{name} is installed; enabling it failed:", name=name), *said],
-                status_code=400,
-            )
-        done.append(t("{name} is enabled.", name=name))
+            a.refused("; ".join(said[:3]))
+            return _page(request, tab="registry", problems=said, status_code=400)
+        done = [s for s in said if "→" in s]
+        if offer.type in ("module", "subsystem", "content"):
+            args = ["enable", name, *(["--route", route] if route else [])]
+            ok, said = await run_in_threadpool(_run_nest, request, args, signed(user))
+            if not ok:
+                a.refused("; ".join(said[:3]))
+                return _page(
+                    request,
+                    tab="installed",
+                    problems=[t("{name} is installed; enabling it failed:", name=name), *said],
+                    status_code=400,
+                )
+            done.append(t("{name} is enabled.", name=name))
     return _after(request, done, "installed", place=name)
 
 
@@ -492,14 +514,17 @@ async def place_menu(request: Request, name: str, user: CurrentUser = Depends(ad
     placing = _placing(request, name)
     if not placing.get("link"):
         raise HTTPException(404)
-    made = request.app.state.nest.lookup(
-        "content.menu.link",
-        {
-            "menu": str(form.get("menu", "")),
-            "title": str(form.get("title", "")).strip(),
-            "url": placing["link"],
-        },
-    )
+    async with act(request, user, "panel.menu_link", f"module:{name}", after=str(form.get("menu", ""))) as a:
+        made = request.app.state.nest.lookup(
+            "content.menu.link",
+            {
+                "menu": str(form.get("menu", "")),
+                "title": str(form.get("title", "")).strip(),
+                "url": placing["link"],
+            },
+        )
+        if not made:
+            a.refused("The link was not added: choose a menu and give it a label.")
     if not made:
         return _module(
             request,
@@ -536,7 +561,7 @@ async def module_version(request: Request, name: str, user: CurrentUser = Depend
     # (the image's version, when it is older, is refused by the change itself)
     if version != "image" and _only_up(request, name, version):
         return _module(request, name, problems=[_kept(request, name, user, versions=[f"{name}={version}"])], status_code=403)
-    if not _start(request, ["version", f"{name}={version}"], user, name=name):
+    if not await _start(request, {name: version}, user, name=name):
         return _module(request, name, problems=[_busy(request)], status_code=409)
     return _module(request, name)
 
@@ -558,7 +583,10 @@ async def module_migrate(request: Request, name: str, user: CurrentUser = Depend
         up = {"head", *(r["id"] for r in info["revisions"] if not r["applied"])}
         if target not in up:
             return _module(request, name, problems=[_kept(request, name, user, migrate=[f"{name}={target}"])], status_code=403)
-    ok, said = await run_in_threadpool(_run_nest, request, ["migrate", name, target], user.email)
+    async with act(request, user, "panel.migrate", f"module:{name}", level="danger", after=target) as a:
+        ok, said = await run_in_threadpool(_run_nest, request, ["migrate", name, target], signed(user))
+        if not ok:
+            a.refused("; ".join(said[:3]))
     if not ok:
         return _module(request, name, problems=said, status_code=400)
     return _module(
@@ -596,17 +624,22 @@ async def modules_change(
             steps.append(t("A backup was made: {path}", path=line.removeprefix("backed up to ")))
 
     try:
-        await run_in_threadpool(
-            lambda: change(
-                _app_dir(nest),
-                dict(nest.environ),
-                routes={name: route} if route else None,
-                reload=False,
-                say=say,
-                who=user.email,
-                **{action: [name]},
-            )
-        )
+        async with act(request, user, f"panel.{action}", f"module:{name}", level="danger") as a:
+            try:
+                await run_in_threadpool(
+                    lambda: change(
+                        _app_dir(nest),
+                        dict(nest.environ),
+                        routes={name: route} if route else None,
+                        reload=False,
+                        say=say,
+                        who=signed(user),
+                        **{action: [name]},
+                    )
+                )
+            except ChangeError as e:
+                a.refused("; ".join(e.problems[:3]))
+                raise
     except ChangeError as e:
         return _page(request, problems=e.problems, status_code=400)
     done = {

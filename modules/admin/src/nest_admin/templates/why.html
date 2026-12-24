@@ -1,0 +1,19 @@
+{% extends "admin/layout.html" %}
+{#- The reason asked for on a page of its own (nest_admin.notices.ask_why), where the form sent had none: the
+    same values are sent again with it. -#}
+{% set admin_trail = [(_("Why"), None)] %}
+{% block title %}{{ _("Why") }} · {{ app.title }}{% endblock %}
+{% block admin_content %}
+<section class="card confirm-page">
+  <h1>{{ _("Why?") }}</h1>
+  <p>{{ _("What you asked for is done once you say why: the reason is kept in the log.") }}</p>
+  {% if said %}<p class="notice danger" role="alert">{{ said }}</p>{% endif %}
+  <form method="post" action="{{ action }}">{{ csrf_field }}
+    <input type="hidden" name="panel_back" value="{{ back }}">
+    {% for k, v in values %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    <label class="field">{{ _("Why") }} <input name="why" value="{{ typed }}" required maxlength="500" autocomplete="off" autofocus>
+      <span class="hint">{{ _("Your own words, with no emails in it.") }}</span></label>
+    <div class="confirm-acts"><a class="button secondary" href="{{ back }}">{{ _("Cancel") }}</a> <button>{{ _("Go on") }}</button></div>
+  </form>
+</section>
+{% endblock %}

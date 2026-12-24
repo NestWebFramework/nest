@@ -56,6 +56,8 @@ HOP_BY_HOP = {
     b"upgrade",
 }
 MAX_BODY = 8 * 1024 * 1024  # a form or a JSON command; the game takes no uploads
+IDLE = 4.0  # seconds a worker keeps an idle connection to the engine: less than the engine does (uvicorn's 5), which
+# else may close it just as the next request is sent on it, and that visitor would be told the game is starting
 OPEN_PATHS = ("/healthz", "/_nest/health")  # a probe asks the engine directly
 
 
@@ -196,7 +198,7 @@ class EngineProxy:
                 import httpx  # noqa: PLC0415
 
                 timeout = httpx.Timeout(30.0, read=None)
-                limits = httpx.Limits(max_connections=None, max_keepalive_connections=200)
+                limits = httpx.Limits(max_connections=None, max_keepalive_connections=200, keepalive_expiry=IDLE)
                 transport = httpx.AsyncHTTPTransport(uds=url[len("unix:") :], limits=limits)
                 client = self._mirror_clients[url] = httpx.AsyncClient(
                     transport=transport, base_url="http://engine", timeout=timeout
@@ -209,7 +211,7 @@ class EngineProxy:
             # no cap on connections to the engine: each visitor's event stream holds one for as
             # long as the page is open, and httpx's default (100 a client) ran out at ~250 players
             # (three workers), every other request then waiting for a free one (load test 2026-12-04)
-            limits = httpx.Limits(max_connections=None, max_keepalive_connections=200)
+            limits = httpx.Limits(max_connections=None, max_keepalive_connections=200, keepalive_expiry=IDLE)
             if self.url.startswith("unix:"):
                 transport = httpx.AsyncHTTPTransport(uds=self.url[len("unix:") :], limits=limits)
                 self._client = httpx.AsyncClient(
@@ -281,8 +283,8 @@ class EngineProxy:
             )
             try:
                 response = await http.send(request, stream=True)
-            except httpx.TransportError:
-                log.warning("the engine did not answer %s %s", scope["method"], scope["path"])
+            except httpx.TransportError as e:
+                log.warning("the engine did not answer %s %s (%s)", scope["method"], scope["path"], type(e).__name__)
                 await _plain(
                     send, 503, "The game is starting; try again in a moment.", [(b"retry-after", b"5")]
                 )

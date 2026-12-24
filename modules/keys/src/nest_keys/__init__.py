@@ -10,7 +10,10 @@ A site's own first step (a game naming a character) makes the account through
 
 from __future__ import annotations
 
-from nest import ModuleHost
+from typing import Any
+from urllib.parse import quote
+
+from nest import ModuleHost, translator
 from nest_keys.web import Closed, TooMany, key_link, start_account
 
 __all__ = ["Closed", "TooMany", "key_link", "start_account"]
@@ -67,15 +70,22 @@ def setup(host: ModuleHost) -> None:
     host.answer("keys.protected", lambda uid: service.protected(db(), int(uid)))
     host.answer("auth.way_in", lambda uid: service.has_passkey(db(), int(uid)))  # (a way in beside the key)
     host.answer("keys.pages", lambda _key=None: host.state["base"] or "/")
+    # a staff account's first sign-in with its password: a passkey offered, then on to where it went
+    host.answer("auth.first_sign_in", lambda said: None if service.has_passkey(db(), int(said["user"]))
+                else f"{host.state['base']}/acces?next={quote(str(said.get('next') or '/'), safe='/')}")
+
+    def asker(data: dict) -> str:
+        """Who the audit log names for what another module asks: ``by``, as it says itself."""
+        return str(data.get("by") or "another module")
 
     def invite_make(data: dict) -> dict:
         """keys.invite_make: an invitation made for another module (the game keeper's): its code and
-        the path of its page, to show once. Raises service.InviteError."""
+        the path of its page, to show once. Raises service.InviteError. ``by`` and ``why`` go to the log."""
         allowed = service.roles_allowed(str(settings.get("invite_roles") or ""))
         days = int(data.get("days") or settings.get("invite_days") or 7)
         code = service.new_invite(db(), str(data.get("role") or ""), days, str(data.get("name") or ""),
                                   allowed=allowed, uses=int(data.get("uses") or 1))
-        service.note_invite(db(), None, service.invite_id(code), reason="keys.invite_make",
+        service.note_invite(db(), asker(data), service.invite_id(code), reason=str(data.get("why") or ""),
                             role=data.get("role"), uses=int(data.get("uses") or 1), days=days)
         return {"code": code, "path": f"{(host.state['base'] or '').rstrip('/')}/invitatie", "days": days}
 
@@ -85,15 +95,27 @@ def setup(host: ModuleHost) -> None:
     def invite_delete(data: dict) -> bool:
         gone = service.delete_invite(db(), str(data.get("id") or ""))
         if gone:
-            service.note_invite(db(), None, str(data["id"]), reason="keys.invite_delete", taken="back")
+            service.note_invite(db(), asker(data), str(data["id"]), action="keys.invite_end", reason=str(data.get("why") or ""))
         return gone
 
     def invite_extend(data: dict) -> dict | None:
         uses, days = int(data.get("uses") or 0), int(data.get("days") or 0)
         got = service.extend_invite(db(), str(data.get("id") or ""), uses=uses, days=days)
         if got is not None:
-            service.note_invite(db(), None, str(data["id"]), reason="keys.invite_extend", uses=f"+{uses}", days=f"+{days}")
+            service.note_invite(db(), asker(data), str(data["id"]), action="keys.invite_more", reason=str(data.get("why") or ""),
+                                uses=f"+{uses}", days=f"+{days}")
         return got
 
+    def invite_words(s: Any, before: str, after: str) -> tuple[str, str]:
+        """"role: tester, uses: 1, days: 7" in words."""
+        parts = [part.partition(": ") for part in after.split(", ") if part]
+        return before, ", ".join(f"{s._(k)}: {s._(v) if k == 'role' else v}" for k, _sep, v in parts)
+
+    host.answer("audit.acts", lambda _key=None: {
+        "keys.invite": ("Invitation made", invite_words), "keys.invite_more": ("Invitation made longer", invite_words),
+        "keys.invite_end": "Invitation taken back", "keys.new_key": "A new key made", "keys.stop": "Key stopped"})
+    host.answer("audit.names", lambda asked: {
+        (t, scope): {"name": translator(asked[0]).scoped("keys")[0]("an invitation")} for t, scope in asked[1]
+        if t.partition(":")[0] == "invitation"})
     host.answer("keys.invite_delete", invite_delete)
     host.answer("keys.invite_extend", invite_extend)

@@ -274,6 +274,8 @@ def test_the_admin_panel_shows_reports_and_errors(site):
     one = site.get(f"/admin/issues/{row.id}").text
     assert "&#34;scene&#34;: &#34;targ&#34;" in one or '"scene": "targ"' in one
     assert service.one(site.db, row.id).status == "seen"  # opened: seen
+    states = one[one.index('name="status"'):].split("</select>")[0]
+    assert 'value="wontfix"' in states and ">wontfix<" not in states  # the states in words, not their codes
     csrf = site.cookies["nest_csrf"]
     site.post(
         f"/admin/issues/{row.id}", data={"csrf_token": csrf, "do": "answer", "body": "Ne uităm."}

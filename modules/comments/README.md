@@ -35,3 +35,6 @@ modules:
 
 What each does: the reference page, or the admin panel's Settings.
 <!-- /nest:readme -->
+
+**The audit log.** What the moderators do is in auth's audit log. On a site that asks reasons (`audit_reasons`) a comment is
+published without one, marked as spam as an advert if no other reason is chosen, and deleted with one.

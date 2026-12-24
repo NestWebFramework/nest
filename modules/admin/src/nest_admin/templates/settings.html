@@ -1,4 +1,5 @@
 {% extends "admin/layout.html" %}
+{% import "admin/ui.html" as ui with context %}
 {#- Every module's settings, a section each; saved in the application's workspace. -#}
 {#- where one is: under a module's own link, its Settings; else the section shown -#}
 {% set admin_trail = [(_("Settings"), None)] if admin_tabs else [(about(current.owner, "title", current.title), None)] if current else [] %}
@@ -7,7 +8,7 @@
 <h1>{{ _("Settings") }} <span class="muted">· {{ app.title }}</span></h1>
 <p class="hint">{{ _("What is changed here is kept with this application's data and wins over its manifest. A value set in the server's environment is shown, not changed here.") }}</p>
 {% if not sections and not themes %}<p class="muted">{{ _("No module of this application has settings to change here.") }}</p>{% endif %}
-{% if kinds %}<nav class="tabs" aria-label="{{ _('Groups') }}">{% for k in kinds %}<a href="{{ admin_root }}/settings/{{ firsts[k] }}"{% if k == kind %} aria-current="page"{% endif %}>{{ _(k) if k else _("Other") }}</a>{% endfor %}</nav>{% endif %}
+{% if kinds %}<nav class="tabs" aria-label="{{ _('Groups') }}">{% for k in kinds %}<a href="{{ admin_root }}/settings/{{ firsts[k] }}"{% if k == kind %} aria-current="page"{% endif %}>{{ about("group", k, _(k)) if k else _("Other") }}</a>{% endfor %}</nav>{% endif %}
 <nav class="tabs{% if kinds %} subtabs{% endif %}" aria-label="{{ _('Sections') }}">
   {% for s in sections %}<a href="{{ admin_root }}/settings/{{ s.owner }}"{% if current and s.owner == current.owner %} aria-current="page"{% endif %}>{{ about(s.owner, "title", s.title) }}</a>{% endfor %}
   {% if themes %}<a href="{{ admin_root }}/settings/themes"{% if current and current.theme %} aria-current="page"{% endif %}>{{ _("Themes") }}</a>{% endif %}
@@ -59,6 +60,7 @@
       </small>
     </div>
     {% endfor %}
+    {{ ui.why() }}
     <button type="submit">{{ _("Save") }}</button>
   </form>
 </section>

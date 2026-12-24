@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from nest_auth import in_words, numbered
+
 from nest import ModuleHost
 from nest_chat import service
 from nest_chat.policy import Access, SitePolicy, access, register
@@ -17,6 +19,13 @@ from nest_chat.service import ChatError, Limits
 from nest_chat.web import admin, router
 
 __all__ = ["Access", "ChatError", "Limits", "access", "register", "service"]
+
+ACTS: dict[str, Any] = {  # what the moderators did, in the audit log's words
+    "chat.hide": ("Chat message hidden", in_words()),
+    "chat.keep": ("Reported chat message kept", in_words()),
+    "chat.mute": ("Kept from writing in the chat", lambda s, before, after: (before, s._("for {n} h", n=after) if after else "")),
+    "chat.unmute": "Let write in the chat again",
+}
 
 
 def setup(host: ModuleHost) -> None:
@@ -69,6 +78,8 @@ def setup(host: ModuleHost) -> None:
         return {"chat": n} if n else None
 
     host.answer("admin.waiting", waiting)
+    host.answer("audit.acts", lambda _key=None: ACTS)
+    host.answer("audit.names", numbered("chat", {"chat.message": "Chat message {n}"}))
     host.answer("chat.limits", lambda _key=None: limits())  # for an application's own routes
     host.mount(router)
     host.admin(admin)

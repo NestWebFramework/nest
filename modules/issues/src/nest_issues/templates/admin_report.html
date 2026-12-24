@@ -37,7 +37,7 @@
 </form>
 <form method="post" action="{{ action }}/{{ r.id }}" class="stack">{{ csrf_field }}
   <div class="row">
-    <label class="field">{{ _("Status") }}<select name="status">{% for s in statuses %}<option value="{{ s }}"{% if s == r.status %} selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+    <label class="field">{{ _("Status") }}<select name="status">{% for s in statuses %}<option value="{{ s }}"{% if s == r.status %} selected{% endif %}>{% with r = {"kind": r.kind, "status": s, "fixed_in": ""} %}{% include "issues/_status.html" %}{% endwith %}</option>{% endfor %}</select></label>
     <label class="field">{{ _("Fixed in (version)") }}<input name="fixed_in" value="{{ r.fixed_in }}" maxlength="80"></label>
     <label class="field">{{ _("Duplicate of #") }}<input name="duplicate_of" value="{{ r.duplicate_of or '' }}" inputmode="numeric"></label>
     <label class="field">{{ _("GitHub issue") }}<input name="github" value="{{ r.github }}" maxlength="300"></label>

@@ -307,7 +307,9 @@ def sqlite_into_server(nest: Any, sqlite_path: Path, *, batch: int = 2000) -> di
     """A SQLite database (a world's, restored from its archive) copied into the server database the
     application is bound to now (PostgreSQL): every module's schema made there first (its migrations),
     then every table's rows in the order of their foreign keys, the target's rows put by migrations
-    replaced, its id sequences set past the copied ids. Returns each table's rows copied."""
+    replaced, its id sequences set past the ids given there. The tables' own triggers (an audit log's,
+    which refuse a change) are off meanwhile and on again as they were, in the same transaction: the
+    copy is whole and guarded, or nothing is changed. Returns each table's rows copied."""
     import sqlalchemy as sa  # noqa: PLC0415
     from nest_db import migrate  # noqa: PLC0415
 
@@ -326,6 +328,7 @@ def sqlite_into_server(nest: Any, sqlite_path: Path, *, batch: int = 2000) -> di
     tables = [t for t in there.sorted_tables if t.name in here.tables and not skip(t.name)]
     copied: dict[str, int] = {}
     with target.begin() as dst, source.connect() as src:
+        guards = _triggers_off(dst, [t.name for t in tables])
         for t in reversed(tables):  # what migrations put there, away (children before parents)
             dst.execute(t.delete())
         for t in tables:
@@ -340,13 +343,34 @@ def sqlite_into_server(nest: Any, sqlite_path: Path, *, batch: int = 2000) -> di
                 ])
                 n += len(rows)
             copied[t.name] = n
-        for t in tables:  # its serial ids: the next one after the last copied
+        # its serial ids: the next one after the last copied, or after the last one ever given where the
+        # table remembers it (AUTOINCREMENT: an account's number is never given again)
+        given = dict(src.execute(sa.text("select name, seq from sqlite_sequence")).all()) if src.execute(
+            sa.text("select 1 from sqlite_master where name = 'sqlite_sequence'")).first() else {}
+        for t in tables:
             for c in t.primary_key.columns:
                 if isinstance(c.type, sa.Integer) and c.autoincrement in (True, "auto"):
                     seq = dst.execute(sa.text("select pg_get_serial_sequence(:t, :c)"), {"t": t.name, "c": c.name}).scalar()
                     if seq:
-                        dst.execute(sa.text(f'select setval(:s, coalesce((select max("{c.name}") from "{t.name}"), 0) + 1, false)'), {"s": seq})
+                        dst.execute(sa.text(f'select setval(:s, greatest(coalesce((select max("{c.name}") from "{t.name}"), 0), :given) + 1, false)'),
+                                    {"s": seq, "given": int(given.get(t.name) or 0)})
+        for table, trigger, how in guards:
+            dst.exec_driver_sql(f'ALTER TABLE "{table}" ENABLE {how}TRIGGER "{trigger}"')
     return copied
+
+
+def _triggers_off(conn: Any, tables: list[str]) -> list[tuple[str, str, str]]:
+    """The tables' own triggers (not the foreign keys') turned off; what turns each on again as it was."""
+    import sqlalchemy as sa  # noqa: PLC0415
+
+    how = {"O": "", "A": "ALWAYS ", "R": "REPLICA "}
+    found = conn.execute(sa.text(
+        "select c.relname, t.tgname, t.tgenabled::text from pg_trigger t join pg_class c on c.oid = t.tgrelid "
+        "where not t.tgisinternal and c.relname = any(:t) and c.relnamespace = current_schema()::regnamespace"), {"t": tables}).all()
+    on = [(table, trigger, how[state]) for table, trigger, state in found if state in how]
+    for table, trigger, _how in on:
+        conn.exec_driver_sql(f'ALTER TABLE "{table}" DISABLE TRIGGER "{trigger}"')
+    return on
 
 
 def restore(

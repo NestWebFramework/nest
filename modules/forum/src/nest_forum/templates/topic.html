@@ -56,7 +56,7 @@
         {% if moderating and user and p.author_id != user.id %}<details class="forum-mute"><summary class="forum-act">{{ _("Keep from writing") }}</summary>
           <form method="post" action="{{ base }}/u/{{ p.author_id }}/mute">{{ csrf_field }}<input type="hidden" name="post" value="{{ p.id }}">
             <select name="hours" aria-label="{{ _('For how long') }}">{% for hh in mute_hours %}<option value="{{ hh }}">{{ _("{n} h", n=hh) }}</option>{% endfor %}</select>
-            <input name="reason" maxlength="300" placeholder="{{ _('Why (they are told)') }}" aria-label="{{ _('Why (they are told)') }}"> <button class="secondary">{{ _("Keep from writing") }}</button></form></details>{% endif %}
+            <input name="reason" maxlength="300"{% if asks_why is defined and asks_why %} required{% endif %} placeholder="{{ _('Why (they are told)') }}" aria-label="{{ _('Why (they are told)') }}"> <button class="secondary">{{ _("Keep from writing") }}</button></form></details>{% endif %}
         {% if moderating %}<form class="inline" method="post" action="{{ base }}/p/{{ p.id }}/hide">{{ csrf_field }}<input type="hidden" name="hidden" value="{{ '0' if p.hidden else '1' }}"><button class="forum-act">{{ _("Show") if p.hidden else _("Hide") }}</button></form>{% endif %}
       </p>
       <div class="post-body">{{ p.body | forum_text }}</div>

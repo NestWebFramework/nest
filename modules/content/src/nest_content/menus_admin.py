@@ -20,6 +20,7 @@ from sqlalchemy import func, select
 from nest import admin_url, bound, render, translator
 from nest.host import module_state
 from nest_content import service, translated
+from nest_content.acts import did, differs
 from nest_content.models import Entry, Menu, MenuItem, Term
 
 menus = APIRouter()
@@ -201,7 +202,9 @@ def add_menu(
             return menus_page(
                 request, user, db, error=t("A menu is called {slug} already.", slug=slug)
             )
-    m = service.ensure_menu(db, slug, title)
+    with did(request, user, "menu_new", "", after=title) as a:
+        m = service.ensure_menu(db, slug, title)
+        a.done(title, target=f"content.menu:{m.id}")
     return RedirectResponse(f"{_here(request)}/{m.id}", status_code=303)
 
 
@@ -253,13 +256,15 @@ def save_menu(
 ):
     m = _menu(db, menu_id)
     if action == "delete":
-        with db.session() as s, s.begin():
-            s.delete(s.get(Menu, m.id))
-        service.changed()
+        with did(request, user, "menu_delete", f"content.menu:{m.id}", level="danger", before=m.title):
+            with db.session() as s, s.begin():
+                s.delete(s.get(Menu, m.id))
+            service.changed()
         return RedirectResponse(_here(request), status_code=303)
     title = title.strip()[:200]
     if title:
-        service.ensure_menu(db, m.slug, title)
+        with did(request, user, "menu_save", f"content.menu:{m.id}", before=m.title, after=title):
+            service.ensure_menu(db, m.slug, title)
     return RedirectResponse(f"{_here(request)}/{m.id}", status_code=303)
 
 
@@ -304,10 +309,12 @@ async def add_item(
         return menu_page(request, menu_id, user, db, error=t("A link to an address needs a label."))
     with db.session() as s:
         last = s.scalar(select(func.max(MenuItem.position)).where(MenuItem.menu_id == m.id)) or 0
-    item = service.add_menu_item(
-        db, m.id, title=title, url=url, entry_id=entry_id, term_id=term_id, position=last + 1,
-        new_window=bool(form.get("new_window")),
-    )  # fmt: skip
+    leads = title or (f"content.entry:{entry_id}" if entry_id else f"content.term:{term_id}")
+    async with did(request, user, "item_new", f"content.menu:{m.id}", after=leads):
+        item = service.add_menu_item(
+            db, m.id, title=title, url=url, entry_id=entry_id, term_id=term_id, position=last + 1,
+            new_window=bool(form.get("new_window")),
+        )  # fmt: skip
     _mirror(request, db, item.id)
     return RedirectResponse(f"{_here(request)}/{m.id}#item-{item.id}", status_code=303)
 
@@ -340,11 +347,14 @@ def save_item(
     db: Database = bound(Database),
 ):
     item = _item(db, item_id)
-    with db.session() as s, s.begin():
+    new = {"title": title.strip()[:200]}
+    if not (item.entry_id or item.term_id):
+        new["url"] = url.strip()[:1000] or item.url
+    said = differs({k: getattr(item, k) or "" for k in new}, new)
+    with did(request, user, "item_save", f"content.menu_item:{item.id}", **said), db.session() as s, s.begin():
         row = s.get(MenuItem, item.id)
-        row.title = title.strip()[:200]
-        if not (row.entry_id or row.term_id):
-            row.url = url.strip()[:1000] or row.url
+        for field, value in new.items():
+            setattr(row, field, value)
         row.new_window = bool(new_window)
     _mirror(request, db, item.id)
     service.changed()
@@ -361,7 +371,9 @@ def move_item(
 ):
     """up, down (among its siblings), in (under the one above it), out (beside its parent)."""
     item = _item(db, item_id)
-    with db.session() as s, s.begin():
+    if action not in ("up", "down", "in", "out"):
+        raise HTTPException(400)
+    with did(request, user, "item_move", f"content.menu_item:{item.id}"), db.session() as s, s.begin():
         row = s.get(MenuItem, item.id)
         siblings = list(
             s.scalars(
@@ -408,7 +420,8 @@ def delete_item(
 ):
     """The item, and the items under it."""
     item = _item(db, item_id)
-    with db.session() as s, s.begin():
+    called = item.title or item.url
+    with did(request, user, "item_delete", f"content.menu:{item.menu_id}", before=called), db.session() as s, s.begin():
         s.delete(s.get(MenuItem, item.id))
     service.changed()
     return RedirectResponse(f"{_here(request)}/{item.menu_id}", status_code=303)

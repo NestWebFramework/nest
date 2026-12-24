@@ -49,3 +49,6 @@ never the admin panel. With `analytics_consent` on (the default), a visitor is a
 and nothing is sent to Google until they agree; IPs are anonymized. Google's tag server is
 the one outside script source Nest's core lets in (see Security), and only while an ID is
 set. `google_verification` is something else: Search Console's ownership meta tag.
+
+**The audit log.** Descriptions proposed for many pages, a batch applied and one undone are in auth's audit log; a single page's
+search fields are part of the page's own change.

@@ -14,6 +14,25 @@ from nest import ModuleHost
 __all__: list[str] = []
 
 
+def _votes(s: Any, before: str, after: str) -> tuple[str, str]:
+    return tuple(s._("{n} votes", n=v) if v else "" for v in (before, after))  # type: ignore[return-value]
+
+
+ACTS = {  # what the administrators did, in the audit log's words (a subject is named by its own module)
+    "rating.close": "Voting closed",
+    "rating.open": "Voting open again",
+    "rating.reset": ("Votes deleted, counted anew", _votes),
+    "rating.forget": ("One visitor's votes deleted", _votes),
+}
+
+
+def names(asked: tuple[Any, set[tuple[str, str]]]) -> dict[tuple[str, str], dict[str, Any]]:
+    from nest import translator
+
+    said = translator(asked[0]).scoped("rating")[0]("a visitor")
+    return {(target, scope): {"name": said, "href": None} for target, scope in asked[1] if target == "rating:visitor"}
+
+
 def setup(host: ModuleHost) -> None:
     from nest_rating import service
     from nest_rating.web import admin, router, widget
@@ -80,5 +99,7 @@ def setup(host: ModuleHost) -> None:
         ]
 
     host.answer("agent.attention", waiting)
+    host.answer("audit.acts", lambda _key=None: ACTS)
+    host.answer("audit.names", names)
     host.mount(router)
     host.admin(admin)

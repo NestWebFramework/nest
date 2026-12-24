@@ -9,12 +9,25 @@ honeypot, a minimum time and a limit per address.
 
 from __future__ import annotations
 
+from nest_auth import in_words, numbered
+
 from nest import ModuleHost
 from nest.text import render_plain
 from nest_comments.service import Node, forget_module, thread
 from nest_comments.web import admin, router, thread_html
 
 __all__ = ["Node", "thread", "thread_html"]
+
+STATES = {"pending": "Waiting", "approved": "comments::Published", "spam": "Spam", "deleted": "comments::Deleted"}
+
+
+ACTS = {  # what the moderators did, in the audit log's words
+    "comments.approved": ("Comment published", in_words(STATES)),
+    "comments.spam": ("Comment marked as spam", in_words(STATES)),
+    "comments.deleted": ("Comment deleted", in_words(STATES)),
+    "comments.pending": ("Comment put back to wait", in_words(STATES)),
+    "comments.change": "Comment changed",
+}
 
 
 def setup(host: ModuleHost) -> None:
@@ -46,6 +59,8 @@ def setup(host: ModuleHost) -> None:
             )
         return {"comments": n} if n else None
 
+    host.answer("audit.acts", lambda _key=None: ACTS)
+    host.answer("audit.names", numbered("comments", {"comments.comment": "Comment {n}"}))
     host.answer("admin.waiting", waiting)  # the panel shows how many wait for a moderator
 
     @host.context

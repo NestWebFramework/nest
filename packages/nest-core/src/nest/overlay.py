@@ -98,10 +98,16 @@ def _outside(workspace: Path) -> list[str]:
 
 def image_version(dist: str, workspace: Path) -> str | None:
     """The version the image (the environment, overlay aside) has of ``dist``."""
+    return image_versions(workspace).get(_norm(dist))
+
+
+def image_versions(workspace: Path) -> dict[str, str]:
+    """The same of every distribution, by its name: read once, for a page that lists them all."""
+    out: dict[str, str] = {}
     for d in metadata.distributions(path=_outside(workspace)):
-        if _norm(d.metadata["Name"] or "") == _norm(dist):
-            return d.version
-    return None
+        meta = d.metadata
+        out.setdefault(_norm(meta["Name"] or ""), meta["Version"])
+    return out
 
 
 def _vkey(v: str | None) -> Any:

@@ -73,11 +73,11 @@ def test_a_permission_given_in_the_matrix_opens_its_page_and_only_it(site):
     assert status(site, "/admin/auth/matrix") == 403
 
     sign_in(site, "admin@example.ro")
-    page = site.get("/admin/auth/matrix").text
+    page = site.get("/admin/auth/matrix?change=1").text
     assert "audit.view" in page and "moderator" in page
     r = site.post("/admin/auth/matrix", data={"csrf_token": site.cookies["nest_csrf"],
                                                "shown": ["moderator|audit.view", "moderator|auth.matrix"],
-                                               "cell": ["moderator|audit.view"]})
+                                               "cell": ["moderator|audit.view"], "why": "reads the log"})
     assert r.status_code == 303
     assert matrix(site).granted("moderator", "audit.view")
 
@@ -88,7 +88,7 @@ def test_a_permission_given_in_the_matrix_opens_its_page_and_only_it(site):
     assert "/admin/auth/audit" in site.get("/admin/").text  # and its link in the menu
 
     sign_in(site, "admin@example.ro")  # taken back
-    site.post("/admin/auth/matrix", data={"csrf_token": site.cookies["nest_csrf"], "shown": ["moderator|audit.view"]})
+    site.post("/admin/auth/matrix", data={"csrf_token": site.cookies["nest_csrf"], "shown": ["moderator|audit.view"], "why": "no longer"})
     sign_in(site, "mod@example.ro")
     assert status(site, "/admin/auth/audit") == 403
 
@@ -115,7 +115,7 @@ def test_a_change_of_roles_is_in_the_audit_log(site):
         uid = s.scalar(select(User.id).where(User.email == "nobody@example.ro"))
     site.post(f"/admin/auth/{uid}", data={"csrf_token": site.cookies["nest_csrf"], "role": ["moderator"], "active": "1"})
     log = site.get("/admin/auth/audit").text
-    assert f"account:{uid}" in log and "moderator" in log and "auth.accounts" in log
+    assert f'href="/admin/auth/{uid}"' in log and "→ moderator" in log and 'title="auth.accounts"' in log
 
 
 def _admin_pages(app):

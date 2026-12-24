@@ -195,7 +195,7 @@ def test_what_is_the_administrators_alone_is_given_to_nobody(make):
     sign_in(c, "keeper")
     assert c.get("/admin/auth/").status_code == 403
     sign_in(c, "root")
-    page = c.get("/admin/auth/matrix").text
+    page = c.get("/admin/auth/matrix?change=1").text
     assert 'value="keeper|auth.accounts"' not in page and 'value="keeper|audit.view"' in page
     refused = send(c, "/admin/auth/matrix", shown=["keeper|audit.view", "keeper|auth.matrix"],
                    cell=["keeper|audit.view", "keeper|auth.matrix"])
@@ -245,6 +245,13 @@ def test_without_the_right_no_settings_page_opens(make):
     assert c.get("/admin/settings/shop").status_code == 200
 
 
+def acts(db, **asked):
+    """The acts of the log that were done, the last first: not one refused, nor the row saying so."""
+    rows = entries(db, **asked)
+    refused = {r.of_id for r in rows if r.outcome in ("refused", "failed")}
+    return [r for r in rows if r.of_id is None and r.id not in refused]
+
+
 def test_saving_writes_only_what_changed_and_says_so(make):
     c = make()
     sign_in(c, "root")
@@ -254,12 +261,13 @@ def test_saving_writes_only_what_changed_and_says_so(make):
     send(c, "/admin/settings/shop", **{**AS_SHOWN, "shop.many": "13"})
     assert {k for k in AS_SHOWN if s.source(k) == "store"} == {"shop.many"}
     (row,) = entries(c.db)
-    assert (row.action, row.target, row.before, row.after, row.who) == ("panel.settings", "setting:shop.many", "12", "13", "root")
+    assert (row.action, row.target, row.before, row.after) == ("panel.settings", "setting:shop.many", "12", "13")
+    assert (row.user_id, row.who) == (c.ids["root"], "")  # its number: the name is looked up when shown
     send(c, "/admin/settings/shop", **{**AS_SHOWN, "shop.many": "13", "reset:shop.many": "1"})
     assert s.source("shop.many") == "default"
-    assert (entries(c.db)[0].before, entries(c.db)[0].after) == ("13", "12")
+    assert (acts(c.db)[0].before, entries(c.db)[0].after) == ("13", "12")  # (known once it is reset)
     refused = send(c, "/admin/settings/shop", **{**AS_SHOWN, "shop.many": "7", "shop.price": "dear"})
-    assert refused.status_code == 400 and s.get("shop.many") == 12 and len(entries(c.db)) == 2
+    assert refused.status_code == 400 and s.get("shop.many") == 12 and len(acts(c.db)) == 2
 
 
 def test_a_secret_is_recorded_without_its_value(make):
@@ -281,7 +289,7 @@ def test_a_text_does_not_write_another_module_s_setting(make, end):
     sign_in(c, "keeper")
     r = send(c, "/admin/settings/shop", **{**AS_SHOWN, "shop.word": f"hello{end}auth.grants=keeper: auth.accounts"})
     assert r.status_code == 400 and "auth.grants" not in c.nest.settings._read()
-    assert c.nest.settings.source("shop.word") == "default" and not entries(c.db)
+    assert c.nest.settings.source("shop.word") == "default" and not acts(c.db)
 
 
 # --- keys --------------------------------------------------------------------------------------------
@@ -338,8 +346,8 @@ def test_the_panel_makes_a_key_only_for_an_account_without_a_role_and_records_it
     assert service.by_key(c.db, old) is not None  # and its own still works
     invited = send(c, "/admin/keys/invite", role="tester", days="3", uses="2")
     link = re.search(r"/intrare/invitatie#([a-z0-9-]+)", invited.text).group(1)
-    made, key = entries(c.db)
-    assert (key.action, key.target, key.who) == ("keys.new_key", f"account:{plain}", "root")
+    made, key = acts(c.db)
+    assert (key.action, key.target, key.user_id) == ("keys.new_key", f"account:{plain}", c.ids["root"])
     assert made.action == "keys.invite" and "role: tester" in made.after and "uses: 2" in made.after
     said = " ".join(f"{r.target} {r.before} {r.after} {r.reason}" for r in (made, key))
     assert code not in said and link not in said
@@ -347,12 +355,13 @@ def test_the_panel_makes_a_key_only_for_an_account_without_a_role_and_records_it
 
 def test_an_invitation_made_by_another_module_is_recorded(make):
     c = make()
-    made = c.nest.lookup("keys.invite_make", {"role": "tester", "uses": 5})
+    made = c.nest.lookup("keys.invite_make", {"role": "tester", "uses": 5, "by": "the keeper", "why": "for a school"})
     (kept,) = c.nest.lookup("keys.invites", None)
     c.nest.lookup("keys.invite_extend", {"id": kept["id"], "days": 2})
     assert c.nest.lookup("keys.invite_delete", {"id": kept["id"]})
-    rows = entries(c.db, action="keys.invite")
-    assert [r.reason for r in rows] == ["keys.invite_delete", "keys.invite_extend", "keys.invite_make"]
+    rows = entries(c.db)
+    assert [r.action for r in rows] == ["keys.invite_end", "keys.invite_more", "keys.invite"]
+    assert [r.who for r in rows] == ["another module", "another module", "the keeper"] and rows[2].reason == "for a school"
     assert len({r.target for r in rows}) == 1 and made["code"] not in " ".join(r.target + r.after for r in rows)
 
 
@@ -547,7 +556,7 @@ def test_a_setting_is_no_number_that_is_not_finite(make, number):
     c = make()
     sign_in(c, "keeper")
     assert send(c, "/admin/settings/shop", **{**AS_SHOWN, "shop.price": number}).status_code == 400
-    assert c.nest.settings.get("shop.price") == 0.5 and not entries(c.db)
+    assert c.nest.settings.get("shop.price") == 0.5 and not acts(c.db)
 
 
 def test_suspending_leaves_the_roles_as_they_are_at_that_moment(make):

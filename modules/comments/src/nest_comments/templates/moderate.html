@@ -8,17 +8,17 @@
   <a href="?status={{ s }}"{% if s == status %} aria-current="page"{% endif %}>{{ label }}</a>
   {% endfor %}
 </nav>
-<div class="table-wrap"><table>
+<div class="table-wrap cards-on-phone"><table>
   <thead><tr><th>{{ _("Comment") }}</th><th>{{ _("On") }}</th><th></th></tr></thead>
   <tbody>
   {% for c in comments %}
-  {% block row scoped %}
+  {% block row scoped %}{% import "admin/ui.html" as ui with context %}
   <tr id="mod-{{ c.id }}">
-    <td><strong>{{ c.author_name }}</strong> <span class="muted">{{ c.created_at|local("%d.%m.%Y %H:%M") }}</span>
+    <td class="cell-title"><strong>{{ c.author_name }}</strong> <span class="muted">{{ c.created_at|local("%d.%m.%Y %H:%M") }}</span>
       <div>{{ c.body | plain }}</div></td>
-    <td class="muted">{{ c.subject }}</td>
-    <td><form class="row" method="post" action="{{ action }}/{{ c.id }}/status" hx-post="{{ action }}/{{ c.id }}/status" hx-target="#mod-{{ c.id }}" hx-swap="outerHTML">
-      {{ csrf_field }}
+    <td class="muted" data-label="{{ _('On') }}">{{ c.subject }}</td>
+    <td><form class="row" method="post" action="{{ action }}/{{ c.id }}/status"{% if not admin_asks_why %} hx-post="{{ action }}/{{ c.id }}/status" hx-target="#mod-{{ c.id }}" hx-swap="outerHTML"{% endif %}>
+      {{ csrf_field }}{{ ui.judged(must=False) }}
       {% if c.status != "approved" %}<button name="status" value="approved">{{ _("Publish") }}</button>{% endif %}
       {% if c.status != "spam" %}<button class="secondary" name="status" value="spam">{{ _("Spam") }}</button>{% endif %}
       {% if c.status != "deleted" %}<button class="secondary" name="status" value="deleted">{{ _("Delete") }}</button>{% endif %}

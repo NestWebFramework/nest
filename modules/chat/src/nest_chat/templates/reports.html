@@ -1,4 +1,5 @@
 {% extends "admin/layout.html" %}
+{% import "admin/ui.html" as ui with context %}
 {#- The chat's reported messages: hide one, or keep it; mute its writer for a while; the mutes now. -#}
 {% macro span(h) %}{% if h % 24 == 0 %}{{ ngettext("{n} day", "{n} days", h // 24) }}{% else %}{{ ngettext("{n} hour", "{n} hours", h) }}{% endif %}{% endmacro %}
 {% block title %}{{ _("Chat") }} · {{ app.title }}{% endblock %}
@@ -8,33 +9,33 @@
   <a href="?judged=0"{% if not judged %} aria-current="page"{% endif %}>{{ _("Reported") }}</a>
   <a href="?judged=1"{% if judged %} aria-current="page"{% endif %}>{{ _("Judged") }}</a>
 </nav>
-<div class="table-wrap"><table>
+<div class="table-wrap cards-on-phone"><table>
   <thead><tr><th>{{ _("Message") }}</th><th>{{ _("Room") }}</th><th>{{ _("Reports") }}</th><th></th></tr></thead>
   <tbody>
   {% for r in rows %}{% set m = r.message %}
   <tr>
-    <td><strong>{{ m.name }}</strong> <span class="muted">{{ m.at[:16] | replace("T", " ") }}</span>{% if m.hidden %} <span class="muted">({{ _("hidden") }})</span>{% endif %}
+    <td class="cell-title"><strong>{{ m.name }}</strong> <span class="muted">{{ m.at[:16] | replace("T", " ") }}</span>{% if m.hidden %} <span class="muted">({{ _("hidden") }})</span>{% endif %}
       <div>{{ m.body }}</div>{% for why in r.reasons %}<div class="muted small">“{{ why }}”</div>{% endfor %}</td>
-    <td class="muted">{{ m.room }}</td>
-    <td>{{ r.count }}</td>
-    <td><form class="row" method="post" action="{{ action }}/{{ m.id }}">{{ csrf_field }}
+    <td class="muted" data-label="{{ _('Room') }}">{{ m.room }}</td>
+    <td data-label="{{ _('Reports') }}">{{ r.count }}</td>
+    <td><form class="row" method="post" action="{{ action }}/{{ m.id }}">{{ csrf_field }}{{ ui.judged() }}
       <button name="do" value="hide">{{ _("Hide") }}</button>
       <button class="secondary" name="do" value="keep">{{ _("Keep") }}</button></form>
       {% if r.user_id and choices %}<form class="row chat-mute" method="post" action="{{ action }}/mute/{{ m.id }}">{{ csrf_field }}
-        <label>{{ _("Mute its writer for") }} <select name="hours">{% for h in choices %}<option value="{{ h }}">{{ span(h) }}</option>{% endfor %}</select></label>
+        <label>{{ _("Mute its writer for") }} <select name="hours">{% for h in choices %}<option value="{{ h }}">{{ span(h) }}</option>{% endfor %}</select></label>{{ ui.why() }}
         <button class="secondary">{{ _("Mute") }}</button></form>{% endif %}</td>
   </tr>
   {% else %}<tr><td colspan="4" class="muted">{{ _("Nothing reported.") }}</td></tr>{% endfor %}
   </tbody>
 </table></div>
 <h2>{{ _("Muted") }}</h2>
-{% if mutes %}<div class="table-wrap"><table>
+{% if mutes %}<div class="table-wrap cards-on-phone"><table>
   <thead><tr><th>{{ _("Member") }}</th><th>{{ _("Until") }}</th><th></th></tr></thead>
   <tbody>
   {% for x in mutes %}
   <tr>
-    <td>{{ x.name }}{% if x.reason %} <span class="muted small">“{{ x.reason }}”</span>{% endif %}</td>
-    <td><time datetime="{{ x.until_iso }}">{{ x.until }}</time></td>
+    <td class="cell-title">{{ x.name }}{% if x.reason %} <span class="muted small">“{{ x.reason }}”</span>{% endif %}</td>
+    <td data-label="{{ _('Until') }}"><time datetime="{{ x.until_iso }}">{{ x.until }}</time></td>
     <td><form method="post" action="{{ action }}/unmute/{{ x.user_id }}">{{ csrf_field }}<button class="secondary">{{ _("Unmute") }}</button></form></td>
   </tr>
   {% endfor %}

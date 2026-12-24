@@ -28,7 +28,7 @@ def invite(nest: Any, role: str, *, days: int | None = None, name: str = "", bas
     span = int(days if days is not None else settings.get("keys.invite_days") or 7)
     allowed = service.roles_allowed(str(settings.get("keys.invite_roles") or ""))
     code = service.new_invite(nest.bindings.get("nest.db"), role, span, name, allowed=allowed, uses=uses)
-    service.note_invite(nest.bindings.get("nest.db"), None, service.invite_id(code), reason="nest keys invite",
+    service.note_invite(nest.bindings.get("nest.db"), "nest keys invite", service.invite_id(code),
                         role=role, uses=uses, days=span)
     path = nest.module_url("keys", "invitatie") or "/invitatie"
     root = (base or str(settings.get("keys.public_url") or "")).rstrip("/")

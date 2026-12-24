@@ -14,7 +14,7 @@ import re
 from typing import Any
 
 from fastapi import APIRouter, Depends, Form, Request
-from nest_auth import CurrentUser, require_role
+from nest_auth import CurrentUser, act, require_role
 
 from nest import render, toast, translator
 from nest.composition import load_languages, save
@@ -67,7 +67,7 @@ def languages_change(
     nest = request.app.state.nest
     t = translator(request)
     site, default = _current(nest)
-    code = code.strip().lower()
+    was, code = default, code.strip().lower()
     if action == "add":
         if not _CODE.match(code):
             return _page(
@@ -92,7 +92,9 @@ def languages_change(
         default = code
     else:
         return _page(request, [t("Nothing to do.")], 400)
-    save(nest.workspace, languages=(site, default))
+    with act(request, user, f"panel.language_{action}", f"language:{code}", before=was if action == "default" else "",
+             after=code if action == "default" else ""):
+        save(nest.workspace, languages=(site, default))
     toast(request, t("The languages are saved."))
     if reload_app(nest):
         toast(request, t("The site is reloading to apply it."))

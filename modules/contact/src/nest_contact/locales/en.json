@@ -81,5 +81,14 @@
  "A photograph of a place": "A photograph of a place",
  "Page": "Page",
  "Kept in the admin panel:": "Kept in the admin panel:",
- "Contact messages: read, status, delete": "Contact messages: read, status, delete"
+ "Contact messages: read, status, delete": "Contact messages: read, status, delete",
+ "contact::new": "new",
+ "contact::read": "read",
+ "contact::archived": "archived",
+ "Contact message: its state changed": "Contact message: its state changed",
+ "Contact message deleted": "Contact message deleted",
+ "Visitor's photo published": "Visitor's photo published",
+ "Visitor's photo rejected, deleted": "Visitor's photo rejected, deleted",
+ "Contact message {n}": "Contact message {n}",
+ "Photo {n}": "Photo {n}"
 }
