@@ -113,11 +113,15 @@ def opening(db: Any, t: Topic) -> str:
     return f"{t.title}\n\n{finding.plain(first.body)}" if first is not None else t.title
 
 
+# acts that say a member did nothing wrong: not for one to do on their own writing (hiding it is)
+JUDGES = {"forum.post_keep", "forum.post_show", "forum.topic_show"}
+
+
 def on_writing(request: Request, user: Any, code: str, target: str, author: int, form: Any, *, asks: bool = True, **more: Any) -> Any:
     """An act on what a member wrote, by a moderator: with a reason (one of the short list, or their own
     words) where the site asks reasons, except on the moderator's own writing."""
     judged = str(form.get("judged") or "")
-    return act(request, user, code, target, account=author, judged=judged,
+    return act(request, user, code, target, account=author, judged=judged, judges=code in JUDGES,
                ask_why=None if asks and author != user.id else False, **more)
 
 

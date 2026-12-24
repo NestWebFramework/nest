@@ -191,7 +191,7 @@ async def change(
     down = status in ("spam", "deleted")
     try:
         async with act(request, user, f"comments.{status if status in service.STATUSES else 'change'}",
-                       f"comments.comment:{was.id}", account=was.user_id, judged=judged if down else "",
+                       f"comments.comment:{was.id}", account=was.user_id, judges=True, judged=judged if down else "",
                        ask_why=None if down else False, before=was.status, after=status,
                        words=(was.body, "") if down else None):
             c = await run_in_threadpool(service.set_status, db, comment_id, status)

@@ -125,7 +125,7 @@ def _told(request: Request, e: ActRefused) -> HTTPException:
 
 def _unmute(request: Request, db: Any, who: int, by: CurrentUser, reason: str) -> None:
     _may_act_on(request, db, who, by)
-    with act(request, by, "chat.unmute", f"account:{who}", reason=reason):
+    with act(request, by, "chat.unmute", f"account:{who}", reason=reason, judges=True):
         service.unmute(db, who)
 
 
@@ -152,7 +152,7 @@ def _mute_author(
     if who == by.id:
         raise HTTPException(400, "not one's own")
     _may_act_on(request, db, who, by)
-    with act(request, by, "chat.mute", f"account:{who}", reason=reason, after=hours):
+    with act(request, by, "chat.mute", f"account:{who}", reason=reason, after=hours, judges=True):
         return who, service.mute(db, who, hours, by=by.id, reason=reason)
 
 
@@ -278,7 +278,7 @@ async def judge(
     m = await run_in_threadpool(service.reported, db, message_id)
     if m is None:
         raise HTTPException(404)  # nobody reported it
-    async with act(request, user, "chat.hide" if hide else "chat.keep", f"chat.message:{m.id}", account=m.user_id,
+    async with act(request, user, "chat.hide" if hide else "chat.keep", f"chat.message:{m.id}", account=m.user_id, judges=True,
                    judged=str(form.get("judged") or ""), before="hidden" if m.hidden else "shown",
                    after="hidden" if hide else "shown", words=(m.body, "") if hide else None):
         await run_in_threadpool(service.judge, db, message_id, hide=hide)

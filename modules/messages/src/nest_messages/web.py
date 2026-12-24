@@ -573,7 +573,7 @@ def reports(request: Request, judged: int = 0, db: Database = bound(Database)):
 
 def _judging(request: Request, user: CurrentUser, form: Any, hide: bool, target: str, letter: Any, said: str) -> Any:
     """A reported letter hidden or kept, in the audit log: its text only when hidden, under its writer."""
-    return act(request, user, "messages.hide" if hide else "messages.keep", target, account=letter.sender_id,
+    return act(request, user, "messages.hide" if hide else "messages.keep", target, account=letter.sender_id, judges=True,
                judged=str(form.get("judged") or ""), before="hidden" if letter.hidden else "shown",
                after="hidden" if hide else "shown", words=(said, "") if hide else None)
 

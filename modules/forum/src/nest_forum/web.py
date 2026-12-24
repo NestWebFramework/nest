@@ -1087,7 +1087,7 @@ async def mute_member(
     if hours not in moderation.hour_choices(_state(request).get("mute_hours", "")):
         raise HTTPException(400, translator(request)("Choose how long."))
     reason = str(form.get("why") or form.get("reason") or "")  # told to them, and kept in the log
-    async with act(request, user, "forum.member_mute", f"account:{user_id}", reason=reason, judged=str(form.get("judged") or ""),
+    async with act(request, user, "forum.member_mute", f"account:{user_id}", judges=True, reason=reason, judged=str(form.get("judged") or ""),
                    after=hours):
         await run_in_threadpool(moderation.mute, db, user_id, hours, user.id, reason)
     back = f"{_state(request)['base']}/p/{p.id}" if p is not None else f"{_state(request)['base']}/reports"
@@ -1100,7 +1100,7 @@ async def unmute_member(
 ):
     await run_in_threadpool(_may_act_on, request, db, user_id, user)
     form = await request.form()
-    async with act(request, user, "forum.member_unmute", f"account:{user_id}", judged=str(form.get("judged") or "")):
+    async with act(request, user, "forum.member_unmute", f"account:{user_id}", judges=True, judged=str(form.get("judged") or "")):
         await run_in_threadpool(moderation.unmute, db, user_id)
     return RedirectResponse(f"{_state(request)['base']}/reports", status_code=303)
 

@@ -192,8 +192,8 @@ class Act:
     """An act and its rows (``act`` makes one). ``with`` or ``async with`` around the act itself; else
     ``open()`` before it and ``close()`` after (one that ends in another thread)."""
 
-    def __init__(self, db: Any, row: dict[str, Any], words: Any = None):
-        self._db, self._row, self._words = db, row, words
+    def __init__(self, db: Any, row: dict[str, Any], words: Any = None, barred: Any = None):
+        self._db, self._row, self._words, self._barred = db, row, words, barred
         self._then: dict[str, Any] | None = None
         self.id = 0  # its row's number, once open
 
@@ -215,6 +215,16 @@ class Act:
         except Exception as e:  # noqa: BLE001 - whatever the database says
             log.exception("audit: %s on %s not kept, so not done", self._row["action"], self._row["target"])
             raise ActRefused(503, AccountError(NOT_KEPT)) from e
+        if self._barred is not None:
+            try:
+                said = self._barred()
+            except Exception as e:  # not known whether they may: not done
+                self.close(e)
+                raise
+            if said:
+                self.refused(said)
+                self.close()
+                raise ActRefused(403, AccountError(said))
         return self
 
     def close(self, error: BaseException | None = None) -> None:
@@ -291,6 +301,7 @@ def act(
     words: Any = None,
     scope: str = "",
     level: str = "write",
+    judges: bool = False,
 ) -> Act:
     """An act of ``user`` on ``target``, to be done inside ``with`` (or ``async with``)::
 
@@ -300,6 +311,10 @@ def act(
     ``action``: its code, named in words by the module's ``audit.acts``. ``target``: "kind:number", named by
     ``audit.names``. ``account``: the account it concerns, where the target is not it. ``level``: "danger" for a
     grave one. ``words``: (before, after) of what a member wrote or was called, never put in ``before``/``after``.
+
+    ``judges``: it decides about the account it concerns (what it wrote, whether it may write): the application
+    may say that this one is not to, their own or one that looks theirs, by answering ``auth.may_not_judge``
+    ((request, user, account)) with the reason; then ActRefused (403), and the log says so.
 
     ``reason``: None takes the form's field ``why``. ``judged``: a key of JUDGED chosen instead of it, or
     OWN_WORDS: then the reason is asked for.
@@ -320,7 +335,9 @@ def act(
         raise ActRefused(400, e, needs_why=not judged) from e
     row = _row(user, action, target, account=account, reason=said, judged=judged, before=before, after=after,
                scope=scope, level=level, outcome="asked")
-    return Act(nest.bindings.get("nest.db"), row, words)
+    whose = row["account"] if judges and isinstance(getattr(user, "id", None), int) else None
+    barred = None if whose is None else lambda: nest.lookup("auth.may_not_judge", (request, user, whose))
+    return Act(nest.bindings.get("nest.db"), row, words, barred)
 
 
 # --- other rows, and the words erased ---------------------------------------------------------------------

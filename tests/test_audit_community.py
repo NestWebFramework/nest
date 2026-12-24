@@ -479,3 +479,35 @@ def test_every_act_has_its_words_in_both_languages_and_no_permission_s_name(make
             assert text in ro or f"{module}::{text}" in ro, (code, text)
             # a permission is told in words by the same lookup: an act of its name would speak for it
             assert code not in site.nest.permissions or module in ("auth", "admin", "keys"), code
+
+
+def test_nobody_judges_their_own_case_where_the_application_says_so(make):
+    """act(judges=True) asks auth.may_not_judge: the act is not done and the log says why; hiding one's own post is free."""
+    site = make(reasons=False)
+    mod, m = site.mod, _chat(site)
+    asked = []
+
+    def rule(key):
+        asked.append((key[1].id, key[2]))
+        return "Not your own case." if key[2] in (mod.id, site.ion.id) else None
+
+    site.nest._lookups["auth.may_not_judge"] = [("test", rule)]
+    r = mod.send(f"/chat/unmute/{mod.id}", json={})
+    assert r.status_code == 403 and "Not your own case." in r.text
+    assert last(site)[:3] == ("chat.unmute", f"account:{mod.id}", mod.id) and last(site)[5] == "refused"
+    assert mod.send(f"/chat/unmute/{site.ana.id}", json={}).status_code == 200
+    assert asked == [(mod.id, mod.id), (mod.id, site.ana.id)]
+    own = chat.say(site.db, "site.room", f"u{site.ion.id}", "Ion", "worse words", user_id=site.ion.id)["id"]
+    chat.report(site.db, own, site.ana.id, "rude")
+    mod.send(f"/admin/chat/{own}", do="keep", judged="nothing")
+    assert chat.reported(site.db, own) is not None and last(site)[5] == "refused"  # still waits for another of the team
+    mod.send(f"/admin/chat/{m}", do="hide", judged="insult")
+    assert last(site)[0] == "chat.hide" and last(site)[5] == "asked"
+
+    def broken(_key):
+        raise RuntimeError("no answer")
+
+    site.nest._lookups["auth.may_not_judge"] = [("test", broken)]  # not known whether they may: not done
+    with pytest.raises(RuntimeError):
+        mod.send(f"/chat/unmute/{site.ana.id}", json={})
+    assert last(site)[5] == "failed"

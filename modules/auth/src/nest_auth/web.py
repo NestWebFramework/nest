@@ -440,7 +440,10 @@ def password_set(
         if gone:
             _failed(counted)
         return _password_page(request, 400, code="" if gone else staff.code_in(code), error=t(e.message, **e.params))
-    permissions.record(db, user, "auth.password", f"account:{user.id}", after="set by its link")
+    # whoever held the account before keeps no other way in: its passkeys end with its sessions
+    ended = request.app.state.nest.lookup("auth.ways_in_end", user.id)  # (lookup, not gather: a failure is an error here)
+    permissions.record(db, user, "auth.password", f"account:{user.id}",
+                       after="set by its link, its passkeys ended" if ended else "set by its link")
     log.info("password set by its link: account %s", user.id)
     root = request.app.state.nest.admin_root
     return RedirectResponse(f"{state['urls']['login']}?ready=1{f'&next={quote(root)}/' if root else ''}", status_code=303)

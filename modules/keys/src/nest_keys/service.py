@@ -450,3 +450,11 @@ def use_invite(db: Any, code: str, *, allowed: list[str], name_for: Any = None) 
             row.used_by = user.id
             row.accounts = f"{row.accounts or ''} {user.id}".strip()[-12000:]
     return active_user(db, user.id) or user
+
+
+def end_passkeys(db: Any, user_id: int) -> int:
+    """An account's passkeys ended, all of them: how many."""
+    from nest_keys.models import Passkey
+
+    with db.session() as s, s.begin():
+        return s.execute(delete(Passkey).where(Passkey.user_id == user_id)).rowcount

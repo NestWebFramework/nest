@@ -274,6 +274,7 @@
  "auth::put back": "pusă la loc",
  "a staff account": "cont de administrare",
  "a link that sets its password": "o legătură care pune parola",
+ "set by its link, its passkeys ended": "pusă prin legătură, cheile de acces vechi nu mai sunt bune",
  "set by its link": "pusă prin legătură",
  "auth::allowed": "permisă",
  "auth::not allowed": "oprită",

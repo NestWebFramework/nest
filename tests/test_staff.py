@@ -401,3 +401,21 @@ def test_the_migration_keeps_the_accounts_what_hangs_from_them_and_the_numbers_g
     migrate.downgrade(db, m, "auth_0008")
     migrate.upgrade(db, m)
     assert create_user(db, "nou@x.ro", GOOD).id == 43
+
+
+def test_a_password_set_by_a_link_ends_the_passkeys(make):  # noqa: F811
+    """Whoever held the account before keeps no way in: only that account's, and the log says so."""
+    from nest_keys.models import Passkey  # noqa: PLC0415
+
+    c = make()
+    code, uid = made(c)
+    root = by_email(c, "root@example.ro").id if by_email(c, "root@example.ro") else uid + 1000
+    with c.db.session() as s, s.begin():
+        for n, who in enumerate((uid, uid, root)):
+            s.add(Passkey(id=f"pk{n}", user_id=who, public_key=b"k", sign_count=0, created_at=utcnow()))
+    c.cookies.clear()
+    assert send(c, "/cont/password", code=code, new="short", again="short").status_code == 400
+    assert keys.has_passkey(c.db, uid)  # refused: nothing ends
+    assert send(c, "/cont/password", code=code, new=GOOD, again=GOOD).status_code == 303
+    assert not keys.has_passkey(c.db, uid) and keys.has_passkey(c.db, root)
+    assert last(c).after == "set by its link, its passkeys ended"
