@@ -15,7 +15,7 @@ module:
   id: nest.module.admin
   type: module
   title: Admin panel
-  version: 0.8.1
+  version: 0.8.2
   description: One admin shell gathering the admin pages of every module an application includes.
   license: MIT
   created: "2026-11-14"
@@ -42,7 +42,7 @@ settings:
     description: "The colour of the panel's links, buttons and tabs, when the panel is a page of its own: the theme's own, or a calm one that never looks like the red of trouble."
 
 deps:
-  auth: ">=0.12.3,<1"
+  auth: ">=0.12.4,<1"
 
 # what may be done here, beside what each module lets a role change of its own (settings_role:); held by
 # default by the very roles the application's modules name there (filled in as the panel starts)

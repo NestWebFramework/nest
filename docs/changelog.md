@@ -11,6 +11,29 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+## 0.5.4
+
+- **An audit log nobody can change (auth 0.12.4, admin 0.8.2, keys 0.7.6).** Each act of the panel is written before it is done;
+  one refused or broken off says so. The database refuses to change or delete a row, and each start checks its guard.
+  The log keeps no email: names are looked up when it is shown, and what a member wrote is erased with the account. Its
+  page finds acts by who, what, to whom and when, and gives a CSV file. New setting `audit_reasons` (off): every act asks
+  why. For modules: `act`, `record`, `keep`, `copy_in`, `erase_words`, `ui.why()`, `ui.judged()` (docs: The audit log).
+  Migration `auth_0010` cleans the old rows once and cannot give back what it cleaned: take a backup, and stop the old
+  version before migrating.
+- **What moderators do is in the log (chat 0.3.3, messages 0.9.5, comments 0.2.2, forum 0.11.3, issues 0.4.2, contact 0.4.2, rating 0.2.2,
+  content 0.3.2, seo 0.2.5),** with a reason where the site asks for one. Only a chat message that somebody reported can be judged
+  from the panel. An act on something that is gone answers 404.
+- **Staff accounts (auth 0.12.4, keys 0.7.6).** Accounts for the panel's work alone: the team page lists who has rights, a new
+  account gets a link that sets its password once, its sessions end sooner, and it has no key. Suspended, it is signed
+  out at once. An account's number is never given again (migration `auth_0009`). Roles and rights is read first; its
+  ticks open for a change, which asks why.
+- **A menu laid out by the application (nest-core 0.5.4, admin 0.8.2).** `application.admin_menu` may be made of `links`, each to several
+  modules' pages, with `for`, `permission`, `phone` and `tab`; the tabs, the breadcrumb and the phone's bar follow it.
+  Without `links` nothing changes.
+- **Faster pages and sounder moves (nest-core 0.5.4).** The panel's Modules page reads the manifests and versions once. A
+  SQLite database copied into PostgreSQL keeps the last number given and the tables' own triggers. A worker lets an idle
+  connection to the engine go before the engine closes it.
+
 ## 0.5.3
 
 - **Roles that cannot raise themselves (auth 0.12.3).** Only an administrator acts on an account whose roles they do not

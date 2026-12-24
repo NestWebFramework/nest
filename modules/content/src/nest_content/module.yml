@@ -14,7 +14,7 @@ module:
   id: nest.module.content
   type: module
   title: Content
-  version: 0.3.1
+  version: 0.3.2
   description: >
     Pages, posts and any declared content type with custom fields; categories
     and tags; menus; media in nest.storage; revisions; search; a WordPress
@@ -41,7 +41,7 @@ deps:
   search: ">=0.1,<1"
   storage: ">=0.1,<1"
   media: ">=0.1,<1"
-  auth: ">=0.11,<1"
+  auth: ">=0.12.4,<1"
 
 db:
   migrations: migrations

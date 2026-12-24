@@ -3,7 +3,7 @@
 
 Private conversations between members, with read state and live delivery.
 
-**Version 0.9.4** · module · works with Nest `>=0.2,<1` · licence MIT
+**Version 0.9.5** · module · works with Nest `>=0.2,<1` · licence MIT
 
 | | |
 |---|---|
