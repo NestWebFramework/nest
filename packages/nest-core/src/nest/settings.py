@@ -13,10 +13,12 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import math
 import os
 import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -142,9 +144,11 @@ class SettingsStore:
         if env_name(self._app, owner, name) in self._environ:
             raise SettingsError(f"{key} is set by the environment and cannot be changed here")
         text = "" if value is None else str(_coerce(spec, value, key))
-        if "\n" in text:
+        if len(text.splitlines()) > 1:  # any end of line the file is read by: the rest would be another setting
             raise SettingsError(f"{key}: a value is one line")
         number = _coerce(spec, value, key) if spec.type in ("int", "float") else None
+        if number is not None and not math.isfinite(number):  # NaN is neither less than min nor more than max
+            raise SettingsError(f"{key}: '{value}' is not a {spec.type}")
         if number is not None and spec.min is not None and number < spec.min:
             raise SettingsError(f"{key}: {number} is less than {spec.min:g}")
         if number is not None and spec.max is not None and number > spec.max:
@@ -153,25 +157,23 @@ class SettingsStore:
             raise SettingsError(
                 f"{key}: '{value}' is not one of {', '.join(map(str, spec.choices))}"
             )
-        with self._lock:
+        with self._changing():
             self._values[key] = text
-            self._write()
 
     def _set_secret(self, key: str, owner: str, name: str, value: Any) -> None:
         """A secret from the admin panel: kept encrypted; an empty value removes it."""
         if env_name(self._app, owner, name) in self._environ:
             raise SettingsError(f"{key} is set by the environment and cannot be changed here")
         text = "" if value is None else str(value).strip()
-        if "\n" in text:
+        if len(text.splitlines()) > 1:
             raise SettingsError(f"{key}: a value is one line")
         if text and not self._box:
             raise SettingsError(f"{key}: no secret key to keep it with; set it in the environment")
-        with self._lock:
+        with self._changing():
             if text:
                 self._values[key] = self._seal(key, text)
             else:
                 self._values.pop(key, None)
-            self._write()
 
     def _seal(self, key: str, text: str) -> str:
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM  # noqa: PLC0415
@@ -215,19 +217,41 @@ class SettingsStore:
     def reset(self, key: str) -> None:
         """Forget the stored value: the manifest's, or the default, applies again."""
         self._spec(key)
-        with self._lock:
-            if self._values.pop(key, None) is not None:
-                self._write()
+        with self._changing():
+            self._values.pop(key, None)
 
     def forget(self, owner: str) -> None:
         """Every stored value of a module (it was uninstalled), declared or not."""
-        with self._lock:
-            self._values = self._read()
-            gone = [k for k in self._values if k.startswith(f"{owner}.")]
-            for key in gone:
+        with self._changing():
+            for key in [k for k in self._values if k.startswith(f"{owner}.")]:
                 del self._values[key]
-            if gone:
-                self._write()
+
+    @contextmanager
+    def _changing(self) -> Iterator[None]:
+        """A change to the values as the file has them now, written if there was one: another worker
+        may have saved since this one looked, and what it saved would go back to what it was. One
+        process at a time (a lock on the file's folder, which the system lets go when it ends; where
+        the folder takes none, a network share's, the change is made without it)."""
+        with self._lock:
+            folder = None
+            try:
+                try:
+                    import fcntl  # noqa: PLC0415 - POSIX; elsewhere there is one process anyway
+
+                    folder = os.open(self._path.parent, os.O_RDONLY)
+                    fcntl.flock(folder, fcntl.LOCK_EX)
+                except (ImportError, OSError):
+                    pass
+                self._values = self._read()
+                was = dict(self._values)
+                yield
+                if self._values != was:
+                    self._write()
+                else:
+                    self._seen = self._stamp()
+            finally:
+                if folder is not None:
+                    os.close(folder)
 
     def _write(self) -> None:
         tmp = self._path.with_suffix(".tmp")
