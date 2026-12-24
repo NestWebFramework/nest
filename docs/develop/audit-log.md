@@ -97,7 +97,7 @@ A handler that takes JSON gives `reason=` itself. Where there is no reason the a
 
 ## Who may judge whom
 
-`act(..., judges=True)` marks an act that decides about the account it concerns: a reported message kept or hidden,
+`act(..., judges=True)` (or `judges=<account>`, where the row concerns another) marks an act that decides about the account it concerns: a reported message kept or hidden,
 a member stopped from writing or let write again. The application may keep one of the team from judging their own case: it
 answers the lookup `auth.may_not_judge`, asked `(request, user, account)`, with the reason in English (translated when shown),
 or None. Then the act is not done, the answer is an `ActRefused` (403) and the log has its *refused* row. An answer

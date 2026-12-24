@@ -511,3 +511,19 @@ def test_nobody_judges_their_own_case_where_the_application_says_so(make):
     with pytest.raises(RuntimeError):
         mod.send(f"/chat/unmute/{site.ana.id}", json={})
     assert last(site)[5] == "failed"
+
+
+def test_a_report_about_what_one_wrote_is_judged_by_another_of_the_team(make):
+    """Reported through issues.add with its author (a porch's writing): that one neither answers, closes nor deletes it;
+    whom a report is about is never taken from the page's form."""
+    site = make(reasons=False)
+    site.nest._lookups["auth.may_not_judge"] = [("test", lambda key: "Not your own case." if key[2] == key[1].id else None)]
+    n = site.nest.lookup("issues.add", {"kind": "abuse", "body": "Ugly words on my porch.", "page": "/", "user_id": site.ana.id,
+                                        "user_name": "Ana", "address": "a", "context": {"author_account": site.root.id}})
+    at = f"/admin/issues/{n}"
+    for sent in ({"do": "answer", "body": "It is nothing."}, {"do": "change", "status": "wontfix"}, {"do": "delete"}):
+        site.root.send(at, **sent)
+        assert last(site)[5] == "refused" and last(site)[2] == site.ana.id, sent
+    assert issues.one(site.db, n).status in ("new", "seen")
+    site.nest._lookups["auth.may_not_judge"] = [("test", lambda key: None)]
+    assert site.root.send(at, do="change", status="wontfix").status_code == 303 and issues.one(site.db, n).status == "wontfix"

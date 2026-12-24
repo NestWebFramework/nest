@@ -301,7 +301,7 @@ def act(
     words: Any = None,
     scope: str = "",
     level: str = "write",
-    judges: bool = False,
+    judges: bool | int = False,
 ) -> Act:
     """An act of ``user`` on ``target``, to be done inside ``with`` (or ``async with``)::
 
@@ -314,7 +314,8 @@ def act(
 
     ``judges``: it decides about the account it concerns (what it wrote, whether it may write): the application
     may say that this one is not to, their own or one that looks theirs, by answering ``auth.may_not_judge``
-    ((request, user, account)) with the reason; then ActRefused (403), and the log says so.
+    ((request, user, account)) with the reason; then ActRefused (403), and the log says so. A number: the
+    account judged, where the row concerns another (a report's, under the one who wrote it).
 
     ``reason``: None takes the form's field ``why``. ``judged``: a key of JUDGED chosen instead of it, or
     OWN_WORDS: then the reason is asked for.
@@ -335,7 +336,9 @@ def act(
         raise ActRefused(400, e, needs_why=not judged) from e
     row = _row(user, action, target, account=account, reason=said, judged=judged, before=before, after=after,
                scope=scope, level=level, outcome="asked")
-    whose = row["account"] if judges and isinstance(getattr(user, "id", None), int) else None
+    whose = None
+    if judges is not False and isinstance(getattr(user, "id", None), int):
+        whose = row["account"] if judges is True else int(judges)
     barred = None if whose is None else lambda: nest.lookup("auth.may_not_judge", (request, user, whose))
     return Act(nest.bindings.get("nest.db"), row, words, barred)
 

@@ -152,6 +152,7 @@ async def send(
             data = await shot.read(max_bytes + 1)
             prepared = await run_in_threadpool(screenshots.prepare, data, max_bytes)
         context = service.context_of(values["context"], _int(settings, "context_max", 8000))
+        context.pop("author_account", None)  # whom a report is about is said by a module, never by the page
         context.update(
             _running(state)
         )  # what runs, as the server knows it, over what the page said
@@ -470,8 +471,11 @@ def admin_report(
 
 def _on(request: Request, user: Any, row: Any, code: str, *, ask_why: bool | None = False, **more: Any) -> Any:
     """An act on a report, in the audit log, under its writer: a reason only where their words are deleted, shown
-    to everyone or taken off the board; answers, notes and states need none."""
-    return act(request, user, f"issues.{code}", f"issues.issue:{row.id}", account=row.user_id, ask_why=ask_why, **more)
+    to everyone or taken off the board; answers, notes and states need none. A report about what another member
+    wrote (``author_account`` in its context, set by the module that made it) is judged by none of theirs."""
+    about = service.loads(row.context, {}).get("author_account")
+    judges = about if isinstance(about, int) and not isinstance(about, bool) and about > 0 else False
+    return act(request, user, f"issues.{code}", f"issues.issue:{row.id}", account=row.user_id, ask_why=ask_why, judges=judges, **more)
 
 
 def _state_changed(row: Any, sent: Any, statuses: tuple[str, ...]) -> tuple[str, str]:
