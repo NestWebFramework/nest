@@ -92,6 +92,8 @@ def test_an_email_account_may_go_an_administrators_may_not(game):  # noqa: F811
     assert refused.status_code == 403 and "administrator" in refused.text
     ana = browser(game)
     login(ana, "ana@example.ro")
+    page = ana.get("/intrare/cont").text  # no key shown to an email's account: its data is not one
+    assert "data-key-new" not in page and "cu el nu se poate intra în cont" in page
     assert post(ana, "/intrare/cont/sterge", cuvant="DELETE").status_code == 303
     from nest_auth.sessions import authenticate
 
@@ -267,3 +269,81 @@ def keyless_ids(db):
     from nest_auth import keyless_accounts
 
     return {uid for uid, _made, _last in keyless_accounts(db)}
+
+
+def test_an_email_account_makes_a_key_only_where_the_site_allows_it(game):  # noqa: F811
+    """key_with_email: off, its page shows no key and none is made; on, the key signs in another
+    browser, and the page says what more it opens for an account with a role beyond an invitation's."""
+    from nest_auth.sessions import create_user, update_account
+
+    ana_user = create_user(game.db, "ana@example.ro", PASSWORD, name="Ana")
+    ana = browser(game)
+    login(ana, "ana@example.ro")
+
+    def asked():
+        return ana.post("/intrare/cheie/noua.json", headers={"X-CSRF-Token": ana.cookies["nest_csrf"]})
+
+    assert asked().status_code == 403
+    game.app_.state.nest.settings.set("keys.key_with_email", True)
+    page = ana.get("/intrare/cont").text
+    assert "data-key-new" in page and "administrarea lui" not in page
+    code = asked().json()["code"]
+    phone = browser(game)
+    assert post(phone, "/intrare/cheie", cod=code).status_code == 303 and signed_in(phone)
+    for roles, said in ((["tester"], False), (["tester", "moderator"], True)):
+        update_account(game.db, ana_user.id, roles=roles, active=True, by=ana_user.id)
+        fresh = browser(game)
+        login(fresh, "ana@example.ro")
+        assert ("administrarea lui" in fresh.get("/intrare/cont").text) is said
+
+
+def test_what_asks_the_other_modules_is_answered_by_the_engine(tmp_path):
+    """Under nest serve with an engine: the data downloaded and the account deleted ask the modules
+    of the process that holds their state; the page and everything else stay the worker's."""
+    import httpx
+
+    from nest.engine import EngineProxy
+
+    root = tmp_path / "game"
+    (root / "modules/worlds").mkdir(parents=True)
+    (root / "modules/worlds/module.yml").write_text(textwrap.dedent("""
+        module: {name: worlds, id: test.module.worlds, type: module, version: 0.1.0, title: Worlds}
+        main: worlds
+        one_process: true
+        """), encoding="utf-8")
+    (root / "modules/worlds/worlds.py").write_text(textwrap.dedent("""
+        from fastapi import APIRouter
+        router = APIRouter()
+        GONE = []
+
+        def setup(host):
+            host.mount(router)
+            engine = host.role == "engine"
+            host.answer("account.export", lambda uid: {"character": "Ion"} if engine else {})
+            host.answer("account.forget", lambda uid: GONE.append(uid) if engine else None)
+            host.answer("worlds.gone", lambda _=None: GONE)
+        """), encoding="utf-8")
+    manifest = textwrap.dedent(APP).replace("modules:\n", "modules:\n  - {name: worlds, route: /worlds}\n", 1)
+    assert "worlds" in manifest
+    (root / "module.yml").write_text(manifest, encoding="utf-8")
+    ws = {"NEST_APP_WORKSPACE": str(tmp_path / "ws")}
+    engine = create_app(root, environ={**ws, "NEST_ROLE": "engine"})
+    worker = create_app(root, environ={**ws, "NEST_ROLE": "web", "NEST_ENGINE_URL": "http://engine"})
+    with TestClient(engine), TestClient(worker) as c:
+        proxy = worker.middleware_stack
+        while not isinstance(proxy, EngineProxy):
+            proxy = proxy.app
+        proxy._client = httpx.AsyncClient(transport=httpx.ASGITransport(app=engine), base_url="http://engine")
+        post(c, "/intrare/nou", nume="Ion")
+        assert "x-nest-process" not in c.get("/intrare/cont").headers
+        got = post(c, "/intrare/cont/date")
+        assert got.headers["x-nest-process"] == "engine" and got.headers["cache-control"] == "no-store"
+        assert got.json()["worlds"] == {"character": "Ion"} and got.json()["account"]["name"] == "Ion"
+        scope = {"type": "http", "path": "/en/intrare/cont/date", "method": "POST", "headers": []}
+        assert proxy._mine(scope) is ("en" in worker.state.nest.site_languages)
+        assert not proxy._mine({**scope, "path": "/intrare/cont/date", "method": "GET"})
+        assert not proxy._mine({**scope, "path": "/xx/intrare/cont/date"})
+        refused = c.post("/intrare/cont/date", data={"csrf_token": "no"})
+        assert refused.status_code == 403
+        gone = post(c, "/intrare/cont/sterge", cuvant="DELETE")
+        assert gone.status_code == 303 and engine.state.nest.gather("worlds.gone") == [[1]] and "nest_session" not in c.cookies

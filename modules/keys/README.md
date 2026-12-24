@@ -3,7 +3,7 @@
 
 Accounts without email or password - kept by a passkey or by its key (a link, a QR code), on any device.
 
-**Version 0.7.3** · module · works with Nest `>=0.4.7,<1` · licence MIT
+**Version 0.7.4** · module · works with Nest `>=0.5.2,<1` · licence MIT
 
 | | |
 |---|---|
@@ -36,6 +36,7 @@ modules:
 | `account_actions_per_hour` | int | `10` |
 | `after_delete` | str |  |
 | `invite_roles` | str | `tester` |
+| `key_with_email` | bool | `False` |
 | `invite_days` | int | `7` |
 | `public_url` | str |  |
 

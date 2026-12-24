@@ -209,6 +209,12 @@ def new_account(request: Request, nume: str = Form(""), db: Database = bound(Dat
 # --- the account -----------------------------------------------------------------------
 
 
+def may_key(request: Request, user: Any) -> bool:
+    """Whether the account may have a key: any without an email; one with an email where the site
+    says so (``key_with_email``)."""
+    return not getattr(user, "email", None) or bool(_st(request)["key_with_email"])
+
+
 @router.get("/cont")
 def account(request: Request, db: Database = bound(Database)):
     from nest_keys import passkeys
@@ -223,6 +229,9 @@ def account(request: Request, db: Database = bound(Database)):
         key_kept=bool(key and key.saved),
         passkeys=len(passkeys.of(db, user.id)),
         with_email=bool(getattr(user, "email", None)),  # an account with an email and a password (one made by hand)
+        may_key=may_key(request, user),
+        # a role beyond an invitation's: the key opens that work too, said beside it
+        key_opens_more=bool(set(user.roles) - set(service.roles_allowed(_st(request)["invite_roles"]))),
         signed_out=request.query_params.get("iesit") == "1",
         is_admin="admin" in user.roles,
         base=_base(request),
@@ -352,10 +361,10 @@ def new_key_json(request: Request, db: Database = bound(Database)):
     """A new key, for the page to show (its link, a QR code of it for another device's camera,
     the code; a file to download besides); the old one stops working. It counts as kept only
     once its player says so (/cheie/salvata.json: "I kept it", or the link copied, sent or
-    downloaded), not by being made. Only for the signed-in owner, behind the form token; never
-    for an account with an email (it comes back by its email and password)."""
+    downloaded), not by being made. Only for the signed-in owner, behind the form token; for an
+    account with an email only where the site allows it (else it comes back by its email and password)."""
     user = current_user(request)
-    if user is None or getattr(user, "email", ""):
+    if user is None or not may_key(request, user):
         raise HTTPException(403)
     code = service.new_key(db, user.id)
     link = key_link(request, code)

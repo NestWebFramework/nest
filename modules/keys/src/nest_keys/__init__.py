@@ -42,6 +42,7 @@ def setup(host: ModuleHost) -> None:
             host.bound("nest.db"), cache, int(settings.get("account_actions_per_hour") or 10), 3600
         ),
         after_delete=host.live("after_delete", str),
+        key_with_email=host.live("key_with_email", bool),
         invite_roles=host.live("invite_roles", str),
         adult_age=host.live("adult_age", int),
         invite_days=host.live("invite_days", int),
@@ -49,6 +50,9 @@ def setup(host: ModuleHost) -> None:
         forget=lambda uid: host.gather("account.forget", uid),
     )
     host.mount(router)
+    # these ask every module for an account's data, or to let it go: a game's worlds answer in the
+    # engine's process alone
+    host.by_engine("/cont/date", "/cont/sterge")
     from nest_keys.admin import admin  # noqa: PLC0415
 
     host.admin(admin)  # a new key for a player who lost theirs (the administrator's)

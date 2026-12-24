@@ -292,6 +292,7 @@ class Nest:
         self.admin_root: str | None = None  # where the admin panel is (the admin module's route)
         self._fallbacks: list[tuple[int, int, str, Callable[[Request], Any]]] = []
         self._lookups: dict[str, list[tuple[str, Callable[[Any], Any]]]] = {}
+        self.engine_asks: list[str] = []  # addresses the engine answers for other modules (ModuleHost.by_engine)
         self._middleware: list[tuple[type, dict[str, Any]]] = []
         self._startup: list[Hook] = []
         self._shutdown: list[Hook] = []
@@ -1069,6 +1070,13 @@ class ModuleHost:
         if key in self._nest.manifest.raw:
             found.append((self._nest.name, self._nest.manifest.raw[key]))
         return found
+
+    def by_engine(self, *paths: str) -> None:
+        """What is sent to these addresses of this module (under its route; never a page read) is
+        answered by the engine process, where there is one: for what asks the other modules
+        (``gather``) about a state only the engine holds. Without an engine nothing changes."""
+        base = "" if self.route in (None, "/") else self.route.rstrip("/")
+        self._nest.engine_asks.extend(f"{base}/{p.lstrip('/')}" for p in paths)
 
     def add_middleware(self, cls: type, **options: Any) -> None:
         """Wrap the application in an ASGI middleware, inside the security layer."""

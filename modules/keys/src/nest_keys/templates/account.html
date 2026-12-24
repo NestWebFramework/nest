@@ -8,11 +8,12 @@
   {% if not with_email %}{% with in_app_say = "account" %}{% include "keys/_in_app.html" %}{% endwith %}{% endif %}
   <ul class="keys-status">
     <li>{% if passkeys %}<span class="ok">✓</span> {{ _("Fingerprint, face or PIN: set") }}{% else %}<span class="no">–</span> {{ _("Fingerprint, face or PIN: not yet") }}{% endif %}</li>
-    {% if not with_email %}<li>{% if key_kept %}<span class="ok">✓</span> {{ _("The character's key: kept") }}{% else %}<span class="no">–</span> {{ _("The character's key: not kept yet") }}{% endif %}</li>{% endif %}
+    {% if may_key %}<li>{% if key_kept %}<span class="ok">✓</span> {{ _("The character's key: kept") }}{% else %}<span class="no">–</span> {{ _("The character's key: not kept yet") }}{% endif %}</li>{% endif %}
   </ul>
   {% include "keys/_passkeys_open.html" %}
     <p><button type="button" data-passkey-register hidden>{{ _("Use this device's fingerprint, face or PIN") }}</button></p>
-    {% if not with_email %}<p><button type="button" class="secondary" data-key-new{% if key_kept %} data-kept{% endif %}>{{ _("Make a new key") }}</button></p>
+    {% if may_key %}{% if key_opens_more %}<p class="notice">{{ _("This account also does the site's work (its administration): whoever has its key can do it too. Keep the key as you would a password.") }}</p>{% endif %}
+    <p><button type="button" class="secondary" data-key-new{% if key_kept %} data-kept{% endif %}>{{ _("Make a new key") }}</button></p>
     <div class="notice" data-key-confirm hidden role="alertdialog" aria-label="{{ _('Make a new key') }}">
       <p>{{ _("The key you kept stops working once a new one is made (the devices already signed in stay signed in).") }}</p>
       <p class="row"><button type="button" data-key-sure>{{ _("Make a new one") }}</button> <button type="button" class="link" data-key-cancel>{{ _("Cancel") }}</button></p>
@@ -24,6 +25,7 @@
     <a href="{{ auth.account }}">{{ _("Email and password") }}</a></p>{% endif %}
   <form method="post" action="{{ base }}/dispozitive/iesire-toate">{{ csrf_field }}<button type="submit" class="link">{{ _("Sign out every other device") }}</button></form>
   <h2>{{ _("Your data") }}</h2>
+  <p class="muted small">{{ _("This file holds what the site keeps about your account; it does not sign anyone in.") }}</p>
   <form method="post" action="{{ base }}/cont/date">{{ csrf_field }}<button type="submit" class="secondary">{{ _("Download my data") }}</button></form>
   {% if not is_admin %}<p><a class="danger" href="{{ base }}/cont/sterge">{{ _("Delete my account") }}</a></p>{% endif %}
 </section>

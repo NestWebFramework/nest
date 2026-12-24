@@ -10,7 +10,10 @@ without opening the worlds, and pass to the engine, streamed both ways, every re
 * the routes of the one-process modules and of the packages that are part of them or
   depend on them (``/joc``, ``/api/joc``),
 * their pages in the admin panel (``/admin/<engine>``...),
-* an event stream following one of their topics (``/_nest/events?topic=<engine>...``).
+* an event stream following one of their topics (``/_nest/events?topic=<engine>...``),
+* what is sent (never a page read) to an address its own module named with ``host.by_engine``: a
+  module that asks the others for something only the engine's state can answer (an account's data to
+  download, an account's end).
 
 The engine answers only requests a worker signed (a token made from the application's
 secret key), and believes the visitor's address and scheme the worker sends with them.
@@ -134,6 +137,7 @@ class EngineProxy:
         self.secret = token(nest.secret)
         self._paths: list[str] | None = None
         self._admin: list[str] = []
+        self._asked: set[str] = set()  # the addresses other modules gave the engine (host.by_engine)
         self._home: set[str] = set()  # the admin panel's home: the engine's (its worlds at a glance)
         self._units: set[str] = set()
         self._client: Any = None
@@ -150,11 +154,14 @@ class EngineProxy:
         if self._paths is None:
             self._paths, self._units = engine_paths(self.nest), engine_units(self.nest.plan)
             self._admin = [p.base for p in self.nest.admin_pages if p.module in self._units and p.base]
+            self._asked = set(self.nest.engine_asks) if self._units else set()
             root = self.nest.admin_root
             if root and self._units:  # the panel's home: its overview counts the engine's worlds, which only it holds
                 self._home = {root, root + "/"}
         path = scope["path"]
         if path in self._home:
+            return True
+        if self._asked and scope["method"] not in ("GET", "HEAD") and self._plain_path(path) in self._asked:
             return True
         if path == "/_nest/events":
             query = scope.get("query_string", b"").decode("latin-1")
@@ -164,6 +171,11 @@ class EngineProxy:
                     return True
             return False
         return any(path == p or path.startswith(p + "/") for p in self._paths)
+
+    def _plain_path(self, path: str) -> str:
+        """The address without its language (/en/account/data -> /account/data)."""
+        first, _, rest = path.lstrip("/").partition("/")
+        return f"/{rest}" if rest and first in self.nest.site_languages else path
 
     def _mirror_for(self, scope: Scope, who: str | None) -> str | None:
         """The visitor's mirror for a reading request (None: the engine itself)."""

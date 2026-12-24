@@ -11,6 +11,19 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+## 0.5.2
+
+- **An address answered by the engine (nest-core 0.5.2).** `host.by_engine("/account/data")`: what is sent there (never
+  a page read) goes to the engine process, where there is one. For a module that asks the others (`gather`) about
+  something only the engine's state knows; without an engine nothing changes.
+- **An account's data and its end reach the engine (keys 0.7.4).** Under `nest serve` with an engine, the data
+  downloaded lacked what the one-process modules keep, and they never heard of an account deleted. The page says that
+  the file downloaded is not a key.
+- **A key for an account with an email (keys 0.7.4).** The setting `key_with_email` (off, as before) lets it make one
+  too; where the account has a role beyond an invitation's, its page says that the key opens that work as well.
+- **A session in use keeps its cookie (auth 0.12.2).** The browser's cookie is given anew whenever its session slides (at
+  most once an hour), through an engine process too; before, it ended `session_days` after signing in, however often one
+  came.
 - **The list of conversations has a class name of its own (messages 0.9.3):** `conversations`, not `talk`, a word an
   application showing the module's pages inside its own may already style (one hid the whole list by it).
 - **An unread letter is opened to be read (messages 0.9.2).** The inbox's own tab shows how many conversations have

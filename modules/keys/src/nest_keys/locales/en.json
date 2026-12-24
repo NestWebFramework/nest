@@ -47,6 +47,8 @@
  "This account also has an email and a password: they are only for signing in with the email (the site's administration). On this device, the fingerprint, face or PIN is enough.": "This account also has an email and a password: they are only for signing in with the email (the site's administration). On this device, the fingerprint, face or PIN is enough.",
  "Email and password": "Email and password",
  "Your data": "Your data",
+ "This account also does the site's work (its administration): whoever has its key can do it too. Keep the key as you would a password.": "This account also does the site's work (its administration): whoever has its key can do it too. Keep the key as you would a password.",
+ "This file holds what the site keeps about your account; it does not sign anyone in.": "This file holds what the site keeps about your account; it does not sign anyone in.",
  "Download my data": "Download my data",
  "Delete my account": "Delete my account",
  "DELETE": "DELETE",
