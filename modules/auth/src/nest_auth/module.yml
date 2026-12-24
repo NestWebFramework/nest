@@ -15,7 +15,7 @@ module:
   id: nest.module.auth
   type: module
   title: Accounts
-  version: 0.12.1
+  version: 0.12.2
   description: >
     Accounts with roles, sign-in and sign-out, server-side sessions on the
     bound database, and the dependencies other modules protect routes with.

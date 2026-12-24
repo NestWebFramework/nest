@@ -2,7 +2,7 @@
 
 The browser holds a random token; the database holds only its SHA-256, so a
 leaked database does not hand out sessions. A session slides forward while it
-is used and ends at logout, on expiry, or when the account is disabled.
+is used (its cookie with it: nest_auth.web) and ends at logout, on expiry, or when the account is disabled.
 """
 
 from __future__ import annotations
@@ -252,49 +252,61 @@ def known(token: str) -> CurrentUser | None:
     return None
 
 
-def to_vouch(user: CurrentUser | None) -> str:
-    """A user written for an engine's request (the worker's word, sent with its token)."""
+def to_vouch(user: CurrentUser | None, renew: int = 0) -> str:
+    """A user written for an engine's request (the worker's word, sent with its token), and
+    the days its cookie is to be given anew for, when this request slid its session."""
     if user is None:
         return ""
     import json  # noqa: PLC0415
 
-    return json.dumps({"id": user.id, "email": user.email, "name": user.name, "roles": sorted(user.roles)})
+    said = {"id": user.id, "email": user.email, "name": user.name, "roles": sorted(user.roles)}
+    return json.dumps({**said, "renew": renew} if renew else said)
 
 
-def from_vouch(text: str) -> CurrentUser | None:
+def from_vouch(text: str) -> tuple[CurrentUser | None, int]:
+    """What ``to_vouch`` wrote: the user, and the days its cookie is to be given anew for (0: not)."""
     if not text:
-        return None
+        return None, 0
     import json  # noqa: PLC0415
 
     try:
         d = json.loads(text)
-        return CurrentUser(id=int(d["id"]), email=str(d.get("email") or ""), name=str(d.get("name") or ""),
+        user = CurrentUser(id=int(d["id"]), email=str(d.get("email") or ""), name=str(d.get("name") or ""),
                            roles=frozenset(str(r) for r in d.get("roles") or ()))
+        return user, int(d.get("renew") or 0)
     except (ValueError, KeyError, TypeError):
-        return None
+        return None, 0
 
 
 def user_for(db: Any, token: str, *, days: int) -> CurrentUser | None:
+    """Who a session is, remembered or asked of the database."""
+    return user_and_slide(db, token, days=days)[0]
+
+
+def user_and_slide(db: Any, token: str, *, days: int) -> tuple[CurrentUser | None, int]:
+    """Who a session is and, if this very question slid it forward, the days it slid by (else
+    0): its cookie is then given anew for as long, or the browser would drop it while the
+    session still lives. At most once in SLIDE_AFTER a session, never for a remembered answer."""
     if not token or len(token) > 128:
-        return None
+        return None, 0
     sid = token_id(token)
     hit = _known.get(sid)
     if hit is not None and hit[1] > time.monotonic() and hit[2] > utcnow():
-        return hit[0]
+        return hit[0], 0
     found = _user_for(db, token, days=days)
     if found is None:
         _known.pop(sid, None)
-    else:
-        if len(_known) > 20000:  # a bound: the oldest half forgotten
-            for k in list(_known)[: len(_known) // 2]:
-                _known.pop(k, None)
-        _known[sid] = found
-        return found[0]
-    return None
+        return None, 0
+    if len(_known) > 20000:  # a bound: the oldest half forgotten
+        for k in list(_known)[: len(_known) // 2]:
+            _known.pop(k, None)
+    user, until, expires, slid = found
+    _known[sid] = (user, until, expires)
+    return user, slid
 
 
-def _user_for(db: Any, token: str, *, days: int) -> tuple[CurrentUser, float, datetime] | None:
-    now = utcnow()
+def _user_for(db: Any, token: str, *, days: int) -> tuple[CurrentUser, float, datetime, int] | None:
+    now, slid = utcnow(), 0
     with db.session() as s, s.begin():
         session = s.get(Session, token_id(token))
         if session is None:
@@ -308,8 +320,9 @@ def _user_for(db: Any, token: str, *, days: int) -> tuple[CurrentUser, float, da
             return None
         if now - session.last_seen_at > SLIDE_AFTER:
             session.last_seen_at = now
-            session.expires_at = now + timedelta(days=session.slide_days or days)
-        return _current(user), time.monotonic() + CACHE_SECONDS, session.expires_at
+            slid = session.slide_days or days
+            session.expires_at = now + timedelta(days=slid)
+        return _current(user), time.monotonic() + CACHE_SECONDS, session.expires_at, slid
 
 
 def close_session(db: Any, token: str) -> None:

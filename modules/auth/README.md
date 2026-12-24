@@ -3,7 +3,7 @@
 
 Accounts with roles, sign-in and sign-out, server-side sessions on the bound database, and the dependencies other modules protect routes with.
 
-**Version 0.12.1** · module · works with Nest `>=0.5,<1` · licence MIT
+**Version 0.12.2** · module · works with Nest `>=0.5,<1` · licence MIT
 
 | | |
 |---|---|
@@ -45,3 +45,10 @@ modules:
 
 What each does: the reference page, or the admin panel's Settings.
 <!-- /nest:readme -->
+## A session and its cookie
+
+A session slides forward while it is used (`session_days`, or the span another module signed the
+browser in for: a device's year), at most once an hour, and the answer to the request that slid it
+gives the browser its cookie anew for as long. An answer that sets or deletes that cookie itself, or
+that a shared cache may keep, is left as it is (the next slide renews it). With an engine process,
+the worker that slides the session tells the engine, whose answer carries the cookie.

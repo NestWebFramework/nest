@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from nest_auth.passwords import hash_password, needs_rehash, verify_password
-from nest_auth.web import safe_next
+from nest_auth.web import _shareable, safe_next
 
 from nest import create_app
 
@@ -514,3 +514,141 @@ def test_a_handoff_never_takes_over_an_account_it_did_not_make(site, tmp_path, m
         t = handoff.make(KEY, "owner@example.ro", roles=["admin"])
         assert c.get(f"/auth/handoff?t={t}", follow_redirects=False).status_code == 303
         assert c.get("/private/admin").json() == {"admin": "owner@example.ro"}
+
+
+# --- the cookie renewed as the session slides ----------------------------------------
+
+
+def aged(c: TestClient, hours: int = 2, slide_days: int | None = None) -> None:
+    """Every session last seen ``hours`` ago (this process's memory of them forgotten)."""
+    from datetime import timedelta
+
+    from nest_auth import sessions
+    from nest_auth.models import Session, utcnow
+    from sqlalchemy import update
+
+    values = {"last_seen_at": utcnow() - timedelta(hours=hours)}
+    if slide_days:
+        values["slide_days"] = slide_days
+    with c.app.state.nest.bindings.get("nest.db").session() as s, s.begin():
+        s.execute(update(Session).values(**values))
+    sessions._forget()
+
+
+def session_cookies(r) -> list[str]:
+    return [v for v in r.headers.get_list("set-cookie") if v.startswith("nest_session=")]
+
+
+@pytest.mark.parametrize(("slide_days", "days"), [(None, 14), (365, 365)])
+def test_a_session_that_slides_renews_its_cookie_once(site, tmp_path, slide_days, days):
+    from nest_auth import sessions
+
+    with client_for(site, tmp_path / "ws") as c:
+        first = session_cookies(register(c))[0]
+        raw = c.cookies["nest_session"]
+        assert session_cookies(c.get("/private/")) == []  # just signed in: nothing slid
+        aged(c, slide_days=slide_days)
+        r = c.get("/private/")
+        assert session_cookies(r) == [first.replace("Max-Age=1209600", f"Max-Age={days * 86400}")]
+        assert f"Max-Age={days * 86400};" in session_cookies(r)[0] and c.cookies["nest_session"] == raw
+        assert r.headers["cache-control"] == "private, no-cache"
+        assert session_cookies(c.get("/private/")) == []  # remembered
+        sessions._forget()
+        assert session_cookies(c.get("/private/")) == []  # asked again of the database: slid already
+
+
+def test_the_renewed_cookie_is_secure_in_production(site, tmp_path):
+    env = {"NEST_APP_WORKSPACE": str(tmp_path / "ws"), **PRODUCTION, "NEST_SITE__AUTH__FIRST_ACCOUNT_ADMIN": "yes"}
+    with TestClient(create_app(site, environ=env), base_url="https://testserver") as c:
+        register(c)
+        aged(c)
+        (cookie,) = session_cookies(c.get("/private/"))
+        assert "; Secure" in cookie and "HttpOnly" in cookie and "SameSite=lax" in cookie and "Path=/" in cookie
+
+
+def test_an_answer_with_its_own_session_cookie_is_left_alone(site, tmp_path):
+    with client_for(site, tmp_path / "ws") as c:
+        register(c)
+        raw = c.cookies["nest_session"]
+        aged(c)
+        (new,) = session_cookies(post(c, "/auth/login", email="ana@example.ro", password=PASSWORD))
+        assert raw not in new  # signed in again: the new session's cookie alone
+        for way_out in ("/auth/logout", "/auth/account/sessions"):
+            aged(c)
+            (gone,) = session_cookies(post(c, way_out))
+            assert "Max-Age=0" in gone
+            assert "nest_session" not in c.cookies
+            post(c, "/auth/login", email="ana@example.ro", password=PASSWORD)
+
+
+def test_a_dead_session_renews_nothing(site, tmp_path):
+    with client_for(site, tmp_path / "ws") as c:
+        register(c)
+        raw = c.cookies["nest_session"]
+        post(c, "/auth/logout")
+        c.cookies.set("nest_session", raw)
+        assert session_cookies(c.get("/private/", follow_redirects=False)) == []
+
+
+def test_an_answer_a_shared_cache_may_keep_carries_no_session(site, tmp_path):
+    from fastapi.responses import JSONResponse
+    from starlette.datastructures import Headers
+
+    app = create_app(site, environ={"NEST_APP_WORKSPACE": str(tmp_path / "ws")})
+    app.add_api_route("/picture", lambda: JSONResponse({}, headers={"cache-control": "public, max-age=60"}))
+    app.add_api_route("/poll", lambda: JSONResponse({}, headers={"cache-control": "no-store"}))
+    with TestClient(app) as c:
+        register(c)
+        aged(c)
+        assert session_cookies(c.get("/picture")) == []
+        aged(c)
+        assert len(session_cookies(c.get("/poll"))) == 1
+    for said, kept in [
+        ({}, False),
+        ({"cache-control": "no-cache"}, False),
+        ({"cache-control": "private, max-age=60", "etag": '"a"'}, False),
+        ({"cache-control": "Public"}, True),
+        ({"cache-control": "s-maxage=60"}, True),
+        ({"cache-control": "max-age=60"}, True),
+        ({"etag": '"a"'}, True),
+    ]:
+        assert _shareable(Headers(said)) is kept, said
+
+
+def test_a_worker_that_slides_a_session_has_the_engine_renew_the_cookie(site, tmp_path):
+    """The engine's answers go out as it made them, past the worker's own middleware: the
+    worker's word of who asks says the cookie is to be renewed, and the engine's answer does."""
+    import httpx
+
+    from nest.engine import EngineProxy
+
+    manifest = site / "modules/private/module.yml"
+    manifest.write_text(manifest.read_text(encoding="utf-8") + "one_process: true\n", encoding="utf-8")
+    ws = tmp_path / "ws"
+    with (
+        client_for(site, ws, NEST_ROLE="engine") as engine,
+        client_for(site, ws, NEST_ROLE="web", NEST_ENGINE_URL="http://engine") as c,
+    ):
+        register(c)
+        proxy = c.app.middleware_stack
+        while not isinstance(proxy, EngineProxy):
+            proxy = proxy.app
+        asked = []
+
+        async def to_engine(scope, receive, send):
+            asked.append(dict(scope["headers"])[b"x-nest-user"])
+            await engine.app(scope, receive, send)
+
+        proxy._client = httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=to_engine), base_url="http://engine"
+        )
+        r = c.get("/private/")
+        assert r.headers["x-nest-process"] == "engine" and session_cookies(r) == []
+        raw = c.cookies["nest_session"]
+        aged(c, slide_days=365)
+        r = c.get("/private/")
+        assert r.headers["x-nest-process"] == "engine" and "secret for Ana" in r.text
+        (cookie,) = session_cookies(r)
+        assert cookie.startswith(f"nest_session={raw};") and f"Max-Age={365 * 86400};" in cookie
+        assert b'"renew": 365' in asked[-1] and raw.encode() not in asked[-1]
+        assert session_cookies(c.get("/private/")) == [] and b"renew" not in asked[-1]

@@ -14,7 +14,8 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 from nest_db import Database
 from starlette.concurrency import run_in_threadpool
-from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.datastructures import Headers
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from nest.security import cookie_name
 from nest import bound, is_htmx, local_path, render, toast, translator
@@ -42,7 +43,8 @@ SKIP_PREFIXES = (
 
 
 class AuthMiddleware:
-    """Resolves the session cookie once per request into ``request.state.user``."""
+    """Resolves the session cookie once per request into ``request.state.user``; when the
+    request slid the session forward, the answer gives the browser its cookie anew."""
 
     def __init__(self, app: ASGIApp, *, session_days: int):
         self.app = app
@@ -50,32 +52,79 @@ class AuthMiddleware:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http":
-            user = None
+            user, renew = None, 0
             if "nest.vouched" in scope:  # in an engine: the worker found who it is (or no one)
-                user = sessions.from_vouch(scope["nest.vouched"])
+                user, renew = sessions.from_vouch(scope["nest.vouched"])
             elif not scope["path"].startswith(SKIP_PREFIXES):
-                user = await self.who(scope)
+                user, renew = await self.who(scope)
             if user is not None:
                 user = with_permissions(scope["app"], user)
+                if renew:
+                    send = _renewing(scope, send, renew)
             scope.setdefault("state", {})["user"] = user
         await self.app(scope, receive, send)
 
-    async def who(self, scope: Scope) -> CurrentUser | None:
-        """The session's user: remembered (no thread, no database), else asked of the database."""
+    async def who(self, scope: Scope) -> tuple[CurrentUser | None, int]:
+        """The session's user: remembered (no thread, no database), else asked of the database;
+        and the days its cookie is to be given anew for, if asking slid the session (else 0)."""
         token = _cookie(scope, COOKIE)
         if not token:
-            return None
+            return None, 0
         known = sessions.known(token)
         if known is not None:
-            return known
+            return known, 0
         db = scope["app"].state.nest.bindings.get("nest.db")
-        return await run_in_threadpool(sessions.user_for, db, token, days=self.days)
+        return await run_in_threadpool(sessions.user_and_slide, db, token, days=self.days)
 
     async def vouch(self, scope: Scope) -> str:
-        """For an engine (auth.vouch): who the visitor is, as this worker finds it, written."""
+        """For an engine (auth.vouch): who the visitor is, as this worker finds it, written. The
+        session slides here, but the answer is the engine's, passed on as it made it: so the
+        engine is told to renew the cookie."""
         if scope["path"].startswith(SKIP_PREFIXES):
             return ""
-        return sessions.to_vouch(await self.who(scope))
+        return sessions.to_vouch(*await self.who(scope))
+
+
+def _renewing(scope: Scope, send: Send, days: int) -> Send:
+    """``send``, giving the browser its session's cookie anew for ``days`` with the answer,
+    unless the answer sets or deletes that cookie itself, or a shared cache may keep it (the
+    next slide, an hour later, renews it then)."""
+    token = _cookie(scope, COOKIE)
+
+    async def renewing(message: Message) -> None:
+        if token and message["type"] == "http.response.start":
+            headers = Headers(raw=message.get("headers") or [])
+            own = any(c.startswith(f"{COOKIE}=") for c in headers.getlist("set-cookie"))
+            if not own and not _shareable(headers):
+                carrier = Response()
+                _set_cookie(scope["app"], carrier, token, days)
+                cookie = carrier.headers["set-cookie"].encode("latin-1")
+                message = {**message, "headers": [*headers.raw, (b"set-cookie", cookie)]}
+        await send(message)
+
+    return renewing
+
+
+def _shareable(headers: Headers) -> bool:
+    """Whether a shared cache may keep an answer: it says so (public, an age), or it is a file
+    (it has a validator) and does not say it is private."""
+    said = {w.strip().split("=")[0].lower() for w in ",".join(headers.getlist("cache-control")).split(",")}
+    if said & {"private", "no-store"}:
+        return False
+    return bool(said & {"public", "max-age", "s-maxage"}) or "etag" in headers or "last-modified" in headers
+
+
+def _set_cookie(app: Any, response: Response, token: str, days: int) -> None:
+    """The session's cookie on ``response``, for ``days``: the same at sign-in and renewed."""
+    response.set_cookie(
+        COOKIE,
+        token,
+        max_age=days * 86400,
+        httponly=True,
+        samesite="lax",
+        secure=app.state.nest.production,
+        path="/",
+    )
 
 
 def _cookie(scope: Scope, name: str) -> str | None:
@@ -218,15 +267,7 @@ def _signed_in(request: Request, token: str, target: str) -> Response:
         response = Response(status_code=200, headers={"HX-Redirect": target})
     else:
         response = RedirectResponse(target, status_code=303)
-    response.set_cookie(
-        COOKIE,
-        token,
-        max_age=state["session_days"] * 86400,
-        httponly=True,
-        samesite="lax",
-        secure=request.app.state.nest.production,
-        path="/",
-    )
+    _set_cookie(request.app, response, token, state["session_days"])
     return response
 
 
@@ -242,15 +283,7 @@ def sign_in(
     token = sessions.open_session(
         db, user, days=span, user_agent=request.headers.get("user-agent", ""), slide_days=days
     )
-    response.set_cookie(
-        COOKIE,
-        token,
-        max_age=span * 86400,
-        httponly=True,
-        samesite="lax",
-        secure=request.app.state.nest.production,
-        path="/",
-    )
+    _set_cookie(request.app, response, token, span)
     return token
 
 
