@@ -3,7 +3,7 @@
 
 Accounts without email or password - kept by a passkey or by its key (a link, a QR code), on any device.
 
-**Version 0.7.4** · module · works with Nest `>=0.5.2,<1` · licence MIT
+**Version 0.7.5** · module · works with Nest `>=0.5.2,<1` · licence MIT
 
 | | |
 |---|---|
@@ -35,8 +35,9 @@ modules:
 | `inactive_days` | int | `365` |
 | `account_actions_per_hour` | int | `10` |
 | `after_delete` | str |  |
-| `invite_roles` | str | `tester` |
 | `key_with_email` | bool | `False` |
+| `adult_age` | int | `16` |
+| `invite_roles` | str | `tester` |
 | `invite_days` | int | `7` |
 | `public_url` | str |  |
 
@@ -54,14 +55,24 @@ player says *I kept it* or has copied, sent or downloaded it. A page embedded el
 game's book, `[data-keys-own]`) drives the same markup (`data-key-panel`) itself. In a social
 app's own browser (`service.in_app`: Facebook, Instagram, Messenger, TikTok…), the start and
 account pages say that files do not download there and the account stays in that app.
+## Accounts with a role
+
+A key is a link, good on any device that opens it. So an account with a role that gives rights
+(auth's `auth.entrusted`) gets none, neither on its own page nor from the panel. One it had before
+still opens the site, but not the admin panel, nor may it add a passkey, once the account has
+another way in (its password, a passkey, a hand-off); its owner may stop it (`POST
+<route>/cheie/oprire`). An account with nothing but its key keeps the panel, which tells it to set
+a passkey. Such accounts are neither cleaned up nor deleted by their owner. A key made in the
+panel and every invitation are in the audit log, without the code.
+
 ## The account's own data, and invitations
 
 The account page (`<route>/cont`) downloads what the site keeps of the account as JSON
 (`POST <route>/cont/date`: the account without its password's hash, its devices, its
 passkeys' names and dates, its key's dates, and what each module answering
 `account.export` adds, under that module's name), and deletes it (`<route>/cont/sterge`,
-the word ȘTERGE or DELETE typed; gone as the purge does it, `account.forget` told; never an
-administrator's).
+the word ȘTERGE or DELETE typed; gone as the purge does it, `account.forget` told; never one
+with a role that gives rights).
 
 A one-time invitation makes an account with a role among `invite_roles` (a tester's):
 

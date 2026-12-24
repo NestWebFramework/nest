@@ -14,14 +14,14 @@
       <tr class="group"><th colspan="{{ roles|length + 1 }}" scope="rowgroup">{{ about(module, "admin.title", module) }} <span class="muted"><code>{{ module }}</code></span></th></tr>
       {% for p in perms %}
       <tr>
-        <th scope="row"><span class="level level-{{ p.level }}">{{ _(p.level) }}</span> {{ p.label }}<br><code class="muted">{{ p.name }}</code></th>
+        <th scope="row"><span class="level level-{{ p.level }}">{{ _(p.level) }}</span> {{ p.label }}<br><code class="muted">{{ p.name }}</code>{% if p.admin_only %} <small class="muted">{{ _("the administrators' alone") }}</small>{% endif %}</th>
         {% for c in p.cells %}
-        <td>
+        <td>{% if p.admin_only %}<input type="checkbox" disabled aria-label="{{ c.role }} · {{ p.name }}">{% else %}
           <input type="hidden" name="shown" value="{{ c.role }}|{{ p.name }}">
           <label class="cell" title="{{ c.role }} · {{ p.name }}{% if c.through %} · {{ _('through') }} {{ c.through|join(', ') }}{% endif %}">
             <input type="checkbox" name="cell" value="{{ c.role }}|{{ p.name }}"{% if c.on %} checked{% endif %}>{% if c.default %}<span class="default" aria-label="{{ _('default') }}">•</span>{% endif %}{% if c.through %}<span class="through" aria-label="{{ _('through') }}">↑</span>{% endif %}
           </label>
-        </td>
+        {% endif %}</td>
         {% endfor %}
       </tr>
       {% endfor %}

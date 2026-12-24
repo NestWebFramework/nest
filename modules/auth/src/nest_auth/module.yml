@@ -15,7 +15,7 @@ module:
   id: nest.module.auth
   type: module
   title: Accounts
-  version: 0.12.2
+  version: 0.12.3
   description: >
     Accounts with roles, sign-in and sign-out, server-side sessions on the
     bound database, and the dependencies other modules protect routes with.
@@ -31,7 +31,7 @@ main: nest_auth
 
 provides:
   import: nest_auth
-  exports: [handoff, CurrentUser, current_user, require_user, require_role, require, require_in, require_somewhere, record, hash_password, verify_password, find_user, find_person, known_as, users_by_ids, active_user, create_keyless, sign_in, session_token, token_id, close_session, close_all_sessions, close_session_id, close_other_sessions, sessions_of, SessionInfo, keyless_accounts, remove_account, make_throttle, name_taken, name_problem, name_for_new, tidy_name, rename, NAME_MIN, NAME_MAX, with_permissions]
+  exports: [handoff, CurrentUser, current_user, covers_account, key_only, key_refused, other_way_in, require_user, require_role, require, require_in, require_somewhere, record, hash_password, verify_password, find_user, find_person, known_as, users_by_ids, active_user, create_keyless, sign_in, session_token, token_id, close_session, close_all_sessions, close_session_id, close_other_sessions, sessions_of, SessionInfo, keyless_accounts, remove_account, make_throttle, name_taken, name_problem, name_for_new, tidy_name, rename, NAME_MIN, NAME_MAX, with_permissions]
 
 requires:
   interfaces: [nest.db]
@@ -43,6 +43,7 @@ deps:
 db:
   migrations: migrations
   metadata: "nest_auth.models:Base"
+  only_up: true  # the audit log is here: the panel neither takes its tables down nor puts an older version
 
 settings:
   after_register:
@@ -115,6 +116,18 @@ settings:
     type: str
     default: ""
     description: "This site's defaults beyond the modules' own: a role and the permissions it holds, separated by semicolons: \"moderator: issues.answer; gamemaster: issues.answer\". The matrix (Accounts → Permissions) may still change any of them."
+  revokes:
+    label: Permissions a role does not hold here
+    restart: true
+    type: str
+    default: ""
+    description: "Module defaults this site takes away: a role and the permissions it does not hold by default, separated by semicolons (\"moderator: forum.boards\"). What a role holds through another it includes stays. The matrix may still give any of them back."
+  admin_only_permissions:
+    label: Permissions of the administrators alone
+    restart: true
+    type: str
+    default: ""
+    description: "Permissions no role but the administrator's may hold, separated by spaces: the matrix refuses to give them, and one given before counts no more (\"auth.accounts auth.matrix\": with either, a role could make itself administrator). Empty: the matrix may give any."
   handoff_key:
     label: Hand-off key
     type: str

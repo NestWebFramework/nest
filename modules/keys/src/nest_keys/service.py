@@ -100,6 +100,12 @@ def key_of(db: Any, user_id: int) -> AccountKey | None:
         return s.scalar(select(AccountKey).where(AccountKey.user_id == user_id))
 
 
+def drop_key(db: Any, user_id: int) -> bool:
+    """The account's key stops working, with none in its place; whether it had one."""
+    with db.session() as s, s.begin():
+        return bool(s.execute(delete(AccountKey).where(AccountKey.user_id == user_id)).rowcount)
+
+
 def by_key(db: Any, code: str) -> CurrentUser | None:
     """The account whose key this is (an active one), else None."""
     plain = clean(code)
@@ -160,10 +166,14 @@ def device_name(user_agent: str) -> str:
 
 def protected(db: Any, user_id: int) -> bool:
     """Whether the account can come back without this browser: its key saved, or a passkey."""
+    key = key_of(db, user_id)
+    return bool(key and key.saved) or has_passkey(db, user_id)
+
+
+def has_passkey(db: Any, user_id: int) -> bool:
     from nest_keys.passkeys import of
 
-    key = key_of(db, user_id)
-    return bool(key and key.saved) or bool(of(db, user_id))
+    return bool(of(db, user_id))
 
 
 def cleanup(
@@ -173,9 +183,11 @@ def cleanup(
     unprotected_days: int = 14,
     inactive_days: int = 365,
     now: datetime | None = None,
+    spare: Any = frozenset(),
 ) -> tuple[int, int]:
     """Remove the keyless accounts unused too long: (unprotected removed, inactive removed).
-    ``forget(user_id)`` tells the modules holding their data first."""
+    ``forget(user_id)`` tells the modules holding their data first. ``spare``: accounts left alone
+    however long unused (those with a role that gives rights: an administrator ends them)."""
     now = now or utcnow()
     from nest_keys.passkeys import users_with
 
@@ -185,6 +197,8 @@ def cleanup(
     saved |= users_with(db)
     gone_unprotected = gone_inactive = 0
     for uid, created, last in keyless_accounts(db):
+        if uid in spare:
+            continue
         seen = max(x for x in (created, last, used.get(uid)) if x is not None)
         idle = now - seen
         if idle > timedelta(days=inactive_days):
@@ -311,6 +325,20 @@ def new_invite(db: Any, role: str, days: int, name: str = "", *, allowed: list[s
                      created_at=now, expires_at=now + timedelta(days=days), uses=int(uses), used=0,
                      code=code if int(uses) > 1 else None))  # a group's link is public: kept, to show again
     return code
+
+
+def invite_id(code: str) -> str:
+    """An invitation's id: its code's SHA-256."""
+    return digest(clean(code))
+
+
+def note_invite(db: Any, user: Any, invite: str, *, reason: str = "", **what: Any) -> None:
+    """What was done to an invitation, in the audit log: named by the start of its id, never its code
+    (``user`` None: another module's or the command line's act, told by ``reason``)."""
+    from nest_auth import record
+
+    record(db, user, "keys.invite", f"invitation:{invite[:12]}", reason=reason,
+           after=", ".join(f"{k}: {v}" for k, v in what.items()))
 
 
 def list_invites(db: Any, *, most: int = 200) -> list[dict[str, Any]]:

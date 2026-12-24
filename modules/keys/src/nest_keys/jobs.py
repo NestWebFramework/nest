@@ -19,5 +19,6 @@ def cleanup(ctx: Any) -> str:
         forget,
         unprotected_days=int(st.get("unprotected_days") or 14),
         inactive_days=int(st.get("inactive_days") or 365),
+        spare=host.lookup("auth.entrusted"),
     )
     return f"removed {unprotected} unprotected and {inactive} inactive accounts"

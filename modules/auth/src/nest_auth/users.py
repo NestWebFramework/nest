@@ -17,7 +17,7 @@ from nest_auth.sessions import (
     list_accounts,
     update_account,
 )
-from nest_auth.permissions import entries, grant, grants_of, record, ungrant
+from nest_auth.permissions import covers_account, entries, grant, grants_of, record, ungrant
 from nest_auth.web import require
 
 admin = APIRouter()
@@ -39,23 +39,27 @@ def scope_options(request: Request) -> list[tuple[str, str]]:
 
 
 def known_roles(request: Request) -> list[str]:
-    """The roles this site uses: an administrator, those its admin pages and settings ask
-    for (admin: role:, settings_role:), and those of auth's ``implies``."""
-    from nest_auth import sessions  # noqa: PLC0415
-
-    nest = request.app.state.nest
-    out = {"admin"}
-    out |= {p.role for p in getattr(nest, "admin_pages", []) if getattr(p, "role", None)}
-    for u in nest.plan.units:
-        role = ((u.entry.manifest.raw or {}).get("admin") or {}).get("settings_role")
-        if role:
-            out.add(str(role))
-    for head, rest in sessions.IMPLIES.items():
-        out |= {head, *rest}
-    matrix = nest.module_state.get("auth", {}).get("matrix")
-    if matrix is not None:  # and those the modules' permissions name
-        out |= set(matrix.roles())
+    """The roles this site uses: those it names to open something and those its matrix
+    knows (the modules' permissions name them)."""
+    matrix = _matrix(request)
+    out = matrix.named() | set(matrix.roles())
     return ["admin"] + sorted(out - {"admin"})
+
+
+def may_act(db: Database, user: CurrentUser, user_id: int, *, change: Any = (), roles: bool = False) -> None:
+    """Refuse (403) what only an administrator may do to an account: anything, where it holds a role
+    (everywhere or in a scope) that ``user`` does not cover; giving or taking a role above one's own
+    (``change``: the roles given or taken); touching one's own (``roles``: the act is about them)."""
+    if user.has("admin"):
+        return
+    if account(db, user_id) is None:
+        raise HTTPException(404)
+    if roles and user_id == user.id:
+        raise HTTPException(403, "Nobody changes their own roles, nor deactivates themselves: an administrator does.")
+    if not covers_account(db, user, user_id):
+        raise HTTPException(403, "This account has a role above yours: only an administrator may change it.")
+    if not user.covers(change):
+        raise HTTPException(403, "You cannot give or take a role above your own.")
 
 
 @admin.get("/")
@@ -106,10 +110,10 @@ def save(
     db: Database = bound(Database),
 ):
     was = account(db, user_id)
+    wanted = {r.strip().lower() for r in [*role, *roles.replace(" ", ",").split(",")] if r.strip()}
+    may_act(db, user, user_id, change=wanted ^ set(was.roles if was is not None else ()), roles=True)
     try:
-        update_account(
-            db, user_id, roles=[*role, *roles.replace(" ", ",").split(",")], active=bool(active), by=user.id
-        )
+        update_account(db, user_id, roles=sorted(wanted), active=bool(active), by=user.id)
         now = account(db, user_id)
         if was is not None and now is not None and (sorted(was.roles) != sorted(now.roles) or was.active != now.active):
             record(db, user, "auth.accounts", f"account:{user_id}", level="danger",
@@ -144,6 +148,7 @@ def sign_out(
 ):
     if account(db, user_id) is None:
         raise HTTPException(404)
+    may_act(db, user, user_id)
     close_all_sessions(db, user_id)
     return RedirectResponse(admin_url(request, "auth", f"{user_id}?signed_out=1"), status_code=303)
 
@@ -170,7 +175,7 @@ def matrix_page(
     for name, spec in sorted(m.declared.items(), key=lambda kv: (kv[1].get("module", ""), kv[0])):
         say = tr.scoped(spec.get("module", ""))[0]  # its label in its own module's words
         by_module.setdefault(spec.get("module", ""), []).append(
-            {**spec, "label": say(spec.get("label", name)), "cells": [{"role": r, "on": m.granted(r, name), "default": m.default(r, name),
+            {**spec, "label": say(spec.get("label", name)), "admin_only": name in m.admin_only, "cells": [{"role": r, "on": m.granted(r, name), "default": m.default(r, name),
                                 "through": sorted(x for x in m.expand({r}) - {r} if m.granted(x, name))} for r in roles]}
         )
     return render(request, "auth/matrix.html", roles=roles, modules=by_module, base=admin_url(request, "auth"),
@@ -189,6 +194,8 @@ async def matrix_save(
     m = _matrix(request)
     m.load(db)
     on = {str(x) for x in form.getlist("cell")}
+    if any(cell.partition("|")[2] in m.admin_only and not cell.startswith("admin|") for cell in on):
+        raise HTTPException(403, "This permission is the administrators' alone: no other role may hold it.")
     changed = 0
     for cell in {str(x) for x in form.getlist("shown")}:
         role, _, name = cell.partition("|")
@@ -229,6 +236,7 @@ def grant_add(
     """A role for the account in a scope only (a game, a world)."""
     if account(db, user_id) is None:
         raise HTTPException(404)
+    may_act(db, user, user_id, change={role.strip()} - {""}, roles=True)
     if grant(db, user_id, role, scope, by=user.id):
         record(db, user, "auth.accounts", f"account:{user_id}", level="danger", scope=scope.strip(),
                after=f"{role.strip()} in {scope.strip()}")
@@ -244,7 +252,10 @@ def grant_delete(
     user: CurrentUser = Depends(administrator),
     db: Database = bound(Database),
 ):
-    row = ungrant(db, grant_id)
+    row = next((g for g in grants_of(db, user_id) if g.id == grant_id), None)
+    if row is not None:  # (this account's: another's is not the one looked at)
+        may_act(db, user, user_id, change={row.role}, roles=True)
+        row = ungrant(db, grant_id)
     if row is not None:
         record(db, user, "auth.accounts", f"account:{row.user_id}", level="danger", scope=row.scope,
                before=f"{row.role} in {row.scope}", after="taken away")

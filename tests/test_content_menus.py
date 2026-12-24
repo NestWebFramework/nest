@@ -119,3 +119,13 @@ def test_a_menu_is_made_and_filled_without_code(site):
 def test_only_editors_manage_menus(site):
     site.cookies.clear()
     assert site.get("/admin/content/menus").status_code in (303, 401, 403)
+
+
+def test_a_link_leads_to_an_address_and_runs_nothing(site):
+    """However an item came by its address (a module's link, an item changed later)."""
+    menu_url = post(site, "/admin/content/menus", title="Main menu", slug="main").headers["location"]
+    for url in ("javascript:alert(1)", " JaVa\tScript:alert(1)", "data:text/html,x", "/forum/", "despre/", "mailto:a@example.org"):
+        post(site, menu_url + "/items", kind="module", module_url=url, module_title="X")
+    last = items(site)[-1]
+    post(site, f"/admin/content/menus/items/{last.id}", title="X", url="vbscript:x")
+    assert [n.url for n in service.menu_tree(site.db, "main")] == ["#", "#", "#", "/forum/", "despre/", "#"]

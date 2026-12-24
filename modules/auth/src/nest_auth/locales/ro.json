@@ -118,5 +118,16 @@
  "A name is neither an email nor an address.": "Numele nu poate fi o adresă de e-mail sau de site.",
  "This name is kept for those who look after the site: choose another.": "Numele acesta e păstrat pentru cei care au grijă de site: alege altul.",
  "Another account already has this name: choose another.": "Alt cont poartă deja acest nume: alege altul.",
- "A name is written with the letters of one alphabet.": "Numele se scrie cu literele unui singur alfabet."
+ "A name is written with the letters of one alphabet.": "Numele se scrie cu literele unui singur alfabet.",
+ "You came in with your account's key. It opens the site, but not its administration: for that, sign in with your email and password, or with this device's fingerprint, face or PIN.": "Ai intrat cu cheia contului. Ea deschide site-ul, dar nu și administrarea lui: pentru aceasta intră cu emailul și parola sau cu amprenta, fața ori PIN-ul acestui dispozitiv.",
+ "Fingerprint, face or PIN": "Amprentă, față sau PIN",
+ "the administrators' alone": "numai al administratorilor",
+ "This permission is the administrators' alone: no other role may hold it.": "Dreptul acesta este numai al administratorilor: niciun alt rol nu îl poate avea.",
+ "Nobody changes their own roles, nor deactivates themselves: an administrator does.": "Nimeni nu își schimbă singur rolurile și nici nu își dezactivează contul: o face un administrator.",
+ "This account has a role above yours: only an administrator may change it.": "Contul acesta are un rol mai mare decât al tău: numai un administrator îl poate schimba.",
+ "You cannot give or take a role above your own.": "Nu poți da sau lua un rol mai mare decât al tău.",
+ "Permissions a role does not hold here": "Permisiuni pe care un rol nu le are aici",
+ "Module defaults this site takes away: a role and the permissions it does not hold by default, separated by semicolons (\"moderator: forum.boards\"). What a role holds through another it includes stays. The matrix may still give any of them back.": "Ce ia acest site din permisiunile date de module: un rol și permisiunile pe care nu le are de la sine, separate prin punct și virgulă („moderator: forum.boards”). Ce are rolul prin altul pe care îl cuprinde rămâne. Matricea le poate da înapoi pe oricare.",
+ "Permissions of the administrators alone": "Permisiuni numai ale administratorilor",
+ "Permissions no role but the administrator's may hold, separated by spaces: the matrix refuses to give them, and one given before counts no more (\"auth.accounts auth.matrix\": with either, a role could make itself administrator). Empty: the matrix may give any.": "Permisiuni pe care nu le poate avea alt rol decât administratorul, separate prin spații: matricea nu le dă, iar una dată mai demult nu mai contează („auth.accounts auth.matrix”: cu oricare din ele un rol s-ar putea face singur administrator). Gol: matricea le poate da pe toate."
 }

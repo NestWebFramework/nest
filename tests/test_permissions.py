@@ -3,6 +3,7 @@ or by the matrix's word (Accounts → Permissions), a route asks for one (requir
 is guarded at its mount by its roles or its module's permissions, and the audit log keeps who
 changed what."""
 
+import re
 import textwrap
 
 import pytest
@@ -145,6 +146,41 @@ def test_no_admin_page_answers_a_role_that_does_not_hold_it(site):
             allowed = bool(roles & page.roles())
             if not allowed:
                 assert status(site, path) != 200, f"{email} reached {path}"
+
+
+def _posts(app):
+    """Every address of the panel a form may be sent to, its parameters filled in: (path, module)."""
+    from nest_admin import languages, modules, regions, settings, themes  # noqa: PLC0415
+
+    root = app.state.nest.admin_root
+    own = [r for part in (languages, modules, regions, settings, themes) for r in part.router.routes]
+    found = [(root + r.path, "") for r in own if "POST" in (r.methods or ())]
+    found += [(p.base + r.path, p.module) for p in app.state.nest.admin_pages for r in p.router.routes if "POST" in (r.methods or ())]
+    return sorted({(re.sub(r"{\w+:int}", "999999", re.sub(r"{\w+}", "none", path)), module) for path, module in found})
+
+
+def test_no_form_of_the_panel_is_taken_from_a_role_that_does_not_hold_it(site):
+    """The same walk for what changes something. Only refusals are walked (a guard answers before
+    the handler), so nothing is done: a role is asked nowhere it may enter."""
+    nest = site.nest
+    pages = {p.module: p for p in nest.admin_pages}
+    posts = _posts(site.app)
+    assert len(posts) > 20 and any(m == "" and "/settings/" in p for p, m in posts)
+    site.cookies.clear()
+    site.get("/healthz")
+    form = {"csrf_token": site.cookies["nest_csrf"]}
+    for path, _module in posts:
+        assert site.post(path, data=form).status_code == 401, f"a visitor's form was taken at {path}"
+    for email, role in (("nobody@example.ro", ""), ("mod@example.ro", "moderator"), ("ed@example.ro", "editor")):
+        sign_in(site, email)
+        form = {"csrf_token": site.cookies["nest_csrf"]}
+        held = matrix(site).holds(frozenset({role} - {""}))
+        for path, module in posts:
+            module = module or path[len(nest.admin_root) + 1:].split("/", 1)[0]
+            page = pages.get(module)
+            if page is not None and (role in page.roles() or any(nest.permissions[p]["module"] == module for p in held)):
+                continue
+            assert site.post(path, data=form).status_code == 403, f"{email}'s form was taken at {path}"
 
 
 def test_what_waits_shows_on_the_home_to_whoever_may_open_its_page(site):

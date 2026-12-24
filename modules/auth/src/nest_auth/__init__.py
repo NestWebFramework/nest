@@ -45,11 +45,13 @@ from nest_auth.sessions import (
 from nest_auth import handoff, sessions  # noqa: E402
 from nest_auth.throttle import make_throttle
 from nest_auth.users import admin
-from nest_auth.permissions import Matrix, record
+from nest_auth.permissions import Matrix, covers_account, entrusted_accounts, named_roles, other_way_in, record
 from nest_auth.web import (
     AuthMiddleware,
     current_user,
     guard_page,
+    key_only,
+    key_refused,
     require,
     require_in,
     require_role,
@@ -89,6 +91,10 @@ __all__ = [
     "find_user",
     "known_as",
     "hash_password",
+    "covers_account",
+    "key_only",
+    "key_refused",
+    "other_way_in",
     "record",
     "require",
     "require_in",
@@ -197,6 +203,12 @@ def setup(host: ModuleHost) -> None:
     host.admin(admin)  # accounts and roles, in the admin panel
     # what may be done (the modules' permissions: declared) and who holds what (the matrix); every
     # admin page guarded by its role or permission, so one that forgot its own guard is not open
-    host.state["matrix"] = Matrix(declared=host.permissions, implies=sessions.IMPLIES,
-                                  grants=sessions.parse_implies(str(settings.get("grants") or "")))
+    host.state["matrix"] = matrix = Matrix(declared=host.permissions, implies=sessions.IMPLIES,
+                                  grants=sessions.parse_implies(str(settings.get("grants") or "")),
+                                  revokes=sessions.parse_implies(str(settings.get("revokes") or "")),
+                                  admin_only=frozenset(
+                                      str(settings.get("admin_only_permissions") or "").replace(",", " ").split()),
+                                  named=lambda: named_roles(host))
+    # the accounts with a role that gives any right (all of them, or the one asked about): a set of ids
+    host.answer("auth.entrusted", lambda only: entrusted_accounts(matrix, db, only))
     host.guard_admin(guard_page)

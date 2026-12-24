@@ -3,7 +3,7 @@
 
 Live chat rooms and talks between two, with their history and moderation.
 
-**Version 0.3.1** · module · works with Nest `>=0.2,<1` · licence MIT
+**Version 0.3.2** · module · works with Nest `>=0.2,<1` · licence MIT
 
 | | |
 |---|---|
@@ -62,7 +62,8 @@ Settings: `max_length` (characters a message), `per_minute` (messages a member m
 **A timed mute.** A moderator keeps a member from writing for one of `mute_hours` (hours:
 1, 24, 168 by default) from the admin panel's *Chat* page (a reported message's writer; the
 mutes holding now, each to lift) or from a message's menu (`POST /<route>/mute/<message id>`
-with `{"hours": N}`, `POST /<route>/unmute/<account id>`; role moderator). The mute is kept
+with `{"hours": N}`, `POST /<route>/unmute/<account id>`; role moderator), never of an account
+holding a role the moderator does not (an administrator's). The mute is kept
 in `service.say` itself, so an application's own routes refuse a muted member too: a
 `ChatError` with code `muted` and `until` (in `timezone`, "12.12.2026 18:00") and `until_iso`
 (UTC) for its own words. A new mute replaces an older one; an ended one is forgotten.

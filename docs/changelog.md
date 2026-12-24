@@ -11,6 +11,28 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+## 0.5.3
+
+- **Roles that cannot raise themselves (auth 0.12.3).** Only an administrator acts on an account whose roles they do not
+  cover (held everywhere or in a scope: `covers_account`), gives or takes a role above their own, or changes their own
+  roles. A role that gives no right (an invitation's) no longer stops anybody. New settings: `admin_only_permissions`
+  names what no other role may hold, whatever the matrix says; `revokes`, beside `grants`, takes a module's default
+  permission away from a role. Both are empty unless a site fills them.
+- **A key does not open the admin panel (auth 0.12.3, keys 0.7.5).** A session remembers that the account's key alone
+  opened it (migration `auth_0008`; device sessions made before count as a key's). For an account with a role that gives
+  rights such a session does not reach the panel, unless the key is its only way in: then the panel asks for another.
+  Such an account gets no new key, may stop the one it has, and is left alone by the clean-up and by the deletion of
+  one's own account. Keys made in the panel and invitations are in the audit log, without the code.
+- **The panel's Settings have a permission of their own (admin 0.8.1),** `panel.settings`, held by the roles the modules
+  already let in. Saving writes only what was changed, and each change is in the audit log (a secret's without its value).
+- **A module may say that it only goes up (admin 0.8.1):** `db: {only_up: true}`; the panel then neither migrates it down
+  nor puts an older version of it nor uninstalls it. auth says so; the command line still may.
+- **Settings are saved safely (nest-core 0.5.3).** A text with any kind of line end is refused (it could write another
+  module's setting), as are NaN and Infinity; each save reads the file again under a lock, so two workers' saves are both kept.
+- **Mutes and letters (chat 0.3.2, forum 0.11.2, messages 0.9.4).** A member is muted, or a mute lifted, only by someone who
+  covers their roles; the moderators hide or keep only a letter that somebody reported.
+- **A menu's link runs nothing (content 0.3.1).** An address with a scheme other than http, https, mailto or tel leads nowhere.
+
 ## 0.5.2
 
 - **An address answered by the engine (nest-core 0.5.2).** `host.by_engine("/account/data")`: what is sent there (never

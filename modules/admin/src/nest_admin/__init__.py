@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, Request
-from nest_auth import CurrentUser, current_user, require_user
+from nest_auth import CurrentUser, current_user, key_only, require_user
 
 from nest import AdminPage, ModuleHost, render, translator
 from nest_admin import notices
@@ -62,11 +62,11 @@ def menu(request: Request, user: Any) -> list[dict[str, Any]]:
     path = request.url.path
     counts = waiting(request) if root and path.startswith(root) else {}  # (never asked on the site's pages)
     links: list[tuple[str, dict[str, Any]]] = []
-    from nest_admin.settings import settings_roles
+    from nest_admin.settings import lets, settings_roles
 
     owners = settings_owners(request)
     roles = {r for m, r in settings_roles(nest).items() if m in owners}
-    if not user.has("admin") and any(user.has(r) for r in roles):  # a game master: the rules
+    if not user.has("admin") and any(lets(user, r) for r in roles):  # a game master: the rules
         links.append(
             (
                 "",
@@ -159,13 +159,12 @@ def tabs(request: Request, user: Any) -> list[dict[str, Any]]:
     root = nest.admin_root or ""
     path = request.url.path.rstrip("/")
     owners = settings_owners(request)
-    from nest_admin.settings import settings_roles
+    from nest_admin.settings import lets, settings_roles
 
     roles = settings_roles(nest)
     for p in visible_pages(request, user):
         on_page, on_settings = path.startswith(p.base), path == f"{root}/settings/{p.module}"
-        role = roles.get(p.module)
-        may = user.has("admin") or (role and user.has(role))
+        may = lets(user, roles.get(p.module))
         if (on_page or on_settings) and p.module in owners and may and getattr(p, "settings_tab", True):
             return [
                 {"href": p.base + "/", "title": p.title, "module": p.module, "here": on_page},
@@ -275,8 +274,21 @@ def home(request: Request, user: CurrentUser = Depends(require_user)):
     )
 
 
+def keep_way_in(request: Request, user: Any) -> str | None:
+    """Where to set another way in, for an account whose key alone opens the panel (the keys module's
+    page of the account); None for any other."""
+    nest = request.app.state.nest
+    if user is None or not nest.answered("keys.pages") or not key_only(nest, user):
+        return None
+    return f"{(nest.lookup('keys.pages', None) or '').rstrip('/')}/cont"
+
+
 def setup(host: ModuleHost) -> None:
     host.claim_admin()
+    # the roles the modules let change their settings hold the right to, unless told otherwise
+    lets_in = {str(s["settings_role"]) for _m, s in host.sections("admin") if isinstance(s, dict) and s.get("settings_role")}
+    declared = host.permissions["panel.settings"]
+    declared["roles"] = tuple(sorted({*declared["roles"], *lets_in} - {"admin"}))
 
     @host.context
     def _panel(request: Request) -> dict[str, Any]:
@@ -297,6 +309,7 @@ def setup(host: ModuleHost) -> None:
             "admin_switcher": switcher(request) if inside and user else None,
             # the look the application chose for its panel, and the times' words and helpers
             "admin_accent": accent if (accent := str(host.settings.get("accent") or "")) in ACCENTS else "",
+            "admin_way_in": lambda: keep_way_in(request, user) if inside else None,
             "admin_when": lambda value, mode="ago": when(request, value, mode),
             "admin_lasted": lambda seconds, parts=2: lasted(request, seconds, parts),
             "admin_words": words(request) if inside else {},

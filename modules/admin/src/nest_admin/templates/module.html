@@ -64,7 +64,7 @@
   <tbody>{% for r in releases %}{% set running = r.version == mine.running %}<tr{% if not r.fits or r.yanked %} class="muted"{% endif %}>
     <td><strong>{{ r.version }}</strong>{% if running %} <span class="badge">{{ _("running") }}</span>{% endif %}{% if r.version == mine.image %} <span class="badge">{{ _("the image's") }}</span>{% endif %}{% if r.yanked %} <span class="badge">{{ _("withdrawn") }}</span>{% endif %}</td>
     <td>{{ (r.published or "")[:10] }}</td><td>{{ r.nest or "—" }}</td>
-    <td>{% if not running and r.fits and not r.yanked %}
+    <td>{% if not running and r.fits and not r.yanked and not (only_up and r.older) %}
       <form method="post" action="{{ here }}/{{ name }}/version" hx-post="{{ here }}/{{ name }}/version" hx-target="#module-page" hx-swap="outerHTML" hx-indicator="#modules-busy">{{ csrf_field }}<input type="hidden" name="version" value="{{ r.version }}">
         <button type="submit" class="{{ 'secondary' if r.older else '' }}">{{ _("Use this version") }}</button></form>
       {% elif not r.fits %}<small class="muted">{{ _("not for this Nest") }}</small>{% endif %}</td>
@@ -74,6 +74,7 @@
 <form method="post" action="{{ here }}/{{ name }}/version" hx-post="{{ here }}/{{ name }}/version" hx-target="#module-page" hx-swap="outerHTML" hx-indicator="#modules-busy" class="row">{{ csrf_field }}<input type="hidden" name="version" value="image">
   <button type="submit" class="secondary">{{ _("Back to the image's version ({v})", v=mine.image or "—") }}</button></form>
 {% endif %}
+{% if only_up %}<p class="hint">{{ _("It keeps a history that must not be lost: from here it only goes up (no older version, no migration down).") }}</p>{% endif %}
 <p class="hint">{{ _("Going to an older version takes its migrations down first, after a backup; a newer one migrates up. If the site cannot start with the version chosen, the one before is put back.") }}</p>
 {% else %}<p class="muted">{{ _("This module is part of the application's own folder: its version changes with the application.") }}</p>{% endif %}
 
@@ -85,11 +86,11 @@
   <tbody>{% for r in migrations.revisions %}<tr>
     <td><code>{{ r.id }}</code>{% if r.current %} <span class="badge">{{ _("current") }}</span>{% endif %}{% if r.id in migrations.head %} <span class="badge">{{ _("its code's") }}</span>{% endif %}</td>
     <td>{{ r.message }}</td><td>{{ "✓" if r.applied else "" }}</td>
-    <td>{% if not r.current %}<form method="post" action="{{ here }}/{{ name }}/migrate" hx-post="{{ here }}/{{ name }}/migrate" hx-target="#module-page" hx-swap="outerHTML" hx-indicator="#modules-busy"{% if not r.applied %}{% else %} hx-confirm="{{ _('Take the tables down to {rev}? What later revisions added is removed (a backup is made first).', rev=r.id) }}"{% endif %}>{{ csrf_field }}<input type="hidden" name="target" value="{{ r.id }}">
+    <td>{% if not r.current and not (only_up and r.applied) %}<form method="post" action="{{ here }}/{{ name }}/migrate" hx-post="{{ here }}/{{ name }}/migrate" hx-target="#module-page" hx-swap="outerHTML" hx-indicator="#modules-busy"{% if not r.applied %}{% else %} hx-confirm="{{ _('Take the tables down to {rev}? What later revisions added is removed (a backup is made first).', rev=r.id) }}"{% endif %}>{{ csrf_field }}<input type="hidden" name="target" value="{{ r.id }}">
       <button type="submit" class="{{ 'secondary' if r.applied else '' }}">{{ _("Down to here") if r.applied else _("Up to here") }}</button></form>{% endif %}</td>
   </tr>{% endfor %}</tbody>
 </table></div>
-{% if migrations.current %}
+{% if migrations.current and not only_up %}
 <form method="post" action="{{ here }}/{{ name }}/migrate" hx-post="{{ here }}/{{ name }}/migrate" hx-target="#module-page" hx-swap="outerHTML" hx-indicator="#modules-busy" hx-confirm="{{ _('Remove every table of {name}? A backup is made first.', name=name) }}" class="row">{{ csrf_field }}<input type="hidden" name="target" value="base">
   <button type="submit" class="danger">{{ _("Down to nothing (its tables removed)") }}</button></form>
 {% endif %}

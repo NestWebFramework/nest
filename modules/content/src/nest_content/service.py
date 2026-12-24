@@ -1108,6 +1108,14 @@ def cached_menu(
     return tree
 
 
+def _address(url: str | None) -> str:
+    """A menu link's address: a page's or a site's ("/…", "#…", http, https, mailto, tel); any other
+    scheme (javascript:, data:) leads nowhere, however the item came by it."""
+    url = "".join(c for c in url or "" if c >= " " and c != "\x7f").strip()  # (a browser passes over them)
+    scheme = re.match(r"([a-z][a-z0-9+.-]*):", url, re.IGNORECASE)
+    return url if url and (scheme is None or scheme[1].lower() in ("http", "https", "mailto", "tel")) else "#"
+
+
 def menu_tree(db: Any, slug: str, locale: str = "") -> list[MenuNode]:
     """A menu as nested nodes, with each item's title and address resolved (in
     ``locale``, another language than the default: its translations where there are)."""
@@ -1173,7 +1181,7 @@ def menu_tree(db: Any, slug: str, locale: str = "") -> list[MenuNode]:
                 title, url = (own.title if own else "") or title or t.name, t.path
         elif own is not None:
             title, url = own.title or title, own.url or url
-        nodes[item.id] = MenuNode(title=title, url=url or "#", new_window=item.new_window)
+        nodes[item.id] = MenuNode(title=title, url=_address(url), new_window=item.new_window)
     for item in items:
         node = nodes.get(item.id)
         if node is None:

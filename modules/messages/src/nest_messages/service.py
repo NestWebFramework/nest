@@ -340,13 +340,16 @@ def reports(db: Any, *, resolved: bool = False) -> list[dict[str, Any]]:
     return list(out.values())
 
 
-def judge(db: Any, message_id: int, *, hide: bool) -> None:
+def judge(db: Any, message_id: int, *, hide: bool) -> bool:
+    """A reported message hidden, or kept. Only a reported one (else False, nothing done): the
+    moderators judge what was shown to them, not any letter by its number."""
     with db.session() as s, s.begin():
         m = s.get(Message, message_id)
-        if m is None:
-            return
+        if m is None or s.scalar(select(Report.id).where(Report.message_id == message_id).limit(1)) is None:
+            return False
         m.hidden = hide
         s.execute(update(Report).where(Report.message_id == message_id).values(resolved=True))
+        return True
 
 
 def waiting(db: Any) -> int:
@@ -529,13 +532,15 @@ def dispatch_reports(db: Any, *, resolved: bool = False) -> list[dict[str, Any]]
     return list(out.values())
 
 
-def judge_dispatch(db: Any, dispatch_id: int, *, hide: bool) -> None:
+def judge_dispatch(db: Any, dispatch_id: int, *, hide: bool) -> bool:
+    """A reported dispatch hidden from its readers, or kept; only a reported one, as ``judge``."""
     with db.session() as s, s.begin():
         d = s.get(Dispatch, dispatch_id)
-        if d is None:
-            return
+        if d is None or s.scalar(select(DispatchReport.id).where(DispatchReport.dispatch_id == dispatch_id).limit(1)) is None:
+            return False
         d.hidden = hide
         s.execute(update(DispatchReport).where(DispatchReport.dispatch_id == dispatch_id).values(resolved=True))
+        return True
 
 
 # -- groups: members who write together, one conversation following them --------------------

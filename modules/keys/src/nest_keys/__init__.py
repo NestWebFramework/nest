@@ -65,6 +65,7 @@ def setup(host: ModuleHost) -> None:
     host.answer("keys.starter", lambda _key=None: starter)
     host.answer("keys.discard", lambda uid: service.discard(db(), int(uid)))
     host.answer("keys.protected", lambda uid: service.protected(db(), int(uid)))
+    host.answer("auth.way_in", lambda uid: service.has_passkey(db(), int(uid)))  # (a way in beside the key)
     host.answer("keys.pages", lambda _key=None: host.state["base"] or "/")
 
     def invite_make(data: dict) -> dict:
@@ -74,10 +75,25 @@ def setup(host: ModuleHost) -> None:
         days = int(data.get("days") or settings.get("invite_days") or 7)
         code = service.new_invite(db(), str(data.get("role") or ""), days, str(data.get("name") or ""),
                                   allowed=allowed, uses=int(data.get("uses") or 1))
+        service.note_invite(db(), None, service.invite_id(code), reason="keys.invite_make",
+                            role=data.get("role"), uses=int(data.get("uses") or 1), days=days)
         return {"code": code, "path": f"{(host.state['base'] or '').rstrip('/')}/invitatie", "days": days}
 
     host.answer("keys.invite_make", invite_make)
     host.answer("keys.invites", lambda _key=None: service.list_invites(db()))
-    host.answer("keys.invite_delete", lambda data: service.delete_invite(db(), str(data.get("id") or "")))
-    host.answer("keys.invite_extend", lambda data: service.extend_invite(
-        db(), str(data.get("id") or ""), uses=int(data.get("uses") or 0), days=int(data.get("days") or 0)))
+
+    def invite_delete(data: dict) -> bool:
+        gone = service.delete_invite(db(), str(data.get("id") or ""))
+        if gone:
+            service.note_invite(db(), None, str(data["id"]), reason="keys.invite_delete", taken="back")
+        return gone
+
+    def invite_extend(data: dict) -> dict | None:
+        uses, days = int(data.get("uses") or 0), int(data.get("days") or 0)
+        got = service.extend_invite(db(), str(data.get("id") or ""), uses=uses, days=days)
+        if got is not None:
+            service.note_invite(db(), None, str(data["id"]), reason="keys.invite_extend", uses=f"+{uses}", days=f"+{days}")
+        return got
+
+    host.answer("keys.invite_delete", invite_delete)
+    host.answer("keys.invite_extend", invite_extend)

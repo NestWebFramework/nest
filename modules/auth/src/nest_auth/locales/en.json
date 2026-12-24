@@ -114,5 +114,16 @@
  "A name is neither an email nor an address.": "A name is neither an email nor an address.",
  "This name is kept for those who look after the site: choose another.": "This name is kept for those who look after the site: choose another.",
  "Another account already has this name: choose another.": "Another account already has this name: choose another.",
- "A name is written with the letters of one alphabet.": "A name is written with the letters of one alphabet."
+ "A name is written with the letters of one alphabet.": "A name is written with the letters of one alphabet.",
+ "You came in with your account's key. It opens the site, but not its administration: for that, sign in with your email and password, or with this device's fingerprint, face or PIN.": "You came in with your account's key. It opens the site, but not its administration: for that, sign in with your email and password, or with this device's fingerprint, face or PIN.",
+ "Fingerprint, face or PIN": "Fingerprint, face or PIN",
+ "the administrators' alone": "the administrators' alone",
+ "This permission is the administrators' alone: no other role may hold it.": "This permission is the administrators' alone: no other role may hold it.",
+ "Nobody changes their own roles, nor deactivates themselves: an administrator does.": "Nobody changes their own roles, nor deactivates themselves: an administrator does.",
+ "This account has a role above yours: only an administrator may change it.": "This account has a role above yours: only an administrator may change it.",
+ "You cannot give or take a role above your own.": "You cannot give or take a role above your own.",
+ "Permissions a role does not hold here": "Permissions a role does not hold here",
+ "Module defaults this site takes away: a role and the permissions it does not hold by default, separated by semicolons (\"moderator: forum.boards\"). What a role holds through another it includes stays. The matrix may still give any of them back.": "Module defaults this site takes away: a role and the permissions it does not hold by default, separated by semicolons (\"moderator: forum.boards\"). What a role holds through another it includes stays. The matrix may still give any of them back.",
+ "Permissions of the administrators alone": "Permissions of the administrators alone",
+ "Permissions no role but the administrator's may hold, separated by spaces: the matrix refuses to give them, and one given before counts no more (\"auth.accounts auth.matrix\": with either, a role could make itself administrator). Empty: the matrix may give any.": "Permissions no role but the administrator's may hold, separated by spaces: the matrix refuses to give them, and one given before counts no more (\"auth.accounts auth.matrix\": with either, a role could make itself administrator). Empty: the matrix may give any."
 }

@@ -4,6 +4,7 @@
                  the key
 /cheie           the key's link lands here (the code after # is read by the page, never
                  sent in the address); the code typed or pasted
+/cheie/oprire    the key of an account that gets no new one (it has a role) stopped
 /cheie/noua.json a new key for the account page to show (link, QR code, code), then
                  /cheie/salvata.json once its player kept it
 /nou             a new account, for a site without its own first step (a name)
@@ -21,7 +22,15 @@ from typing import Any
 
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
-from nest_auth import current_user, name_for_new, session_token, sign_in
+from nest_auth import (
+    current_user,
+    key_refused,
+    name_for_new,
+    other_way_in,
+    record,
+    session_token,
+    sign_in,
+)
 from nest_db import Database
 
 from nest import bound, render, toast, translator
@@ -49,9 +58,10 @@ def key_link(request: Request, code: str) -> str:
     return f"{str(request.base_url).rstrip('/')}{_base(request)}/cheie#{code}"
 
 
-def _device(request: Request, response: Response, user: Any) -> None:
-    """Sign this browser in as ``user`` (a device's session, sliding for a year)."""
-    sign_in(request, response, user, days=int(_st(request)["device_days"] or 365))
+def _device(request: Request, response: Response, user: Any, via: str = "") -> None:
+    """Sign this browser in as ``user`` (a device's session, sliding for a year); ``via``: "key"
+    when the key alone did it."""
+    sign_in(request, response, user, days=int(_st(request)["device_days"] or 365), via=via)
 
 
 def _tried(request: Request) -> int:
@@ -79,7 +89,8 @@ def _in_app(request: Request) -> bool:
 @router.get("")
 @router.get("/")
 def start(request: Request):
-    if current_user(request) is not None:
+    again = request.query_params.get("acces") == "1"  # signed in by the key, now by a passkey (for the panel)
+    if current_user(request) is not None and not again:
         return RedirectResponse(f"{_base(request)}/cont", status_code=303)
     return render(
         request,
@@ -88,7 +99,7 @@ def start(request: Request):
         base=_base(request),
         error="",
         deleted=request.query_params.get("sters") == "1",
-        opens=opens_accounts(request),
+        opens=opens_accounts(request) and not again,
         in_app=_in_app(request),
     )
 
@@ -115,7 +126,7 @@ def enter_key(request: Request, cod: str = Form(""), db: Database = bound(Databa
             request, "keys/enter.html", status_code=400, base=_base(request), error="wrong"
         )
     response = RedirectResponse(_after(request), status_code=303)
-    _device(request, response, user)
+    _device(request, response, user, via="key")
     return response
 
 
@@ -209,9 +220,17 @@ def new_account(request: Request, nume: str = Form(""), db: Database = bound(Dat
 # --- the account -----------------------------------------------------------------------
 
 
+def entrusted(request: Request, user_id: int) -> bool:
+    """Whether the account has a role that gives rights (asked of the database, not remembered)."""
+    return bool(request.app.state.nest.lookup("auth.entrusted", user_id))
+
+
 def may_key(request: Request, user: Any) -> bool:
-    """Whether the account may have a key: any without an email; one with an email where the site
-    says so (``key_with_email``)."""
+    """Whether the account may make a key: any without an email; one with an email where the site
+    says so (``key_with_email``). Never one with a role that gives rights: a key is a link, good for
+    a year on any device that opens it."""
+    if entrusted(request, user.id):
+        return False
     return not getattr(user, "email", None) or bool(_st(request)["key_with_email"])
 
 
@@ -222,7 +241,7 @@ def account(request: Request, db: Database = bound(Database)):
     user = current_user(request)
     if user is None:
         return RedirectResponse(f"{_base(request)}/", status_code=303)
-    key = service.key_of(db, user.id)
+    key, trusted = service.key_of(db, user.id), entrusted(request, user.id)
     return render(
         request,
         "keys/account.html",
@@ -230,6 +249,9 @@ def account(request: Request, db: Database = bound(Database)):
         passkeys=len(passkeys.of(db, user.id)),
         with_email=bool(getattr(user, "email", None)),  # an account with an email and a password (one made by hand)
         may_key=may_key(request, user),
+        entrusted=trusted,  # it gets no key; one of before still signs in, till it is stopped here
+        key_stops=trusted and key is not None and other_way_in(request.app.state.nest, db, user.id),
+        by_key=key_refused(request.app.state.nest, user),  # (a new way in is not set with the key alone)
         # a role beyond an invitation's: the key opens that work too, said beside it
         key_opens_more=bool(set(user.roles) - set(service.roles_allowed(_st(request)["invite_roles"]))),
         signed_out=request.query_params.get("iesit") == "1",
@@ -270,9 +292,9 @@ def my_data(request: Request, db: Database = bound(Database)):
     })
 
 
-def _delete_page(request: Request, user: Any, error: str = "", status: int = 200) -> Response:
+def _delete_page(request: Request, user: Any, error: str = "", status: int = 200, trusted: bool = False) -> Response:
     return render(request, "keys/delete.html", status_code=status, base=_base(request),
-                  is_admin="admin" in user.roles, error=error)
+                  is_admin="admin" in user.roles, entrusted=trusted, error=error)
 
 
 @router.get("/cont/sterge")
@@ -280,20 +302,21 @@ def delete_page(request: Request):
     user = current_user(request)
     if user is None:
         return RedirectResponse(f"{_base(request)}/", status_code=303)
-    return _delete_page(request, user)
+    return _delete_page(request, user, trusted=entrusted(request, user.id))
 
 
 @router.post("/cont/sterge")
 def delete_account(request: Request, cuvant: str = Form(""), db: Database = bound(Database)):
     """The account deleted by its owner, as the purge deletes one (the modules holding its
-    data hear account.forget), this browser signed out. Never an administrator's."""
+    data hear account.forget), this browser signed out. Never an administrator's, nor one with
+    another role that gives rights: an administrator takes the role away first."""
     from nest_auth.web import COOKIE
 
     user = current_user(request)
     if user is None:
         raise HTTPException(403)
-    if "admin" in user.roles:
-        return _delete_page(request, user, "admin", 403)
+    if "admin" in user.roles or entrusted(request, user.id):
+        return _delete_page(request, user, "admin", 403, trusted=True)
     if wait := _busy(request, user):
         return _delete_page(request, user, f"wait:{wait // 60 or 1}", 429)
     if not service.confirmed(cuvant):
@@ -372,6 +395,19 @@ def new_key_json(request: Request, db: Database = bound(Database)):
                         headers={"Cache-Control": "no-store"})
 
 
+@router.post("/cheie/oprire")
+def stop_key(request: Request, db: Database = bound(Database)):
+    """The key of an account with a role that gives rights stopped by its owner: it gets no new one, so
+    a key someone else may have could not be replaced. Never its only way in."""
+    user = current_user(request)
+    if user is None or not entrusted(request, user.id) or not other_way_in(request.app.state.nest, db, user.id):
+        raise HTTPException(403)
+    if service.drop_key(db, user.id):
+        record(db, user, "keys.stop", f"account:{user.id}")
+        toast(request, translator(request)("The key no longer works."))
+    return RedirectResponse(f"{_base(request)}/cont", status_code=303)
+
+
 @router.post("/cheie/salvata.json")
 def key_saved_json(request: Request, db: Database = bound(Database)):
     """The key shown is kept (its player said so, or copied, sent or downloaded it): for the
@@ -431,6 +467,13 @@ def _fail(e: Exception) -> JSONResponse:
     return JSONResponse({"ok": False, "why": str(e) or "refused"}, status_code=400)
 
 
+def _may_register(request: Request, user: Any) -> None:
+    """No passkey added by a session the key alone opened, where the key is not enough: it would
+    make itself the better way in."""
+    if key_refused(request.app.state.nest, user):
+        raise HTTPException(403, "Sign in with your email and password, or with a passkey you have, first.")
+
+
 @router.post("/acces/inregistrare/optiuni")
 def passkey_register_options(request: Request, db: Database = bound(Database)):
     from nest_keys import passkeys
@@ -438,6 +481,7 @@ def passkey_register_options(request: Request, db: Database = bound(Database)):
     user = current_user(request)
     if user is None:
         raise HTTPException(403)
+    _may_register(request, user)
     rp_id, _ = _party(request)
     title = request.app.state.nest.title
     label = f"{title} · {user.name}" if user.name else f"{title} #{user.id}"
@@ -453,6 +497,7 @@ async def passkey_register(request: Request, db: Database = bound(Database)):
     user = current_user(request)
     if user is None:
         raise HTTPException(403)
+    await run_in_threadpool(_may_register, request, user)
     rp_id, origin = _party(request)
     body = await _json(request)
     name = service.device_name(request.headers.get("user-agent", ""))

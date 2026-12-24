@@ -18,6 +18,7 @@
   <p><a href="{{ base }}/">← {{ _("Keys") }}</a></p>
 </section>
 {% else %}
+{% if error == "entrusted" %}<p class="notice danger" role="alert">{{ _("This account has a role that gives rights: it gets no key from here. Take its role away first, or let it sign in with its fingerprint, face or PIN.") }}</p>{% endif %}
 <p class="muted">{{ _("The accounts kept by a key (no email, no password). A player who lost their key gets a new one here; the old one stops working.") }}</p>
 <form method="get" action="{{ base }}/" class="row">
   <label>{{ _("Name or number") }} <input name="q" value="{{ q }}" autofocus></label>
@@ -27,7 +28,7 @@
   <thead><tr><th>#</th><th>{{ _("Name") }}</th><th>{{ _("Made") }}</th><th>{{ _("Key last used") }}</th><th></th></tr></thead>
   <tbody>{% for r in rows %}<tr><td>{{ r.id }}</td><td>{{ r.name or "—" }}</td><td>{{ r.created|local("%d.%m.%Y") if r.created else "" }}</td>
   <td>{% if r.used %}{{ r.used|local("%d.%m.%Y %H:%M") }}{% elif r.key %}<span class="muted">{{ _("never") }}</span>{% else %}<span class="muted">{{ _("no key") }}</span>{% endif %}</td>
-  <td><form method="post" action="{{ base }}/{{ r.id }}/new-key">{{ csrf_field }}<button class="secondary">{{ _("A new key") }}</button></form></td></tr>{% endfor %}</tbody>
+  <td>{% if r.entrusted %}<span class="muted">{{ _("has a role: no key") }}</span>{% else %}<form method="post" action="{{ base }}/{{ r.id }}/new-key">{{ csrf_field }}<button class="secondary">{{ _("A new key") }}</button></form>{% endif %}</td></tr>{% endfor %}</tbody>
 </table>{% else %}<p class="muted">{{ _("No account found.") }}</p>{% endif %}
 {% if roles %}<section class="card">
   <h2>{{ _("A one-time invitation") }}</h2>

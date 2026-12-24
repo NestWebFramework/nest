@@ -363,5 +363,10 @@
  "{n} h": "{n} h",
  "{n} day": ["{n} zi", "{n} zile", "{n} de zile"],
  "{n} waiting": "{n} în așteptare",
- "A long text was not kept: write it again.": "Un text lung nu s-a păstrat: scrie-l din nou."
+ "A long text was not kept: write it again.": "Un text lung nu s-a păstrat: scrie-l din nou.",
+ "The panel's Settings, of the modules open to its role": "Setările panoului, la modulele deschise rolului său",
+ "Only its key opens this account, and whoever has the key has this panel too. Set your fingerprint, face or PIN: the key will then open the site alone.": "Contul acesta se deschide numai cu cheia lui, iar cine are cheia are și panoul. Pune-ți amprenta, fața sau PIN-ul: de atunci cheia va deschide doar site-ul.",
+ "Set it now": "Pune-le acum",
+ "{name} keeps a history that must not be lost: from here it takes no older version, its tables do not go down, and it is not uninstalled. Whoever runs the server can, from the command line.": "{name} păstrează un istoric care nu trebuie pierdut: de aici nu primește o versiune mai veche, tabelele lui nu se dau înapoi și nu se dezinstalează. O poate face, din linia de comandă, cine ține serverul.",
+ "It keeps a history that must not be lost: from here it only goes up (no older version, no migration down).": "Păstrează un istoric care nu trebuie pierdut: de aici merge numai înainte (nicio versiune mai veche, nicio migrare înapoi)."
 }

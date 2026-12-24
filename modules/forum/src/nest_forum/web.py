@@ -15,6 +15,7 @@ from nest_auth import (
     NAME_MIN,
     CurrentUser,
     active_user,
+    covers_account,
     current_user,
     find_person,
     find_user,
@@ -1023,6 +1024,15 @@ async def topic_merge(
     return RedirectResponse(topic_url(_state(request)["base"], t), status_code=303)
 
 
+def _may_act_on(request: Request, db: Any, who: int, by: CurrentUser) -> None:
+    """403, said plainly, when the account holds a role, everywhere or in a scope, the moderator does
+    not (an administrator's, say): none mutes it, nor lifts its mute. An account gone has none."""
+    if not covers_account(db, by, who):
+        raise HTTPException(
+            403, translator(request)("This account holds a role you do not have: only an administrator may act on it.")
+        )
+
+
 @router.post("/u/{user_id:int}/mute")
 async def mute_member(
     request: Request, user_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)
@@ -1036,6 +1046,7 @@ async def mute_member(
         raise HTTPException(403)
     if user_id == user.id:
         raise HTTPException(400, translator(request)("Not oneself."))
+    await run_in_threadpool(_may_act_on, request, db, user_id, user)
     try:
         hours = int(str(form.get("hours", "0")) or 0)
     except ValueError:
@@ -1051,6 +1062,7 @@ async def mute_member(
 async def unmute_member(
     request: Request, user_id: int, user: CurrentUser = Depends(require("forum.mute")), db: Database = bound(Database)
 ):
+    await run_in_threadpool(_may_act_on, request, db, user_id, user)
     await run_in_threadpool(moderation.unmute, db, user_id)
     return RedirectResponse(f"{_state(request)['base']}/reports", status_code=303)
 

@@ -20,7 +20,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from nest.security import cookie_name
 from nest import bound, is_htmx, local_path, render, toast, translator
 from nest.host import module_state
-from nest_auth import sessions
+from nest_auth import permissions, sessions
 from nest_auth.sessions import WRONG_CURRENT, AccountError, CurrentUser
 
 log = logging.getLogger("nest.auth")
@@ -44,7 +44,8 @@ SKIP_PREFIXES = (
 
 class AuthMiddleware:
     """Resolves the session cookie once per request into ``request.state.user``; when the
-    request slid the session forward, the answer gives the browser its cookie anew."""
+    request slid the session forward, the answer gives the browser its cookie anew. In the
+    admin panel a session the account's key alone opened is nobody's (``key_refused``)."""
 
     def __init__(self, app: ASGIApp, *, session_days: int):
         self.app = app
@@ -61,6 +62,9 @@ class AuthMiddleware:
                 user = with_permissions(scope["app"], user)
                 if renew:
                     send = _renewing(scope, send, renew)
+                nest = scope["app"].state.nest
+                if user.via == "key" and _in_panel(nest, scope["path"]) and await run_in_threadpool(key_refused, nest, user):
+                    user = None  # sent to sign in, where it reads why
             scope.setdefault("state", {})["user"] = user
         await self.app(scope, receive, send)
 
@@ -103,6 +107,23 @@ def _renewing(scope: Scope, send: Send, days: int) -> Send:
         await send(message)
 
     return renewing
+
+
+def _in_panel(nest: Any, path: str) -> bool:
+    root = nest.admin_root
+    return bool(root) and (path == root or path.startswith(root + "/"))
+
+
+def key_only(nest: Any, user: CurrentUser) -> bool:
+    """Whether an account with a role that gives rights has nothing but its key to come back with:
+    the key then opens the panel too, or nobody could, and the panel says to set another way in."""
+    return user.entrusted and not permissions.other_way_in(nest, nest.bindings.get("nest.db"), user.id)
+
+
+def key_refused(nest: Any, user: CurrentUser) -> bool:
+    """Whether this session may not do what an account with such a role is trusted with (the panel,
+    a new way in): its key alone opened it, and the account has a better way."""
+    return user.via == "key" and user.entrusted and not key_only(nest, user)
 
 
 def _shareable(headers: Headers) -> bool:
@@ -173,7 +194,7 @@ def with_permissions(app: Any, user: CurrentUser) -> CurrentUser:
     db = nest.bindings.get("nest.db")
     matrix.fresh(db)
     scoped = matrix.scoped_of(db, user.id) if db is not None and user.id else ()
-    return replace(user, perms=matrix.holds(user.roles), scoped=scoped,
+    return replace(user, perms=matrix.holds(user.roles), scoped=scoped, giving=matrix.giving(),
                    scoped_perms=tuple((sc, matrix.holds(frozenset(roles | user.roles))) for sc, roles in scoped))
 
 
@@ -272,16 +293,17 @@ def _signed_in(request: Request, token: str, target: str) -> Response:
 
 
 def sign_in(
-    request: Request, response: Response, user: CurrentUser, *, days: int | None = None
+    request: Request, response: Response, user: CurrentUser, *, days: int | None = None, via: str = ""
 ) -> str:
     """Sign this browser in as ``user`` (another module's way in: a passkey, a device):
     a new session, its cookie on ``response``; ``days``: the session slides by these (a
-    device's year) instead of the site's. The token, whose SHA-256 is the session's id."""
+    device's year) instead of the site's; ``via``: "key" when only the account's key was shown.
+    The token, whose SHA-256 is the session's id."""
     state = _state(request)
     db = request.app.state.nest.bindings.get("nest.db")
     span = days or state["session_days"]
     token = sessions.open_session(
-        db, user, days=span, user_agent=request.headers.get("user-agent", ""), slide_days=days
+        db, user, days=span, user_agent=request.headers.get("user-agent", ""), slide_days=days, via=via
     )
     _set_cookie(request.app, response, token, span)
     return token
@@ -321,6 +343,7 @@ def _can_register(request: Request, db: Any) -> bool:
 
 @router.get("/login")
 def login_page(request: Request, next: str = "/", db: Database = bound(Database)):
+    nest, user = request.app.state.nest, current_user(request)
     return render(
         request,
         "auth/login.html",
@@ -328,6 +351,9 @@ def login_page(request: Request, next: str = "/", db: Database = bound(Database)
         email="",
         error=None,
         can_register=_can_register(request, db),
+        # sent here from the panel with a session its key opened: told why, and the way by a passkey
+        by_key=user is not None and key_refused(nest, user),
+        keys_pages=(nest.lookup("keys.pages", None) or "").rstrip("/") if nest.answered("keys.pages") else None,
     )
 
 

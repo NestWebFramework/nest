@@ -6,7 +6,9 @@ saves them in the application's settings store (its workspace), where they win o
 the manifest's values. A value the environment sets is shown and cannot be changed
 here; a secret is set here (kept encrypted), never shown again: left empty it stays. A module may judge its values before they are saved
 (``host.check_settings``). Administrators reach every section; a module may let another
-role change its own (admin: settings_role:, a game's masters its rules).
+role change its own (admin: settings_role:, a game's masters its rules), as long as that role
+also holds the permission ``panel.settings`` (it does, unless the application or the matrix says
+otherwise). Each value changed is in the audit log, a secret's without its value.
 """
 
 from __future__ import annotations
@@ -15,16 +17,18 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
-from nest_auth import CurrentUser, require_role, require_user
+from nest_auth import CurrentUser, record, require_role, require_user
 
 from nest import render, toast, translator
+from nest.manifest import SettingSpec
 from nest.modules import reload_app
-from nest.settings import SettingsError
+from nest.settings import SettingsError, _coerce
 
 router = APIRouter()
 admin_only = require_role("admin")
 
 
+PERMISSION = "panel.settings"
 THEMES = "themes"  # the tab that holds every theme's settings, a tab each under it
 
 
@@ -39,13 +43,25 @@ def settings_roles(nest: Any) -> dict[str, str]:
     return out
 
 
+def lets(user: Any, role: str | None) -> bool:
+    """Whether ``user`` may change the settings of a module that lets ``role`` (none: nobody but
+    the administrators), holding the right to change settings at all."""
+    return user.has("admin") or (bool(role) and user.has(role) and user.can(PERMISSION))
+
+
 def may_change(request: Request, user: Any, owner: str) -> bool:
     """An administrator may change every module's settings; another, those of the modules
     that let its role (admin: settings_role:)."""
-    if user.has("admin"):
-        return True
-    role = settings_roles(request.app.state.nest).get(owner)
-    return bool(role) and user.has(role)
+    return lets(user, settings_roles(request.app.state.nest).get(owner))
+
+
+def _same(spec: SettingSpec, typed: Any, now: Any, key: str) -> bool:
+    """Whether what the form sent is the value there is: compared as the setting's own type, a text
+    as its field shows it (one line, trimmed), and nothing typed or ticked where nothing is set."""
+    value = _coerce(spec, typed, key)
+    if now is None:
+        return value == "" or value is False
+    return value == ("".join(now.splitlines()).strip() if isinstance(now, str) else now)
 
 
 def _sections(request: Request, user: Any = None) -> list[dict[str, Any]]:
@@ -189,7 +205,8 @@ async def save_settings(request: Request, owner: str, user: CurrentUser = Depend
             continue
         key, spec = item["key"], item["spec"]
         if form.get(f"reset:{key}"):
-            reset.append(key)
+            if nest.settings.source(key) == "store":
+                reset.append(key)
             continue
         if spec.type == "bool":
             wanted[key] = bool(form.get(key))
@@ -215,15 +232,28 @@ async def save_settings(request: Request, owner: str, user: CurrentUser = Depend
             message, params = (p, {}) if isinstance(p, str) else p
             problems.append(t(message, **params))
     changed: list[str] = []
+    specs = {i["key"]: i["spec"] for i in section["items"]}
+
+    def note(key: str, before: Any) -> None:
+        """In the audit log: its value before and after; a secret's, only that it changed."""
+        changed.append(key)
+        after: Any = nest.settings.get(key)
+        if specs[key].secret:
+            before, after = "", "changed"
+        record(nest.bindings.get("nest.db"), user, PERMISSION, f"setting:{key}", level="danger", before=before, after=after)
+
     if not problems:
         try:
+            # only what the form changes: a value written stays, whatever its default becomes later
+            wanted = {k: v for k, v in wanted.items() if not _same(specs[k], v, nest.settings.get(k), k)}
             for key in reset:
+                before = nest.settings.get(key)
                 nest.settings.reset(key)
-                changed.append(key)
+                note(key, before)
             for key, value in wanted.items():
-                if value != nest.settings.get(key):
-                    nest.settings.set(key, value)
-                    changed.append(key)
+                before = nest.settings.get(key)
+                nest.settings.set(key, value)
+                note(key, before)
         except SettingsError as e:
             problems = [str(e)]
     if problems:
@@ -236,8 +266,7 @@ async def save_settings(request: Request, owner: str, user: CurrentUser = Depend
             status_code=400,
         )
     toast(request, t("Settings saved: {section}.", section=t(section["title"])))
-    specs = {key: spec for key, _o, _n, spec in nest.settings.specs()}
-    if any(specs[k].restart for k in changed if k in specs):  # its routes depend on it
+    if any(specs[k].restart for k in changed):  # its routes depend on it
         if reload_app(nest):
             toast(request, t("The site is reloading to apply it."))
         else:

@@ -11,7 +11,9 @@
     {% if may_key %}<li>{% if key_kept %}<span class="ok">✓</span> {{ _("The character's key: kept") }}{% else %}<span class="no">–</span> {{ _("The character's key: not kept yet") }}{% endif %}</li>{% endif %}
   </ul>
   {% include "keys/_passkeys_open.html" %}
-    <p><button type="button" data-passkey-register hidden>{{ _("Use this device's fingerprint, face or PIN") }}</button></p>
+    {% if by_key %}<p class="notice">{{ _("You came in with the key. To add this device's fingerprint, face or PIN, sign in first with your email and password, or with one already set.") }}</p>
+    {% else %}<p><button type="button" data-passkey-register hidden>{{ _("Use this device's fingerprint, face or PIN") }}</button></p>{% endif %}
+    {% if entrusted %}<p class="notice">{{ _("This account looks after the site, so it gets no key: come back with this device's fingerprint, face or PIN, or with your email and password. A key it already has still opens the site.") }}</p>{% endif %}
     {% if may_key %}{% if key_opens_more %}<p class="notice">{{ _("This account also does the site's work (its administration): whoever has its key can do it too. Keep the key as you would a password.") }}</p>{% endif %}
     <p><button type="button" class="secondary" data-key-new{% if key_kept %} data-kept{% endif %}>{{ _("Make a new key") }}</button></p>
     <div class="notice" data-key-confirm hidden role="alertdialog" aria-label="{{ _('Make a new key') }}">
@@ -21,12 +23,13 @@
     {% include "keys/_key_panel.html" %}{% endif %}
     <p class="notice danger" data-passkey-say hidden role="alert"></p>
   </div>
+  {% if key_stops %}<form method="post" action="{{ base }}/cheie/oprire">{{ csrf_field }}<button type="submit" class="secondary">{{ _("Stop the key it has") }}</button></form>{% endif %}
   {% if with_email and auth and auth.account %}<p class="muted small">{{ _("This account also has an email and a password: they are only for signing in with the email (the site's administration). On this device, the fingerprint, face or PIN is enough.") }}
     <a href="{{ auth.account }}">{{ _("Email and password") }}</a></p>{% endif %}
   <form method="post" action="{{ base }}/dispozitive/iesire-toate">{{ csrf_field }}<button type="submit" class="link">{{ _("Sign out every other device") }}</button></form>
   <h2>{{ _("Your data") }}</h2>
   <p class="muted small">{{ _("This file holds what the site keeps about your account; it does not sign anyone in.") }}</p>
   <form method="post" action="{{ base }}/cont/date">{{ csrf_field }}<button type="submit" class="secondary">{{ _("Download my data") }}</button></form>
-  {% if not is_admin %}<p><a class="danger" href="{{ base }}/cont/sterge">{{ _("Delete my account") }}</a></p>{% endif %}
+  {% if not is_admin and not entrusted %}<p><a class="danger" href="{{ base }}/cont/sterge">{{ _("Delete my account") }}</a></p>{% endif %}
 </section>
 {% endblock %}

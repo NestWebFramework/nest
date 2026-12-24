@@ -361,5 +361,10 @@
  "{n} h": "{n} h",
  "{n} day": ["{n} day", "{n} days"],
  "{n} waiting": "{n} waiting",
- "A long text was not kept: write it again.": "A long text was not kept: write it again."
+ "A long text was not kept: write it again.": "A long text was not kept: write it again.",
+ "The panel's Settings, of the modules open to its role": "The panel's Settings, of the modules open to its role",
+ "Only its key opens this account, and whoever has the key has this panel too. Set your fingerprint, face or PIN: the key will then open the site alone.": "Only its key opens this account, and whoever has the key has this panel too. Set your fingerprint, face or PIN: the key will then open the site alone.",
+ "Set it now": "Set it now",
+ "{name} keeps a history that must not be lost: from here it takes no older version, its tables do not go down, and it is not uninstalled. Whoever runs the server can, from the command line.": "{name} keeps a history that must not be lost: from here it takes no older version, its tables do not go down, and it is not uninstalled. Whoever runs the server can, from the command line.",
+ "It keeps a history that must not be lost: from here it only goes up (no older version, no migration down).": "It keeps a history that must not be lost: from here it only goes up (no older version, no migration down)."
 }

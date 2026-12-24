@@ -84,7 +84,9 @@ outside them is refused.
 Administrators see every tab. A module may let another role change its own settings
 (`admin: settings_role: editor`): such a user sees **Settings** in the menu with only
 those modules' tabs, and a **Settings** tab beside the module's own pages, without the
-rest of the site's settings.
+rest of the site's settings. The role also needs the permission `panel.settings`, which it holds
+unless the application (auth's `revokes`) or the matrix takes it away. Saving writes only what was
+changed, and each change is in the audit log (a secret's without its value).
 
 ### The Themes tab
 
@@ -129,7 +131,9 @@ A module's own page (its name in the list) shows its **versions**: every release
 registry, those that work with this Nest marked, **Use this version** on any (newer or
 older), and **Back to the image's version** when one was chosen here. It also shows its
 **migrations**: each revision, which are applied, the one its code expects, and **Up to
-here** / **Down to here** on any (or down to nothing, its tables removed).
+here** / **Down to here** on any (or down to nothing, its tables removed). A module that keeps a
+history which must not be lost says `db: {only_up: true}` (Accounts: the audit log): from the panel
+it takes no older version, no migration down and no uninstalling; the command line still may.
 
 The Registry tab shows only what fits the site: packages made for its type
 (`application.type`: site, game, registry, keeper; each package's `fits`), not the parts

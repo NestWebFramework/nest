@@ -3,7 +3,7 @@
 
 Accounts with roles, sign-in and sign-out, server-side sessions on the bound database, and the dependencies other modules protect routes with.
 
-**Version 0.12.2** · module · works with Nest `>=0.5,<1` · licence MIT
+**Version 0.12.3** · module · works with Nest `>=0.5,<1` · licence MIT
 
 | | |
 |---|---|
@@ -40,11 +40,34 @@ modules:
 | `registrations_per_hour` | int | `5` |
 | `implies` | str |  |
 | `grants` | str |  |
+| `revokes` | str |  |
+| `admin_only_permissions` | str |  |
 | `handoff_key` | str | *(secret)* |
 | `handoff_roles` | str | `keeper,admin,gamemaster,moderator,editor,viewer` |
 
 What each does: the reference page, or the admin panel's Settings.
 <!-- /nest:readme -->
+## Roles, and what they may do to one another
+
+Only an administrator acts on an account holding a role they do not cover (everywhere or in a
+scope), gives a role above their own, or changes their own roles; the last active administrator
+stays one. A role that gives no right (no permission, no page or settings opened to it by name, no
+part in `implies`) does not count: it only marks an account.
+
+`grants` adds to the modules' default permissions, `revokes` takes from them, and what
+`admin_only_permissions` names no role but the administrator's holds, whatever the matrix says:
+
+```yaml
+config:
+  grants: "moderator: issues.answer"
+  revokes: "moderator: forum.boards"
+  admin_only_permissions: "auth.accounts auth.matrix"
+```
+
+A session opened by the account's key alone (the keys module) does not reach the admin panel when
+the account has a role that gives rights and another way in: its password, a hand-off, or what a
+module answers for it (`auth.way_in`, the account's id).
+
 ## A session and its cookie
 
 A session slides forward while it is used (`session_days`, or the span another module signed the

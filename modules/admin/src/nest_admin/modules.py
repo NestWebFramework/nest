@@ -12,7 +12,9 @@ Four tabs:
 * **History**: every change, done or refused.
 
 A module's own page shows its versions (choose another, up or down, or the image's again)
-and its migrations (up or down to a revision, after a backup).
+and its migrations (up or down to a revision, after a backup). A module that says so in its
+module.yml (``db: {only_up: true}``: it keeps a history that must not be lost) only goes up
+from here: no older version, no migration down, no uninstalling; the command line still may.
 
 Enabling, disabling, uninstalling go through nest.modules.change; versions and
 migrations through nest.versions, in a process of their own (``nest modules … version``),
@@ -307,6 +309,38 @@ def change_state(request: Request, user: CurrentUser = Depends(admin_only)):
     return render(request, "admin/_change.html", change=job)
 
 
+def _entry(request: Request, name: str) -> Any:
+    """A package of this site: the one it runs, else (one not enabled) as found on the disk, which
+    reads every package there and takes its time."""
+    from nest.catalog import Catalog  # noqa: PLC0415
+
+    nest = request.app.state.nest
+    unit = nest.plan.unit(name)
+    return unit.entry if unit is not None else Catalog.discover(_app_dir(nest)).find(name)[0]
+
+
+def _only_up(request: Request, name: str, version: str = "") -> bool:
+    """Whether the panel may not take this module back (its ``db: only_up:``); with ``version``,
+    whether that one is older than the one it runs."""
+    from nest.versions import _vkey  # noqa: PLC0415
+
+    entry = _entry(request, name)
+    if entry is None or not (entry.manifest.raw.get("db") or {}).get("only_up"):
+        return False
+    return not version or _vkey(version) < _vkey(entry.manifest.module.version)
+
+
+def _kept(request: Request, name: str, user: CurrentUser, **asked: list[str]) -> str:
+    """The refusal said, and written in the modules' history as any other."""
+    from nest.modules import _record  # noqa: PLC0415
+
+    _record(Path(request.app.state.nest.workspace), user.email, asked, "refused",
+            [f"{name} only goes up from the panel (db: only_up)"])
+    return translator(request)(
+        "{name} keeps a history that must not be lost: from here it takes no older version, its tables do not go down, "
+        "and it is not uninstalled. Whoever runs the server can, from the command line.", name=name)
+
+
 @router.post("/modules/update-all")
 async def update_all(request: Request, user: CurrentUser = Depends(admin_only)):
     """Every module the registry has newer, to its newest, as one change."""
@@ -343,6 +377,9 @@ async def add(request: Request, user: CurrentUser = Depends(admin_only)):
     have = set(_versions(request, offers)) | {
         r.name for r in status(_app_dir(request.app.state.nest), request.app.state.nest.environ)
     }
+    if _only_up(request, name, offer.version):  # the registry's newest, older than the one it runs
+        return _page(request, tab="registry", problems=[_kept(request, name, user, versions=[f"{name}={offer.version}"])],
+                     status_code=403)
     wanted = {name: offer.version}
     for dep in offer.deps:  # the Nest packages it needs that the site does not have
         if dep not in have and dep in offers:
@@ -415,6 +452,7 @@ def _module(request: Request, name: str, *, steps=None, problems=None, status_co
         releases=releases,
         registry_problems=registry_problems,
         migrations=versions.migrations(nest, name) if nest.plan.unit(name) else None,
+        only_up=_only_up(request, name),
         **_placing(request, name),
         steps=steps or [],
         problems=problems or [],
@@ -474,6 +512,14 @@ async def place_menu(request: Request, name: str, user: CurrentUser = Depends(ad
     )
 
 
+def _known(request: Request, name: str) -> None:
+    """404 unless ``name`` is a package of this site by that very name: not its id nor its
+    distribution's, which would pass by what its own name is refused."""
+    entry = _entry(request, name)
+    if entry is None or entry.name != name:
+        raise HTTPException(404)
+
+
 @router.get("/modules/{name}")
 def module_page(request: Request, name: str, user: CurrentUser = Depends(admin_only)):
     return _module(request, name)
@@ -486,6 +532,10 @@ async def module_version(request: Request, name: str, user: CurrentUser = Depend
     version = str(form.get("version", "")).strip()
     if not version:
         raise HTTPException(400)
+    _known(request, name)
+    # (the image's version, when it is older, is refused by the change itself)
+    if version != "image" and _only_up(request, name, version):
+        return _module(request, name, problems=[_kept(request, name, user, versions=[f"{name}={version}"])], status_code=403)
     if not _start(request, ["version", f"{name}={version}"], user, name=name):
         return _module(request, name, problems=[_busy(request)], status_code=409)
     return _module(request, name)
@@ -498,6 +548,16 @@ async def module_migrate(request: Request, name: str, user: CurrentUser = Depend
     target = str(form.get("target", "")).strip()
     if not target:
         raise HTTPException(400)
+    _known(request, name)
+    if _only_up(request, name):
+        from nest import versions  # noqa: PLC0415
+
+        # up: to its newest, or to a revision not applied yet, by its whole name (alembic also knows
+        # beginnings and steps back)
+        info = versions.migrations(request.app.state.nest, name) or {"revisions": []}
+        up = {"head", *(r["id"] for r in info["revisions"] if not r["applied"])}
+        if target not in up:
+            return _module(request, name, problems=[_kept(request, name, user, migrate=[f"{name}={target}"])], status_code=403)
     ok, said = await run_in_threadpool(_run_nest, request, ["migrate", name, target], user.email)
     if not ok:
         return _module(request, name, problems=said, status_code=400)
@@ -524,6 +584,8 @@ async def modules_change(
             problems=[t("Type the module's name, {name}, to uninstall it.", name=name)],
             status_code=400,
         )
+    if action == "uninstall" and _only_up(request, name):
+        return _page(request, problems=[_kept(request, name, user, uninstall=[name])], status_code=403)
     route = str(form.get("route", "")).strip() or None
     if route and not route.startswith("/"):
         route = "/" + route

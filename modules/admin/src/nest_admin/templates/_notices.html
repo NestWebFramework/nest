@@ -1,5 +1,8 @@
 {#- What the last act came to, and why a form was refused (its values are put back by panel.js). -#}
 {% set admin_notices = admin_said() %}
+{% set way_in = admin_way_in() if admin_way_in is defined else none %}
+{% if way_in %}<p class="notice warn" role="status">{{ _("Only its key opens this account, and whoever has the key has this panel too. Set your fingerprint, face or PIN: the key will then open the site alone.") }} <a href="{{ way_in }}">{{ _("Set it now") }} →</a></p>
+{% endif %}
 <div class="panel-notices" id="panel-notices"{% if admin_kept_action %} data-kept-action="{{ admin_kept_action }}" data-kept="{{ admin_kept | tojson | forceescape }}"{% endif %}>
 {% for n in admin_notices %}
   <p class="notice {{ {'success': 'ok', 'error': 'danger', 'warning': 'warn'}.get(n.level, 'info') }}" role="{{ 'alert' if n.level == 'error' else 'status' }}">{{ n.text }}</p>

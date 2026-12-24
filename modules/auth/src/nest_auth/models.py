@@ -46,6 +46,8 @@ class Session(Base):
     user_agent: Mapped[str] = mapped_column(String(200), default="")
     # a device's session slides by its own days (a year), others by the site's setting
     slide_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # how it was opened, where that matters: "key" (the account's key alone: not enough for the panel)
+    via: Mapped[str] = mapped_column(String(12), default="", server_default="")
 
 
 class Failure(Base):

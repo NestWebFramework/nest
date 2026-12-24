@@ -55,6 +55,9 @@ class CurrentUser:
     # roles held in a scope only ("game:voievodate", "world:alfa") and the permissions they give there
     scoped: tuple[tuple[str, frozenset[str]], ...] = ()
     scoped_perms: tuple[tuple[str, frozenset[str]], ...] = ()
+    # the roles that give any right on this site (nest_auth.permissions; None: not known, all count)
+    giving: frozenset[str] | None = None
+    via: str = ""  # how its session was opened: "key", by the account's key alone
 
     @property
     def label(self) -> str:
@@ -62,8 +65,19 @@ class CurrentUser:
 
     def covers(self, roles: Any) -> bool:
         """Whether it holds every one of ``roles`` (an account's): none acts on an account
-        holding a role it does not hold itself (kick, suspend, orders); the administrators may."""
-        return "admin" in self.roles or ("admin" not in roles and all(self.has(r) for r in roles))
+        holding a role it does not hold itself (kick, suspend, orders); the administrators may.
+        A role that gives no right (a closed test's: nobody else holds it) does not count."""
+        if "admin" in self.roles:
+            return True
+        if self.giving is not None:
+            roles = [r for r in roles if r == "admin" or r in self.giving]
+        return "admin" not in roles and all(self.has(r) for r in roles)
+
+    @property
+    def entrusted(self) -> bool:
+        """Whether one of its roles, everywhere or in a scope, gives any right."""
+        held = set(self.roles).union(*(roles for _sc, roles in self.scoped))
+        return bool(held if self.giving is None else held & (self.giving | {"admin"}))
 
     def can(self, *permissions: str) -> bool:
         """Whether it holds one of ``permissions`` (the administrators hold every one)."""
@@ -205,10 +219,11 @@ def authenticate(db: Any, email: str, password: str) -> CurrentUser | None:
 
 
 def open_session(
-    db: Any, user: CurrentUser, *, days: int, user_agent: str = "", slide_days: int | None = None
+    db: Any, user: CurrentUser, *, days: int, user_agent: str = "", slide_days: int | None = None, via: str = ""
 ) -> str:
     """A new session for the account; the browser's token (the database keeps its SHA-256).
-    ``slide_days``: the session slides by these days, not the site's (a device's: a year)."""
+    ``slide_days``: the session slides by these days, not the site's (a device's: a year).
+    ``via``: "key" when the account's key alone opened it."""
     token = secrets.token_urlsafe(32)
     now = utcnow()
     with db.session() as s, s.begin():
@@ -222,6 +237,7 @@ def open_session(
                 last_seen_at=now,
                 user_agent=user_agent[:200],
                 slide_days=slide_days,
+                via=via,
             )
         )
     return token
@@ -260,6 +276,8 @@ def to_vouch(user: CurrentUser | None, renew: int = 0) -> str:
     import json  # noqa: PLC0415
 
     said = {"id": user.id, "email": user.email, "name": user.name, "roles": sorted(user.roles)}
+    if user.via:
+        said["via"] = user.via
     return json.dumps({**said, "renew": renew} if renew else said)
 
 
@@ -272,7 +290,7 @@ def from_vouch(text: str) -> tuple[CurrentUser | None, int]:
     try:
         d = json.loads(text)
         user = CurrentUser(id=int(d["id"]), email=str(d.get("email") or ""), name=str(d.get("name") or ""),
-                           roles=frozenset(str(r) for r in d.get("roles") or ()))
+                           roles=frozenset(str(r) for r in d.get("roles") or ()), via=str(d.get("via") or ""))
         return user, int(d.get("renew") or 0)
     except (ValueError, KeyError, TypeError):
         return None, 0
@@ -322,7 +340,8 @@ def _user_for(db: Any, token: str, *, days: int) -> tuple[CurrentUser, float, da
             session.last_seen_at = now
             slid = session.slide_days or days
             session.expires_at = now + timedelta(days=slid)
-        return _current(user), time.monotonic() + CACHE_SECONDS, session.expires_at, slid
+        who = replace(_current(user), via=session.via or "")
+        return who, time.monotonic() + CACHE_SECONDS, session.expires_at, slid
 
 
 def close_session(db: Any, token: str) -> None:
@@ -632,14 +651,16 @@ def account(db: Any, user_id: int) -> Account | None:
         return _account(u) if u else None
 
 
-def update_account(db: Any, user_id: int, *, roles: list[str], active: bool, by: int) -> Account:
-    """Change an account's roles and whether it is active, never locking the panel out.
+def update_account(db: Any, user_id: int, *, roles: list[str] | None, active: bool, by: int) -> Account:
+    """Change an account's roles (None: as they are at that moment) and whether it is active, never
+    locking the panel out.
 
     Nobody takes away their own admin role or deactivates themselves, and the
     last active administrator stays one. A deactivated account is signed out
     everywhere.
     """
-    roles = sorted({r.strip().lower() for r in roles if r.strip()})
+    kept = roles is None
+    roles = sorted({r.strip().lower() for r in roles or () if r.strip()})
     bad = [r for r in roles if not ROLE.match(r)]
     if bad:
         raise AccountError(f"a role is a short word of letters, digits and dashes, not {bad[0]!r}")
@@ -647,6 +668,8 @@ def update_account(db: Any, user_id: int, *, roles: list[str], active: bool, by:
         u = s.get(User, user_id)
         if u is None:
             raise AccountError("no such account")
+        if kept:
+            roles = [r for r in (u.roles or "").split(",") if r]
         was_admin = "admin" in (u.roles or "").split(",") and u.active
         stays_admin = "admin" in roles and active
         if user_id == by and was_admin and not stays_admin:

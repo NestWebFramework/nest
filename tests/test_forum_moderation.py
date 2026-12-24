@@ -122,3 +122,28 @@ def test_an_edit_keeps_the_body_before_for_the_moderators(app):  # noqa: F811
         assert "the first words" in page and "the second words" in page
         assert ana.get(f"/forum/p/{p.id}/history").status_code == 403
         assert f"/p/{p.id}/history" in mod.get(f"/forum/t/{t.id}/{t.slug}").text
+
+
+def test_nobody_mutes_an_account_with_a_role_they_do_not_hold(app):  # noqa: F811
+    """Neither the forum's moderators an administrator, nor a board's own (a member without a role)
+    a moderator; a mute put on such an account is not theirs to lift either."""
+    db = _db(app)
+    with TestClient(app):
+        b = forum.ensure_board(db, "General")
+        boss = signed_in(app, "boss@example.org", roles=("admin",), name="Boss")
+        mod = signed_in(app, "mod@example.org", roles=("moderator",), name="Mod")
+        vlad = signed_in(app, "vlad@example.org", name="Vlad")
+        ana = signed_in(app, "ana@example.org", name="Ana")
+        moderation.add_moderator(db, b.id, vlad.uid)
+        t, _p = forum.start_topic(db, b, ana.uid, "Hello", "first")
+        for who, whose in ((mod, boss), (vlad, boss), (vlad, mod)):
+            p = forum.reply(db, t.id, whose.uid, "a word")
+            r = who.post(f"/forum/u/{whose.uid}/mute", data={"hours": "24", "post": p.id}, headers=csrf(who))
+            assert r.status_code == 403 and "a role you do not have" in r.text
+            assert moderation.muted_until(db, whose.uid) is None
+        moderation.mute(db, boss.uid, 24, None)
+        assert mod.post(f"/forum/u/{boss.uid}/unmute", headers=csrf(mod)).status_code == 403
+        assert moderation.muted_until(db, boss.uid) is not None
+        p = forum.reply(db, t.id, ana.uid, "more")  # a member's: a board's own moderator still may
+        vlad.post(f"/forum/u/{ana.uid}/mute", data={"hours": "24", "post": p.id}, headers=csrf(vlad))
+        assert moderation.muted_until(db, ana.uid) is not None

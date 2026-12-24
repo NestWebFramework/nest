@@ -4,6 +4,7 @@
 <section class="card narrow stack keys-delete">
   <h1>{{ _("Delete my account") }}</h1>
   {% if is_admin %}<p class="notice danger" role="alert">{{ _("An administrator's account cannot be deleted from here. Another administrator takes its role away first.") }}</p>
+  {% elif entrusted %}<p class="notice danger" role="alert">{{ _("This account looks after the site: it cannot be deleted from here. An administrator takes its role away first.") }}</p>
   {% else %}
   {% if error == "word" %}<p class="notice danger" role="alert">{{ _("The word is not the one asked. Nothing was deleted.") }}</p>
   {% elif error.startswith("wait:") %}<p class="notice danger" role="alert">{{ _("Too many tries. Wait {n} minutes.", n=error[5:]) }}</p>{% endif %}

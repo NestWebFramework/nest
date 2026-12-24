@@ -154,7 +154,7 @@ These are not typed by the core model; the package that reads them gives them me
 
 | Section | Read by | Keys |
 |---|---|---|
-| `db` | the `nest.db` interface | `migrations` (the folder with `versions/`), `metadata` (`package.module:Base`, for `--autogenerate`). See [database](database.md) |
+| `db` | the `nest.db` interface | `migrations` (the folder with `versions/`), `metadata` (`package.module:Base`, for `--autogenerate`), `only_up` (`true`: the admin panel neither migrates it down, nor puts an older version of it, nor uninstalls it; the command line still may). See [database](database.md) |
 | `admin` | `host.admin()` | `title`, `order` (default 50), `role` (who sees it, default `admin`), `description`, `group` (its group in the panel's menu), `settings_role` (who besides administrators may change the module's settings, e.g. `editor`) |
 | `csp` | the host | sources the page policy takes for `img-src`, `frame-src`, `media-src`, `connect-src` (https only). See [security](security.md) |
 | `pages` | the plan | `pages: false`: a module with no page of its own, included without a route (seo, notifications) |

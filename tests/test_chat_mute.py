@@ -131,3 +131,26 @@ def test_the_moderation_queue_mutes_a_reported_message_s_writer_and_lists_the_mu
     uid = int(re.search(r"/admin/chat/unmute/(\d+)", listed).group(1))
     mod.post(f"/admin/chat/unmute/{uid}", data={"csrf_token": mod.cookies["nest_csrf"]}, follow_redirects=False)
     assert say(ana, "Iertare.").status_code == 200
+
+
+def test_nobody_mutes_an_account_with_a_role_they_do_not_hold(app):
+    """From the message's menu and from the panel, and lifting a mute too: an administrator's account
+    is not the moderators' to stop; the refusal is said in the reader's language."""
+    boss = client(app, "boss@example.ro", roles=("admin",), name="Boss")
+    mod = client(app, "mod@example.ro", roles=("moderator",), name="Mod")
+    other = client(app, "other@example.ro", roles=("moderator",), name="Other")
+    m = say(boss, "Bună seara!").json()
+    uid = service.author(boss.db, m["id"])
+    refused = mod.post(f"/taifas/mute/{m['id']}", json={"hours": 24}, headers=csrf(mod))
+    assert refused.status_code == 403 and "numai un administrator" in refused.json()["detail"]
+    assert mod.post(f"/admin/chat/mute/{m['id']}", data={"hours": "24"}, headers=csrf(mod)).status_code == 403
+    assert service.muted_until(boss.db, uid) is None
+    service.mute(boss.db, uid, 24)
+    assert mod.post(f"/taifas/unmute/{uid}", headers=csrf(mod)).status_code == 403
+    assert mod.post(f"/admin/chat/unmute/{uid}", headers=csrf(mod)).status_code == 403
+    assert service.muted_until(boss.db, uid) is not None
+    # one of the same role, and an account gone: as before
+    m = say(other, "Eu scriu.").json()
+    assert mod.post(f"/taifas/mute/{m['id']}", json={"hours": 24}, headers=csrf(mod)).status_code == 200
+    service.mute(boss.db, 9999, 24)
+    assert mod.post("/taifas/unmute/9999", headers=csrf(mod)).status_code == 200

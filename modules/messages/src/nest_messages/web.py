@@ -573,12 +573,14 @@ def reports(request: Request, judged: int = 0, db: Database = bound(Database)):
 @admin.post("/d/{dispatch_id:int}")
 async def judge_dispatch(request: Request, dispatch_id: int, db: Database = bound(Database)):
     form = await request.form()
-    service.judge_dispatch(db, dispatch_id, hide=str(form.get("do")) == "hide")
+    if not service.judge_dispatch(db, dispatch_id, hide=str(form.get("do")) == "hide"):
+        raise HTTPException(404)  # nobody reported it
     return RedirectResponse(str(request.url.path).rsplit("/", 2)[0] + "/", status_code=303)
 
 
 @admin.post("/{message_id:int}")
 async def judge(request: Request, message_id: int, db: Database = bound(Database)):
     form = await request.form()
-    service.judge(db, message_id, hide=str(form.get("do")) == "hide")
+    if not service.judge(db, message_id, hide=str(form.get("do")) == "hide"):
+        raise HTTPException(404)  # nobody reported it
     return RedirectResponse(str(request.url.path).rsplit("/", 1)[0] + "/", status_code=303)
