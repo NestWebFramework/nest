@@ -5,6 +5,7 @@
  * - Pages: from the network; when it fails (or takes too long and a copy exists), the copy
  *   kept, else the offline page. Every page for anyone is kept, never one Nest marks
  *   Cache-Control private or no-store (made for a signed-in visitor), the newest `pages`.
+ *   A page answered so has its older copy, from before signing in, dropped.
  * - The site's files (/assets/, versioned): from the cache first, they never change.
  * - Maps (.geojson): from the network, the last copy when offline. Live data (.json):
  *   always from the network.
@@ -95,6 +96,12 @@ async function keepPage(request, response) {
   await trim(PAGES, CONFIG.pages);
 }
 
+async function forgetPage(request) {
+  // no longer a page for anyone: a copy kept before would be shown as if it were the page
+  const cache = await caches.open(PAGES);
+  await cache.delete(request.url.split("#")[0]);
+}
+
 async function fromCopy(request) {
   const cache = await caches.open(PAGES);
   const copy = await cache.match(request.url.split("#")[0]);
@@ -113,6 +120,7 @@ async function page(event) {
   const request = event.request;
   const network = fetch(request).then(async (response) => {
     if (keepable(response)) event.waitUntil(keepPage(request, response.clone()));
+    else if (response.ok && response.type === "basic") event.waitUntil(forgetPage(request));
     return response;
   });
   const cache = await caches.open(PAGES);
