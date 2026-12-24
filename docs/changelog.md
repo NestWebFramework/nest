@@ -11,6 +11,13 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **Nobody judges their own case (auth 0.12.5, chat 0.3.4, comments 0.2.3, forum 0.11.4, issues 0.4.3, messages 0.9.6).** Where the application says so, whoever wrote a thing, or an
+  account linked to theirs, gives no verdict on it from the panel (`act`'s `judges`, `auth.may_not_judge`); a report another module files says
+  whom it is about in its context (`author_account`), never taken from the page's own form.
+- **A password set by a link ends the account's passkeys (auth 0.12.5, keys 0.7.7),** as it already ended its sessions.
+- **No old copy in place of a page (pwa 0.2.1).** A page kept for reading offline before signing in is dropped once the
+  same address answers with a private one; before, a slow or failed answer showed it again, days old.
+
 ## 0.5.4
 
 - **An audit log nobody can change (auth 0.12.4, admin 0.8.2, keys 0.7.6).** Each act of the panel is written before it is done;
