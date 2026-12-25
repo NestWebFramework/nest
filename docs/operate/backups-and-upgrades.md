@@ -96,6 +96,8 @@ mounted at `/data`.
 | `sudo nest-site backup S` | a backup now, into the data folder's `backups/`, keeping `KEEP` (14 by default) |
 | `sudo nest-site restore S ARCHIVE` | backs the site up first (nothing pruned; the path kept in `/var/lib/nest-site/S.before-restore`), stops it, restores with `--force`, starts it, waits for `/healthz`. An archive outside the data folder is copied into `backups/` first |
 | `sudo nest-site upgrade S [--no-pull]` | pull, build, back up, restart, wait until healthy; roll back otherwise |
+| `sudo nest-site retag S TAG [MEMORY=4g] [CPUS=3] [NEST_ENGINE_MIRRORS=2] [NEST_WORKERS=3]` | onto another release (a site with `PULL`), as `upgrade`; how it runs changed in the same restart, the old values back with the old release if it does not hold |
+| `sudo nest-site resources S [MEMORY=…] [CPUS=…] […]` | how it runs changed alone, then restarted |
 | `sudo nest-site rollback S [ARCHIVE]` | the image before, and the backup made before the upgrade |
 | `sudo nest-site nest S ARGS…` | any nest command in the site: in the running container, else in a one-off container |
 

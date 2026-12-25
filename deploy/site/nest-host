@@ -10,7 +10,9 @@ nest-site runs, when the keeper asks with its token:
     GET  /v1/                          the host, its sites, the actions allowed
     GET  /v1/sites                     each site: its unit active or not, its image
                                        (current, previous), its health, a job running
-    GET  /v1/sites/SITE                one site, and its last jobs
+    GET  /v1/sites/SITE                one site, its last jobs, and how it runs ("resources": its
+                                       memory, cores, mirrors and web workers as set, and as its
+                                       container runs with them; no other value of its environment)
     GET  /v1/sites/SITE/logs?lines=N   the last lines of its log (200; at most 1000)
     POST /v1/sites/SITE/ACTION         start a job: restart, start, stop, backup, upgrade,
                                        rollback (as ALLOW says) -> 202 and the job
@@ -24,7 +26,10 @@ nest-site runs, when the keeper asks with its token:
     POST /v1/sites/SITE/drop           an old archive deleted from its backups/ (only if ALLOW names
                                        drop): {"archive": NAME}; never its newest -> 200 {freed}
     POST /v1/sites/SITE/retag          onto another release (an instance pulled from a
-                                       registry: a game's world): {"tag": TAG} -> 202
+                                       registry: a game's world): {"tag": TAG} -> 202; with
+                                       "memory", "cpus", "env" as /resources takes them (only if
+                                       ALLOW names resources too), how it runs changed in the same
+                                       restart (what a site's "retag_takes" names)
     POST /v1/sites/SITE/clone          another site's data made from SITE's latest backup
                                        (only if ALLOW names clone): {"to": SITE,
                                        "simulation": true?} -> 202
@@ -148,6 +153,9 @@ MAIL_FROM = re.compile(r"^[^\r\n'\"`$\\]{0,150}$")  # "Name <address>"
 RUN_ENV = re.compile(r"^(NEST_ENGINE_MIRRORS|NEST_WORKERS|NEST_THREADS|SAGA_[A-Z0-9_]+)$")  # how a site runs
 MEMORY = re.compile(r"^[0-9]{1,5}[mg]$")
 CPUS = re.compile(r"^([0-9]{1,2}(\.[0-9]{1,2})?)?$")  # at most so many cores ("": no ceiling)
+SHOWN_ENV = ("NEST_ENGINE_MIRRORS", "NEST_WORKERS")  # all that is ever told of a site's environment
+SHOWN_VALUE = re.compile(r"^[0-9]{1,5}$")
+RETAG_TAKES = b"[nest-host reads this: retag-takes-resources]"  # in a nest-site whose retag takes them
 ARCHIVE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,100}-\d{8}-\d{6}\.tar\.gz$")
 TICKET = re.compile(r"^[A-Za-z0-9_-]{20,100}$")
 MAC = re.compile(r"^[0-9a-f]{2}([:-][0-9a-f]{2}){5}$")
@@ -607,6 +615,106 @@ def site_state(config: Config, jobs: Jobs, site: str) -> dict:
     }
 
 
+def container_memory(container: str, pid: str, proc: str = "/proc", cgroups: str = "/sys/fs/cgroup") -> int | None:
+    """The bytes a container uses now, from its control group (what docker stats says, without its
+    two seconds): its memory less the files' cache it can give back. None when it is not known."""
+    if not (re.fullmatch(r"[0-9a-f]{64}", container) and re.fullmatch(r"[1-9][0-9]{0,9}", pid)):
+        return None
+    try:
+        with open(os.path.join(proc, pid, "cgroup"), encoding="utf-8") as f:
+            lines = [line.strip().split(":", 2) for line in f]
+        for _n, kinds, path in (x for x in lines if len(x) == 3):
+            if container not in path or ".." in path:  # that process is another's (docker elsewhere, a pid used again)
+                continue
+            if kinds == "":  # cgroup v2
+                folder, used, cache = os.path.join(cgroups, path.lstrip("/")), "memory.current", "inactive_file"
+            elif "memory" in kinds.split(","):
+                folder, used, cache = os.path.join(cgroups, "memory", path.lstrip("/")), "memory.usage_in_bytes", "total_inactive_file"
+            else:
+                continue
+            with open(os.path.join(folder, used), encoding="utf-8") as f:
+                total = int(f.read())
+            with open(os.path.join(folder, "memory.stat"), encoding="utf-8") as f:
+                stat = dict(line.split(None, 1) for line in f if " " in line)
+            return max(0, total - int(stat.get(cache, 0)))
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+# what a container runs with; of its environment only the two lines told ever leave docker
+RUNS_WITH = (
+    "{{.State.Running}} {{.State.Pid}} {{.Id}} {{.HostConfig.Memory}} {{.HostConfig.NanoCpus}}"
+    "{{range .Config.Env}}"
+    + "".join(f'{{{{if eq (printf "%.{len(n) + 1}s" .) "{n}="}}}} {{{{.}}}}{{{{end}}}}' for n in SHOWN_ENV)
+    + "{{end}}"
+)
+
+
+def shown_env(values: dict[str, str]) -> dict[str, str | None]:
+    """The two told, when they are plain numbers (None: not set); never another."""
+    return {name: values[name] if SHOWN_VALUE.fullmatch(values.get(name, "")) else None for name in SHOWN_ENV}
+
+
+def site_resources(config: Config, site: str) -> dict:
+    """How a site is set to run: its memory and cores in its .conf (nest-site's own default when
+    not), its mirrors and web workers in its .env (None: not set). "running": what its container
+    runs with in truth, from docker, and the memory it uses (None: it does not run). No other
+    value of its environment: they are secrets."""
+    conf = config.site_conf(site)
+    memory = conf.get("MEMORY") or ("2g" if conf.get("KIND") == "world" and conf.get("RUN", "systemd") == "docker" else "768m")
+    cpus = conf.get("CPUS", "")
+    out = {
+        "memory": memory if MEMORY.fullmatch(memory) else None,
+        "cpus": "" if cpus in ("", "0") else cpus if CPUS.fullmatch(cpus) else None,  # "": no ceiling
+        "env": shown_env(read_conf(os.path.join(config.etc, f"{site}.env"))),
+        "running": None,
+    }
+    code, said = _out(["docker", "inspect", "-f", RUNS_WITH, f"nest-{site}"], timeout=5)
+    bits = said.split()
+    if code == 0 and len(bits) >= 5 and bits[0] == "true" and bits[3].isdigit() and bits[4].isdigit():
+        out["running"] = {
+            "memory": int(bits[3]),  # bytes (0: no limit)
+            "used": container_memory(bits[2], bits[1]),
+            "cpus": f"{int(bits[4]) / 1e9:g}" if int(bits[4]) else "",
+            "env": shown_env(dict(x.split("=", 1) for x in bits[5:] if "=" in x)),
+        }
+    return out
+
+
+def retag_takes(config: Config) -> list[str]:
+    """What a retag may change of how a site runs, in the same restart: nothing with a nest-site
+    from before it (it would drop them without a word), or where resources are not allowed."""
+    if not {"retag", "resources"} <= set(config.allow):
+        return []
+    try:
+        with open(script_path("nest-site"), "rb") as f:
+            return ["memory", "cpus", "env"] if RETAG_TAKES in f.read(SCRIPT_LIMIT) else []
+    except OSError:
+        return []
+
+
+def resources_asked(data: dict) -> tuple[list[str], str]:
+    """How a site is to run, as a request says it ({"memory", "cpus", "env"}): nest-site's
+    arguments, each checked, and why not ("" when they are right)."""
+    memory, cpus, env = data.get("memory"), data.get("cpus"), data.get("env")
+    env = {} if env is None else env
+    extra = []
+    if memory is not None:
+        if not (isinstance(memory, str) and MEMORY.fullmatch(memory)):
+            return [], "memory: 768m, 2g…"
+        extra.append(f"MEMORY={memory}")
+    if cpus is not None:
+        if not (isinstance(cpus, str) and CPUS.fullmatch(cpus)):
+            return [], "cpus: 3, 2.5 (or empty: no ceiling)"
+        extra.append(f"CPUS={cpus}")
+    if not isinstance(env, dict) or not all(
+        isinstance(k, str) and RUN_ENV.fullmatch(k) and isinstance(v, str) and SETTING_VALUE.fullmatch(v) for k, v in env.items()
+    ):
+        return [], "env: NEST_ENGINE_MIRRORS, NEST_WORKERS, NEST_THREADS, SAGA_… = plain values"
+    return extra + [f"{k}={v}" for k, v in env.items()], ""
+
+
 # --- the service ----------------------------------------------------------------------------
 
 
@@ -727,7 +835,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if self.site_or_404(parts[1]):
                 state = site_state(self.config, self.jobs, parts[1])
                 self.reply(
-                    200, {**state, "jobs": self.jobs.of(parts[1]), "allow": list(self.config.allow)}
+                    200, {**state, "jobs": self.jobs.of(parts[1]), "allow": list(self.config.allow),
+                          "resources": site_resources(self.config, parts[1]), "retag_takes": retag_takes(self.config)}
                 )
             return None
         if len(parts) == 3 and parts[0] == "sites" and parts[2] == "logs":
@@ -865,12 +974,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if restore is None:
                 return self.reply(problem[0], {"error": problem[1]})
         elif action == "retag":
-            tag = self.body().get("tag")
-            if not (isinstance(tag, str) and TAG.match(tag)):
+            data = self.body()
+            tag = data.get("tag")
+            if not (isinstance(tag, str) and TAG.fullmatch(tag)):
                 return self.reply(400, {"error": "onto which tag? (letters, digits, dots, dashes)"})
             if not self.config.site_conf(site).get("PULL"):
                 return self.reply(409, {"error": f"{site} runs an image built from its sources"})
-            extra = [tag]
+            changes, problem = resources_asked(data)  # how it runs, changed in the same restart
+            if problem:
+                return self.reply(400, {"error": problem})
+            if changes and "resources" not in self.config.allow:
+                return self.reply(403, {"error": f"'resources' is not allowed here (ALLOW: {' '.join(self.config.allow)})"})
+            if changes and not retag_takes(self.config):  # refused, never dropped
+                return self.reply(409, {"error": "this server's nest-site cannot change how a site runs during a retag: update it"})
+            extra = [tag, *changes]
         elif action == "clone":
             self._last_body = self.body()
             to = self._last_body.get("to")
@@ -900,23 +1017,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     return self.reply(400, {"error": "whose email?"})
                 extra = [email, role]
         elif action == "resources":
-            data = self.body()
-            memory, env = data.get("memory"), data.get("env") or {}
-            extra = []
-            if memory is not None:
-                if not (isinstance(memory, str) and MEMORY.match(memory)):
-                    return self.reply(400, {"error": "memory: 768m, 2g…"})
-                extra.append(f"MEMORY={memory}")
-            cpus = data.get("cpus")
-            if cpus is not None:
-                if not (isinstance(cpus, str) and CPUS.match(cpus)):
-                    return self.reply(400, {"error": "cpus: 3, 2.5 (or empty: no ceiling)"})
-                extra.append(f"CPUS={cpus}")
-            if not isinstance(env, dict) or not all(
-                isinstance(k, str) and RUN_ENV.match(k) and isinstance(v, str) and SETTING_VALUE.match(v) for k, v in env.items()
-            ):
-                return self.reply(400, {"error": "env: NEST_ENGINE_MIRRORS, NEST_WORKERS, NEST_THREADS, SAGA_… = plain values"})
-            extra += [f"{k}={v}" for k, v in env.items()]
+            extra, problem = resources_asked(self.body())
+            if problem:
+                return self.reply(400, {"error": problem})
             if not extra:
                 return self.reply(400, {"error": "what? memory, cpus, env"})
         elif action == "mail":  # its mail: the sending account, the sender, its contact address (then restarted)

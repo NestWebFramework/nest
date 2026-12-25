@@ -778,3 +778,82 @@ def test_an_old_archive_is_dropped_when_allowed_never_the_newest(helper, tmp_pat
     assert code == 200 and said["freed"] == 100
     assert not (data / "backups" / old).exists() and not (data / "backups" / f"{old}.sha256").exists()
     assert post(f"{base}/v1/sites/gari/drop", token, {"archive": "../etc-20261201-030000.tar.gz"})[0] == 404
+
+
+def _a_world(nh, etc, token, allow="retag resources"):
+    (etc / "alfa.conf").write_text("KIND=world\nPULL=you/sites\nTAG=game-0.80.0\nPORT=8601\nRUN=docker\nMEMORY=3g\nCPUS=2.5\n")
+    (etc / "alfa.env").write_text("NEST_SECRET_KEY=never-told\nNEST_ENGINE_MIRRORS=2\nSAGA_KEY=never-told-either\n")
+    (etc / "host.conf").write_text(f"TOKEN_SHA256={nh.kept(token)}\nBIND=127.0.0.1\nPORT=0\nALLOW={allow}\n")
+    nh.Handler.config = nh.Config(str(etc))
+
+
+def test_a_retag_changes_how_a_site_runs_only_where_its_nest_site_can(helper, tmp_path):
+    nh, base, token, _state = helper
+    etc = tmp_path / "etc"
+    _a_world(nh, etc, token)
+    retag, asked = f"{base}/v1/sites/alfa/retag", {"tag": "game-0.81.0", "memory": "4g", "cpus": "", "env": {"NEST_WORKERS": "3"}}
+    # a nest-site from before it would drop them without a word: refused, and not offered
+    code, said = post(retag, token, asked)
+    assert code == 409 and "update it" in said["error"]
+    assert ask(f"{base}/v1/sites/alfa", token)[1]["retag_takes"] == []
+    code, job = post(retag, token, {"tag": "game-0.81.0"})  # the retag alone as before
+    assert code == 202 and "nest-site retag alfa game-0.81.0\n" in wait(base, token, job["id"])["output"]
+    fake = tmp_path / "nest-site"
+    fake.write_text(fake.read_text() + "# " + nh.RETAG_TAKES.decode() + "\n")
+    assert ask(f"{base}/v1/sites/alfa", token)[1]["retag_takes"] == ["memory", "cpus", "env"]
+    code, job = post(retag, token, asked)
+    assert code == 202
+    assert "nest-site retag alfa game-0.81.0 MEMORY=4g CPUS= NEST_WORKERS=3\n" in wait(base, token, job["id"])["output"]
+    for bad in ({"memory": "lots"}, {"memory": 4}, {"memory": "4g\n"}, {"cpus": "all"}, {"cpus": "1;id"}, {"env": {"PATH": "/tmp"}},
+                {"env": {"NEST_SECRET_KEY": "x"}}, {"env": {"NEST_WORKERS": "$(id)"}}, {"env": {"NEST_WORKERS": 3}}, {"env": ["x"]}):
+        assert post(retag, token, {"tag": "game-0.81.0", **bad})[0] == 400, bad
+    # where resources are not allowed, a retag is no way round it
+    _a_world(nh, etc, token, allow="retag")
+    assert post(retag, token, asked)[0] == 403 and post(retag, token, {"tag": "game-0.81.0"})[0] == 202
+    assert ask(f"{base}/v1/sites/alfa", token)[1]["retag_takes"] == []
+
+
+def test_it_tells_how_a_site_runs_and_nothing_else_of_its_environment(helper, tmp_path, monkeypatch):
+    nh, base, token, _state = helper
+    _a_world(nh, tmp_path / "etc", token)
+    asked = []
+
+    def docker(command, timeout=10):
+        if command[1] != "inspect":
+            return 0, "active\n"
+        asked.append(command[3])
+        return 0, f"true 41 {'a' * 64} {2 << 30} 1500000000 NEST_WORKERS=4 NEST_ENGINE_MIRRORS=1\n"
+
+    monkeypatch.setattr(nh, "_out", docker)
+    monkeypatch.setattr(nh, "container_memory", lambda container, pid: 1 << 30 if (container, pid) == ("a" * 64, "41") else None)
+    code, state = ask(f"{base}/v1/sites/alfa", token)
+    # what is set in its files, and what its container runs with in truth (they differ: a file changed by hand)
+    assert code == 200 and state["resources"] == {
+        "memory": "3g", "cpus": "2.5", "env": {"NEST_ENGINE_MIRRORS": "2", "NEST_WORKERS": None},
+        "running": {"memory": 2 << 30, "used": 1 << 30, "cpus": "1.5", "env": {"NEST_ENGINE_MIRRORS": "1", "NEST_WORKERS": "4"}}}
+    assert "never-told" not in json.dumps(state)
+    # docker itself is asked for those two lines alone of the environment
+    assert '{{if eq (printf "%.20s" .) "NEST_ENGINE_MIRRORS="}} {{.}}{{end}}{{if eq (printf "%.13s" .) "NEST_WORKERS="}} {{.}}{{end}}' in asked[-1]
+    # a value that is no plain number is not told either; a site that does not run runs with nothing
+    (tmp_path / "etc" / "alfa.env").write_text("NEST_WORKERS=never-told\n")
+    monkeypatch.setattr(nh, "_out", lambda command, timeout=10: (1, "no such object"))
+    state = ask(f"{base}/v1/sites/alfa", token)[1]
+    assert state["resources"]["env"]["NEST_WORKERS"] is None and state["resources"]["running"] is None and "never-told" not in json.dumps(state)
+
+
+def test_a_containers_memory_is_read_from_its_own_control_group(tmp_path):
+    nh = load_helper()
+    ours = "a" * 64
+    for version, line, folder, used, cache in (
+        ("v2", f"0::/system.slice/docker-{ours}.scope", f"system.slice/docker-{ours}.scope", "memory.current", "inactive_file"),
+        ("v1", f"5:cpu:/x\n4:memory:/docker/{ours}", f"memory/docker/{ours}", "memory.usage_in_bytes", "total_inactive_file"),
+    ):
+        proc, cgroups = tmp_path / version / "proc", tmp_path / version / "cg"
+        (proc / "41").mkdir(parents=True)
+        (proc / "41" / "cgroup").write_text(line + "\n")
+        (cgroups / folder).mkdir(parents=True)
+        (cgroups / folder / used).write_text("1000\n")
+        (cgroups / folder / "memory.stat").write_text(f"anon 700\n{cache} 300\n")
+        assert nh.container_memory(ours, "41", str(proc), str(cgroups)) == 700
+        assert nh.container_memory("b" * 64, "41", str(proc), str(cgroups)) is None  # that process is another's
+        assert nh.container_memory(ours, "42", str(proc), str(cgroups)) is None and nh.container_memory("../x", "41") is None

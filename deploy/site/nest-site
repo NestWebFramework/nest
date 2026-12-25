@@ -35,8 +35,12 @@
 #                                    a world also gets its game's shared NEST_… lines (the secrets
 #                                    every world of a game shares, never sent through a job):
 #                                    --game NAME: ETC/worlds.d/NAME.env, else ETC/worlds.env
-#   nest-site retag SITE TAG         onto another release: backed up, the image changed, the
-#                                    migrations run, healthy or rolled back (as upgrade)
+#   nest-site retag SITE TAG [MEMORY=4g] [CPUS=3] [NEST_ENGINE_MIRRORS=2] [NEST_WORKERS=3]
+#                                    onto another release: backed up, the image changed, the
+#                                    migrations run, healthy or rolled back (as upgrade); how it
+#                                    runs changed in the same restart (as resources says it; not
+#                                    healthy: the old values come back with the old release)
+#                                    [nest-host reads this: retag-takes-resources]
 #   nest-site clone FROM TO [--simulation]
 #                                    TO's data made from FROM's latest backup (TO stopped
 #                                    meanwhile, its own data backed up first); --simulation: a
@@ -208,6 +212,50 @@ set_conf() {  # KEY=VALUE in the site's .conf (replaced, or added)
   if grep -q "^$1=" "$CONF"; then sed -i "s|^$1=.*|$1=$2|" "$CONF"; else echo "$1=$2" >>"$CONF"; fi
 }
 
+check_resources() {  # WHO PAIR...: each a value allowed, or nothing is done
+  local who=$1 pair; shift
+  for pair in "$@"; do
+    [[ $pair =~ ^MEMORY=[0-9]{1,5}[mg]$ || $pair =~ ^CPUS=([0-9]{1,2}(\.[0-9]{1,2})?)?$ \
+      || $pair =~ ^(NEST_ENGINE_MIRRORS|NEST_WORKERS|NEST_THREADS|SAGA_[A-Z0-9_]+)=[A-Za-z0-9._:-]{0,100}$ ]] \
+      || die "$who: MEMORY=768m|2g, CPUS=3|2.5, NEST_ENGINE_MIRRORS=N, NEST_WORKERS=N, NEST_THREADS=N, SAGA_…: $pair"
+  done
+}
+
+put_line() {  # FILE NAME VALUE: its line replaced or added; an empty value takes it away
+  local file=$1 name=$2 value=$3
+  # umask: an environment file holds secrets, its new copy too; grep's 1: no other line (more: not read)
+  if ! ( umask 077
+         { grep -v "^$name=" "$file" || [[ $? == 1 ]]; } >"$file.new" \
+           && { [[ -z $value ]] || echo "$name=$value" >>"$file.new"; } ); then
+    rm -f "$file.new"
+    echo "nest-site: cannot write $file" >&2
+    return 1
+  fi
+  chmod --reference="$file" "$file.new" 2>/dev/null || chmod 600 "$file.new"
+  mv "$file.new" "$file"
+}
+
+set_resources() {  # PAIR... (checked): its memory and its cores in its conf, the rest in its environment file
+  local pair
+  [[ -f $ENVF ]] || install -m 0600 /dev/null "$ENVF"
+  for pair in "$@"; do
+    case ${pair%%=*} in
+      MEMORY|CPUS) put_line "$CONF" "${pair%%=*}" "${pair#*=}" || return 1 ;;  # CPUS= : no ceiling
+      *) put_line "$ENVF" "${pair%%=*}" "${pair#*=}" || return 1 ;;
+    esac
+    say "${pair%%=*}: ${pair#*=}"
+  done
+}
+
+# a retag that changes how the site runs too keeps its two files as they were till it has held
+BEFORE=before-retag
+resources_back() {  # as they were, before the old release starts again
+  local file
+  for file in "$CONF" "$ENVF"; do
+    if [[ -f $file.$BEFORE ]]; then cp -p "$file.$BEFORE" "$file.new" && mv "$file.new" "$file" || return 1; fi
+  done
+}
+
 backup() {  # the archive's path on the host; "all": nothing pruned (KEEP otherwise)
   local said args=(backup "$(app_dir)") img=""
   [[ ${1:-} == all ]] || args+=(--keep "${KEEP:-14}")
@@ -339,14 +387,34 @@ case $CMD in
     ;;
   retag)
     tag=${1:-}; [[ -n $tag ]] || die "retag: onto which tag?"
+    [[ $tag =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$ ]] || die "retag: a tag is letters, digits, dots and dashes"
     [[ -n $PULL ]] || die "retag: $SITE runs an image built from sources (no PULL in $CONF)"
+    shift
+    check_resources retag "$@"
     was=$TAG
+    if [[ $# -gt 0 ]]; then
+      # (the same release has none before it to turn back to: only an older one)
+      [[ $tag != "$was" ]] || die "retag: $SITE is on $tag already; how it runs alone is changed by: nest-site resources"
+      rm -f "$CONF.$BEFORE" "$ENVF.$BEFORE"  # one cut short may have left its own
+      cp -p "$CONF" "$CONF.$BEFORE"
+      [[ ! -f $ENVF ]] || cp -p "$ENVF" "$ENVF.$BEFORE"
+      export NEST_RESOURCES_BACK=$SITE  # upgrade puts them back before it rolls back
+      if ! set_resources "$@"; then
+        resources_back
+        rm -f "$CONF.$BEFORE" "$ENVF.$BEFORE"
+        die "retag: how $SITE runs could not be written; nothing changed"
+      fi
+    fi
     set_conf TAG "$tag"
     say "$SITE: $PULL:$was -> $PULL:$tag"
     if ! "$0" upgrade "$SITE" --no-pull; then
+      if [[ $# -gt 0 ]]; then
+        if resources_back; then rm -f "$CONF.$BEFORE" "$ENVF.$BEFORE"; say "how it runs: as before"; fi
+      fi
       set_conf TAG "$was"
       die "the upgrade to $tag did not hold; $SITE is back on $was"
     fi
+    rm -f "$CONF.$BEFORE" "$ENVF.$BEFORE"
     ;;
   clone)
     to=${1:-}; [[ -n $to && -f $ETC/$to.conf ]] || die "clone: into which site? (create it first)"
@@ -411,28 +479,8 @@ case $CMD in
     # nest-site resources SITE [MEMORY=2g] [NEST_ENGINE_MIRRORS=2] [NEST_WORKERS=3] ...: how it runs,
     # its memory in its conf, the rest in its environment file; then restarted
     [[ $# -gt 0 ]] || die "resources: MEMORY=2g, NEST_ENGINE_MIRRORS=N, NEST_WORKERS=N…"
-    touch "$ENVF"
-    for pair in "$@"; do
-      if [[ $pair =~ ^MEMORY=([0-9]{1,5}[mg])$ ]]; then
-        grep -v '^MEMORY=' "$CONF" >"$CONF.new" || true
-        echo "MEMORY=${BASH_REMATCH[1]}" >>"$CONF.new"
-        chmod --reference="$CONF" "$CONF.new" 2>/dev/null || true
-        mv "$CONF.new" "$CONF"
-      elif [[ $pair =~ ^CPUS=([0-9]{1,2}(\.[0-9]{1,2})?)?$ ]]; then  # at most so many cores; CPUS= : no ceiling
-        grep -v '^CPUS=' "$CONF" >"$CONF.new" || true
-        [[ -n ${BASH_REMATCH[1]:-} ]] && echo "CPUS=${BASH_REMATCH[1]}" >>"$CONF.new"
-        chmod --reference="$CONF" "$CONF.new" 2>/dev/null || true
-        mv "$CONF.new" "$CONF"
-      elif [[ $pair =~ ^(NEST_ENGINE_MIRRORS|NEST_WORKERS|NEST_THREADS|SAGA_[A-Z0-9_]+)=([A-Za-z0-9._:-]{0,100})$ ]]; then
-        grep -v "^${BASH_REMATCH[1]}=" "$ENVF" >"$ENVF.new" || true
-        [[ -n ${BASH_REMATCH[2]} ]] && echo "$pair" >>"$ENVF.new"
-        chmod --reference="$ENVF" "$ENVF.new" 2>/dev/null || chmod 600 "$ENVF.new"
-        mv "$ENVF.new" "$ENVF"
-      else
-        die "resources: MEMORY=768m|2g, CPUS=3|2.5, NEST_ENGINE_MIRRORS=N, NEST_WORKERS=N, NEST_THREADS=N, SAGA_…: $pair"
-      fi
-      say "${pair%%=*}: ${pair#*=}"
-    done
+    check_resources resources "$@"
+    set_resources "$@"
     "$0" restart "$SITE"
     ;;
   mail)
@@ -618,6 +666,10 @@ case $CMD in
     else
       echo "nest-site: the new version is not healthy; rolling back" >&2
       if [[ $RUN == systemd ]]; then journalctl -u "$UNIT" -n 40 --no-pager >&2 || true; else docker logs -n 40 "$NAME" >&2 || true; fi
+      # a retag's change of how it runs undone first: the old release starts with its old values
+      if [[ ${NEST_RESOURCES_BACK:-} == "$SITE" ]]; then
+        resources_back || echo "nest-site: how $SITE ran could not be put back; its old release starts all the same" >&2
+      fi
       "$0" rollback "$SITE"
       exit 1
     fi

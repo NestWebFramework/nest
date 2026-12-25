@@ -11,6 +11,12 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **How a site runs, changed with an upgrade (deploy/site: nest-site, nest-host).** `nest-site retag SITE TAG` takes `MEMORY=4g`,
+  `CPUS=3`, `NEST_ENGINE_MIRRORS=2`, `NEST_WORKERS=3`: applied in the upgrade's own restart; if the release does not hold, the
+  old one starts again with the old values. nest-host's retag takes `memory`, `cpus` and `env` as `/resources` does (only where
+  ALLOW names `resources`), and refuses them when its nest-site is from before this. `GET /v1/sites/SITE` says how a site runs:
+  its memory (used, and at most), cores, mirrors and web workers, as set and as its container runs with them, and no other
+  value of its environment. A bad value among several now changes nothing. Update both scripts together.
 - **Nobody judges their own case (auth 0.12.5, chat 0.3.4, comments 0.2.3, forum 0.11.4, issues 0.4.3, messages 0.9.6).** Where the application says so, whoever wrote a thing, or an
   account linked to theirs, gives no verdict on it from the panel (`act`'s `judges`, `auth.may_not_judge`); a report another module files says
   whom it is about in its context (`author_account`), never taken from the page's own form.
