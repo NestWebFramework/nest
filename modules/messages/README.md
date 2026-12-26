@@ -52,6 +52,9 @@ the unread count as JSON.
 **The audit log.** A reported letter hidden or kept is in auth's audit log, under its writer's account; the text of a
 hidden one goes from the log with that account.
 
+**Two accounts made one.** The module answers `account.join`: letters, dispatches, groups, blocks and reports go on with the account that
+stays, under its name. A conversation between the two alone is deleted.
+
 ## Conversations of two
 
 With the setting `pairs` (off by default; the server is started again) the module is another thing, for a site whose members
@@ -62,6 +65,9 @@ and groups are not for it (`send_letter` and `send_dispatch` refuse).
   hub's and the forum's pages link to it by themselves) or by a name written whole; never by an email address.
 - **A copy for each.** Who deletes theirs does not touch the other's; what is in nobody's copy is gone from the database. When an account
   goes (`account.forget`) so do its copies, and the other's stays under *deleted account*.
+- **Two accounts made one** (`account.join`): the conversations of both go on with the one that stays. Two with the same member become one,
+  in the order it was written; what either of the two had deleted from their copy does not come back, and nothing unread is taken for
+  read. What the two accounts wrote to each other is deleted. All blocks stay, and the narrower of the two choices.
 - **Whom one lets write**: anyone, those one has something in common with, nobody (`who_default` until they choose), and blocks. One already
   written to may answer. One refused reads the same words, whatever the reason.
 - **Shown to the moderators**: one message, and of the five before and the five after only those the one who reports it ticks. A copy of those is

@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import and_, delete, func, or_, select, update
+from sqlalchemy import and_, delete, func, not_, or_, select, update
 from sqlalchemy.exc import IntegrityError, StatementError
 
 from nest_messages.models import (
@@ -52,9 +52,10 @@ def key(a: int, b: int) -> str:
 
 @dataclass(frozen=True)
 class Talk:
-    """A conversation as one of the two has it. ``other``: the other's account, None once it is gone."""
+    """A conversation as one of the two (``mine``) has it. ``other``: the other's account, None once it is gone."""
 
     id: int
+    mine: int
     other: int | None
     read_id: int
     cleared_id: int
@@ -72,7 +73,7 @@ def _talk(s: Any, c: Conversation, user_id: int) -> Talk | None:
     if c.pair is None or mine is None:
         return None
     other = s.scalar(select(Participant.user_id).where(Participant.conversation_id == c.id, Participant.user_id != user_id))
-    return Talk(c.id, other, mine.read_id, mine.cleared_id)
+    return Talk(c.id, user_id, other, mine.read_id, mine.cleared_id)
 
 
 def between(db: Any, user_id: int, other_id: int) -> Talk | None:
@@ -92,9 +93,19 @@ def talk(db: Any, conversation_id: int, user_id: int) -> Talk | None:
 # --- reading ----------------------------------------------------------------------------------
 
 
+def has(user_id: Any, cleared_id: Any) -> Any:
+    """Whether a message of a conversation is in the copy of one of its two."""
+    return and_(Message.id > cleared_id, or_(Message.not_for.is_(None), Message.not_for != user_id))
+
+
 def _mine(user_id: int) -> Any:
     """The messages in one's own copies."""
-    return and_(Participant.conversation_id == Message.conversation_id, Participant.user_id == user_id, Message.id > Participant.cleared_id)
+    return and_(Participant.conversation_id == Message.conversation_id, Participant.user_id == user_id, has(user_id, Participant.cleared_id))
+
+
+def _copy(t: Talk) -> Any:
+    """The messages in this copy of a conversation."""
+    return and_(Message.conversation_id == t.id, has(t.mine, t.cleared_id))
 
 
 def _new(user_id: int) -> Any:
@@ -123,7 +134,7 @@ def talks(db: Any, user_id: int, before: int = 0) -> tuple[list[Row], bool]:
         for m in lasts:
             two = people[m.conversation_id]
             mine, other = two[user_id], next((uid for uid in two if uid != user_id), None)
-            rows.append(Row(Talk(m.conversation_id, other, mine.read_id, mine.cleared_id), m, waiting.get(m.conversation_id, 0)))
+            rows.append(Row(Talk(m.conversation_id, user_id, other, mine.read_id, mine.cleared_id), m, waiting.get(m.conversation_id, 0)))
         return rows, len(ids) > PAGE
 
 
@@ -138,7 +149,7 @@ def unread(db: Any, user_id: int) -> int:
 def messages(db: Any, t: Talk, *, before: int = 0, after: int = 0) -> tuple[list[Message], bool]:
     """The last messages of one's copy, oldest first (before one, or after one); whether there are older."""
     with db.session() as s:
-        q = select(Message).where(Message.conversation_id == t.id, Message.id > max(t.cleared_id, after))
+        q = select(Message).where(_copy(t), Message.id > after)
         if before:
             q = q.where(Message.id < before)
         rows = list(s.scalars(q.order_by(Message.id.desc()).limit(PAGE + 1)))
@@ -244,18 +255,24 @@ def clear(db: Any, t: Talk, user_id: int, upto: int = 0) -> None:
         upto = min(upto or last, last)
         s.execute(update(Participant).where(
             Participant.conversation_id == t.id, Participant.user_id == user_id, Participant.cleared_id < upto).values(cleared_id=upto))  # fmt: skip
-        _tidy(s, t.id)
+        tidy(s, t.id)
 
 
-def _tidy(s: Any, conversation_id: int) -> None:
+def tidy(s: Any, conversation_id: int) -> None:
     """What is in nobody's copy any more goes from the database, and the conversation with the last of it."""
     s.flush()
-    kept = s.scalar(select(func.min(Participant.cleared_id)).where(Participant.conversation_id == conversation_id))
-    gone = delete(Message).where(Message.conversation_id == conversation_id)
-    s.execute(gone if kept is None else gone.where(Message.id <= kept))
+    copies = s.execute(select(Participant.user_id, Participant.cleared_id).where(Participant.conversation_id == conversation_id)).all()
+    s.execute(delete(Message).where(Message.conversation_id == conversation_id, *(not_(has(*copy)) for copy in copies))
+              .execution_options(synchronize_session=False))  # fmt: skip
     if s.scalar(select(Message.id).where(Message.conversation_id == conversation_id).limit(1)) is None:
         s.execute(delete(Participant).where(Participant.conversation_id == conversation_id))
         s.execute(delete(Conversation).where(Conversation.id == conversation_id))
+        return
+    # no mark stands past the last message there is: a database may give a number again, and what bore it would be hidden
+    last = select(func.max(Message.id)).where(Message.conversation_id == conversation_id).scalar_subquery()
+    for mark in (Participant.cleared_id, Participant.read_id):
+        s.execute(update(Participant).where(Participant.conversation_id == conversation_id, mark > last).values({mark: last})
+                  .execution_options(synchronize_session=False))  # fmt: skip
 
 
 def forget(db: Any, user_id: int) -> None:
@@ -265,12 +282,13 @@ def forget(db: Any, user_id: int) -> None:
         for cid in list(s.scalars(select(Participant.conversation_id).where(Participant.user_id == user_id))):
             s.execute(delete(Participant).where(Participant.conversation_id == cid, Participant.user_id == user_id))
             s.execute(update(Message).where(Message.conversation_id == cid, Message.sender_id == user_id).values(sender_id=0, sender_name=""))
+            s.execute(update(Message).where(Message.conversation_id == cid, Message.not_for == user_id).values(not_for=None))
             s.execute(update(Conversation).where(Conversation.id == cid, Conversation.starter_id == user_id).values(starter_id=None))
             s.execute(update(Conversation).where(Conversation.id == cid, Conversation.pair.is_not(None)).values(pair=f"gone:{cid}"))
-            _tidy(s, cid)
+            tidy(s, cid)
         s.execute(delete(Block).where(or_(Block.user_id == user_id, Block.blocked_id == user_id)))
         s.execute(delete(Choice).where(Choice.user_id == user_id))
-        _drop(s, Shown.sender_id == user_id)
+        drop_shown(s, Shown.sender_id == user_id)
         theirs = select(Shown.id).where(Shown.reporter_id == user_id)
         s.execute(delete(ShownLine).where(ShownLine.sender_id == user_id, ShownLine.shown_id.in_(theirs)))
         s.execute(update(Shown).where(Shown.reporter_id == user_id).values(reporter_id=0))
@@ -282,7 +300,7 @@ def forget(db: Any, user_id: int) -> None:
 def around(db: Any, t: Talk, message_id: int) -> tuple[Message | None, list[Message], list[Message]]:
     """A message of one's copy, with the few before it and the few after."""
     with db.session() as s:
-        mine = select(Message).where(Message.conversation_id == t.id, Message.id > t.cleared_id)
+        mine = select(Message).where(_copy(t))
         m = s.scalar(mine.where(Message.id == message_id))
         if m is None:
             return None, [], []
@@ -350,7 +368,7 @@ def waiting(db: Any, judge_id: int) -> int:
         return int(s.scalar(select(func.count()).select_from(Shown).where(Shown.judged_at.is_(None), Shown.sender_id != judge_id)) or 0)
 
 
-def _drop(s: Any, which: Any) -> int:
+def drop_shown(s: Any, which: Any) -> int:
     ids = list(s.scalars(select(Shown.id).where(which)))
     s.execute(delete(ShownLine).where(ShownLine.shown_id.in_(ids)))
     s.execute(delete(Shown).where(Shown.id.in_(ids)))
@@ -360,4 +378,4 @@ def _drop(s: Any, which: Any) -> int:
 def drop_judged(db: Any, days: int, now: datetime | None = None) -> int:
     """The copies the moderators judged more than ``days`` ago, deleted; how many."""
     with db.session() as s, s.begin():
-        return _drop(s, Shown.judged_at < (now or utcnow()) - timedelta(days=days))
+        return drop_shown(s, Shown.judged_at < (now or utcnow()) - timedelta(days=days))

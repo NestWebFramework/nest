@@ -44,6 +44,8 @@ from nest_forum.models import (
 from nest_hub.models import HubRead
 from nest_issues.models import Issue
 from nest_keys.models import Invite, Passkey
+from nest_messages import pairs
+from nest_messages.models import Dispatch, Group, Shown
 from nest_vouch import service
 from nest_vouch.models import Identity
 from sqlalchemy import func, inspect, select
@@ -61,6 +63,7 @@ modules:
   - {name: hub, route: /rooms}
   - {name: chat}
   - {name: forum, route: /forum}
+  - {name: messages, route: /letters, config: {pairs: true}}
   - {name: comments, route: /comments}
   - {name: issues, route: /issues}
   - name: vouch
@@ -594,7 +597,15 @@ def test_no_row_of_the_account_is_left_anywhere(club, three):
     community.open_poll(db, t.id, "Which?", ["a", "b"])
     values = {"post_id": p.id, "topic_id": t.id, "board_id": b.id, "option_id": community.poll(db, t.id, None)["options"][0]["id"],
               "message_id": chat.say(db, "hub.lounge", f"u{old}", "Ileana", "Hi", user_id=old)["id"]}
-    owners = re.compile(r"(user|author|reporter|editor|actor|by_user|by|blocked)_id|account|used_by|last_author_id")
+    written = pairs.write(db, old, third, "Hi")
+    with db.session() as s, s.begin():
+        sent = Dispatch(kind="official", sender_id=third, body="Hi", subject="", recipients=1)
+        group, kept = Group(name="Players", head_id=third), Shown(message_id=99, sent_at=utcnow(), sender_id=third, reporter_id=0)
+        s.add_all([sent, group, kept])
+        s.flush()
+        values |= {"dispatch_id": sent.id, "group_id": group.id, "shown_id": kept.id, "conversation_id": written.conversation_id}
+    assert written.id == values["message_id"]  # (one number for both tables, the chat's and the messages')
+    owners = re.compile(r"(user|author|reporter|editor|actor|by_user|by|blocked|sender|head|starter)_id|account|used_by|last_author_id|reply_to|not_for")
     looked = {}
     engine = db.engine()
     from sqlalchemy import MetaData
@@ -620,7 +631,8 @@ def test_no_row_of_the_account_is_left_anywhere(club, three):
                     row[c.name] = "x"
             conn.execute(table.insert().prefix_with("OR IGNORE").values(**row))
             looked[table.name] = [c.name for c in mine]
-    assert {"forum_post", "chat_message", "hub_read", "vouch_identity", "keys_passkey", "comments_comment", "issues_issue"} <= set(looked)
+    assert {"forum_post", "chat_message", "hub_read", "vouch_identity", "keys_passkey", "comments_comment", "issues_issue",
+            "messages_message", "messages_participant", "messages_shown_line", "messages_dispatch", "messages_group_member"} <= set(looked)  # fmt: skip
     joined(club, new, old)
     left = []
     with engine.connect() as conn:

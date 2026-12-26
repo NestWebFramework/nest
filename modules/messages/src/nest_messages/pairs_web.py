@@ -134,7 +134,11 @@ def _send(request: Request, db: Any, user: CurrentUser, other_id: int, name: str
 def tell(nest: Any, user_id: int, other_id: int, again: bool = False) -> None:
     """The member's open pages: something is new in the conversation with the other (``again``: something
     in it is no longer as it was). What it is they ask for themselves."""
-    realtime, channel = nest.module_state["messages"]["realtime"], f"messages.user.{user_id}"
+    tell_pages(nest.module_state["messages"]["realtime"], user_id, other_id, again)
+
+
+def tell_pages(realtime: Any, user_id: int, other_id: int, again: bool = False) -> None:
+    channel = f"messages.user.{user_id}"
     if realtime.listening(channel):
         realtime.publish(channel, "talk", json.dumps({"with": other_id, "again": again}))
 

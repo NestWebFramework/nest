@@ -24,7 +24,7 @@ from starlette.concurrency import run_in_threadpool
 
 from nest import ModuleHost
 from nest.text import render_plain
-from nest_messages import pairs, pairs_web, service
+from nest_messages import joining, pairs, pairs_web, service
 from nest_messages.live import Pages
 from nest_messages.web import admin, router, send_dispatch, send_letter
 
@@ -46,6 +46,21 @@ def setup(host: ModuleHost) -> None:
         user = current_user(request)
         return user is not None and name == f"messages.user.{user.id}"
 
+    def join(ask: dict[str, Any]) -> Any:
+        """account.join: see joining.py; the open pages then show the conversations as they are now."""
+        others = joining.join(ask, host.state.get("who_default") or pairs.ANYONE)
+        pages, old, new = host.state.get("pages"), ask["old"], ask["new"]
+        if pages is None:
+            return None
+
+        def tell() -> None:
+            pages.close(old)
+            for user_id, other_id in ((new, old), *((new, x) for x in others), *((x, new) for x in others)):
+                pairs_web.tell_pages(host.realtime, user_id, other_id, again=True)
+
+        return tell
+
+    host.answer("account.join", join)
     if host.settings.get("pairs"):
         _pairs(host, db, base, own_channel)
         return
@@ -84,6 +99,7 @@ def _pairs(host: ModuleHost, db: Any, base: str, own_channel: Any) -> None:
     host.state.update(
         base=base,
         pairs=True,
+        pages=pages,
         realtime=host.realtime,
         per_hour=host.live("per_hour", int),
         new_per_day=host.live("new_per_day", int),

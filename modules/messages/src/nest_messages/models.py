@@ -61,6 +61,9 @@ class Message(Base):
     # when it reaches the others (a game's courier: "messages.delay"); none: at once. Its writer sees
     # it at once, the others from then on
     arrives_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
+    # with pairs: the one of the two who has it no more though it is after their cleared_id (they had deleted
+    # it from one of two conversations, since made one: joining.py)
+    not_for: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class Block(Base):
