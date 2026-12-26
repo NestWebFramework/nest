@@ -217,6 +217,9 @@ def _issuers(request: Request) -> dict[str, Site]:
     return found
 
 
+RECEIVES = [Depends(_issuers)]  # a site that takes nobody's word has none of the pages below
+
+
 @router.get("")
 @router.get("/")
 def enter(request: Request, next: str = "/"):
@@ -252,7 +255,7 @@ def _enters(user: CurrentUser) -> bool:
     return not user.staff and "admin" not in user.roles
 
 
-@router.get("/back")
+@router.get("/back", dependencies=RECEIVES)
 def back(request: Request, t: str = "", db: Database = bound(Database)):
     st, began = _st(request), _kept(request, "state")
     counted = f"vouch-back|{_client(request)}"
@@ -326,7 +329,7 @@ def _name_words(request: Request, why: str) -> str:
     }.get(why) or t("Another account already has this name: choose another.")
 
 
-@router.get("/name")
+@router.get("/name", dependencies=RECEIVES)
 def name_page(request: Request, next: str = "", db: Database = bound(Database)):
     account, first, _target = _naming(request, db)
     if account is None:
@@ -334,7 +337,7 @@ def name_page(request: Request, next: str = "", db: Database = bound(Database)):
     return _page(request, "name", name=account.name, first=first, next=local_path(next, ""), error=None)
 
 
-@router.post("/name")
+@router.post("/name", dependencies=RECEIVES)
 def name_chosen(request: Request, name: str = Form(""), next: str = Form(""), db: Database = bound(Database)):
     st = _st(request)
     account, first, target = _naming(request, db)
@@ -371,13 +374,13 @@ def _linking(request: Request, user: CurrentUser) -> tuple[dict[str, Any], Site]
     return (kept, site) if site is not None and site.usable and kept["uid"] == user.id else None
 
 
-@router.get("/link")
+@router.get("/link", dependencies=RECEIVES)
 def link_page(request: Request, user: CurrentUser = Depends(require_user)):
     asked = _linking(request, user)
     return _page(request, "link", site=asked[1], me=user) if asked else _to(f"{_st(request)['base']}/linked")
 
 
-@router.post("/link")
+@router.post("/link", dependencies=RECEIVES)
 def link(
     request: Request, answer: str = Form(""), user: CurrentUser = Depends(require_user), db: Database = bound(Database)
 ):
@@ -405,12 +408,12 @@ def _linked(request: Request, db: Any, user: CurrentUser, status: int = 200, err
     return _page(request, "linked", status, me=user, rows=rows, more=more, error=error)
 
 
-@router.get("/linked")
+@router.get("/linked", dependencies=RECEIVES)
 def linked_page(request: Request, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
     return _linked(request, db, user)
 
 
-@router.post("/unlink")
+@router.post("/unlink", dependencies=RECEIVES)
 def unlink(
     request: Request, identity: int = Form(0), user: CurrentUser = Depends(require_user), db: Database = bound(Database)
 ):

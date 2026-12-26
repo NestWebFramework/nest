@@ -569,6 +569,11 @@ def test_a_site_without_a_key_or_a_secret_is_off(tmp_path):
     north = Site(make(tmp_path, "north", ISSUER.format(name="north", title="North"), NEST_NORTH__VOUCH__KEYS=f"club={KEY}"), NORTH)
     assert north.get(f"/vouch/ask?to=club&state={'s' * 32}").status_code == 404  # nothing to number its members with
     assert north.get("/vouch/").status_code == 404  # it takes nobody's word
+    north.member("ana@example.org")
+    north.sign_in("ana@example.org")
+    for path in ("back", "name", "link", "linked"):  # nor has it the pages of one that does
+        assert north.get(f"/vouch/{path}").status_code == 404, path
+    assert north.post("/vouch/unlink", identity=1).status_code == 404
     club = Site(make(tmp_path, "club", RECEIVER, NEST_CLUB__VOUCH__KEYS=f"west={KEY}"), CLUB)
     assert [s["open"] for s in club.nest.lookup("vouch.sites", None)] == [False, False, False]
     for slug in ("north", "west", "nowhere"):
