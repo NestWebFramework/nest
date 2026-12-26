@@ -27,7 +27,7 @@ from nest_auth import current_user, users_by_ids, with_permissions
 from sqlalchemy import func, select
 
 from nest import translator
-from nest_forum import community, finding, moderation, notify, places, reading, service, web
+from nest_forum import community, finding, judging, moderation, notify, places, reading, service, web
 from nest_forum.models import Board, Post, Topic
 from nest_forum.service import ForumError
 
@@ -307,7 +307,7 @@ def posts_shown(request: Any, post_ids: Collection[int]) -> dict[int, Markup]:
     state, names_ = web._state(request), web.names_for(request, db, b, [p.author_id for p in rows])
     ctx = {
         "names": names_, "staff": web.staff_of(request, b, names_), "base": state["base"], "moderating": can.judge, "topic": t, "n": 0,
-        "mute_hours": moderation.hour_choices(state.get("mute_hours", "")), "asks_why": can.judge and web.asks_why(request.app.state.nest),
+        "mute_hours": judging.choices(request, user, web._scope(request, b)) if can.judge else [], "asks_why": can.judge and web.asks_why(request.app.state.nest),
         "may_edit": lambda x: bool(x.author_id) and can.write and not t.archived and service.may_edit(x, user, state["edit_minutes"], can.judge),
         **web._post_extras(request, db, b, rows, user),
     }  # fmt: skip

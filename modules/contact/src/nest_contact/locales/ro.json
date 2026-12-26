@@ -25,9 +25,9 @@
  "Too many links in the message.": "Prea multe linkuri în mesaj.",
  "Too many messages from here; please try again later.": "Prea multe mesaje de aici; încercați mai târziu.",
  "Visitors' messages from the contact form. Opening one marks it read; they are deleted after the time the module's settings say (personal data).": "Mesajele vizitatorilor din formularul de contact. Deschiderea unuia îl marchează citit; sunt șterse după timpul din setările modulului (date personale).",
- "New": "Noi",
- "Read": "Citite",
- "Archived": "Arhivate",
+ "contact::New": "Noi",
+ "contact::Read": "Citite",
+ "contact::Archived": "Arhivate",
  "Spam": "Spam",
  "When": "Când",
  "From": "De la",
@@ -37,6 +37,7 @@
  "Archive": "Arhivează",
  "Mark as new": "Marchează ca nou",
  "Delete": "Șterge",
+ "Delete this message? It cannot be brought back.": "Ștergi mesajul? Nu mai poate fi adus înapoi.",
  "New contact messages": "Mesaje noi de contact",
  "@title": "Contact",
  "@description": "Un formular de contact: mesajele vizitatorilor păstrate pentru administratorii site-ului, spamul oprit fără un serviciu de captcha.",
@@ -91,5 +92,18 @@
  "Visitor's photo published": "Fotografia unui vizitator, publicată",
  "Visitor's photo rejected, deleted": "Fotografia unui vizitator, respinsă și ștearsă",
  "Contact message {n}": "Mesajul de contact {n}",
- "Photo {n}": "Fotografia {n}"
+ "Photo {n}": "Fotografia {n}",
+ "Sign it with my name here, {name}. Otherwise the message does not say who I am.": "Semnează cu numele meu de aici, {name}. Altfel, mesajul nu spune cine sunt.",
+ "Your message and what you write in it are kept only for us to read and answer, and deleted after {n} day; your address is not kept.": [
+  "Mesajul și ce scrieți în el sunt păstrate doar ca să le citim și să răspundem, și sunt șterse după {n} zi; adresa dumneavoastră nu e păstrată.",
+  "Mesajul și ce scrieți în el sunt păstrate doar ca să le citim și să răspundem, și sunt șterse după {n} zile; adresa dumneavoastră nu e păstrată.",
+  "Mesajul și ce scrieți în el sunt păstrate doar ca să le citim și să răspundem, și sunt șterse după {n} de zile; adresa dumneavoastră nu e păstrată."
+ ],
+ "Your message and what you write in it are kept only for us to read and answer; your address is not kept.": "Mesajul și ce scrieți în el sunt păstrate doar ca să le citim și să răspundem; adresa dumneavoastră nu e păstrată.",
+ "signed with their account": "semnat cu contul",
+ "Signed with their account.": "Semnat cu contul.",
+ "The name is as they typed it, with no account.": "Numele e scris de om, nu e semnat cu un cont.",
+ "There is no subject '{key}'.": "Nu există subiectul „{key}”.",
+ "The address of '{key}' does not look right.": "Adresa pentru „{key}” nu pare corectă.",
+ "Contact messages on the private subjects (personal data)": "Mesaje de contact pe subiectele private (date personale)"
 }

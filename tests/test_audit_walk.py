@@ -25,7 +25,7 @@ OWN = "a member's own, not the team's"
 EXPLAINED = {
     "agent": {"__init__.action_run": "the keeper's, by its token: noted in the agent's events and in the keeper's own table"},
     "auth": dict.fromkeys(("web.account_name", "web.account_password", "web.account_sessions", "web.login", "web.logout",
-                           "web.password_set", "web.register"), OWN),
+                           "web.password_set", "web.register", "step.panel_by_password"), OWN),
     "avatars": {"web.another": OWN},
     "chat": dict.fromkeys(("web.block", "web.post", "web.report"), OWN),
     "comments": {"web.post": OWN},
@@ -41,7 +41,7 @@ EXPLAINED = {
     "keys": dict.fromkeys(
         ("web.delete_account", "web.enter_key", "web.invited", "web.key_saved", "web.key_saved_json", "web.my_data",
          "web.new_account", "web.new_key_json", "web.passkey_enter", "web.passkey_enter_options", "web.passkey_register",
-         "web.passkey_register_options", "web.sign_out_others"), OWN),
+         "web.passkey_register_options", "web.panel_enter", "web.panel_options", "web.sign_out_others"), OWN),
     "messages": dict.fromkeys(
         ("web.archive", "web.block", "web.bulk", "web.create", "web.delete", "web.dispatch_archive", "web.dispatch_delete",
          "web.dispatch_report", "web.reply", "web.report", "pairs_web.begin", "pairs_web.block", "pairs_web.delete", "pairs_web.left_delete",

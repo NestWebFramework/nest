@@ -3,7 +3,7 @@
 
 A community's rooms over the chat: spaces, unread marks, who is here, live messages.
 
-**Version 0.1.0** · module · works with Nest `>=0.5,<1` · licence MIT
+**Version 0.2.0** · module · works with Nest `>=0.5,<1` · licence MIT
 
 | | |
 |---|---|
@@ -93,6 +93,10 @@ changes, `gather("place.changed", user_id)` closes their pages at once, on every
 **Those who look after a room** hide its messages and keep members from writing from a message's menu, and find what was
 reported in their rooms at `/<route>/reports`, without the admin panel; where the application gives them a part of the site
 (`scope`), a mute of theirs holds in that part alone.
+
+Where the application has a page of its own for all reports, it answers `reports.open` (a request → `{href, count}`, or `None` for who
+sees none): the link to the reports leads there. It may also say who the team of a place is (`place.team`), for the mark beside their
+names; without that answer, those who hold `hub.team`.
 
 **Something to say, brought from another page**: `/<route>/<slug>?say=<text>` opens the room with the text in the writing box.
 

@@ -20,7 +20,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from nest import bound, is_htmx, local_path, render, toast, translator
 from nest.host import module_state
 from nest.security import cookie_name
-from nest_auth import permissions, sessions, staff
+from nest_auth import permissions, sessions, staff, step
 from nest_auth.sessions import WRONG_CURRENT, AccountError, CurrentUser
 
 log = logging.getLogger("nest.auth")
@@ -59,11 +59,23 @@ class AuthMiddleware:
             elif not scope["path"].startswith(SKIP_PREFIXES):
                 user, renew = await self.who(scope)
             if user is not None:
+                nest = scope["app"].state.nest
+                inside = _in_panel(nest, scope["path"])
+                asks = step.on(nest)
+                if asks and (inside or user.opened is not None):
+                    step.forget(nest, user.id)  # what it may do is asked of the database at each step it takes
                 user = with_permissions(scope["app"], user)
                 if renew:
                     send = _renewing(scope, send, renew)
-                nest = scope["app"].state.nest
-                if user.via == "key" and _in_panel(nest, scope["path"]) and await run_in_threadpool(key_refused, nest, user):
+                if asks:
+                    user = step.settle(nest, user)
+                    if inside and user.asleep:
+                        await _not_open(scope)(scope, receive, send)
+                        return
+                    if inside and not user.entrusted:  # to them there is no panel: the site's own page of what is not there
+                        scope = {**scope, "path": "/_nest/none", "raw_path": b"/_nest/none"}
+                        scope.setdefault("state", {})["in_admin"] = False  # (said already, by its address)
+                if user.via == "key" and inside and await run_in_threadpool(key_refused, nest, user):
                     user = None  # sent to sign in, where it reads why
             scope.setdefault("state", {})["user"] = user
         await self.app(scope, receive, send)
@@ -77,7 +89,11 @@ class AuthMiddleware:
         known = sessions.known(token)
         # (one with a role that gives rights is asked of the database each time: suspended, or its role
         # taken away, it is so at once in every process)
-        fresh = known is not None and bool(known.roles) and with_permissions(scope["app"], known).entrusted
+        # (and one that opened the panel, whatever its roles: they may be held in a scope)
+        fresh = known is not None and (
+            (known.opened is not None and step.on(scope["app"].state.nest))
+            or (bool(known.roles) and with_permissions(scope["app"], known).entrusted)
+        )
         if known is not None and not fresh:
             return known, 0
         db = scope["app"].state.nest.bindings.get("nest.db")
@@ -117,16 +133,34 @@ def _in_panel(nest: Any, path: str) -> bool:
     return bool(root) and (path == root or path.startswith(root + "/"))
 
 
+def _not_open(scope: Scope) -> Response:
+    """The panel asked for by a session that did not take its step yet: sent to take it."""
+    request = Request(scope)
+    root = request.app.state.nest.admin_root or ""
+    back = request.url.path + (f"?{request.url.query}" if request.url.query else "") if request.method == "GET" else f"{root}/"
+    target = step.address(request, back)
+    if is_htmx(request):
+        return Response(status_code=401, headers={"HX-Redirect": target})
+    if request.method == "GET" and "application/json" not in request.headers.get("accept", ""):
+        return RedirectResponse(target, status_code=303)
+    return Response("The panel is not open on this device.", status_code=401)
+
+
 def key_only(nest: Any, user: CurrentUser) -> bool:
     """Whether an account with a role that gives rights has nothing but its key to come back with:
-    the key then opens the panel too, or nobody could, and the panel says to set another way in."""
+    the key then opens the panel too, or nobody could, and the panel says to set another way in. Never so
+    where the panel has a step of its own: that asks for a way, whatever one signed in with."""
+    return not step.on(nest) and _no_other_way(nest, user)
+
+
+def _no_other_way(nest: Any, user: CurrentUser) -> bool:
     return user.entrusted and not permissions.other_way_in(nest, nest.bindings.get("nest.db"), user.id)
 
 
 def key_refused(nest: Any, user: CurrentUser) -> bool:
     """Whether this session may not do what an account with such a role is trusted with (the panel,
     a new way in): its key alone opened it, and the account has a better way."""
-    return user.via == "key" and user.entrusted and not key_only(nest, user)
+    return user.via == "key" and user.entrusted and not _no_other_way(nest, user)
 
 
 def _shareable(headers: Headers) -> bool:
@@ -190,6 +224,15 @@ def require_user(request: Request) -> CurrentUser:
     return user
 
 
+def not_theirs(request: Request) -> HTTPException:
+    """What is raised to a signed-in user whose role does not reach something: 403; and where the panel opens apart
+    (``panel_step``), for one of the panel's pages, 404: a helper finds their own part, and nothing says there is more."""
+    nest = request.app.state.nest
+    if step.on(nest) and _in_panel(nest, request.url.path):
+        return HTTPException(404)
+    return HTTPException(403, "not allowed")
+
+
 def with_permissions(app: Any, user: CurrentUser) -> CurrentUser:
     """The user with the permissions its roles hold (the app's matrix, read again when old)."""
     nest = getattr(getattr(app, "state", None), "nest", None)
@@ -212,9 +255,9 @@ def with_rights(matrix: Any, db: Any, user: CurrentUser) -> CurrentUser:
 def require(*permissions: str) -> Any:
     """A dependency: a signed-in user holding one of ``permissions`` (the matrix's word)."""
 
-    def check(user: CurrentUser = Depends(require_user)) -> CurrentUser:
+    def check(request: Request, user: CurrentUser = Depends(require_user)) -> CurrentUser:
         if not user.can(*permissions):
-            raise HTTPException(403, "not allowed")
+            raise not_theirs(request)
         return user
 
     return check
@@ -230,7 +273,7 @@ def require_in(permission: str, scopes_of: Any) -> Any:
         scopes = scopes_of(request)
         if scopes and user.can_in(scopes, permission):
             return user
-        raise HTTPException(403, "not allowed")
+        raise not_theirs(request)
 
     return check
 
@@ -239,9 +282,9 @@ def require_somewhere(*permissions: str) -> Any:
     """A dependency: a signed-in user holding one of ``permissions`` everywhere or in any scope
     (a list it then sees only its part of)."""
 
-    def check(user: CurrentUser = Depends(require_user)) -> CurrentUser:
+    def check(request: Request, user: CurrentUser = Depends(require_user)) -> CurrentUser:
         if not user.can_anywhere(*permissions):
-            raise HTTPException(403, "not allowed")
+            raise not_theirs(request)
         return user
 
     return check
@@ -262,7 +305,7 @@ def guard_page(page: Any) -> Any:
         held = set(user.perms).union(*(p for _sc, p in user.scoped_perms))  # (anywhere: a scope's too)
         if any(spec.get("module") == module for name, spec in declared.items() if name in held):
             return user
-        raise HTTPException(403, "not allowed")
+        raise not_theirs(request)
 
     return check
 
@@ -270,9 +313,9 @@ def guard_page(page: Any) -> Any:
 def require_role(*roles: str) -> Any:
     """A dependency: a signed-in user with one of ``roles`` (admin has every role)."""
 
-    def check(user: CurrentUser = Depends(require_user)) -> CurrentUser:
+    def check(request: Request, user: CurrentUser = Depends(require_user)) -> CurrentUser:
         if not user.has(*roles):
-            raise HTTPException(403, "not allowed")
+            raise not_theirs(request)
         return user
 
     return check
@@ -303,17 +346,19 @@ def _signed_in(request: Request, token: str, target: str, user: CurrentUser) -> 
 
 
 def sign_in(
-    request: Request, response: Response, user: CurrentUser, *, days: int | None = None, via: str = ""
+    request: Request, response: Response, user: CurrentUser, *, days: int | None = None, via: str = "",
+    opened: bool = False,
 ) -> str:
     """Sign this browser in as ``user`` (another module's way in: a passkey, a device):
     a new session, its cookie on ``response``; ``days``: the session slides by these (a
-    device's year) instead of the site's; ``via``: "key" when only the account's key was shown.
+    device's year) instead of the site's; ``via``: "key" when only the account's key was shown; ``opened``:
+    what was shown is also the step the panel asks (a passkey: nest_auth.step).
     The token, whose SHA-256 is the session's id."""
     state = _state(request)
     db = request.app.state.nest.bindings.get("nest.db")
     span = days or state["session_days"]
     token = sessions.open_session(
-        db, user, days=span, user_agent=request.headers.get("user-agent", ""), slide_days=days, via=via
+        db, user, days=span, user_agent=request.headers.get("user-agent", ""), slide_days=days, via=via, opened=opened
     )
     _set_cookie(request.app, response, token, sessions.session_span(user, span))
     return token
@@ -396,7 +441,7 @@ def login(
     for throttle, key in counted[:2]:  # the email's counts; the address keeps its own
         throttle.clear(key)
     token = sessions.open_session(
-        db, user, days=state["session_days"], user_agent=request.headers.get("user-agent", "")
+        db, user, days=state["session_days"], user_agent=request.headers.get("user-agent", ""), opened=True
     )
     if first:  # a staff account's first time: a module may offer it a better way in (a passkey), then on
         target = request.app.state.nest.lookup("auth.first_sign_in", {"user": user.id, "next": target}) or target
@@ -571,6 +616,8 @@ def account_password(
     user: CurrentUser = Depends(require_user),
     db: Database = bound(Database),
 ):
+    if not user.email:  # who comes in by another site has no password for this one (the panel's is changed there)
+        raise HTTPException(404)
     t = translator(request)
     if new != again:
         return _account_again(request, user, t("The two new passwords differ."))
@@ -670,7 +717,7 @@ def register(
             first=first,
         )
     token = sessions.open_session(
-        db, user, days=state["session_days"], user_agent=request.headers.get("user-agent", "")
+        db, user, days=state["session_days"], user_agent=request.headers.get("user-agent", ""), opened=True
     )
     # where a new account goes: the application's choice (a game: its play page), else home
     target = safe_next(str(state["after_register"] or "/"))
@@ -713,5 +760,5 @@ def handoff_sign_in(request: Request, t: str = "", next: str = "/admin/", db: Da
         raise HTTPException(403, "This account may not sign in.")
     log.info("hand-off sign-in: account %s, roles %s", user.id, ",".join(sorted(user.roles)))
     response = RedirectResponse(safe_next(next), status_code=303)
-    sign_in(request, response, user)
+    sign_in(request, response, user, opened=True)
     return response

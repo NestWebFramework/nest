@@ -20,6 +20,7 @@
       <label class="field">{{ _("Your name") }} <span class="muted">({{ _("optional") }})</span><input name="name" maxlength="120" value="{{ values.get('name', '') }}" autocomplete="name"></label>
       <label class="field">{{ _("Your email") }} <span class="muted">({{ _("if you want an answer") }})</span><input type="email" name="email" maxlength="254" value="{{ values.get('email', '') }}" autocomplete="email"></label>
     </div>
+    {% if member %}<label class="contact-consent"><input type="checkbox" name="sign" value="1"{% if values.get("sign") == "1" %} checked{% endif %}> {{ _("Sign it with my name here, {name}. Otherwise the message does not say who I am.", name=member) }}</label>{% endif %}
     {% if topics %}<label class="field">{{ _("About") }}<select name="topic">{% for key, label in topics %}<option value="{{ key }}"{% if values.get("topic") == key %} selected{% endif %}>{{ _(label) }}</option>{% endfor %}</select></label>{% endif %}
     <label class="field">{{ _("Your message") }}<textarea name="body" rows="8" required minlength="10" maxlength="{{ max_length }}">{{ values.get('body', '') }}</textarea></label>
     {% if photos %}<fieldset class="contact-photos">
@@ -30,7 +31,7 @@
       <p class="muted">{{ _("We see every photo before anything is published; what the camera recorded (the place, the time) is removed when it arrives.") }}</p>
     </fieldset>{% endif %}
     {% set priv = privacy or (module_url("consent") if module_url is defined else "") %}
-    <p class="muted contact-privacy">{{ _("Your message and what you write in it are kept only for us to read and answer, and deleted after a year; your address is not kept.") }}{% if priv %} <a href="{{ priv }}">{{ _("How we keep personal data") }}</a>{% endif %}</p>
+    <p class="muted contact-privacy">{% if keep_days == 365 %}{{ _("Your message and what you write in it are kept only for us to read and answer, and deleted after a year; your address is not kept.") }}{% elif keep_days %}{{ ngettext("Your message and what you write in it are kept only for us to read and answer, and deleted after {n} day; your address is not kept.", "Your message and what you write in it are kept only for us to read and answer, and deleted after {n} days; your address is not kept.", keep_days) }}{% else %}{{ _("Your message and what you write in it are kept only for us to read and answer; your address is not kept.") }}{% endif %}{% if priv %} <a href="{{ priv }}">{{ _("How we keep personal data") }}</a>{% endif %}</p>
     <p><button>{{ _("Send") }}</button></p>
   </form>
   {% endif %}

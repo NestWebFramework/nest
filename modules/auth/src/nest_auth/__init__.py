@@ -16,7 +16,7 @@ from __future__ import annotations
 from typing import Any
 
 from nest import ModuleHost
-from nest_auth import audit_guard, audit_page, handoff, sessions, staff  # noqa: E402
+from nest_auth import audit_guard, audit_page, handoff, sessions, staff, step  # noqa: E402
 from nest_auth.audit import (
     JUDGED,
     Act,
@@ -39,16 +39,28 @@ from nest_auth.joining import (
     move_rows,
     unjoined,
 )
+from nest_auth.judging import check_anothers, check_stop, may_act_on, may_judge, stop_choices
 from nest_auth.models import AuditEntry
 from nest_auth.passwords import hash_password, verify_password
 from nest_auth.permissions import (
     Matrix,
     covers_account,
+    entrust,
     entrusted_accounts,
+    held_by,
     named_roles,
     other_way_in,
+    told,
 )
-from nest_auth.places import Place, place_access, place_memo, place_shown, place_wider, place_words
+from nest_auth.places import (
+    Place,
+    place_access,
+    place_memo,
+    place_shown,
+    place_team,
+    place_wider,
+    place_words,
+)
 from nest_auth.sessions import (
     NAME_MAX,
     NAME_MIN,
@@ -82,6 +94,7 @@ from nest_auth.sessions import (
     token_id,
     users_by_ids,
 )
+from nest_auth.step import let_enrol, may_add, open_panel, session_rights, way_added
 from nest_auth.throttle import make_throttle
 from nest_auth.users import admin
 from nest_auth.web import (
@@ -90,6 +103,7 @@ from nest_auth.web import (
     guard_page,
     key_only,
     key_refused,
+    not_theirs,
     require,
     require_in,
     require_role,
@@ -123,6 +137,8 @@ __all__ = [
     "by_field",
     "cell",
     "changed",
+    "check_anothers",
+    "check_stop",
     "close_all_sessions",
     "close_other_sessions",
     "close_session",
@@ -131,6 +147,7 @@ __all__ = [
     "covers_account",
     "create_keyless",
     "current_user",
+    "entrust",
     "erase_words",
     "find_named",
     "find_person",
@@ -138,6 +155,7 @@ __all__ = [
     "hash_password",
     "icons_beside",
     "icons_of",
+    "held_by",
     "in_words",
     "join_accounts",
     "join_problem",
@@ -146,18 +164,25 @@ __all__ = [
     "hold_account",
     "keyless_accounts",
     "never_used",
+    "not_theirs",
     "known_as",
+    "let_enrol",
     "make_throttle",
     "marks_beside",
     "move_rows",
+    "may_act_on",
+    "may_add",
+    "may_judge",
     "name_for_new",
     "name_problem",
     "name_taken",
     "numbered",
+    "open_panel",
     "other_way_in",
     "place_access",
     "place_memo",
     "place_shown",
+    "place_team",
     "place_wider",
     "place_words",
     "record",
@@ -169,14 +194,18 @@ __all__ = [
     "require_role",
     "require_somewhere",
     "require_user",
+    "session_rights",
     "session_token",
     "sessions_of",
     "sign_in",
+    "stop_choices",
     "tidy_name",
+    "told",
     "token_id",
     "unjoined",
     "users_by_ids",
     "verify_password",
+    "way_added",
     "why",
     "with_permissions",
 ]
@@ -202,6 +231,10 @@ def setup(host: ModuleHost) -> None:
         matrix_groups=host.live("matrix_groups", str),
         audit_reasons=host.live("audit_reasons", bool),
         audit_export_most=host.live("audit_export_most", int),
+        panel_step=host.live("panel_step", bool),
+        panel_hours=host.live("panel_hours", int),
+        judge_by_rank=host.live("judge_by_rank", bool),
+        stop_most_days=host.live("stop_most_days", int),
         # counted where every worker sees it: a shared cache, else the database
         throttle=make_throttle(
             host.bound("nest.db"),
@@ -272,6 +305,7 @@ def setup(host: ModuleHost) -> None:
         "register": host.url("register"),
         "account": host.url("account"),
         "password": host.url("password"),
+        "panel": host.url("panel"),
     }
     host.state["urls"] = urls
 
@@ -287,6 +321,7 @@ def setup(host: ModuleHost) -> None:
     host.answer("auth.vouch", lambda _key: voucher.vouch)  # requests: the worker vouches (nest.engine)
     if host.route is not None:  # sign-in pages; pulled in only as a dependency, it has none
         host.mount(router)
+        host.mount(step.router)
     host.admin(admin)  # accounts and roles, in the admin panel
     # what may be done (the modules' permissions: declared) and who holds what (the matrix); every
     # admin page guarded by its role or permission, so one that forgot its own guard is not open

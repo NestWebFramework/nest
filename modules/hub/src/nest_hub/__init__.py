@@ -25,8 +25,9 @@ from nest_auth import (
     icons_of,
     known_as,
     marks_beside,
+    place_team,
+    session_rights,
     session_token,
-    sessions_of,
     token_id,
     with_permissions,
 )
@@ -65,7 +66,10 @@ def setup(host: ModuleHost) -> None:
         found = known_as(request.app.state.nest, db, ids)  # the names shown; never an email
         return {i: (u.name or f"#{i}") for i, u in found.items()}
 
-    def staff() -> set[int]:
+    def staff(slug: str = "") -> set[int]:
+        """Who is marked as the team in a room: as the application says (``place.team``), or whoever has a role."""
+        if (told := place_team(host, f"hub:{slug}")) is not None:
+            return told
         now = time.monotonic()
         if team["at"] is None or now - team["at"] > STAFF_FOR:
             team.update(at=now, ids=host.lookup("auth.entrusted") or set())
@@ -82,7 +86,8 @@ def setup(host: ModuleHost) -> None:
             return None
 
     def show(m: dict[str, Any]) -> dict[str, Any]:
-        return line(m, zone=local_zone(limits().timezone), staff=staff(), ask=lambda url: card(url, str(m["room"]).removeprefix(PREFIX)))
+        slug = str(m["room"]).removeprefix(PREFIX)
+        return line(m, zone=local_zone(limits().timezone), staff=staff(slug), ask=lambda url: card(url, slug))
 
     def marked(said: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """These messages with the marks beside their writers' names, asked for all at once."""
@@ -180,12 +185,12 @@ def setup(host: ModuleHost) -> None:
             if user is None:
                 live.close(user_id)
                 continue
-            signed_in = {s.id for s in sessions_of(db, user_id)}
-            now = readable(with_permissions(live.app, user)) if live.app is not None else None
-            live.end(
-                p for p in list(live.pages)
-                if p.user_id == user_id and ((p.session and p.session not in signed_in) or (now is not None and p.rooms != now))
-            )  # fmt: skip
+            theirs = [p for p in list(live.pages) if p.user_id == user_id]
+            now: dict[str, Any] = {}  # what each sign-in reads at this moment (None: it ended)
+            for session in {p.session for p in theirs}:
+                asks = session_rights(live.app, session) if session else with_permissions(live.app, user)
+                now[session] = readable(asks) if asks is not None else None
+            live.end(p for p in theirs if p.rooms != now[p.session])
 
     live.look = close_gone
     # what this member may read has changed (None: every member): their open pages are looked at now

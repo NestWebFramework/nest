@@ -2,8 +2,26 @@
 .contact-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: .8rem; }
 .contact-trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
 .contact-privacy { font-size: .9rem; }
+.contact-facts dd, .contact-body, .admin-main .contact-list td:not(.contact-subject), .contact-list .muted { overflow-wrap: anywhere; }
+.admin-main .contact-list td.cell-title:last-child { width: auto; white-space: normal; overflow-wrap: anywhere; }  /* its words, not a button */
 .contact-body { white-space: pre-wrap; padding: 1rem; margin: 1rem 0; }
 .contact-photos { border: 1px solid var(--border, #ddd); border-radius: .5rem; padding: .8rem 1rem; }
 .contact-consent { display: flex; gap: .5rem; align-items: flex-start; }
 .contact-photo-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: 1rem; }
 .contact-photo img { width: 100%; height: auto; max-height: 22rem; object-fit: contain; background: #0001; }
+/* the list of messages: a table where it has the room, else a block for each, its words first */
+.contact-list { container: contact-list / inline-size; }
+@container contact-list (min-width: 30.01em) {
+  .contact-list tbody td.muted[data-label] { min-width: 6em; }
+  .contact-list tbody td.muted[data-label] + td { min-width: 10em; }
+}
+@container contact-list (max-width: 30em) {
+  .contact-list thead { display: none; }
+  .contact-list table, .contact-list tbody { display: block; }
+  .contact-list tr { display: flex; flex-direction: column; padding: .5rem .85rem; border-bottom: 1px solid var(--border, #ddd); }
+  .contact-list tr:last-child { border-bottom: 0; }
+  .contact-list tbody td { display: block; padding: .2rem 0; border: 0; }
+  .contact-list td[data-label]::before { content: attr(data-label) ": "; }
+  .contact-list td.cell-title { order: -1; }
+}
+.contact-acts { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .5rem; }

@@ -18,7 +18,7 @@ module:
   id: nest.module.keys
   type: module
   title: Keys and devices
-  version: 0.7.8
+  version: 0.8.0
   description: Accounts without email or password - kept by a passkey or by its key (a link, a QR code), on any device.
   license: MIT
   created: "2026-11-25"
@@ -34,7 +34,7 @@ requires:
   interfaces: [nest.db]
 
 deps:
-  auth: ">=0.12.6,<1"
+  auth: ">=0.13,<1"
   db: ">=0.2,<1"
 
 db:
@@ -46,6 +46,12 @@ provides:
   exports: [start_account, key_link, TooMany, Closed]
 
 settings:
+  panel_only:
+    label: Passkeys only open the panel
+    type: bool
+    default: false
+    restart: true
+    description: "For a site whose members come in by another way (a game's account) and whose panel asks a step of its own (auth's panel_step): a passkey is set and shown for that step alone. No keys, no invitations, no sign-in by a passkey, and no account is removed for not having one."
   play:
     type: str
     default: "/"

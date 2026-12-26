@@ -385,7 +385,7 @@ def report(db: Database, message_id: int, user_id: int, reason: str = "") -> boo
 
 
 def reports(db: Database, resolved: bool = False) -> list[dict[str, Any]]:
-    """The reports to judge (or judged), each with its message and how many reported it."""
+    """The reports to judge (or judged), each with its message, how many reported it and since when."""
     with db.session() as s:
         rows = s.execute(
             select(ChatReport, ChatMessage)
@@ -403,9 +403,11 @@ def reports(db: Database, resolved: bool = False) -> list[dict[str, Any]]:
                     "user_id": m.user_id,  # for a mute: the moderators' page alone
                     "reasons": [],
                     "count": 0,
+                    "first": r.created_at,
                 },
             )
             x["count"] += 1
+            x["first"] = min(x["first"], r.created_at)
             if r.reason:
                 x["reasons"].append(r.reason)
         return list(by.values())
@@ -527,6 +529,13 @@ def muted_until(db: Database, user_id: int, *, scope: str = "", now: datetime | 
         return row.until
 
 
+def muted_by(db: Database, user_id: int, scope: str = "") -> int | None:
+    """Who gave the mute that holds the account now (in that part of the site); None without one."""
+    with db.session() as s:
+        row = s.get(*_mute_key(user_id, scope))
+        return row.by_user_id if row is not None and row.until > utcnow() else None
+
+
 def mutes(db: Database, *, scopes: Collection[str] | None = (), now: datetime | None = None) -> list[dict[str, Any]]:
     """The mutes holding now, the soonest to end first: the account, the name it last spoke
     under, until when, who muted it and why; those for everywhere (``scope``: ""), or those of these
@@ -571,6 +580,20 @@ def reported(db: Database, message_id: int) -> ChatMessage | None:
 def room_of(db: Database, message_id: int) -> str | None:
     with db.session() as s:
         return s.scalar(select(ChatMessage.room).where(ChatMessage.id == message_id))
+
+
+def said_at(db: Database, message_id: int) -> datetime | None:
+    with db.session() as s:
+        return s.scalar(select(ChatMessage.created_at).where(ChatMessage.id == message_id))
+
+
+def around(db: Database, m: ChatMessage, each: int = 1) -> tuple[list[ChatMessage], list[ChatMessage]]:
+    """The messages before and after one in its room, so many on each side: for whoever judges it (the hidden too)."""
+    with db.session() as s:
+        here = select(ChatMessage).where(ChatMessage.room == m.room)
+        before = s.scalars(here.where(ChatMessage.id < m.id).order_by(ChatMessage.id.desc()).limit(each)).all()
+        after = s.scalars(here.where(ChatMessage.id > m.id).order_by(ChatMessage.id).limit(each)).all()
+        return list(reversed(before)), list(after)
 
 
 def author(db: Database, message_id: int) -> int | None:

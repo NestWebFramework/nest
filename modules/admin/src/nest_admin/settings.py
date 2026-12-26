@@ -17,7 +17,16 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
-from nest_auth import AccountError, CurrentUser, act, asks_why, require_role, require_user, why
+from nest_auth import (
+    AccountError,
+    CurrentUser,
+    act,
+    asks_why,
+    not_theirs,
+    require_role,
+    require_user,
+    why,
+)
 
 from nest import render, toast, translator
 from nest.manifest import SettingSpec
@@ -118,7 +127,7 @@ def settings_home(request: Request, user: CurrentUser = Depends(require_user)):
     """The first section's tab (of those this user may change)."""
     sections = _sections(request, user)
     if not user.has("admin") and not sections:
-        raise HTTPException(403)
+        raise not_theirs(request)
     nest = request.app.state.nest
     if not sections:
         return render(request, "admin/settings.html", **_tabs(sections, None), errors={})
@@ -178,7 +187,7 @@ def settings_page(request: Request, owner: str, group: str = "", user: CurrentUs
     """One module's (or theme's) settings, the others (those this user may change) a tab
     away; a long module's, one group at a time."""
     if not may_change(request, user, owner):
-        raise HTTPException(403)
+        raise not_theirs(request)
     sections = _sections(request, user)
     current = next((s for s in sections if s["owner"] == owner), None)
     if current is None:
@@ -191,7 +200,7 @@ async def save_settings(request: Request, owner: str, user: CurrentUser = Depend
     nest = request.app.state.nest
     t = translator(request)
     if not may_change(request, user, owner):
-        raise HTTPException(403)
+        raise not_theirs(request)
     section = next((s for s in _sections(request, user) if s["owner"] == owner), None)
     if section is None:
         raise HTTPException(404)

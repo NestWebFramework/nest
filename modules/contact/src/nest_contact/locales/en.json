@@ -90,5 +90,15 @@
  "Visitor's photo published": "Visitor's photo published",
  "Visitor's photo rejected, deleted": "Visitor's photo rejected, deleted",
  "Contact message {n}": "Contact message {n}",
- "Photo {n}": "Photo {n}"
+ "Photo {n}": "Photo {n}",
+ "Sign it with my name here, {name}. Otherwise the message does not say who I am.": "Sign it with my name here, {name}. Otherwise the message does not say who I am.",
+ "Your message and what you write in it are kept only for us to read and answer, and deleted after {n} day; your address is not kept.": [
+  "Your message and what you write in it are kept only for us to read and answer, and deleted after {n} day; your address is not kept.",
+  "Your message and what you write in it are kept only for us to read and answer, and deleted after {n} days; your address is not kept."
+ ],
+ "Your message and what you write in it are kept only for us to read and answer; your address is not kept.": "Your message and what you write in it are kept only for us to read and answer; your address is not kept.",
+ "signed with their account": "signed with their account",
+ "There is no subject '{key}'.": "There is no subject '{key}'.",
+ "The address of '{key}' does not look right.": "The address of '{key}' does not look right.",
+ "Contact messages on the private subjects (personal data)": "Contact messages on the private subjects (personal data)"
 }

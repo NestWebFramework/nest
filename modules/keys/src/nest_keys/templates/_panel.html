@@ -1,0 +1,17 @@
+{# The passkey's part of the panel's step (auth/panel.html): `keys_base`, `ways`, `may_add`, `next`. #}
+<div class="keys-passkeys" data-passkeys data-base="{{ keys_base }}" data-csrf="{{ csrf_token }}"
+     data-msg-refused="{{ _('The device did not confirm. Try again.') }}"
+     data-msg-cancelled="{{ _('Cancelled.') }}"
+     data-msg-unknown="{{ _('This is not your account\'s passkey, or it was removed.') }}"
+     data-msg-expired="{{ _('It took too long. Try again.') }}"
+     data-msg-known="{{ _('This device is set already.') }}"
+     data-msg-wait="{{ _('Too many tries. Wait a few minutes.') }}">
+  {% if asleep and ways.passkey %}
+  <p><button type="button" data-passkey-enter="/acces/panou" data-next="{{ next }}" hidden>{{ _("Open with the fingerprint, face or PIN") }}</button></p>
+  {% endif %}
+  {% if may_add %}
+  <p><button type="button" data-passkey-register data-next="{{ next }}"{% if not asleep %} class="secondary"{% endif %} hidden>{{ _("Set this device: fingerprint, face or PIN") }}</button></p>
+  {% endif %}
+  {% if ways.passkey or may_add %}<p class="muted" data-passkey-none>{{ _("For the fingerprint, face or PIN, the browser must know passkeys and run scripts.") }}</p>{% endif %}
+  <p class="notice danger" data-passkey-say hidden role="alert"></p>
+</div>

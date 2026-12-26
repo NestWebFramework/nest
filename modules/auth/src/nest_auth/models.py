@@ -37,6 +37,7 @@ class User(Base):
     # an account for the site's work alone: shorter sessions, no key, neither cleaned up nor deleted by
     # its owner; the application keeps it out of what its members do (nest_auth.staff)
     staff: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    panel_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # when it last opened the panel (nest_auth.step)
 
 
 class HeldName(Base):
@@ -66,6 +67,10 @@ class Session(Base):
     slide_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # how it was opened, where that matters: "key" (the account's key alone: not enough for the panel)
     via: Mapped[str] = mapped_column(String(12), default="", server_default="")
+    # where the panel asks a step of its own (nest_auth.step): when this session took it, and until when it may
+    # set the account's first way to take it
+    opened_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    enrol_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class PasswordLink(Base):

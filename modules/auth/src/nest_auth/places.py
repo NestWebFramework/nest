@@ -21,6 +21,7 @@ one request is answered (what was read once of the member need not be read for e
 
 A text is a string, or one for each language. No answer about a place, or one that fails: closed. When what a
 member may read has changed, ``gather("place.changed", user_id)`` closes their live pages at once.
+``place.team`` (a place: the ids of its team) says who is marked as the team there, whether or not they may act now.
 ``place.wider`` ({"from", "to"}, two places) says whether "to" is read by someone who may not read "from": what
 was written in "from" is not moved there.
 """
@@ -109,6 +110,18 @@ def place_wider(nest: Any, was: str, to: str) -> bool:
     except Exception:  # noqa: BLE001
         log.exception("place.wider failed for %s and %s: refused", was, to)
         return True
+
+
+def place_team(nest: Any, place: str) -> set[int] | None:
+    """The accounts marked as the team in a place (beside their names there), as the application says
+    (``place.team``, a place: their ids); None when it says nothing, and each module marks its own."""
+    if not nest.answered("place.team"):
+        return None
+    try:
+        return set(nest.lookup("place.team", place) or ())
+    except Exception:  # noqa: BLE001 - shown without the mark
+        log.exception("place.team failed for %s", place)
+        return set()
 
 
 def place_words(text: Text, locale: str) -> str:

@@ -3,7 +3,7 @@
 
 Boards, topics and posts with moderation, editing, and replies that arrive live.
 
-**Version 0.12.0** · module · works with Nest `>=0.2,<1` · licence MIT
+**Version 0.13.0** · module · works with Nest `>=0.2,<1` · licence MIT
 
 | | |
 |---|---|
@@ -94,6 +94,18 @@ replies, the JSON addresses). Who reads a board stands beside its name and where
 mark. Those who judge a place hide and mute there and see its reports; where the place is a part of the site (`scope`), their mutes
 hold there alone. A topic is not moved or merged where more people would read it (`place.wider`). When what a member may read
 changes, `gather("place.changed", user_id)` closes their open topics at once (on the other workers, within the minute).
+
+Where the application has a page of its own for all reports, it answers `reports.open`, and the forum's link leads there; it hides,
+keeps and stops by the forum's own acts:
+
+```python
+from nest_forum import judging
+
+judging.judge_post(request, db, post, user, True, "why")               # hide (False: show again; None: keep, the reports closed)
+judging.stop_member(request, db, user, uid, 24, "why", scope="club:chess")
+```
+
+`place.team` says whom the mark of the team stands beside. An application's `forum/_notices_more.html` stands over a member's notices.
 
 **Polls.** *Poll* stands beside *New topic*: a question, 2 to 8 choices, a last day if one likes (or a poll with any topic). One vote a
 member, changed until it ends; everyone who reads the topic sees the counts; none from a member kept from writing. The lists

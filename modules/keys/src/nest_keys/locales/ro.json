@@ -122,5 +122,13 @@
  "keys::role": "rol",
  "keys::uses": "folosiri",
  "keys::days": "zile",
- "There was no key.": "Nu era nicio cheie."
+ "There was no key.": "Nu era nicio cheie.",
+ "Passkeys only open the panel": "Cheile de acces deschid numai panoul",
+ "For a site whose members come in by another way (a game's account) and whose panel asks a step of its own (auth's panel_step): a passkey is set and shown for that step alone. No keys, no invitations, no sign-in by a passkey, and no account is removed for not having one.": "Pentru un site ai cărui membri intră altfel (cu contul dintr-un joc) și al cărui panou cere un pas al lui (panel_step, la auth): o cheie de acces se pune și se arată numai pentru acel pas. Fără chei, fără invitații, fără intrare cu cheia de acces, și niciun cont nu se șterge pentru că nu are una.",
+ "The device did not confirm. Try again.": "Aparatul nu a confirmat. Încearcă din nou.",
+ "This is not your account's passkey, or it was removed.": "Cheia de acces nu este a contului tău sau a fost scoasă.",
+ "This device is set already.": "Aparatul acesta este deja pus.",
+ "Open with the fingerprint, face or PIN": "Deschide cu amprentă, față sau PIN",
+ "Set this device: fingerprint, face or PIN": "Pune acest aparat: amprentă, față sau PIN",
+ "For the fingerprint, face or PIN, the browser must know passkeys and run scripts.": "Pentru amprentă, față sau PIN, browserul trebuie să știe de chei de acces și să ruleze scripturi."
 }

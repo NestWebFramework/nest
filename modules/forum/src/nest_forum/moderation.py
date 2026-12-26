@@ -173,6 +173,13 @@ def unmute(db: Any, user_id: int, scope: str = "") -> None:
             s.delete(m)
 
 
+def muted_by(db: Any, user_id: int, scope: str = "") -> int | None:
+    """Who gave the mute that holds this member now (in that part of the site); None without one."""
+    with db.session() as s:
+        m = s.get(*_mute_key(user_id, scope))
+        return m.by_id if m is not None and m.until > utcnow() else None
+
+
 def mutes(db: Any, scopes: Collection[str] | None = ()) -> list[Any]:
     """The mutes that hold now: for the whole forum, or those of these parts of the site alone (None: all)."""
     out: list[Any] = []

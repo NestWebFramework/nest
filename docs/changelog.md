@@ -67,6 +67,26 @@ This documentation is for **Nest %NEST_VERSION%**.
   vote a member, no thanks to oneself. The name left is held 180 days for its owner (migration `auth_0011`), and `name_taken` counts it. An account
   with a role or suspended is refused. Each module moves its own rows by answering `account.join`, all in one transaction: the chat, the hub, the forum, the keys,
   the messages, the comments (0.2.4), the issues, the icons, track and proposals do. nest-core: `gather(..., strict=True)` raises what an answer raises, and `answering(name)` names the modules that answer.
+- **The panel opened apart, and whom one may judge (auth 0.13.0, admin 0.8.3, keys 0.8.0, hub 0.2.0, chat 0.5.0, forum 0.13.0).** With `panel_step` an account's
+  roles give their rights on a device only after a passkey or the password there (`<auth>/panel`), for `panel_hours`; until then no road takes
+  them: pages, JSON, live pages, the moderation in rooms and forum (migration `auth_0012`). A page of the panel that is not a helper's is not found. `judge_by_rank` keeps a moderator from judging one of a
+  higher role, or themselves; `stop_most_days` limits how long one without `auth.stop_longer` keeps somebody from writing, repeats counted.
+  `entrust` gives an account its roles and takes them, with everything they opened. The keys module can be for the panel alone (`panel_only`). An
+  application may have one page for all reports (`reports.open`) and say whose names carry the team's mark (`place.team`). All off by default.
+
+- **Doors tried on the team's pages, and closed (auth 0.13.0, contact 0.5.0, forum 0.13.0, nest-core).** `audit.may_not` lets an application keep an act that
+  judges from one for whom the thing does not wait (a report passed to a higher step), on every road. The account page's password form is gone
+  for an account with no email, whose only password is the panel's: it was a second place to guess it. A moderator's changes to a poll and to another's
+  post are logged with the part of the site they are in. The contact form takes one address and nothing else (no name, list or unseen character), the
+  panel's link to it adds nothing hidden, its hourly limit counts an IPv6 network as one place, the mail says whether a name is an account's, and an odd stamp or a number
+  too large is refused instead of an error. The log of a mail that was refused no longer names whom it was for.
+
+- **A contact form for several teams (contact 0.5.0).** Each subject may have its own address (`topic_addresses`; the others go to
+  `forward_to`), may belong to a part of the site (`topic_scopes`: read by who holds `contact.manage` there) or be private
+  (`private_topics`: read only with the new right `contact.private`). With `member_name` a signed-in member is asked whether to sign
+  with their name; what they signed goes with their account and is in what they download (migration `contact_0003`). The page says how
+  long a message is kept when it is not a year, old messages are deleted once a day even where nobody writes any more, the
+  keyed hash of the address one came from after two days, and a form sent back too soon may be sent again without a new wait. Without these settings the form is as it was.
 - **A migration on SQLite no longer deletes what hangs from the table it changes (the db interface).** SQLite changes a table by making it
   anew, and dropping the old one with the foreign keys on deleted every row that pointed at it: `forum_0010` would have emptied a forum
   of its topics. The foreign keys are off while a module's migrations run, and on again after.

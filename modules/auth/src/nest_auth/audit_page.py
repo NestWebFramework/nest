@@ -58,6 +58,7 @@ class Asked:
     grave: bool = False
     accounts: list[int] = field(default_factory=list)  # what q may mean, once looked for
     targets: list[str] = field(default_factory=list)
+    only: list[Any] = field(default_factory=list)  # conditions on AuditEntry of whoever shows only a part of the log
 
     @classmethod
     def of(cls, given: Any) -> Asked:
@@ -114,7 +115,7 @@ def _where(request: Request, asked: Asked) -> list[Any]:
 
         return datetime.combine(day, time.min, zone).astimezone(UTC).replace(tzinfo=None)
 
-    out: list[Any] = [E_.of_id.is_(None)]
+    out: list[Any] = [E_.of_id.is_(None), *asked.only]
     if asked.who.startswith("="):
         out += [E_.user_id.is_(None), E_.who == asked.who[1:]]
     elif asked.who:
@@ -435,6 +436,7 @@ ACTS: dict[str, Any] = {
     "auth.link": ("Link for the password", _in_words),
     "auth.password": ("Password set", _in_words),
     "auth.matrix": ("Right changed", _right_words),
+    "auth.panel_way": ("A way into the panel set", _in_words),
     "auth.removed": "Account deleted",
     "auth.join": ("Two accounts of one person made one", lambda _s, before, after: (before, after)),
     "auth.audit_export": "Log downloaded",

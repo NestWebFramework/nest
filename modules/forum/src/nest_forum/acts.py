@@ -118,13 +118,17 @@ def opening(db: Any, t: Topic) -> str:
 
 # acts that say a member did nothing wrong: not for one to do on their own writing (hiding it is)
 JUDGES = {"forum.post_keep", "forum.post_show", "forum.topic_show"}
+# and those that take a member's words away or change them: not for one to do to somebody above them, where the
+# site goes by rank (auth's judge_by_rank); hiding one's own there is somebody else's too
+TAKES = {"forum.post_hide", "forum.topic_hide", "forum.post_edit", "forum.topic_merge", "forum.topic_delete", "forum.poll_edit"}
 
 
 def on_writing(request: Request, user: Any, code: str, target: str, author: int, form: Any, *, asks: bool = True, **more: Any) -> Any:
     """An act on what a member wrote, by a moderator: with a reason (one of the short list, or their own
     words) where the site asks reasons, except on the moderator's own writing."""
     judged = str(form.get("judged") or "")
-    return act(request, user, code, target, account=author, judged=judged, judges=code in JUDGES,
+    ranked = module_state(request, "auth")["judge_by_rank"] and code in TAKES and (author != user.id or code.endswith("_hide"))
+    return act(request, user, code, target, account=author, judged=judged, judges=bool(code in JUDGES or ranked),
                ask_why=None if asks and author != user.id else False, **more)
 
 

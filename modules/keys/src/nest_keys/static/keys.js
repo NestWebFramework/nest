@@ -155,6 +155,7 @@
   if (!box) return;
   var supported = !!(window.PublicKeyCredential && navigator.credentials);
   box.querySelectorAll("[data-passkey-enter], [data-passkey-register]").forEach(function (b) { b.hidden = !supported; });
+  box.querySelectorAll("[data-passkey-none]").forEach(function (p) { p.hidden = supported; });
   if (!supported) return;
 
   function b64(buf) {
@@ -176,12 +177,14 @@
     };
   }
   box.querySelectorAll("[data-passkey-enter]").forEach(function (b) {
+    var road = b.dataset.passkeyEnter || "/acces"; // the sign-in's, or the panel's step
     b.addEventListener("click", function () {
-      post("/acces/optiuni").then(function (got) {
+      post(road + "/optiuni").then(function (got) {
         var o = got.options;
         return navigator.credentials.get({ publicKey: {
           challenge: unb64(o.challenge), rpId: o.rpId, timeout: o.timeout,
-          userVerification: o.userVerification, allowCredentials: [],
+          userVerification: o.userVerification,
+          allowCredentials: (o.allowCredentials || []).map(function (c) { return { id: unb64(c.id), type: c.type }; }),
         } }).then(function (cred) {
           var c = common(cred);
           c.response = {
@@ -190,10 +193,10 @@
             signature: b64(cred.response.signature),
             userHandle: cred.response.userHandle ? b64(cred.response.userHandle) : null,
           };
-          return post("/acces", { ticket: got.ticket, credential: c });
+          return post(road, { ticket: got.ticket, credential: c });
         });
       }).then(function (r) {
-        if (r.ok) location.assign(r.go || "/");
+        if (r.ok) location.assign(b.dataset.next || r.go || "/");
         else tell(r.why || "refused");
       }).catch(function () { tell("cancelled"); });
     });

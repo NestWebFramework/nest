@@ -89,6 +89,17 @@ def test_unset_or_refused_nothing_is_sent_and_nothing_raised(fake):
     assert mail.send("a@b.org\nBcc: c@d.org", "Hi", "x", environ=ENV) is False  # no header slipped in
 
 
+def test_the_log_names_nobody_when_the_server_refuses(fake, monkeypatch, caplog):
+    said = {"hidden-box@example.org": (550, b"5.1.1 <hidden-box@example.org> unknown")}
+
+    def refuse(self, message):
+        raise smtplib.SMTPRecipientsRefused(said)
+
+    monkeypatch.setattr(FakeSMTP, "send_message", refuse)
+    assert mail.send("hidden-box@example.org", "Hi", "x", environ=ENV) is False
+    assert "SMTPRecipientsRefused" in caplog.text and "550" in caplog.text and "hidden-box" not in caplog.text
+
+
 def test_a_subject_stays_one_line_and_a_bad_reply_address_is_dropped(fake):
     assert mail.send("admin@example.org", "Hi\nBcc: x@y.org", "x", "a@b.org\nBcc: x@y.org", environ=ENV)
     m = fake.made[0].sent[0]

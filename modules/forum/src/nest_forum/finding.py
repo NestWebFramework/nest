@@ -286,3 +286,11 @@ def _like(
             s.scalars(q.order_by(Post.created_at.desc()).offset((page - 1) * per_page).limit(per_page))
         )
     return _rows(db, ids, scope), total
+
+
+def search_index(request: Any) -> Any:
+    """The application's search index, if it has one."""
+    try:
+        return request.app.state.nest.bindings.get("nest.search")
+    except LookupError:
+        return None

@@ -12,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from nest_auth import Place, active_user, place_access
+from nest_auth import Place, active_user, place_access, session_rights, session_token, token_id
 from sqlalchemy import select
 
 from nest_forum import service
@@ -65,6 +65,7 @@ class Follower:
     user_id: int | None
     topic: str
     send: Any
+    session: str = ""  # the sign-in it was opened with (its id, not the token)
     loop: asyncio.AbstractEventLoop = field(default_factory=asyncio.get_running_loop)
 
 
@@ -74,24 +75,31 @@ class Followers:
     def __init__(self, reads: Callable[[Any, str], bool], nest: Any, db: Any) -> None:
         self.open: set[Follower] = set()
         self._reads, self._nest, self._db = reads, nest, db
+        self._app: Any = None  # the application, once a page connected
 
     def connect(self, request: Any, name: str, send: Any) -> Follower:
         user = getattr(request.state, "user", None)
-        f = Follower(user.id if user is not None else None, name, send)
+        token = ""
+        if user is not None:
+            token, self._app = session_token(request), request.app
+        f = Follower(user.id if user is not None else None, name, send, token_id(token) if token else "")
         self.open.add(f)
         return f
 
     def look(self, user_id: int | None = None) -> None:
         """This member's pages (None: everyone's, the visitors' too: a topic may have been moved where they
         may not read) looked at again; from any thread."""
-        found: dict[tuple[int | None, str], bool] = {}
+        found: dict[tuple[int | None, str, str], bool] = {}
         for f in list(self.open):
             if user_id is not None and f.user_id != user_id:
                 continue
-            key = (f.user_id, f.topic)
+            key = (f.user_id, f.session, f.topic)
             if key not in found:
-                user = active_user(self._db, f.user_id) if f.user_id is not None else None
-                rights = self._nest.lookup("auth.rights", user) if user is not None else None
+                if f.session:  # as that sign-in may read at this moment (none once it ended)
+                    user = rights = session_rights(self._app, f.session)
+                else:
+                    user = active_user(self._db, f.user_id) if f.user_id is not None else None
+                    rights = self._nest.lookup("auth.rights", user) if user is not None else None
                 found[key] = (user is not None or f.user_id is None) and self._reads(rights, f.topic)
             if not found[key]:
                 self.open.discard(f)

@@ -121,5 +121,13 @@
  "role": "role",
  "uses": "uses",
  "days": "days",
- "There was no key.": "There was no key."
+ "There was no key.": "There was no key.",
+ "Passkeys only open the panel": "Passkeys only open the panel",
+ "For a site whose members come in by another way (a game's account) and whose panel asks a step of its own (auth's panel_step): a passkey is set and shown for that step alone. No keys, no invitations, no sign-in by a passkey, and no account is removed for not having one.": "For a site whose members come in by another way (a game's account) and whose panel asks a step of its own (auth's panel_step): a passkey is set and shown for that step alone. No keys, no invitations, no sign-in by a passkey, and no account is removed for not having one.",
+ "The device did not confirm. Try again.": "The device did not confirm. Try again.",
+ "This is not your account's passkey, or it was removed.": "This is not your account's passkey, or it was removed.",
+ "This device is set already.": "This device is set already.",
+ "Open with the fingerprint, face or PIN": "Open with the fingerprint, face or PIN",
+ "Set this device: fingerprint, face or PIN": "Set this device: fingerprint, face or PIN",
+ "For the fingerprint, face or PIN, the browser must know passkeys and run scripts.": "For the fingerprint, face or PIN, the browser must know passkeys and run scripts."
 }

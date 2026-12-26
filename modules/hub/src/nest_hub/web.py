@@ -16,9 +16,11 @@ from nest_auth import (
     asks_why,
     current_user,
     icons_of,
+    may_judge,
     place_memo,
     place_shown,
     require_user,
+    stop_choices,
 )
 from nest_chat import ChatError, judge_message, lift_mute, mute_author
 from nest_chat import service as chat
@@ -163,7 +165,7 @@ def _page(request: Request, db: Any, room: Room | None = None, *, status: int = 
     if user is not None:
         name = state["names"](request, [user.id]).get(user.id, "")
         icon = icons_of(request, [user.id]).get(user.id)
-        me = {**face(name, f"u{user.id}", icon), "staff": user.id in state["staff"]()}
+        me = {**face(name, f"u{user.id}", icon), "staff": user.id in state["staff"](room.slug if room is not None else "")}
         state["live"].seen(user.id, name, icon)
         people = state["live"].people(chat.blocked(db, user.id))
     values = {
@@ -233,13 +235,18 @@ def _judged(request: Request) -> dict[str, Room]:
 
 
 def _waiting(request: Request, db: Any) -> int | None:
-    """How many reported messages wait in the rooms the reader looks after; None: they look after none."""
+    """How many reported messages wait in the rooms the reader looks after; None: they look after none. An
+    application with one page for all its reports says how many wait there, and where it is (``reports.open``)."""
+    if request.app.state.nest.answered("reports.open"):
+        return (request.app.state.nest.lookup("reports.open", request) or {}).get("count")
     mine = _judged(request)
     return chat.waiting(db, mine.__contains__) if mine else None
 
 
 @router.get("/reports")
 def reports(request: Request, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
+    if theirs := request.app.state.nest.lookup("reports.open", request):
+        return RedirectResponse(theirs["href"], status_code=303)
     return _reports(request, db, user)
 
 
@@ -407,7 +414,8 @@ def _message(db: Any, room: Room, message_id: int) -> Any:
 
 def _menu(request: Request, db: Any, room: Room, m: Any, user: CurrentUser, *, status: int = 200, done: str = "", error: str = "") -> Any:
     state = _state(request)
-    moderates, mine = may(request, room).judge, m.user_id == user.id
+    place, mine = may(request, room), m.user_id == user.id
+    moderates = place.judge and may_judge(request, user, m.user_id, place.scope)
     return render(
         request,
         "hub/menu.html",
@@ -418,7 +426,8 @@ def _menu(request: Request, db: Any, room: Room, m: Any, user: CurrentUser, *, s
         mine=mine,
         write_to=request.app.state.nest.lookup("people.write", m.user_id) if m.user_id and not mine else None,
         moderates=moderates,
-        choices=request.app.state.nest.lookup("chat.mute_hours", None) or [] if moderates and m.user_id and not mine else [],
+        choices=stop_choices(request, user, request.app.state.nest.lookup("chat.mute_hours", None) or [], place.scope)
+        if moderates and m.user_id and not mine else [],
         must_say=asks_why(request.app.state.nest),
         done=done,
         error=error,

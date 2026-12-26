@@ -10,6 +10,8 @@ def cleanup(ctx: Any) -> str:
 
     host = ctx.host
     st = host.settings
+    if st.get("panel_only"):
+        return "no account here is kept by a key: none removed"
 
     def forget(user_id: int) -> None:
         host.gather("account.forget", user_id)

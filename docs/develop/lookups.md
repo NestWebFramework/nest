@@ -184,6 +184,9 @@ host.answer("account.join", join)
 | `hub.latest` | hub | an application's home page (lookup) | a request → the last line of each room its reader may read |
 | `place.access` | an application | hub, forum (lookup) | `{user, place, memo}` → `{read, write, judge, …}` ([above](#who-may-read-a-place)) |
 | `place.wider` | the same | forum (lookup) | `{from, to}`, two places → whether some who may not read the first read the second |
+| `place.team` | the same | hub, forum (lookup) | a place → the accounts whose names carry the team's mark there; no answer: by their rights |
+| `reports.open` | an application with one page for all reports | hub, forum, chat (lookup) | a request → `{href, count}`, or `None` for who sees none |
+| `keys.panel` | keys | auth (lookup) | none → the address that opens the panel with a passkey |
 | `place.changed` | hub, forum | an application (gather) | an account's number, or `None` for all: what it may read has changed |
 | `auth.rights` | auth | a module outside a request (lookup) | a `CurrentUser` → the same with the rights of its roles |
 | `hub.card` | an application | hub (lookup) | `{url, room}`, a web address in a message → `{title, note, colour}` to show under it, or `None` |
@@ -195,6 +198,7 @@ host.answer("account.join", join)
 | `admin.error` | admin | the host | `(request, exception)` → the panel's answer to a refused browser request, or `None` |
 | `audit.acts` | any module whose acts are in the audit log | auth (gather) | none → `{code: "Words"}`, or `{code: ("Words", say)}` ([the audit log](audit-log.md#in-words)) |
 | `audit.names` | any module with such things | auth (gather) | `(request, {(target, scope)})` → `{(target, scope): {name, href}}` |
+| `audit.may_not` | an application | auth (lookup), as an act that judges begins | `(request, user, target, scope)` → why this one does not decide about that thing (a report passed to somebody above), in English, or `None` |
 | `audit.find` | the same | auth (gather) | `(request, text)` → the targets a name typed may mean |
 | `translations.save`, `translations.states`, `translations.check`, `translations.kinds` | translations | content, gallery | the editors' side of translated text |
 | `translations.changed` | content | translations (gather) | `{subject, ids, locales}`: a translation was written |
