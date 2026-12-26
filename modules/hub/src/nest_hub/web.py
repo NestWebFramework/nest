@@ -109,14 +109,17 @@ def _lines(request: Request, db: Any, room: Room, before: int = 0) -> tuple[list
 
 
 def _spaces(request: Request, db: Any, marks: dict[str, int], here: Room | None) -> list[dict[str, Any]]:
-    """The rooms this reader may read, by space, with how many messages wait in each."""
+    """The rooms this reader may read, by space, with how many messages wait in each. Beside a room of a space apart,
+    the other spaces apart are left out."""
     user, state, say = current_user(request), _state(request), _words(request)
     waiting: dict[str, int] = {}
     if user is not None:
         after = {r.key: marks.get(r.slug, 0) for r in state["rooms"].values() if r is not here and may(request, r).read}
         waiting = chat.unread(db, after, user_id=user.id, most=UNREAD + 1)
-    out = []
+    out, apart = [], any(space.apart and here in space.rooms for space in state["spaces"])
     for space in state["spaces"]:
+        if apart and space.apart and here not in space.rooms:
+            continue
         rooms = [
             {
                 "slug": r.slug,

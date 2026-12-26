@@ -7,6 +7,9 @@
             - {slug: news, title: News, about: What is new., colour: slate, write: staff, read: everyone}
             - {slug: lounge, title: {ro: Salon, en: Lounge}, about: Talk about anything.}
 
+A space ``apart: true`` has a world of its own: beside its rooms the list leaves out the other spaces apart
+(the list's own page has them all).
+
 ``write``: everyone (who reads it and is a member; the default) or staff (who holds ``hub.announce``).
 ``read``: members (the default), everyone, visitors too, or staff (who holds ``hub.team``): for the
 others there is no such room. An application that answers ``place.access`` (nest_auth.places) says instead
@@ -51,6 +54,7 @@ class Room:
 class Space:
     title: Text
     rooms: tuple[Room, ...]
+    apart: bool = False
 
 
 def words(text: Text, _: Any, locale: str) -> str:
@@ -102,7 +106,7 @@ def parse(sections: list[tuple[str, Any]]) -> tuple[Space, ...]:
             if not isinstance(raw, dict) or not isinstance(raw.get("rooms"), list):
                 raise HostError("hub: a space has a title and a list of rooms")
             rooms = tuple(_room(r, seen) for r in raw["rooms"])
-            out.append(Space(_text(raw.get("title"), "a space", needed=True), rooms))
+            out.append(Space(_text(raw.get("title"), "a space", needed=True), rooms, bool(raw.get("apart"))))
     return tuple(out)
 
 

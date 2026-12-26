@@ -52,6 +52,9 @@ hub:
 | `read` | `members` (the default), `everyone`: visitors too, or `staff`: those with the permission `hub.team` (moderators and editors); for the others there is no such room |
 | `write` | `everyone` (each member who reads it, the default), or `staff`: those with the permission `hub.announce` (moderators and editors) |
 
+A space with `apart: true` has a world of its own: beside one of its rooms the list shows it and the spaces that are not
+apart, never the others that are. The list's own page has them all.
+
 A room written wrong stops the start and says why.
 
 ## How it works

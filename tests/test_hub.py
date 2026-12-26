@@ -531,6 +531,22 @@ def test_a_room_written_wrong_stops_the_start(room, said):
         parse([("club", {"spaces": [{"title": "S", "rooms": [room]}]})])
 
 
+def test_beside_a_room_of_a_space_apart_the_other_spaces_apart_are_not_listed(tmp_path):
+    root = tmp_path / "club"
+    root.mkdir()
+    more = "    - {title: Alta, apart: true, rooms: [{slug: alta, title: Alta}]}\n"
+    text = APP.replace("title: Altele\n", "title: Altele\n      apart: true\n") + more
+    (root / "module.yml").write_text(textwrap.dedent(text), encoding="utf-8")
+    app = create_app(root, environ={"NEST_APP_WORKSPACE": str(tmp_path / "ws")})
+    ana = client(app, "ana@example.ro", name="Ana")
+
+    def listed(path):
+        return re.findall(r'data-room="([^"]+)"', ana.get(f"/discutii/{path}").text)
+
+    assert listed("") == listed("lounge") == ["news", "lounge", "help", "alta"]
+    assert listed("help") == ["news", "lounge", "help"] and listed("alta") == ["news", "lounge", "alta"]
+
+
 def test_the_chat_needs_no_address_of_its_own_and_a_site_says_where_one_signs_in(tmp_path):
     root = tmp_path / "club"
     root.mkdir()
