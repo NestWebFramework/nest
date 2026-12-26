@@ -32,3 +32,4 @@
 .issues-form:has(option[data-private]:checked) .issues-who { display: none; }
 .issues-form:has(option[data-private]:checked) .issues-team-only { display: block; }
 .issues-seen { border-left: 3px solid var(--accent, currentColor); padding-left: .8rem; }
+.issues-form :is(select, input:not([type="radio"], [type="checkbox"], [type="hidden"])), .issues-form button { min-height: 46px; }
