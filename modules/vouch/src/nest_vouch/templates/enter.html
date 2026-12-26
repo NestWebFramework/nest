@@ -1,0 +1,9 @@
+{% extends "layout.html" %}
+{% block title %}{{ _("Sign in") }} · {{ app.title }}{% endblock %}
+{% block content %}
+<section class="narrow stack vouch vouch-enter">
+  <h1>{{ _("Come in to {here}", here=app.title) }}</h1>
+  <p class="muted">{{ _("With the account you already have. You make no new one and type no password here.") }}</p>
+  {% include "vouch/_sites.html" %}
+</section>
+{% endblock %}

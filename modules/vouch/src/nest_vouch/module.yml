@@ -1,0 +1,92 @@
+#
+# vouch — signing in to one Nest site with the account a person has on another.
+#
+# Both ends are this module. The site asked (the issuer) shows its signed-in member what the other
+# learns and does not; at their yes it sends the browser back with a signed note, good once and for
+# a minute: "this is one of ours", under a number that means nothing anywhere else. The site that
+# asked (the receiver) signs in the account that number is linked to, or makes one with no email and
+# no password, whose holder chooses the name others see. No email, no name, no role is ever told.
+# Off until a site is named in vouch_to or vouch_from and its key is set in the environment.
+#
+module:
+  name: vouch
+  id: nest.module.vouch
+  type: module
+  title: Signing in from another site
+  version: 0.1.0
+  description: One site vouches for its signed-in member to another, which signs them in without an email, a password or a name from the first.
+  license: MIT
+  created: "2026-12-26"
+  category: community
+  fits: [any]
+
+nest: ">=0.5.2,<1"
+
+main: nest_vouch
+styles: [vouch.css]
+
+requires:
+  interfaces: [nest.db]
+
+deps:
+  auth: ">=0.12.5,<1"
+  db: ">=0.2,<1"
+
+db:
+  migrations: migrations
+  metadata: "nest_vouch.models:Base"
+
+provides:
+  import: nest_vouch
+  exports: [Identity, identities, waiting]
+
+settings:
+  slug:
+    type: str
+    default: ""
+    description: "This site's own short name, as the other end knows it (lower-case letters, digits, -). Both ends sign and check it: it must be the name the other site gives this one in its list."
+  vouch_to:
+    label: Sites this one vouches to
+    type: str
+    default: ""
+    description: "One entry a site, separated by semicolons (or, in module.yml, one a line): its short name | its title | the address it is answered at. \"club | The Club | https://club.example/enter/back\". The address is used exactly as written here, never taken from a request."
+  vouch_from:
+    label: Sites whose word this one takes
+    type: str
+    default: ""
+    description: "One entry a site, separated by semicolons (or, in module.yml, one a line): its short name | its title | the address that is asked | on or off | a note beside it. \"north | North | https://north.example/vouch/ask | on | the first one\". Off: shown, not open yet."
+  keys:
+    label: The keys shared with those sites
+    type: str
+    secret: true
+    description: "One key for each pair of sites, the same at both ends, at least 32 characters: \"club=…, north=…\". A site without one is neither vouched to nor believed."
+  subject_secret:
+    label: The secret members are numbered with
+    type: str
+    secret: true
+    description: "At least 32 characters, needed to vouch for anyone: what the other site knows a member by is made from it. Changed, every member becomes a stranger there; so keep it as long as the accounts, and give a site begun anew a new one."
+  sign_in:
+    label: Where a member signs in
+    type: str
+    default: ""
+    description: "The page (a path) someone not signed in is sent to when another site asks about them; ?next= is added. Empty: the accounts module's."
+  stay:
+    label: Where one who says no goes
+    type: str
+    default: "/"
+    description: A page of this site (a path) for a member who would rather not go to the other one.
+  new_accounts_per_day:
+    label: New accounts from one address a day
+    type: int
+    default: 20
+    min: 1
+    restart: true
+    description: How many accounts may be made in a day, on another site's word, from one network address.
+
+locales:
+  - {locale: ro, file: locales/ro.json}
+  - {locale: en, file: locales/en.json}
+
+docs:
+  title: Signing in from another site
+  section: modules

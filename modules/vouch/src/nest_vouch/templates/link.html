@@ -1,0 +1,13 @@
+{% extends "layout.html" %}
+{% block title %}{{ _("Link {site} to this account?", site=site.title) }} · {{ app.title }}{% endblock %}
+{% block content %}
+<section class="card narrow stack vouch vouch-link">
+  <h1>{{ _("Link {site} to this account?", site=site.title) }}</h1>
+  <p>{{ _("You are signed in as {name}. With this link you can also come into this account from {site}.", name=me.label or "#%d"|format(me.id), site=site.title) }}</p>
+  <form method="post" action="{{ base }}/link" class="vouch-acts">
+    {{ csrf_field }}
+    <button type="submit" name="answer" value="yes">{{ _("Yes, link it") }}</button>
+    <button type="submit" name="answer" value="no" class="secondary">{{ _("No") }}</button>
+  </form>
+</section>
+{% endblock %}

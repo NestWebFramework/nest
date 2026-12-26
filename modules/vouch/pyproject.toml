@@ -1,0 +1,14 @@
+[project]
+name = "nest-vouch"
+version = "0.1.0"
+description = "Signing in to one site with another's word: a site vouches for its signed-in member, and says nothing else of them."
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = ["nest-core", "nest-db", "nest-auth"]
+
+[project.entry-points."nest.modules"]
+vouch = "nest_vouch"
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"

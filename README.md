@@ -102,7 +102,7 @@ uv run nest new module notes --into modules
 
 ```
 packages/nest-core/   the host: manifests, contracts, catalog, resolution, bindings, security, SSE, CLI
-modules/              reusable modules (htmx, auth, keys, forms, content, media, gallery, maps, geo, comments, rating, redirects, forum, chat, hub, messages, docs, seo, translations, notifications, push, pwa, consent, admin, agent, scheduler, keeper, registry)
+modules/              reusable modules (htmx, auth, keys, vouch, forms, content, media, gallery, maps, geo, comments, rating, redirects, forum, chat, hub, messages, docs, seo, translations, notifications, push, pwa, consent, admin, agent, scheduler, keeper, registry)
 interfaces/           interfaces (cache, db, pubsub, search, storage)
 providers/            providers (cache-memory, redis, db-sqlite, db-postgres, db-mariadb, search-sqlite, storage-local)
 themes/               themes (base, paper, slate)

@@ -20,5 +20,6 @@ def cleanup(ctx: Any) -> str:
         unprotected_days=int(st.get("unprotected_days") or 14),
         inactive_days=int(st.get("inactive_days") or 365),
         spare=host.lookup("auth.entrusted"),
+        kept=set().union(*host.gather("keys.kept")),  # those another module gives a way back in
     )
     return f"removed {unprotected} unprotected and {inactive} inactive accounts"
