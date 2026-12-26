@@ -16,6 +16,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import tempfile
 import threading
 import time
@@ -32,6 +33,7 @@ FEED_MOST, FEED_SECONDS = 2 * 2**20, 20.0
 PICTURE_MOST, PICTURE_SECONDS, PIXELS_MOST = 5 * 2**20, 30.0, 16_000_000
 ROUND_SECONDS = 300.0  # one source's pictures in one round; the rest come with the next
 SOURCE_MOST = 500 * 2**20  # bytes of pictures kept of one source
+FREE_LEAST = 500 * 2**20  # ... and none more once the disk, the rest of the site's too, has only this left
 SOURCES_MAX, AT_ONCE = 20, 3
 AGAIN = {"status": 3600.0, "content": 86400.0}  # a picture refused is asked again after this long
 THUMB = 640
@@ -251,6 +253,9 @@ class Reader:
                 continue
             if self.stopping.is_set() or time.monotonic() > end or failed >= 3 or size > SOURCE_MOST:
                 break
+            if shutil.disk_usage(self.pictures).free < FREE_LEAST:
+                self.log.warning("%s: its pictures are not kept, the disk is nearly full", source.address)
+                break
             try:
                 answer = net.get(address, most=PICTURE_MOST, seconds=PICTURE_SECONDS, private=self.private(), accept="image/webp,image/png,image/jpeg")
                 held.copies[address] = copy = self._keep(answer.body, small)
@@ -269,7 +274,8 @@ class Reader:
                 held.refused[address], changed = now + AGAIN["content"], True
         # what is shown no more: neither wanted, nor standing in for one that has not come
         waiting = {a.partition("?")[0] for a in wanted if a not in held.copies}
-        kept = {a: c for a, c in held.copies.items() if a in wanted or a.partition("?")[0] in waiting}
+        standing = {plain: a for a in held.copies if a not in wanted and (plain := a.partition("?")[0]) in waiting}  # (the last one)
+        kept = {a: c for a, c in held.copies.items() if a in wanted or standing.get(a.partition("?")[0]) == a}
         refused = {a: t for a, t in held.refused.items() if a in wanted}
         changed = changed or len(kept) != len(held.copies) or len(refused) != len(held.refused)
         held.copies, held.refused = kept, refused

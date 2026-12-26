@@ -43,10 +43,12 @@ def public(address: str) -> bool:
         return False
     if isinstance(ip, ipaddress.IPv6Address):
         inner = ip.ipv4_mapped or ip.sixtofour
-        if inner is None and ip in ipaddress.ip_network("64:ff9b::/96"):
+        if inner is None and any(ip in ipaddress.ip_network(n) for n in ("64:ff9b::/96", "::/96")):
             inner = ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
         if inner is not None:
             return public(str(inner))
+        if ip.is_site_local:  # (is_global says yes to these old private ones)
+            return False
     return ip.is_global and not ip.is_multicast
 
 

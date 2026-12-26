@@ -455,7 +455,7 @@ def test_no_redirect_and_no_private_address(tmp_path, stand, stands):
     app = make(tmp_path, name="open", sources=f"{stand.url}; http://localhost:{stand.server.server_port}/releases.json; file:///etc/passwd")
     assert [h.problem[0] for h in go(app)] == ["It is on a private network."] * 2 and len(stand.asked) == count
     for ip in ("127.0.0.1", "10.0.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "fe80::1%eth0", "fd00::1",
-               "::ffff:127.0.0.1", "64:ff9b::7f00:1", "2002:7f00:1::", "224.0.0.1", "ff02::1", "nonsense"):
+               "::ffff:127.0.0.1", "::127.0.0.1", "::a00:1", "fec0::1", "64:ff9b::7f00:1", "2002:7f00:1::", "224.0.0.1", "ff02::1", "nonsense"):
         assert not net.public(ip), ip
     assert net.public("1.1.1.1") and net.public("2606:4700:4700::1111")
 
@@ -491,6 +491,23 @@ def test_a_picture_replaced_is_shown_until_the_new_one_is_here(tmp_path, stand):
     stand.answers["/a.webp"] = (200, {}, pic("green"))
     [held] = go(app)  # (answered 304: the picture is asked all the same)
     assert news.all()[0]["pictures"][0]["src"] != before[0]["src"] and held.missing() == 0 and len(held.copies) == 2
+
+
+def test_a_source_does_not_fill_the_disk(tmp_path, stand, monkeypatch):
+    """One picture never here, at the address of another that is new at every reading: the older copies of
+    that one go; and nothing more is kept once the disk is nearly full."""
+    app, kept = follow(tmp_path, stand), []
+    stand.answers["/p.webp"] = lambda h: (h.send_response(200), h.end_headers(), h.wfile.write(b"none" if "lost" in h.path else pic(colours.pop())))
+    colours = ["red", "green", "blue", "white", "black"]
+    for n in range(5):
+        stand.tell(stand.one() | {"pictures": [{"src": f"/p.webp?{v}"} for v in ("lost", n)]})
+        [held] = go(app)
+        kept.append((len(held.copies), len(list(parts(app)[1].pictures.iterdir()))))
+    assert kept[-1][0] <= 2 and kept[-1][1] <= 4, kept
+    monkeypatch.setattr(reader, "FREE_LEAST", 2**62)
+    stand.tell(stand.one("2.0.0", pictures=["new"]), stand.one())
+    go(app)
+    assert "/new.webp" not in stand.paths() and versions(app)[0] == "2.0.0"
 
 
 def test_two_tell_of_the_same_version(tmp_path, stand, stands):
