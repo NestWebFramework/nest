@@ -73,3 +73,17 @@ class ChatMute(Base):
     by_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # the moderator
     reason: Mapped[str] = mapped_column(String(200), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class ChatMuteIn(Base):
+    """An account kept from writing in a part of the site alone (``scope``: "club:chess", the application's
+    word for it); one at a time in each part. A mute without a part is a ChatMute."""
+
+    __tablename__ = "chat_mute_in"
+
+    scope: Mapped[str] = mapped_column(String(120), primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    until: Mapped[datetime] = mapped_column(DateTime, index=True)
+    by_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    reason: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

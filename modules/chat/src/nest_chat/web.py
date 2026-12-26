@@ -118,7 +118,7 @@ def unmute(
     db: Database = bound(Database),
 ):
     try:
-        _unmute(request, db, user_id, user, reason)
+        lift_mute(request, db, user_id, user, reason)
     except ActRefused as e:
         raise _told(request, e) from None
     return {"unmuted": user_id}
@@ -129,10 +129,11 @@ def _told(request: Request, e: ActRefused) -> HTTPException:
     return HTTPException(e.status_code, translator(request)(e.message, **e.params))
 
 
-def _unmute(request: Request, db: Any, who: int, by: CurrentUser, reason: str) -> None:
+def lift_mute(request: Request, db: Any, who: int, by: CurrentUser, reason: str = "", *, scope: str = "") -> None:
+    """A member may write again (``scope``: in that part of the site). The caller has asked whether ``by`` may."""
     _may_act_on(request, db, who, by)
-    with act(request, by, "chat.unmute", f"account:{who}", reason=reason, judges=True):
-        service.unmute(db, who)
+    with act(request, by, "chat.unmute", f"account:{who}", reason=reason, judges=True, scope=scope):
+        service.unmute(db, who, scope)
 
 
 def _may_act_on(request: Request, db: Any, who: int, by: CurrentUser) -> None:
@@ -145,9 +146,9 @@ def _may_act_on(request: Request, db: Any, who: int, by: CurrentUser) -> None:
 
 
 def mute_author(
-    request: Request, db: Any, message_id: int, hours: int, by: CurrentUser, reason: str = ""
+    request: Request, db: Any, message_id: int, hours: int, by: CurrentUser, reason: str = "", *, scope: str = ""
 ) -> tuple[int, datetime]:
-    """Mute the writer of a message: (their account, until when). 400 for hours not among the
+    """Mute the writer of a message: (their account, until when); ``scope``: in that part of the site alone. 400 for hours not among the
     choices or one's own message, 403 for a writer holding a role the moderator does not, 404 for
     no message (or none behind it)."""
     if hours not in _state(request)["mute_hours"]():
@@ -158,8 +159,8 @@ def mute_author(
     if who == by.id:
         raise HTTPException(400, "not one's own")
     _may_act_on(request, db, who, by)
-    with act(request, by, "chat.mute", f"account:{who}", reason=reason, after=hours, judges=True):
-        return who, service.mute(db, who, hours, by=by.id, reason=reason)
+    with act(request, by, "chat.mute", f"account:{who}", reason=reason, after=hours, judges=True, scope=scope):
+        return who, service.mute(db, who, hours, by=by.id, reason=reason, scope=scope)
 
 
 @router.post("/{room}")
@@ -263,12 +264,13 @@ def page(
 
 
 def judge_message(
-    request: Request, db: Any, m: ChatMessage, hide: bool, by: CurrentUser, judged: str = "", reason: str | None = None
+    request: Request, db: Any, m: ChatMessage, hide: bool, by: CurrentUser, judged: str = "", reason: str | None = None,
+    *, scope: str = "",
 ) -> None:
     """A moderator hides a message or keeps it, in the audit log (``reason``: None takes the form's ``why``);
     the modules that show the room hear ``chat.judged``."""
     with act(request, by, "chat.hide" if hide else "chat.keep", f"chat.message:{m.id}", account=m.user_id, judges=True,
-             judged=judged, reason=reason, before="hidden" if m.hidden else "shown",
+             judged=judged, reason=reason, scope=scope, before="hidden" if m.hidden else "shown",
              after="hidden" if hide else "shown", words=(m.body, "") if hide else None):
         service.judge(db, m.id, hide=hide)
     request.app.state.nest.gather("chat.judged", {"id": m.id, "room": m.room, "hidden": hide})
@@ -323,5 +325,5 @@ async def unmute_from_panel(
     request: Request, user_id: int, user: CurrentUser = Depends(moderator), db: Database = bound(Database)
 ):
     form = await request.form()
-    await run_in_threadpool(_unmute, request, db, user_id, user, str(form.get("why") or ""))
+    await run_in_threadpool(lift_mute, request, db, user_id, user, str(form.get("why") or ""))
     return RedirectResponse(admin_url(request, "chat") + "/", status_code=303)

@@ -1,0 +1,24 @@
+{% extends "layout.html" %}
+{#- The messages reported in the rooms one looks after, and who is kept from writing there. -#}
+{% block title %}{{ _("Reports") }} · {{ app.title }}{% endblock %}
+{% macro why(id) %}{% if must_say %}<label for="why-{{ id }}">{{ _("Why") }}</label><input id="why-{{ id }}" name="why" maxlength="500" autocomplete="off" required>{% endif %}{% endmacro %}
+{% block content %}
+<section class="hub-reports">
+  <p><a href="{{ base }}/">‹ {{ _("Discussions") }}</a></p>
+  <h1>{{ _("Reports") }}</h1>
+  {% if error %}<p class="hub-error" role="alert">{{ error }}</p>{% endif %}
+  {% for r in rows %}
+  <article class="card">
+    <p><a href="{{ base }}/{{ r.slug }}/m/{{ r.id }}"><b dir="auto">{{ r.line.name }}</b></a> · {{ r.room }} · <time class="hub-time" datetime="{{ r.line.at }}">{{ r.line.time }}</time> · {{ ngettext("reported once", "reported {n} times", r.count) }}</p>
+    <p class="hub-body" dir="auto">{% for p in r.line.parts %}{{ p.text }}{% endfor %}</p>
+    {% for w in r.reasons %}<p class="muted" dir="auto">{{ w }}</p>{% endfor %}
+    <form class="row" method="post" action="{{ base }}/reports">{{ csrf_field }}{{ why("m%d"|format(r.id)) }}
+      <button name="hide" value="{{ r.id }}">{{ _("Hide the message") }}</button> <button class="secondary" name="keep" value="{{ r.id }}">{{ _("Keep it") }}</button></form>
+  </article>
+  {% else %}<p class="muted">{{ _("No report waits.") }}</p>{% endfor %}
+  {% if mutes %}<h2>{{ _("Kept from writing") }}</h2>
+  <ul>{% for m in mutes %}<li><form class="row" method="post" action="{{ base }}/reports">{{ csrf_field }}<input type="hidden" name="who" value="{{ m.user_id }}"><input type="hidden" name="scope" value="{{ m.scope }}">
+    <span><b dir="auto">{{ m.name }}</b> · {{ _("until {until}", until=m.until) }}{% if m.reason %} · {{ m.reason }}{% endif %}</span>{{ why("u%d-%d"|format(m.user_id, loop.index)) }}
+    <button class="secondary">{{ _("Let them write") }}</button></form></li>{% endfor %}</ul>{% endif %}
+</section>
+{% endblock %}

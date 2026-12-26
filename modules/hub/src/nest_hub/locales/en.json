@@ -37,5 +37,15 @@
   "The message is hidden from everyone.": "The message is hidden from everyone.",
   "{name} can no longer write until the time you chose has passed.": "{name} can no longer write until the time you chose has passed.",
   "Show their messages again": "Show their messages again",
-  "You have not blocked anyone.": "You have not blocked anyone."
+  "You have not blocked anyone.": "You have not blocked anyone.",
+  "Reports": "Reports",
+  "Keep it": "Keep it",
+  "No report waits.": "No report waits.",
+  "Kept from writing": "Kept from writing",
+  "until {until}": "until {until}",
+  "Let them write": "Let them write",
+  "reported once": [
+    "reported once",
+    "reported {n} times"
+  ]
 }

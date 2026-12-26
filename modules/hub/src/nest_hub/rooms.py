@@ -9,7 +9,8 @@
 
 ``write``: everyone (who reads it and is a member; the default) or staff (who holds ``hub.announce``).
 ``read``: members (the default), everyone, visitors too, or staff (who holds ``hub.team``): for the
-others there is no such room. A text is a string, translated by the
+others there is no such room. An application that answers ``place.access`` (nest_auth.places) says instead
+who reads, writes and moderates each room, and both are then only words. A text is a string, translated by the
 application's catalogs, or one for each language. ``colour`` is a name: the class hub-c-<colour>.
 """
 
@@ -19,14 +20,14 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from nest_auth import current_user
+from nest_auth import Place, current_user, place_access, place_memo
 from nest_chat import Access, SitePolicy
 
 from nest.host import HostError, module_state
 
 PREFIX = "hub."  # the rooms' keys in the chat
 _SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,59}")
-_RESERVED = {"blocked"}  # a page of the hub's own
+_RESERVED = {"blocked", "reports"}  # pages of the hub's own
 _WRITE, _READ = ("everyone", "staff"), ("members", "everyone", "staff")
 
 Text = str | dict[str, str]
@@ -105,14 +106,25 @@ def parse(sections: list[tuple[str, Any]]) -> tuple[Space, ...]:
     return tuple(out)
 
 
-def reads(room: Room, user: Any) -> bool:
-    if room.read == "staff":
-        return user is not None and user.can("hub.team")
-    return user is not None or room.read == "everyone"
+def place_of(room: Room) -> str:
+    """The room among the site's places (nest_auth.places)."""
+    return f"hub:{room.slug}"
 
 
-def writes(room: Room, user: Any) -> bool:
-    return user is not None and reads(room, user) and (room.write == "everyone" or user.can("hub.announce"))
+def gate(nest: Any, room: Room, user: Any, memo: dict[Any, Any] | None = None) -> Place:
+    """What this member (None: a visitor) may do in the room: as the application answers
+    ``place.access``, or else by the room's own ``read`` and ``write``."""
+    said = place_access(nest, user, place_of(room), memo)
+    if said is not None:
+        return said
+    can = getattr(user, "can", lambda _right: False)  # (an account with no rights read: a member)
+    read = can("hub.team") if room.read == "staff" else user is not None or room.read == "everyone"
+    return Place(
+        read=read,
+        write=read and user is not None and (room.write == "everyone" or can("hub.announce")),
+        judge=read and can("chat.moderate"),
+        open=room.read == "everyone",
+    )
 
 
 class HubPolicy(SitePolicy):
@@ -122,18 +134,21 @@ class HubPolicy(SitePolicy):
     def access(self, request: Any, room: str) -> Access | None:
         found = module_state(request, "hub")["rooms"].get(room.removeprefix(PREFIX))
         user = current_user(request)
-        if found is None or not reads(found, user):
+        if found is None or not (may := gate(request.app.state.nest, found, user, place_memo(request))).read:
             return None
         if user is None:  # a visitor reads, and that is all
             return Access("", "", write=False)
         me = f"u{user.id}"
         name = self.names(request, [user.id]).get(user.id, me)
-        return Access(me, name, write=writes(found, user), user_id=user.id)
+        write = may.write and module_state(request, "hub")["held"](may, user.id) is None
+        return Access(me, name, write=write, user_id=user.id)
 
     def judges(self, request: Any, room: str) -> bool:
-        """The team's rooms: only by who reads them (one taken out of the list since: the team too)."""
+        """Only who sees to the room (one taken out of the list since: the team)."""
         found, user = module_state(request, "hub")["rooms"].get(room.removeprefix(PREFIX)), current_user(request)
-        return user is not None and (reads(found, user) if found else user.can("hub.team"))
+        if user is None:
+            return False
+        return gate(request.app.state.nest, found, user, place_memo(request)).judge if found else user.can("hub.team")
 
     def keep_days(self, request: Any, room: str) -> int:
         return module_state(request, "hub")["keep_days"]

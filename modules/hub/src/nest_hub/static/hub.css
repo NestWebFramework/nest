@@ -24,6 +24,10 @@
 .hub-top { padding: .8rem 1.5rem; border-bottom: 1px solid var(--border); }
 .hub-top h1 { font-size: 1.35rem; margin: 0; }
 .hub-top p { margin: 0; color: var(--muted); }
+.place { display: inline-flex; align-items: center; gap: .3rem; font-size: .85rem; font-weight: 600; white-space: nowrap; }
+.hub-notice { font-size: .9rem; }
+.hub-who-reads { flex-basis: 100%; margin: 0; color: var(--muted); font-size: .85rem; }
+.hub-reports ul { list-style: none; padding: 0; } .hub-reports .row { align-items: center; } .hub-reports article { margin-bottom: 1rem; overflow-wrap: anywhere; }
 .hub-back { display: none; margin-right: .6rem; padding: 0 .4rem; color: var(--muted); text-decoration: none; }
 .hub-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 1rem 1.5rem; display: flex; flex-direction: column; }
 .hub-scroll::before { content: ""; margin-top: auto; } /* few messages sit at the bottom */
@@ -52,7 +56,7 @@
 .hub-card b, .hub-card small { display: block; }
 .hub-card small { color: var(--muted); }
 
-.hub-say { display: flex; gap: .6rem; padding: .8rem 1.5rem 1rem; }
+.hub-say { display: flex; flex-wrap: wrap; gap: .3rem .6rem; padding: .8rem 1.5rem 1rem; }
 .hub-say textarea { flex: 1; min-width: 0; min-height: 2.8rem; max-height: 9rem; font: inherit; font-size: max(1rem, 16px); resize: none; field-sizing: content; }
 .hub-say textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* a long room's name */
 .hub-note, .hub-error { margin: 0; padding: .8rem 1.5rem; color: var(--muted); }

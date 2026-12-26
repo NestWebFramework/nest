@@ -27,7 +27,7 @@ styles: [chat.css]  # its base look; an application restyles it
 
 provides:
   import: nest_chat
-  exports: [register, service, Access, SitePolicy, ChatError, Limits, judge_message, mute_author]
+  exports: [register, service, Access, SitePolicy, ChatError, Limits, judge_message, mute_author, lift_mute]
 
 requires:
   host: [realtime]

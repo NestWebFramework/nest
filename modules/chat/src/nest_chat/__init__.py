@@ -16,9 +16,20 @@ from nest import ModuleHost
 from nest_chat import service
 from nest_chat.policy import Access, SitePolicy, access, judges, register
 from nest_chat.service import ChatError, Limits
-from nest_chat.web import admin, judge_message, mute_author, router
+from nest_chat.web import admin, judge_message, lift_mute, mute_author, router
 
-__all__ = ["Access", "ChatError", "Limits", "SitePolicy", "access", "judge_message", "mute_author", "register", "service"]
+__all__ = [
+    "Access",
+    "ChatError",
+    "Limits",
+    "SitePolicy",
+    "access",
+    "judge_message",
+    "lift_mute",
+    "mute_author",
+    "register",
+    "service",
+]
 
 ACTS: dict[str, Any] = {  # what the moderators did, in the audit log's words
     "chat.hide": ("Chat message hidden", in_words()),

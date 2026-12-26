@@ -81,6 +81,18 @@ their address answers as one that never was. One whose role is taken away while 
 reported messages are shown, on the *Chat* page, only to moderators who read them. What a moderator hides there stands in the audit
 log, for those who read the log.
 
+**Who reads each room, said by the application.** One that answers `place.access` (see
+[lookups](../../docs/develop/lookups.md#who-may-read-a-place)) decides for every road to a room: the page and its address, the list, the
+counts, `latest`, the live messages, the chat's own addresses. A room one may not read is then nowhere, for a visitor too (no way to
+sign in is offered in its place). Who reads a room stands under its name and at the writing box. When what a member may read
+changes, `gather("place.changed", user_id)` closes their pages at once, on every worker with `nest.pubsub`.
+
+**Those who look after a room** hide its messages and keep members from writing from a message's menu, and find what was
+reported in their rooms at `/<route>/reports`, without the admin panel; where the application gives them a part of the site
+(`scope`), a mute of theirs holds in that part alone.
+
+**Something to say, brought from another page**: `/<route>/<slug>?say=<text>` opens the room with the text in the writing box.
+
 **Several workers** (`nest serve`) tell each other through `nest.pubsub`: bind it to redis. Without it each worker knows its
 own pages: a message is live, a hidden one goes and a member is "here" only for the pages the same worker holds; the
 others see it right when they next load the room. One worker needs nothing.
@@ -98,10 +110,11 @@ erase(request, user.id)  # all a member wrote in the rooms, gone from the open p
 ```
 
 - `host.lookup("hub.latest", request)`: the same without importing.
-- Answer `hub.card` (a web address found in a message) with `{title, note, colour}` and the message shows it as a card. Answer
-  only for addresses of your own, from memory: it is asked whenever the message is shown. The hub fetches nothing.
-- Answer `people.marks` (a list of account numbers) with `{number: [{text, colour}]}` and small marks stand beside those members'
+- Answer `hub.card` (`{"url", "room"}`: a web address found in a message, and the room it is in) with `{title, note, colour}` and
+  the message shows it as a card. Everyone who reads the room sees it: say nothing of what some of them may not read. Answer only for addresses of your own, from memory: it is asked whenever the message is shown. The hub fetches nothing.
+- Visitors see names alone, no marks. Answer `people.marks` (a list of account numbers) with `{number: [{text, colour}]}` and small marks stand beside those members'
   names: `text` (a string, or one for each language) is read by screen readers and shown under the pointer, `colour` is a name as a
   room's. It is asked once for a page, and once for a live message; the forum asks the same.
 - Restyle: the theme's tokens, `--hub-around` (the height the page needs above and below the hub), the classes `hub-*`.
+  An application's `hub/_more.html` stands under the list of rooms.
   The markup of one message is in `hub/_line.html`; the script fills the same one.

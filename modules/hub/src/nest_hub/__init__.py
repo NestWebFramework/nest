@@ -5,7 +5,8 @@
     erase(request, user.id)      # all a member wrote in the rooms, deleted
 
 Without importing: ``host.lookup("hub.latest", request)``. An application that knows some web
-addresses (a page of its guide) answers ``hub.card`` (an address) with {title, note, colour}, and
+addresses (a page of its guide) answers ``hub.card`` ({"url", "room"}: an address and the room it is
+written in, whose readers all see the answer) with {title, note, colour}, and
 a message with such a link shows it as a card; it may put small marks beside the names (``people.marks``).
 Another module hears each message by answering the
 chat's ``chat.said``.
@@ -36,7 +37,7 @@ from nest.templating import local_zone
 from nest_hub.lines import line
 from nest_hub.live import Live, Page
 from nest_hub.marks import Marks
-from nest_hub.rooms import PREFIX, HubPolicy, parse, reads
+from nest_hub.rooms import PREFIX, HubPolicy, gate, parse
 from nest_hub.web import erase, latest, router
 
 __all__ = ["erase", "latest"]
@@ -66,15 +67,15 @@ def setup(host: ModuleHost) -> None:
     def limits() -> chat.Limits:
         return host.lookup("chat.limits") or chat.Limits()
 
-    def card(url: str) -> Any:
+    def card(url: str, room: str) -> Any:
         try:
-            return host.lookup("hub.card", url)
+            return host.lookup("hub.card", {"url": url, "room": room})
         except Exception:  # noqa: BLE001 - the message is shown without it
             host.log.exception("hub.card failed")
             return None
 
     def show(m: dict[str, Any]) -> dict[str, Any]:
-        return line(m, zone=local_zone(limits().timezone), staff=staff(), ask=card)
+        return line(m, zone=local_zone(limits().timezone), staff=staff(), ask=lambda url: card(url, str(m["room"]).removeprefix(PREFIX)))
 
     def marked(said: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """These messages with the marks beside their writers' names, asked for all at once."""
@@ -126,10 +127,11 @@ def setup(host: ModuleHost) -> None:
 
     def may_follow(request: Any, name: str) -> bool:  # "-": the list of rooms, of what one may read
         room = rooms.get(name.removeprefix("hub.live."))
-        return name == "hub.live.-" or (room is not None and reads(room, current_user(request)))
+        return name == "hub.live.-" or (room is not None and gate(host, room, current_user(request)).read)
 
     def readable(user: Any) -> frozenset[str]:
-        return frozenset(r.slug for r in rooms.values() if reads(r, user))
+        memo: dict[Any, Any] = {}
+        return frozenset(r.slug for r in rooms.values() if gate(host, r, user, memo).read)
 
     async def connect(request: Any, name: str, send: Any) -> Page | None:
         user, slug = current_user(request), name.removeprefix("hub.live.")
@@ -137,7 +139,7 @@ def setup(host: ModuleHost) -> None:
         page = Page(
             user.id if user else None,
             "" if slug == "-" else slug,
-            readable(user),
+            await run_in_threadpool(readable, user),
             send,
         )
         called = ""
@@ -155,10 +157,10 @@ def setup(host: ModuleHost) -> None:
         "hub.live.*", authorize=may_follow, connect=connect, disconnect=live.pages.discard
     )
 
-    def close_gone() -> None:
+    def close_gone(only: int | None = None) -> None:
         """The pages of an account barred, those opened with a sign-in since ended, and those of a
         member who may read other rooms than when they were opened (a role given or taken away)."""
-        for user_id in {p.user_id for p in list(live.pages)} - {None}:
+        for user_id in {p.user_id for p in list(live.pages) if only is None or p.user_id == only} - {None}:
             user = active_user(db, user_id)
             if user is None:
                 live.close(user_id)
@@ -169,6 +171,16 @@ def setup(host: ModuleHost) -> None:
                 p for p in list(live.pages)
                 if p.user_id == user_id and ((p.session and p.session not in signed_in) or (now is not None and p.rooms != now))
             )  # fmt: skip
+
+    live.look = close_gone
+    # what this member may read has changed (None: every member): their open pages are looked at now
+    host.answer("place.changed", lambda user_id: live.tell({"kind": "changed", "user_id": user_id}))
+
+    def held(may: Any, user_id: int) -> Any:
+        """Until when this member may not write where ``may`` holds (nest_auth.Place), or None: a mute for
+        everywhere, one for that part of the site, or what the application says."""
+        ends = [may.held, chat.muted_until(db, user_id), chat.muted_until(db, user_id, scope=may.scope) if may.scope else None]
+        return max((x for x in ends if x is not None), default=None)
 
     @host.background
     async def _often() -> None:
@@ -212,6 +224,7 @@ def setup(host: ModuleHost) -> None:
         show=show,
         marked=marked,
         erase=wipe,
+        held=held,
     )
     register(PREFIX, HubPolicy(names))
     host.mount(router)

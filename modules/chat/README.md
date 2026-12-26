@@ -67,6 +67,8 @@ holding a role the moderator does not (an administrator's). The mute is kept
 in `service.say` itself, so an application's own routes refuse a muted member too: a
 `ChatError` with code `muted` and `until` (in `timezone`, "12.12.2026 18:00") and `until_iso`
 (UTC) for its own words. A new mute replaces an older one; an ended one is forgotten.
+With `scope=` (a word of the application's: "club:chess") `mute`, `unmute` and `muted_until` are of a mute that holds in one
+part of the site alone; `say` does not ask of those, whoever writes there does (the hub, for its rooms).
 
 **Rooms on another module's pages** (the hub's). The module may be included without a route: then it has no
 pages of its own. A policy may also say how many days its rooms keep their messages (`keep_days(request, room)`), and whether a moderator

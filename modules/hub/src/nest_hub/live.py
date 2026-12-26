@@ -54,6 +54,7 @@ class Live:
         self.loop: asyncio.AbstractEventLoop | None = None
         self.pages: set[Page] = set()
         self.app: Any = None  # the application, once a page connected (its roles' permissions)
+        self.look: Callable[[int | None], None] = lambda _user_id: None  # may its pages stay open?
         self._here: dict[int, tuple[str, float]] = {}  # account: (name, last seen)
         self._shown: dict[int, str] = {}  # as the pages were last told
 
@@ -100,6 +101,8 @@ class Live:
                     (page.blocked.add if what["on"] else page.blocked.discard)(what["speaker"])
                     page.tell("again", "")  # the page asks for its lines again
                     page.tell("here", self._names(page))
+        elif kind == "changed":
+            self.look(what["user_id"])
         elif kind == "here":
             for user_id, name in what["people"]:
                 self._here[int(user_id)] = (str(name), time.monotonic())
@@ -108,12 +111,13 @@ class Live:
 
     def _said(self, room: str, speaker: str, line: dict[str, Any]) -> None:
         theirs, mine = json.dumps(line), json.dumps({**line, "mine": True})
+        seen = json.dumps({**line, "marks": []})  # a visitor learns the name alone
         for page in list(self.pages):
             own = page.user_id is not None and speaker == f"u{page.user_id}"
             if room not in page.rooms or speaker in page.blocked:
                 continue
             if page.room == room:
-                page.tell("said", mine if own else theirs)
+                page.tell("said", mine if own else seen if page.user_id is None else theirs)
             elif not own:
                 page.tell("new", room)
 

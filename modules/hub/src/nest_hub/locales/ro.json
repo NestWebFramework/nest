@@ -45,5 +45,16 @@
   "{name} can no longer write until the time you chose has passed.": "{name} nu mai poate scrie până trece timpul ales.",
   "Show their messages again": "Arată-i din nou mesajele",
   "You have not blocked anyone.": "Nu ai blocat pe nimeni.",
-  "hub::A moderator has kept you from writing in the chat until {until}.": "Un moderator te-a oprit din scris până la {until}."
+  "hub::A moderator has kept you from writing in the chat until {until}.": "Un moderator te-a oprit din scris până la {until}.",
+  "Reports": "Rapoarte",
+  "Keep it": "Las-o cum e",
+  "No report waits.": "Niciun raport nu așteaptă.",
+  "Kept from writing": "Opriți de la scris",
+  "until {until}": "până la {until}",
+  "Let them write": "Lasă-l să scrie",
+  "reported once": [
+    "semnalat o dată",
+    "semnalat de {n} ori",
+    "semnalat de {n} de ori"
+  ]
 }

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import time
 from collections import defaultdict, deque
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -21,7 +21,15 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from nest_db import Database
 from sqlalchemy import delete, func, select, update
 
-from nest_chat.models import ChatBlock, ChatMember, ChatMessage, ChatMute, ChatReport, utcnow
+from nest_chat.models import (
+    ChatBlock,
+    ChatMember,
+    ChatMessage,
+    ChatMute,
+    ChatMuteIn,
+    ChatReport,
+    utcnow,
+)
 
 
 class ChatError(ValueError):
@@ -146,6 +154,7 @@ def forget(db: Database, user_id: int) -> None:
     with db.session() as s, s.begin():
         s.execute(delete(ChatBlock).where(ChatBlock.user_id == user_id))
         s.execute(delete(ChatMute).where(ChatMute.user_id == user_id))
+        s.execute(delete(ChatMuteIn).where(ChatMuteIn.user_id == user_id))
 
 
 def message(db: Database, room: str, message_id: int) -> ChatMessage | None:
@@ -416,6 +425,10 @@ def hour_choices(text: Any) -> list[int]:
     return sorted(out)
 
 
+def _mute_key(user_id: int, scope: str) -> tuple[Any, Any]:
+    return (ChatMuteIn, (scope, user_id)) if scope else (ChatMute, user_id)
+
+
 def mute(
     db: Database,
     user_id: int,
@@ -423,14 +436,17 @@ def mute(
     by: int | None = None,
     reason: str = "",
     *,
+    scope: str = "",
     now: datetime | None = None,
 ) -> datetime:
-    """Keep an account from writing for ``hours`` (replacing a mute it had). Its end."""
+    """Keep an account from writing for ``hours`` (replacing a mute it had): everywhere, or in one
+    part of the site (``scope``, up to the application: whoever writes there asks ``muted_until``
+    with it). Its end."""
     until = (now or utcnow()) + timedelta(hours=hours)
     with db.session() as s:
-        row = s.get(ChatMute, user_id)
+        row = s.get(*_mute_key(user_id, scope))
         if row is None:
-            row = ChatMute(user_id=user_id)
+            row = ChatMuteIn(user_id=user_id, scope=scope) if scope else ChatMute(user_id=user_id)
             s.add(row)
         row.until, row.by_user_id = until, by
         row.reason, row.created_at = (reason or "")[:200], now or utcnow()
@@ -438,18 +454,20 @@ def mute(
     return until
 
 
-def unmute(db: Database, user_id: int) -> None:
+def unmute(db: Database, user_id: int, scope: str = "") -> None:
     with db.session() as s:
-        s.execute(delete(ChatMute).where(ChatMute.user_id == user_id))
-        s.commit()
+        row = s.get(*_mute_key(user_id, scope))
+        if row is not None:
+            s.delete(row)
+            s.commit()
 
 
-def muted_until(db: Database, user_id: int, *, now: datetime | None = None) -> datetime | None:
-    """When the account may write again, if a mute holds it now; else None (an ended mute
-    is removed as it is found)."""
+def muted_until(db: Database, user_id: int, *, scope: str = "", now: datetime | None = None) -> datetime | None:
+    """When the account may write again, if a mute holds it now (everywhere; with ``scope``, in that
+    part of the site); else None (an ended mute is removed as it is found)."""
     now = now or utcnow()
     with db.session() as s:
-        row = s.get(ChatMute, user_id)
+        row = s.get(*_mute_key(user_id, scope))
         if row is None:
             return None
         if row.until <= now:
@@ -459,16 +477,20 @@ def muted_until(db: Database, user_id: int, *, now: datetime | None = None) -> d
         return row.until
 
 
-def mutes(db: Database, *, now: datetime | None = None) -> list[dict[str, Any]]:
+def mutes(db: Database, *, scopes: Collection[str] | None = (), now: datetime | None = None) -> list[dict[str, Any]]:
     """The mutes holding now, the soonest to end first: the account, the name it last spoke
-    under, until when, who muted it and why."""
+    under, until when, who muted it and why; those for everywhere (``scope``: ""), or those of these
+    parts of the site alone (``scopes``; None: all there are)."""
     now = now or utcnow()
     with db.session() as s:
-        rows = s.scalars(
-            select(ChatMute).where(ChatMute.until > now).order_by(ChatMute.until).limit(200)
-        ).all()
+        rows: list[Any] = []
+        if scopes is None or not scopes:
+            rows += s.scalars(select(ChatMute).where(ChatMute.until > now).order_by(ChatMute.until).limit(200))
+        if scopes is None or scopes:
+            q = select(ChatMuteIn).where(ChatMuteIn.until > now).order_by(ChatMuteIn.until).limit(200)
+            rows += s.scalars(q if scopes is None else q.where(ChatMuteIn.scope.in_(list(scopes))))
         out = []
-        for r in rows:
+        for r in sorted(rows, key=lambda r: r.until):
             name = s.scalar(
                 select(ChatMessage.name)
                 .where(ChatMessage.user_id == r.user_id)
@@ -482,6 +504,7 @@ def mutes(db: Database, *, now: datetime | None = None) -> list[dict[str, Any]]:
                     "until": r.until,
                     "by": r.by_user_id,
                     "reason": r.reason,
+                    "scope": getattr(r, "scope", ""),
                 }
             )
         return out
