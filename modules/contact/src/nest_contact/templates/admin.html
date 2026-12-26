@@ -3,15 +3,17 @@
 {% block admin_content %}
 <h1>{{ _("Contact") }}</h1>
 <p class="muted">{{ _("Visitors' messages from the contact form. Opening one marks it read; they are deleted after the time the module's settings say (personal data).") }}</p>
-<nav class="row" aria-label="{{ _('Contact') }}">{% for s, label in [("new", _("New")), ("read", _("Read")), ("archived", _("Archived")), ("spam", _("Spam")), ("photos", _("Photos waiting"))] %}
+<nav class="row" aria-label="{{ _('Contact') }}">{% for s, label in [("new", _("New")), ("read", _("Read")), ("archived", _("Archived")), ("spam", _("Spam")), ("check", _("To check")), ("photos", _("Photos waiting"))] if s != "check" or checking %}
   <a href="?status={{ s }}"{% if s == status %} aria-current="page"{% endif %}>{{ label }}{% if counts.get(s) %} ({{ counts[s] }}){% endif %}</a>{% endfor %}</nav>
+{% if unmailed %}<p class="notice">{{ ngettext("{n} new message was not mailed: the limit of mails in 24 hours was reached. It is only here.", "{n} new messages were not mailed: the limit of mails in 24 hours was reached. They are only here.", unmailed) }}</p>{% endif %}
+{% if status == "check" %}<p class="muted">{{ _("These came through the form, but something about them is unusual. They were not mailed. Say which are all right, and delete the others.") }}</p>{% endif %}
 <div class="table-wrap contact-list"><table class="own-phone">
   <thead><tr><th>{{ _("When") }}</th><th>{{ _("From") }}</th><th>{{ _("About") }}</th><th>{{ _("Message") }}</th></tr></thead>
   <tbody>{% for m in messages %}<tr>
     <td class="muted" data-label="{{ _("When") }}">{{ m.created_at|local("%d.%m.%Y %H:%M") }}</td>
     <td data-label="{{ _("From") }}">{{ m.name or "—" }}{% if m.email %}<br><span class="muted">{{ m.email }}</span>{% endif %}</td>
     <td class="contact-subject" data-label="{{ _("About") }}">{{ _(topics.get(m.topic, m.topic)) }}{% if m.about %}<br><span class="muted">{{ m.about }}</span>{% endif %}</td>
-    <td class="cell-title"><a href="{{ action }}/{{ m.id }}">{{ m.body[:140] }}{% if m.body|length > 140 %}…{% endif %}</a></td>
+    <td class="cell-title"><a href="{{ action }}/{{ m.id }}">{{ m.body[:140] }}{% if m.body|length > 140 %}…{% endif %}</a>{% if status == "check" %}{% for sign in m.why.split() if sign in why %}<span class="muted contact-why">{{ _(why[sign]) }}</span>{% endfor %}{% elif m.mail == "over" %}<span class="muted contact-why">{{ _("Not mailed") }}</span>{% endif %}</td>
   </tr>{% else %}<tr><td colspan="4" class="muted">{{ _("No message.") }}</td></tr>{% endfor %}</tbody>
 </table></div>
 {% endblock %}

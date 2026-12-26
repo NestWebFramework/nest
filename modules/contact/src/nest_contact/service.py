@@ -11,13 +11,21 @@ from __future__ import annotations
 import hashlib
 import hmac
 import re
+import secrets
 import time
 from datetime import timedelta
-from typing import Any
+from ipaddress import ip_address, ip_network
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.exc import IntegrityError
 
 from nest_contact.models import STATUSES, Message, utcnow
+
+if TYPE_CHECKING:
+    from nest_contact.check import Admission
+
+DAY = 86400  # seconds a form may stay open
 
 EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,24}$")
 LINK = re.compile(r"(https?://|www\.)", re.I)
@@ -35,22 +43,37 @@ class ContactError(ValueError):
         super().__init__(message)
 
 
+def _signed(secret: str, said: str) -> str:
+    return f"{said}.{hmac.new(secret.encode(), f'contact:{said}'.encode(), hashlib.sha256).hexdigest()[:16]}"
+
+
 def stamp(secret: str, now: float | None = None) -> str:
-    """When the form was shown, signed."""
-    t = int(now if now is not None else time.time())
-    return f"{t}.{hmac.new(secret.encode(), f'contact:{t}'.encode(), hashlib.sha256).hexdigest()[:16]}"
+    """When the form was shown and which one it is (two shown in the same second are two), signed."""
+    return _signed(secret, f"{int(now if now is not None else time.time())}.{secrets.token_hex(6)}")
 
 
 def stamp_age(secret: str, value: str, now: float | None = None) -> float | None:
     """How long ago a form was shown; None for a stamp not ours."""
-    t, _, sig = str(value).partition(".")
-    if not t.isdigit() or not hmac.compare_digest(sig, stamp(secret, int(t)).partition(".")[2]):
+    said = str(value).rpartition(".")[0]
+    t = said.partition(".")[0]
+    if not (t.isascii() and t.isdigit()) or not hmac.compare_digest(str(value).encode(), _signed(secret, said).encode()):
         return None
     return (now if now is not None else time.time()) - int(t)
 
 
 def address_hash(secret: str, address: str) -> str:
     return hmac.new(secret.encode(), f"contact-ip:{address}".encode(), hashlib.sha256).hexdigest()
+
+
+def neighbourhood(address: str) -> str:
+    """The network an address is in, of the size one is given or a small provider has (/24; of IPv6, /48)."""
+    try:
+        ip = ip_address(address)
+    except ValueError:
+        return address
+    if ip.version == 6:
+        ip = ip.ipv4_mapped or ip
+    return str(ip_network(f"{ip}/{24 if ip.version == 4 else 48}", strict=False))
 
 
 def clean(text: str) -> str:
@@ -132,15 +155,30 @@ def add(
     per_hour: int,
     consent: bool = False,
     user_id: int | None = None,
+    admission: Admission | None = None,
 ) -> tuple[int, bool]:
     """A message kept: its id, and whether it is new (False: the same sent twice, kept once);
-    ContactError when it is refused."""
+    ContactError when it is refused. ``admission``: with the setting ``check``, what lets it in."""
     body = check(email=email, body=body, max_length=max_length, max_links=max_links)
     name = clean(name).replace("\n", " ")[:120]
     email = str(email or "").strip()[:254]
     if allowed_topics and topic not in allowed_topics:
         topic = allowed_topics[-1]
+    values = {"name": name, "email": email, "topic": topic[:40], "about": about_path(about), "body": body, "address": address,
+              "consent": bool(consent), "user_id": user_id}  # fmt: skip
+    try:
+        return _keep(db, values, per_hour, admission)
+    except IntegrityError:  # one form sent twice at once, the other was first
+        if admission is None:
+            raise
+        return _keep(db, values, per_hour, admission)
+
+
+def _keep(db: Any, values: dict[str, Any], per_hour: int, admission: Admission | None) -> tuple[int, bool]:
+    address, body = values["address"], values["body"]
     with db.session() as s, s.begin():
+        if admission is not None and (same := admission.again(s, values)) is not None:
+            return same, False
         _room(s, address, per_hour)
         same = s.scalar(
             select(Message.id).where(
@@ -151,16 +189,7 @@ def add(
         )
         if same is not None:  # sent twice (a double click, a page sent again): kept once
             return same, False
-        row = Message(
-            name=name,
-            email=email,
-            topic=topic[:40],
-            about=about_path(about),
-            body=body,
-            address=address,
-            consent=bool(consent),
-            user_id=user_id,
-        )
+        row = Message(**values, **(admission.let_in(s, values) if admission is not None else {}))
         s.add(row)
         s.flush()
         return row.id, True
@@ -171,7 +200,7 @@ def forget_addresses(db: Any) -> int:
     that to be sure. The messages stay."""
     with db.session() as s, s.begin():
         old = Message.created_at < utcnow() - timedelta(days=2)
-        return s.execute(update(Message).where(Message.address != "", old).values(address="")).rowcount or 0
+        return s.execute(update(Message).where(Message.address != "", old).values(address="", near="")).rowcount or 0
 
 
 def _within(reach: Any, q: Any) -> Any:
@@ -230,6 +259,19 @@ def set_status(db: Any, message_id: int, status: str) -> None:
             row.status = status
 
 
+def all_right(db: Any, message_id: int) -> bool:
+    """A message looked at (its state "check") made a new one; True for the one who did it, of two at once."""
+    with db.session() as s, s.begin():
+        row = update(Message).where(Message.id == message_id, Message.status == "check").values(status="new")
+        return bool(s.execute(row).rowcount)
+
+
+def unmailed(db: Any, reach: Any = None) -> int:
+    """How many new messages were not mailed because the day's limit was reached."""
+    with db.session() as s:
+        return s.scalar(_within(reach, select(func.count(Message.id)).where(Message.status == "new", Message.mail == "over"))) or 0
+
+
 def remove(db: Any, message_id: int, storage: Any = None) -> None:
     """A message deleted, its photos' files with it."""
     from nest_contact import photos  # noqa: PLC0415
@@ -275,7 +317,8 @@ def erase(db: Any, user_id: int, storage: Any = None) -> int:
     return len(ids)
 
 
-def waiting(db: Any, reach: Any = None) -> tuple[int, Any]:
-    q = select(func.count(Message.id), func.min(Message.created_at)).where(Message.status == "new")
+def waiting(db: Any, reach: Any = None, statuses: tuple[str, ...] = ("new", "check")) -> tuple[int, Any]:
+    """How many wait for somebody of the team, and since when: the new, and those to be looked at first."""
+    q = select(func.count(Message.id), func.min(Message.created_at)).where(Message.status.in_(statuses))
     with db.session() as s:
         return s.execute(_within(reach, q)).one()

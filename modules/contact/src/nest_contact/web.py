@@ -13,11 +13,10 @@ from starlette.concurrency import run_in_threadpool
 
 from nest import admin_url, bound, render, translator
 from nest.host import module_state
-from nest_contact import forward, photos, service, subjects
+from nest_contact import check as checks
+from nest_contact import forward, photos, service, signs, subjects
 from nest_contact.models import STATUSES
-from nest_contact.service import ContactError
-
-DAY = 86400  # seconds a form may stay open
+from nest_contact.service import DAY, ContactError
 
 router = APIRouter()
 admin = APIRouter()  # the admin panel mounts it at <admin route>/contact
@@ -71,7 +70,50 @@ def _said(t: Any, e: ContactError) -> str:
     return t(e.message).format(**e.params) if e.params else t(e.message)
 
 
-def _form(request: Request, *, error: str = "", values: dict[str, str] | None = None, status_code: int = 200):
+def _check(request: Request, state: dict[str, Any], stamp: str, values: dict[str, str], ask: bool) -> dict[str, Any] | None:
+    """What contact/_check.html needs, where the setting ``check`` is on: the work asked of the browser (and the one
+    already done), the question for when there is none, and whether to ask it now, scripts or not."""
+    settings, secret = state["settings"], request.app.state.nest.secret
+    if not settings.get("check"):
+        return None
+    bits, work = checks.bits(settings), values.get("work", "")
+    question = checks.asked(secret, stamp, checks.questions(settings.get("check_questions")))
+    return {
+        "bits": bits,
+        "work": work if checks.worked(stamp, work, bits) else "",
+        "wait": max(0.0, float(settings.get("min_seconds") or 0) - (service.stamp_age(secret, stamp) or 0)),
+        "question": question[0] if question else "",
+        "answer": values.get("answer", "")[:100],
+        "ask": ask,
+    }
+
+
+def _passed(request: Request, db: Any, values: dict[str, str], near: str) -> bool:
+    """Whether the form came with its question answered; False: with its work done. checks.Ask when with neither: the
+    form is shown again with a question, another one after a wrong answer (some an hour from one neighbourhood)."""
+    from nest_auth import make_throttle  # noqa: PLC0415 - counted in the database, for every worker
+
+    settings, secret = _state(request)["settings"], request.app.state.nest.secret
+    if checks.worked(values["stamp"], values["work"], checks.bits(settings)):
+        return False
+    among = checks.questions(settings.get("check_questions"))
+    if (question := checks.asked(secret, values["stamp"], among)) is None:
+        raise checks.Ask("This form needs JavaScript to send. Turn it on in your browser, then press Send again: what you wrote is still here.")
+    counter, key = make_throttle(db, None, checks.TRIES, 3600), f"contact-ask|{near}"
+    answer = checks.plain(values["answer"])
+    if answer and counter.blocked(key):
+        raise checks.Ask("Too many wrong answers from here; please try again later. What you wrote is still here.")
+    if answer in question[1]:
+        return True
+    if not answer:
+        raise checks.Ask("Please answer the question at the end of the form, then press Send again.")
+    counter.fail(key)
+    values["stamp"] = checks.fresh(secret, float(settings.get("min_seconds") or 0), seen=values["stamp"], among=among)
+    values["answer"] = ""
+    raise checks.Ask("That is not the answer. Here is another question; what you wrote is still here.")
+
+
+def _form(request: Request, *, error: str = "", values: dict[str, str] | None = None, status_code: int = 200, ask: bool = False):
     state = _state(request)
     settings = state["settings"]
     nest = request.app.state.nest
@@ -82,13 +124,15 @@ def _form(request: Request, *, error: str = "", values: dict[str, str] | None = 
         values = {**values, "topic": request.query_params.get("topic", "")}
     seen = str(values.get("stamp") or "")  # sent back too soon: the same page still, not one just shown
     age = service.stamp_age(nest.secret, seen) if seen else None
+    stamp = seen if age is not None and age <= DAY else service.stamp(nest.secret)
     return render(
         request,
         "contact/form.html",
         status_code=status_code,
         intro=str(settings.get("intro") or ""),
         topics=service.topics(settings.get("topics")),
-        stamp=seen if age is not None and age <= DAY else service.stamp(nest.secret),
+        stamp=stamp,
+        check=_check(request, state, stamp, values, ask),
         about=about,
         values=values,
         error=error,
@@ -116,15 +160,35 @@ async def send(request: Request, db: Database = bound(Database)):
     settings = state["settings"]
     t = translator(request)
     form = await request.form()
-    values = {k: str(form.get(k, "")) for k in ("name", "email", "topic", "about", "body", "consent", "sign", "stamp")}
+    values = {k: str(form.get(k, "")) for k in ("name", "email", "topic", "about", "body", "consent", "sign", "stamp", "work", "answer")}
     done = RedirectResponse(state["base"] + "/?trimis=1", status_code=303)
     if str(form.get("website", "")):  # the honeypot: people cannot see it, robots fill it
         return done
-    age = service.stamp_age(nest.secret, str(form.get("stamp", "")))
+    age = service.stamp_age(nest.secret, values["stamp"])
+    checking = bool(settings.get("check"))
+
+    def anew() -> None:  # another form, with what was typed; its writer has waited already
+        values["stamp"] = checks.fresh(nest.secret, float(settings.get("min_seconds") or 0), seen=values["stamp"], among=[])
+
+    if checking and age is not None and age > DAY:
+        anew()
+        return _form(request, error=t("This form was open for more than a day. Please press Send again."), values=values, status_code=400)
     if age is None or age < float(settings.get("min_seconds") or 0) or age > DAY:
         return _form(request, error=t("That was quick. Please send it again."), values=values, status_code=400)
     address = service.address_hash(nest.secret, request.client.host if request.client else "")
     member = await run_in_threadpool(_member, request, db) if values["sign"] == "1" else None
+    admission = None
+    if checking:
+        near = service.address_hash(nest.secret, service.neighbourhood(request.client.host if request.client else ""))
+        try:  # its words first: a form refused for them keeps the work done, or the answer
+            service.check(email=values["email"], body=values["body"], max_length=int(settings.get("max_length") or 5000),
+                          max_links=int(settings.get("max_links") or 3))  # fmt: skip
+            by_question = await run_in_threadpool(_passed, request, db, values, near)
+        except ContactError as e:
+            return _form(request, error=_said(t, e), values=values, status_code=400, ask=isinstance(e, checks.Ask))
+        admission = checks.Admission(
+            secret=nest.secret, stamp=values["stamp"], near=near, by_question=by_question, per_hour=int(settings.get("per_hour") or 3),
+            languages=nest.catalogs.languages, host=request.url.hostname or "")  # fmt: skip
     allowed = _photos_on(state)
     sent = [f for f in form.getlist("photos") if getattr(f, "filename", "") and hasattr(f, "read")]
     prepared: list[tuple[bytes, str, int, int]] = []
@@ -161,9 +225,12 @@ async def send(request: Request, db: Database = bound(Database)):
                 per_hour=per_hour,
                 consent=bool(prepared) and str(form.get("consent", "")) == "1",
                 user_id=member[0] if member else None,
+                admission=admission,
             )
         )
     except ContactError as e:
+        if isinstance(e, checks.Used):
+            anew()
         return _form(request, error=_said(t, e), values=values, status_code=400)
     if prepared:
         await run_in_threadpool(photos.store, db, state["storage"], message_id, prepared)
@@ -180,14 +247,15 @@ def _forwarding(request: Request, db: Any, message_id: int) -> BackgroundTask | 
     settings = _state(request)["settings"]
     m = service.one(db, message_id)
     to = subjects.address_of(settings, m.topic) if m is not None else ""
-    if m is None or not forward.wanted(to, nest.environ):
+    if m is None or m.status == "check" or not forward.wanted(to, nest.environ):
         return None
     label = dict(service.topics(settings.get("topics"))).get(m.topic, m.topic)
     link = ""
     if nest.admin_root is not None:
         link = f"{str(request.base_url).rstrip('/')}{admin_url(request, 'contact')}/{message_id}"
     t = nest.catalogs.translator(nest.catalogs.default)  # the site's language: its admins'
-    return BackgroundTask(forward.send, nest.environ, to, m, t=t, site=nest.title, label=label, link=link)
+    most = int(settings.get("mail_most_a_day") or 0)
+    return BackgroundTask(forward.send, db, nest.environ, to, m, most=most, t=t, site=nest.title, label=label, link=link)
 
 
 # --- the admin's messages ------------------------------------------------------------------
@@ -205,6 +273,9 @@ def inbox(request: Request, status: str = "new", user: CurrentUser = Depends(rea
         messages=service.with_photos(db, reach=reach) if status == "photos" else service.listing(db, status, reach=reach),
         counts=counts,
         status=status,
+        checking=bool(_state(request)["settings"].get("check") or counts.get("check")),
+        unmailed=service.unmailed(db, reach),
+        why=signs.WHY,
         topics=dict(service.topics(_state(request)["settings"].get("topics"))),
         action=admin_url(request, "contact"),
     )
@@ -235,6 +306,7 @@ def _message_page(request: Request, m: Any, db: Any, *, error: str = "", status_
         error=error,
         topics=dict(service.topics(settings.get("topics"))),
         action=admin_url(request, "contact"),
+        why=signs.WHY,
     )
 
 
@@ -330,10 +402,15 @@ async def change(request: Request, message_id: int, user: CurrentUser = Depends(
     if m is None:
         raise HTTPException(404)
     scope = subjects.scope_of(_state(request)["settings"], m.topic)
+    back = RedirectResponse(admin_url(request, "contact") + ("/?status=check" if m.status == "check" else "/"), status_code=303)
     if status == "delete":
         async with act(request, user, "contact.delete", f"contact.message:{m.id}", level="danger", before=m.status, scope=scope):
             await run_in_threadpool(service.remove, db, message_id, _state(request).get("storage"))
-    elif status in STATUSES:
+    elif m.status == "check" and status == "new":  # all right: from now a message like the others, mailed once
+        async with act(request, user, "contact.status", f"contact.message:{m.id}", ask_why=False, before=m.status, after=status, scope=scope):
+            if await run_in_threadpool(service.all_right, db, message_id):
+                back.background = _forwarding(request, db, message_id)
+    elif status in STATUSES and status != "check":  # only the form puts one there
         async with act(request, user, "contact.status", f"contact.message:{m.id}", ask_why=False, before=m.status, after=status, scope=scope):
             await run_in_threadpool(service.set_status, db, message_id, status)
-    return RedirectResponse(admin_url(request, "contact") + "/", status_code=303)
+    return back

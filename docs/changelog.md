@@ -11,6 +11,13 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **A contact form programs do not get through, with no outside service (contact 0.6.0).** With `check` the visitor's browser does a
+  second or so of work by itself (a proof of work of our own, in a worker), nothing to solve; those without scripts answer a question of
+  the site's (`check_questions`). A form is good for one message. One with something unusual about it waits in the panel, *To check*, with why in
+  plain words, and is mailed only once somebody says it is all right. `mail_most_a_day` limits the mails in 24 hours for the whole site,
+  whatever comes at once; the panel says how many were not mailed (migration `contact_0004`). All off by default. A theme with a form
+  of its own includes `contact/_check.html`.
+
 - **The panel opened apart, and whom one may judge (auth 0.13.0, admin 0.8.3, keys 0.8.0, hub 0.2.0, chat 0.5.0, forum 0.12.0).** With `panel_step` an account's
   roles give their rights on a device only after a passkey or the password there (`<auth>/panel`), for `panel_hours`; until then no road takes
   them: pages, JSON, live pages, the moderation in rooms and forum (migration `auth_0011`). A page of the panel that is not a helper's is not found. `judge_by_rank` keeps a moderator from judging one of a
