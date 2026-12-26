@@ -20,7 +20,7 @@ from typing import Any
 
 from sqlalchemy import delete, func, select
 
-from nest_auth.models import PasswordLink, Session, User, utcnow
+from nest_auth.models import HeldName, PasswordLink, Session, User, utcnow
 from nest_auth.passwords import (
     MAX_PASSWORD,
     dummy_hash,
@@ -462,6 +462,7 @@ def remove_account(db: Any, user_id: int) -> None:
     with db.session() as s, s.begin():
         account_gone(s, user_id, s.scalar(select(User.name).where(User.id == user_id)) or "")
         s.execute(delete(Session).where(Session.user_id == user_id))
+        s.execute(delete(HeldName).where(HeldName.user_id == user_id))
         s.execute(delete(User).where(User.id == user_id))
 
 
@@ -472,7 +473,13 @@ def rename(db: Any, user_id: int, name: str) -> None:
         if user is None:
             raise AccountError("That account no longer exists.")
         user.name = name.strip()[:120]
+        no_longer_held(s)
         _forget()  # who it is changed: asked again of the database
+
+
+def no_longer_held(s: Any) -> None:
+    """The names held long enough (HeldName) forgotten: at each start, and whenever someone's name changes."""
+    s.execute(delete(HeldName).where(HeldName.until <= utcnow()))
 
 
 def rename_alone(db: Any, user_id: int, name: str, *, nest: Any = None) -> bool:
@@ -551,15 +558,17 @@ def _mixed(name: str) -> bool:
 
 def name_taken(db: Any, name: str, *, but: int | None = None, nest: Any = None) -> bool:
     """Whether someone else (not the account ``but``) already goes by this name, as both read
-    (tidy_name), whatever their case, or by one that looks the same: another account, or with ``nest`` a person the
-    application knows by it (its people.find: a game's character)."""
+    (tidy_name), whatever their case, or by one that looks the same: another account, one held for the member who had
+    it (HeldName), or with ``nest`` a person the application knows by it (its people.find: a game's character)."""
     wanted, looks = _same(name), _looks(name)
     if not wanted:
         return False
     with db.session() as s:  # (every name read: the database cannot tell how one reads; names change rarely)
-        rows = s.execute(select(User.id, User.name).where(User.name != ""))
-        if any(uid != but and (_same(theirs) == wanted or _looks(theirs) == looks) for uid, theirs in rows):
-            return True
+        # (the accounts first: a name goes from an account to those held at once, so one of the two still shows it)
+        for q in (select(User.id, User.name).where(User.name != ""),
+                  select(HeldName.user_id, HeldName.name).where(HeldName.until > utcnow())):  # fmt: skip
+            if any(uid != but and (_same(theirs) == wanted or _looks(theirs) == looks) for uid, theirs in s.execute(q)):
+                return True
     if nest is None or not nest.answered("people.find"):
         return False
     name = tidy_name(name)

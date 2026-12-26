@@ -436,6 +436,7 @@ ACTS: dict[str, Any] = {
     "auth.password": ("Password set", _in_words),
     "auth.matrix": ("Right changed", _right_words),
     "auth.removed": "Account deleted",
+    "auth.join": ("Two accounts of one person made one", lambda _s, before, after: (before, after)),
     "auth.audit_export": "Log downloaded",
     "auth.audit_guard": ("The log's guard", _in_words),
     "auth.handoff": ("Sign-in from the keeper", _in_words),

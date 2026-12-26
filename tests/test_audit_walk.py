@@ -47,7 +47,8 @@ EXPLAINED = {
          "pairs_web.read", "pairs_web.report_send", "pairs_web.settings_save", "pairs_web.write"), OWN),
     "push": dict.fromkeys(("web.cancel", "web.subscribe", "web.unsubscribe", "web.waiting"), OWN),
     "rating": {"web.vote": OWN},
-    "vouch": dict.fromkeys(("web.answered", "web.have", "web.link", "web.name_chosen", "web.unlink"), OWN),
+    "vouch": dict.fromkeys(("web.answered", "web.have", "web.link", "web.name_chosen", "web.unlink", "web.join_begun"), OWN)
+    | {"web.sure": "the accounts module records it (join_accounts)"},
     "seo": dict.fromkeys(("web.suggest", "web.batch_preview"), "it only shows what would be written"),
 }  # fmt: skip
 

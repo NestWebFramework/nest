@@ -123,6 +123,17 @@ def unlink(db: Any, user_id: int, identity_id: int, *, issuers: Collection[str],
     return True
 
 
+def join(s: Any, old: int, new: int) -> None:
+    """account.join: the sites one account is signed in from open the other from now on."""
+    s.execute(update(Identity).where(Identity.user_id == old).values(user_id=new))
+
+
+def held_by(s: Any, iss: str, sub: str, user_id: int) -> bool:
+    """Whether the identity is this account's, to the end of the transaction ``s``."""
+    q = select(Identity.user_id).where(Identity.iss == iss, Identity.sub == sub).with_for_update()
+    return s.scalar(q) == user_id
+
+
 def forget(db: Any, user_id: int) -> None:
     """An account gone: its identities with it."""
     with db.session() as s, s.begin():

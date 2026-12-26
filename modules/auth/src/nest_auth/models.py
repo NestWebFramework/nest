@@ -39,6 +39,18 @@ class User(Base):
     staff: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
 
+class HeldName(Base):
+    """The name of an account made one with another (nest_auth.joining): for a while nobody's but theirs who
+    had it, so that no one passes for them."""
+
+    __tablename__ = "auth_held_name"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    user_id: Mapped[int] = mapped_column(ForeignKey("auth_user.id", ondelete="CASCADE"), index=True)
+    until: Mapped[datetime] = mapped_column(DateTime)
+
+
 class Session(Base):
     """A signed-in browser. The id is the SHA-256 of the cookie's token, never the token."""
 

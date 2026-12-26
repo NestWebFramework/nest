@@ -13,5 +13,7 @@
   </ul>{% else %}<p class="muted">{{ _("No other site is linked to this account.") }}</p>{% endif %}
   {% if more %}<h2>{{ _("Link another") }}</h2>
   {% with sites = more, next = base ~ "/linked" %}{% include "vouch/_sites.html" %}{% endwith %}{% endif %}
+  {% if vouch.join %}<h2>{{ _("I have another account here") }}</h2>
+  <p class="muted">{{ _("Two accounts of yours can be made one, with what both wrote.") }} <a href="{{ vouch.join }}">{{ _("Make them one") }}</a></p>{% endif %}
 </section>
 {% endblock %}

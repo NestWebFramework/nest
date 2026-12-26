@@ -30,6 +30,15 @@ from nest_auth.audit import (
     why,
 )
 from nest_auth.audit_page import ACTS, by_field, cell, in_words, numbered
+from nest_auth.joining import (
+    HELD_DAYS,
+    ONE,
+    JoinRefused,
+    join_accounts,
+    join_problem,
+    move_rows,
+    unjoined,
+)
 from nest_auth.models import AuditEntry
 from nest_auth.passwords import hash_password, verify_password
 from nest_auth.permissions import (
@@ -92,14 +101,17 @@ from nest_auth.web import (
 )
 
 __all__ = [
+    "HELD_DAYS",
     "JUDGED",
     "NAME_MAX",
     "NAME_MIN",
+    "ONE",
     "AccountError",
     "Act",
     "ActRefused",
     "AuditEntry",
     "CurrentUser",
+    "JoinRefused",
     "Place",
     "SessionInfo",
     "act",
@@ -123,6 +135,8 @@ __all__ = [
     "find_user",
     "hash_password",
     "in_words",
+    "join_accounts",
+    "join_problem",
     "key_only",
     "key_refused",
     "hold_account",
@@ -131,6 +145,7 @@ __all__ = [
     "known_as",
     "make_throttle",
     "marks_beside",
+    "move_rows",
     "name_for_new",
     "name_problem",
     "name_taken",
@@ -155,6 +170,7 @@ __all__ = [
     "sign_in",
     "tidy_name",
     "token_id",
+    "unjoined",
     "users_by_ids",
     "verify_password",
     "why",
@@ -286,3 +302,8 @@ def setup(host: ModuleHost) -> None:
     @host.on_startup
     def _guard() -> None:  # the audit log only grows: looked at each start, after the migrations
         audit_guard.ensure(db)
+        try:
+            with db.session() as s, s.begin():
+                sessions.no_longer_held(s)
+        except Exception:  # noqa: BLE001 - never keeps the site from starting (its tables not made yet)
+            host.log.warning("the names held too long were not looked for", exc_info=True)

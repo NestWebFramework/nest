@@ -11,3 +11,7 @@
 .vouch-site b { overflow-wrap: anywhere; }
 a.vouch-site:hover { border-color: var(--accent); }
 .vouch-site.off { border-style: dashed; }
+button.vouch-site { width: 100%; font: inherit; text-align: left; cursor: pointer; }
+button.vouch-site:hover { border-color: var(--accent); background: var(--surface); }
+.vouch-join p, .vouch-sure h1, .vouch-sure p, .vouch-sure li { overflow-wrap: anywhere; }
+.vouch-sure .check { display: inline-flex; align-items: center; gap: .6rem; min-height: 2.9rem; }
