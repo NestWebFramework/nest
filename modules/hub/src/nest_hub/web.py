@@ -71,6 +71,13 @@ def _room(request: Request, slug: str) -> Room:
     return room
 
 
+def _renamed(request: Request, said: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The messages under the names their writers have now, not those they were written with."""
+    who = {m["speaker"]: int(m["speaker"][1:]) for m in said if m["speaker"][:1] == "u" and m["speaker"][1:].isdigit()}
+    names = _state(request)["names"](request, list(who.values())) if who else {}
+    return [{**m, "name": names.get(who.get(m["speaker"], 0)) or m["name"]} for m in said]
+
+
 def _lines(request: Request, db: Any, room: Room, before: int = 0) -> tuple[list[dict[str, Any]], bool]:
     """The room's last messages (before one), as shown to this reader; whether there are older."""
     user, state = current_user(request), _state(request)
@@ -79,7 +86,7 @@ def _lines(request: Request, db: Any, room: Room, before: int = 0) -> tuple[list
         db, room.key, before=before or None, limit=most + 1, user_id=user.id if user else None
     )
     me = f"u{user.id}" if user else ""
-    shown = [{**state["show"](m), "mine": m["speaker"] == me} for m in found[-most:]]
+    shown = [{**state["show"](m), "mine": m["speaker"] == me} for m in _renamed(request, found[-most:])]
     return shown, len(found) > most
 
 
@@ -295,7 +302,7 @@ def _menu(request: Request, db: Any, room: Room, m: Any, user: CurrentUser, *, s
         status_code=status,
         action=f"{state['base']}/{room.slug}/m/{m.id}",
         back=f"{state['base']}/{room.slug}",
-        line=state["show"](chat.as_dict(m)),
+        line=state["show"](_renamed(request, [chat.as_dict(m)])[0]),
         mine=mine,
         moderates=moderates,
         choices=request.app.state.nest.lookup("chat.mute_hours", None) or [] if moderates and m.user_id and not mine else [],
@@ -352,7 +359,7 @@ def latest(request: Request) -> list[dict[str, Any]]:
     for room in state["rooms"].values():
         if not reads(room, user):
             continue
-        for m in chat.history(db, room.key, limit=1, user_id=user.id if user else None):
+        for m in _renamed(request, chat.history(db, room.key, limit=1, user_id=user.id if user else None)):
             text = " ".join(m["body"].split())
             out.append(
                 {

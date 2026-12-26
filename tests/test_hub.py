@@ -497,3 +497,13 @@ def test_the_chat_needs_no_address_of_its_own_and_a_site_says_where_one_signs_in
         assert c.get("/chat/hub.news").status_code == 404
         assert c.get("/discutii/lounge", follow_redirects=False).headers["location"] == "/intra?next=/discutii/lounge"
         assert 'href="/intra?next=/discutii/news"' in c.get("/discutii/news").text
+
+
+def test_what_one_wrote_goes_under_the_name_one_has_now(app, people):
+    m = say(people.ana, "Am scris cu numele vechi")
+    with people.ana.db.session() as s, s.begin():
+        s.get(User, people.ana.uid).name = "Anica"
+    assert [x["name"] for x in people.ion.get("/discutii/lounge/lines").json()["lines"]] == ["Anica"]
+    for page in ("", "lounge", f"lounge/m/{m['id']}"):
+        text = people.ion.get(f"/discutii/{page}").text
+        assert "Anica" in text and not re.search(r"\bAna\b", text.partition("<main")[2].partition("hub-here")[0]), page

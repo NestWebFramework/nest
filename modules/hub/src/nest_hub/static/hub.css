@@ -53,6 +53,7 @@
 
 .hub-say { display: flex; gap: .6rem; padding: .8rem 1.5rem 1rem; }
 .hub-say textarea { flex: 1; min-width: 0; min-height: 2.8rem; max-height: 9rem; font: inherit; font-size: max(1rem, 16px); resize: none; field-sizing: content; }
+.hub-say textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* a long room's name */
 .hub-note, .hub-error { margin: 0; padding: .8rem 1.5rem; color: var(--muted); }
 .hub-error { color: var(--danger); }
 .hub-error + .hub-say { padding-top: 0; }
