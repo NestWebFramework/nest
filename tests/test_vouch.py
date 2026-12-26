@@ -599,7 +599,7 @@ def test_new_accounts_a_day_are_limited(tmp_path, two):
 
 def test_no_note_is_in_a_log(two, caplog):
     north, club = two
-    with caplog.at_level(logging.DEBUG):
+    with caplog.at_level(logging.DEBUG), caplog.at_level(logging.DEBUG, logger="uvicorn.access"):  # (a server another test started left it higher)
         back = vouched(north.sign_in("ana@example.org"), club)
         line = logging.getLogger("uvicorn.access")
         for path in (back.removeprefix(CLUB), "/ro" + back.removeprefix(CLUB), "/vouch/ask?to=club&state=abc", "/other?t=1"):
