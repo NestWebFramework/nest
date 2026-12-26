@@ -72,9 +72,9 @@ class Follower:
 class Followers:
     """The topics' pages this worker holds open, closed when their reader may read them no more."""
 
-    def __init__(self, reads: Callable[[Any, str], bool], nest: Any, db: Any) -> None:
+    def __init__(self, reads: Callable[[Any, str], bool], host: Any, db: Any) -> None:
         self.open: set[Follower] = set()
-        self._reads, self._nest, self._db = reads, nest, db
+        self._reads, self._host, self._db = reads, host, db
         self._app: Any = None  # the application, once a page connected
 
     def connect(self, request: Any, name: str, send: Any) -> Follower:
@@ -99,7 +99,7 @@ class Followers:
                     user = rights = session_rights(self._app, f.session)
                 else:
                     user = active_user(self._db, f.user_id) if f.user_id is not None else None
-                    rights = self._nest.lookup("auth.rights", user) if user is not None else None
+                    rights = self._host.lookup("auth.rights", user) if user is not None else None
                 found[key] = (user is not None or f.user_id is None) and self._reads(rights, f.topic)
             if not found[key]:
                 self.open.discard(f)
