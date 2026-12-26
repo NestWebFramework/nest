@@ -500,7 +500,7 @@ def test_addresses_in_a_message_and_the_application_s_cards(app, people):
     for plain in ("javascript:alert(1)", "https://", "http://[x", "data:text/html,x"):
         assert parts(plain) == [{"text": plain}]
     known = {"https://a.ro/x": {"title": "Pagina <X>", "note": "din ghid", "colour": 'bad" onclick'}}
-    app.state.nest._lookups["hub.card"] = [("club", known.get)]
+    app.state.nest._lookups["hub.card"] = [("club", lambda said: known.get(said["url"]) if said["room"] == "lounge" else None)]
     m = say(people.ana, 'https://a.ro/x https://c.ro/"><script>')
     assert m["cards"] == [{"href": "https://a.ro/x", "title": "Pagina <X>", "note": "din ghid", "colour": "slate"}]
     page = people.ana.get("/discutii/lounge").text

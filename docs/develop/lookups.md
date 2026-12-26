@@ -108,6 +108,29 @@ host.answer("geo.near", lambda q: {"title": "On the map", "places": [
 module gathers `translations.changed` after a save, and the content module answers it by
 refreshing its addresses and search index. Nobody has to know who listens.
 
+## Who may read a place
+
+The hub's rooms and the forum's public boards each have their own simple rules (`read: members`, `public_read`). An application
+with parts for some of its members only answers one question, and the answer is the whole rule, asked on every road to the place:
+
+```python
+def access(ask):
+    user, place = ask["user"], ask["place"]     # None: a visitor; "hub:lounge", "forum:chess-problems"
+    level = LEVELS.get(place, "team")           # not in the table: the team's alone
+    plays = ask["memo"].setdefault("plays", clubs_of(user))  # read once a request
+    ...
+    return {"read": True, "write": True, "judge": False, "scope": "club:chess",
+            "kind": "club", "label": {"en": "Chess players"}, "open": False}
+
+host.answer("place.access", access)
+host.answer("place.wider", lambda q: rank(q["to"]) < rank(q["from"]))
+```
+
+`judge`: hides, mutes and sees the reports there; `scope`: the part of the site where that judge's mutes hold, and whose mutes hold
+this member ("": everywhere); `held`: until when this member may not write there; `label`, `note`, `notice`: said to the reader (by its
+name, at the writing box, under its name); `open`: anyone reads it. No answer, or one that fails, is a closed place. `nest_auth.place_access` asks it,
+for a module with places of its own. Tell the modules when it changed for a member: `gather("place.changed", user_id)`.
+
 ## The lookups in Nest's modules
 
 | Name | Answered by | Asked by | Key → answer |
@@ -125,7 +148,11 @@ refreshing its addresses and search index. Nobody has to know who listens.
 | `chat.judged` | the same | chat (gather) | `{id, room, hidden}`: a moderator hid a message, or kept it |
 | `chat.blocked` | the same | chat (gather) | `{user_id, speaker, on}`: a member blocked a speaker, or took it back |
 | `hub.latest` | hub | an application's home page (lookup) | a request → the last line of each room its reader may read |
-| `hub.card` | an application | hub (lookup) | a web address in a message → `{title, note, colour}` to show under it, or `None` |
+| `place.access` | an application | hub, forum (lookup) | `{user, place, memo}` → `{read, write, judge, …}` ([above](#who-may-read-a-place)) |
+| `place.wider` | the same | forum (lookup) | `{from, to}`, two places → whether some who may not read the first read the second |
+| `place.changed` | hub, forum | an application (gather) | an account's number, or `None` for all: what it may read has changed |
+| `auth.rights` | auth | a module outside a request (lookup) | a `CurrentUser` → the same with the rights of its roles |
+| `hub.card` | an application | hub (lookup) | `{url, room}`, a web address in a message → `{title, note, colour}` to show under it, or `None` |
 | `releases.of` | releases | any module that shows what is new (lookup) | a language, or none for the site's own → its `Releases`: `latest(n, name)`, `all(name)`, `names()` |
 | `admin.waiting` | comments | admin (gather) | a request → `{module: count}` of what waits for the one who asks (a count for everyone may ignore it) |
 | `admin.trail` | any module with pages in the panel | admin | a request → `[(words, address or None), ...]`, the breadcrumb below the menu's link |

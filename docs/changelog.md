@@ -11,6 +11,15 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **Who may read each place, said once by the application (auth 0.12.6, hub 0.1.0, forum 0.11.5, chat 0.4.0).** An application that answers
+  `place.access` decides who reads, writes and moderates each room and each public board, for every road to it: pages, lists, counts, search,
+  latest, notices, mail, live pages, JSON. What one may not read is not found, and is told nowhere. Each place says who reads it, beside its
+  name and where one writes. A role held in a part of the site (`club:chess`) moderates there alone, and its mutes hold there alone (migrations
+  `chat_0003`, `forum_0011`). `place.changed` closes the open pages of a member who may read less. No topic moves where more would read it. The
+  hub has its own page of reports. Nothing changes without an answer.
+- **Polls one sees (forum 0.11.5).** *Poll* beside *New topic*; a last day; the topics with a poll marked in the lists; one's own
+  choice marked; a member kept from writing does not vote; two votes sent at once are one. `community.open_polls` and `forum/_poll.html` put one on an application's page.
+- **A page's live connection ended by its owner (nest-core).** What `connect` is given to send with has `close()`; a module asks `host.answered(name)`.
 - **What is new, told once and shown everywhere by itself: the new module releases (0.1.0).** An application keeps its releases in a
   file (`releases.yml`, with their pictures) and serves them at `/releases.json`: the news is out when the update is. A site names the
   addresses it follows; one worker asks each every few minutes, and the site shows its own copies, pictures too, so a source that is
