@@ -170,6 +170,18 @@ is not shortened or lifted by a moderator when somebody of a higher role gave it
 A module that judges asks `by_rank` (whether the site goes by it), `may_judge` (to show the buttons), `stop_choices` (the lengths to offer), and before the act
 `may_act_on`, `check_stop` and `check_anothers`. The forum and the chat do.
 
+## A copy of an account's data
+
+On an account's page in the panel, *A copy of their data* makes one JSON file for a member who asked for theirs: the account without its
+password's hash, its devices, what was decided about it, and each module's part (`account.export`). Of what others wrote about the
+member it says at most that they did. For an administrator alone, and in the audit log (`auth.copy`); if a module's part cannot be read,
+no file is made. In code: `nest_auth.export.copy_of`.
+
+## What is deleted by the day
+
+Once a day, whether or not anyone signs in: the sessions that ended, the links for a password that ended, the marks of failed sign-ins past the
+longest window, the hand-offs, the names held past their time. The audit log stays.
+
 ## The audit log
 
 `<admin>/auth/audit` (permission `audit.view`) shows what the team did, and why. It is only added to: the

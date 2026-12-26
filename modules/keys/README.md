@@ -85,6 +85,9 @@ passkeys' names and dates, its key's dates, and what each module answering
 the word ȘTERGE or DELETE typed; gone as the purge does it, `account.forget` told; never one
 with a role that gives rights).
 
+Whoever deletes an account, the module answers `account.forget`: its key and its passkeys go, and its number from the
+invitation it came by. Passkey ceremonies nobody finished are deleted once a day.
+
 A one-time invitation makes an account with a role among `invite_roles` (a tester's):
 
     nest keys invite APP --role tester [--days 7] [--name NAME] [--base https://alfa.example.org]

@@ -137,7 +137,8 @@ they were sent to sign in (`title`, `url`, else none), for a way on where signin
 | `vouch.call` | for this site's server to ask one of those sites (`vouch_from`) for something it tells it alone: `{"site": "north", "path": "/a/path?x=1"}` → `url`, `headers`, `title`; none when that site is off |
 | `vouch.caller` | at the other end, a request → the short name of the site (`vouch_to`) whose server asks it, else none: signed with the pair's key, for this very address, within a minute and a half. Only for an address that tells and changes nothing: it could be asked again within that time |
 
-It answers `account.forget`, `account.join` and `account.export`; whoever deletes an account asks the first.
+It answers `account.forget`, `account.join` and `account.export`; whoever deletes an account asks the first. The notes used are
+deleted once a day, after they could no longer be shown again.
 
 ## What it does not do
 
