@@ -72,7 +72,7 @@ service.latest_topics(db, 5, group="club")  # the topics with the newest replies
 
 What `ensure_board` is given, it sets each time it is called; what it is not given stays as the team left it.
 
-**Statuses** (`statuses`, separated by commas; none by default) are the marks a board's topics may be given by its moderators:
+**Statuses** (`statuses`, separated by commas; none by default) are the marks a board's topics may be given by its moderators (those with the right `forum.status`, a moderator's by default):
 shown in the lists and on the topic, each a filter of its board, every change in the audit log. **A notice** (`notice`) is a line above
 the form for a new topic. Both are translated by the application's catalogs, when these have them.
 

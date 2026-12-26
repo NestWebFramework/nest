@@ -401,6 +401,16 @@ def _moderates(request: Request, db: Any, b: Any) -> bool:
     return moderation.moderates(db, user, b)
 
 
+def _gives_status(request: Request, db: Any, b: Any) -> bool:
+    """Whether one of its moderators says how far a topic has come too: a right of its own (forum.status), which who
+    moderates by forum.moderate alone may be without; a board's own moderators have it there."""
+    user = current_user(request)
+    if user is None or not _moderates(request, db, b):
+        return False
+    scope = _scope(request, b)
+    return user.can_in(scope, "forum.status") or not user.can_in(scope, "forum.moderate") or moderation.named(db, user.id, b)
+
+
 def _judged(request: Request, db: Any, b: Any, *hidden: bool) -> None:
     """For its moderators alone: 403 to who reads the board; to the others it is not there, nor (``hidden``: whether the
     topic or the post is) what a moderator hid there."""
@@ -918,7 +928,7 @@ def shown_topic(request: Request, db: Any, t: Any, b: Any, part: str | None = No
         total=total,
         first_n=(page - 1) * per_page,
         need_name=needs_name(request, b, user),
-        statuses=moderation.statuses_of(b),
+        statuses=moderation.statuses_of(b) if _gives_status(request, db, b) else [],
         move_to=_sibling_boards(request, db, b) if moderating else [],
         place=place_shown(request, place_of(request, b)),
         mute_hours=judging.choices(request, user, _scope(request, b)) if user else [],
@@ -1233,6 +1243,8 @@ async def topic_status(
     request: Request, topic_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)
 ):
     was, b = await run_in_threadpool(_judged_topic, request, db, topic_id)
+    if not await run_in_threadpool(_gives_status, request, db, b):
+        raise HTTPException(403)
     form = await request.form()
     status = str(form.get("status", ""))
     try:

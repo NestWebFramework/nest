@@ -34,12 +34,20 @@ from nest_auth.joining import (
     HELD_DAYS,
     ONE,
     JoinRefused,
+    accounts_behind,
     join_accounts,
     join_problem,
     move_rows,
     unjoined,
 )
-from nest_auth.judging import check_anothers, check_stop, may_act_on, may_judge, stop_choices
+from nest_auth.judging import (
+    by_rank,
+    check_anothers,
+    check_stop,
+    may_act_on,
+    may_judge,
+    stop_choices,
+)
 from nest_auth.models import AuditEntry
 from nest_auth.passwords import hash_password, verify_password
 from nest_auth.permissions import (
@@ -130,11 +138,13 @@ __all__ = [
     "JoinRefused",
     "Place",
     "SessionInfo",
+    "accounts_behind",
     "act",
     "active_user",
     "asks_why",
     "audit_page",
     "by_field",
+    "by_rank",
     "cell",
     "changed",
     "check_anothers",

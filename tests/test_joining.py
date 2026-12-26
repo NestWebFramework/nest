@@ -9,9 +9,13 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from nest_auth import (
     AccountError,
+    ActRefused,
     AuditEntry,
+    CurrentUser,
     JoinRefused,
+    accounts_behind,
     active_user,
+    check_stop,
     erase_words,
     join_accounts,
     name_taken,
@@ -27,6 +31,8 @@ from nest_auth.sessions import create_keyless, open_session, update_account
 from nest_chat import service as chat
 from nest_chat.models import ChatBlock, ChatMember, ChatMessage, ChatReport
 from nest_comments.models import Comment
+from nest_contact import service as letters
+from nest_contact.models import Message as Letter
 from nest_forum import community, finding, moderation, notify, reading, talk
 from nest_forum import service as forum
 from nest_forum.models import (
@@ -73,6 +79,7 @@ modules:
   - {name: track}
   - {name: proposals, route: /ideas}
   - {name: avatars}
+  - {name: contact, route: /write, config: {member_name: true}}
   - name: vouch
     route: /enter
     config:
@@ -643,6 +650,36 @@ def test_the_ideas_their_support_and_reviews(club, three, turned, monkeypatch):
     assert forum.topic(db, theirs.topic_id).posts == 2 and forum.topic(db, theirs.topic_id).last_author_id == new
     assert old not in {x for (x,) in rows(club, Step.by_id, where=Step.by_id.is_not(None))}
     assert proposals.export(db, new)["proposals"] and proposals.today_of(db, new) == 2
+
+
+def test_the_letters_signed_with_the_account(club, three):
+    new, old, _third = three
+    for uid, name, body in ((new, "Ilinca", "one"), (old, "Ileana", "two"), (None, "Ileana", "three")):
+        letters.add(club.db, name=name, email="", topic="", about="", body=f"a letter, the {body}", address="", allowed_topics=[], max_length=500,
+                    max_links=3, per_hour=9, user_id=uid)  # fmt: skip
+    join_accounts(club.nest, club.db, old, new)
+    got = rows(club, Letter.user_id, Letter.name, where=Letter.user_id.is_not(None))
+    assert got == [(new, "Ilinca")] * 2
+    assert rows(club, Letter.name, where=Letter.user_id.is_(None)) == [("Ileana",)]  # signed with no account: as it was typed
+    assert len(letters.written_by(club.db, new)) == 2
+
+
+def test_a_row_of_stops_goes_on_with_the_account(club, three, monkeypatch):
+    """stop_most_days: who was kept from writing under the number that is gone is not kept a week more under the one that stays."""
+    new, old, _third = three
+    nest = club.nest
+    monkeypatch.setitem(nest.module_state["auth"], "stop_most_days", 7)
+    mod = CurrentUser(999, "", "Mod", frozenset({"moderator"}))
+    record(club.db, None, "chat.mute", f"account:{old}", account=old, after="168")
+    check_stop(nest, club.db, mod, new, 168)
+    join_accounts(club.nest, club.db, old, new)
+    with club.db.session() as s:
+        assert accounts_behind(s, new) == {new, old}
+        first = s.scalar(select(AuditEntry.at).where(AuditEntry.action == "chat.mute"))
+    monkeypatch.setattr("nest_auth.judging.utcnow", lambda: first + timedelta(days=3))
+    with pytest.raises(ActRefused):
+        check_stop(nest, club.db, mod, new, 168)
+    check_stop(nest, club.db, mod, new, 24)
 
 
 def test_the_sessions_end_and_the_logs_words_go_on(club, three):

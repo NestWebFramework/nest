@@ -295,6 +295,12 @@ def erase(db: Any, user_id: int, storage: Any = None) -> int:
     return len(ids)
 
 
+def join(s: Any, old: int, new: int, name: str) -> None:
+    """account.join, in its session: the messages an account signed are the other's, under its name; so they go with it, and are in
+    what it downloads."""
+    s.execute(update(Message).where(Message.user_id == old).values(user_id=new, name=name[:120]).execution_options(synchronize_session=False))
+
+
 def waiting(db: Any, reach: Any = None) -> tuple[int, Any]:
     q = select(func.count(Message.id), func.min(Message.created_at)).where(Message.status == "new")
     with db.session() as s:

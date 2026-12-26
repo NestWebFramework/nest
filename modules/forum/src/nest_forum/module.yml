@@ -101,6 +101,7 @@ offers:
 
 # what may be done here (the matrix, Accounts → Permissions, says which role holds it)
 permissions:
-  forum.moderate: {label: "Moderate the forum: pin, close, hide, archive, move and merge topics, give statuses, see the reports and the edits' history", level: write, roles: [moderator]}
+  forum.moderate: {label: "Moderate the forum: pin, close, hide, archive, move and merge topics, see the reports and the edits' history", level: write, roles: [moderator]}
+  forum.status: {label: "Give a topic its status, on a board that has statuses", level: write, roles: [moderator]}
   forum.mute: {label: "Keep a member from writing in the forum for a while", level: write, roles: [moderator]}
   forum.boards: {label: "The forum's boards: add, rename, order, archive, delete; who moderates each; announcements and statuses", level: danger, roles: [moderator]}

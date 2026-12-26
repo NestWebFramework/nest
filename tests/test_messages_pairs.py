@@ -43,11 +43,11 @@ hub:
 SECRET = "Taina noastră 7391"
 
 
-def make(tmp_path, config="pairs: true"):
+def make(tmp_path, config="pairs: true", **environ):
     root = tmp_path / "sat"
     root.mkdir()
     (root / "module.yml").write_text(textwrap.dedent(APP).replace("PAIRS", config), encoding="utf-8")
-    return create_app(root, environ={"NEST_APP_WORKSPACE": str(tmp_path / "ws")})
+    return create_app(root, environ={"NEST_APP_WORKSPACE": str(tmp_path / "ws"), **environ})
 
 
 def person(app, name, roles=()):
@@ -454,6 +454,22 @@ def test_only_the_whole_sites_moderators_see_reports(two):
     seen = bad.get("/admin/messages/").text
     assert "rostul6" in seen and "vorbă rea" not in seen and bad.do("/admin/messages/2", do="keep").status_code == 404
     assert pairs.waiting(bad.db, bad.uid) == 1 and pairs.waiting(bad.db, 0) == 2
+
+
+def test_by_rank_what_is_about_somebody_above_waits_for_those_above(tmp_path):
+    """Where auth's judge_by_rank is on: a moderator is not even shown it, nor their own; the administrators read all, theirs too."""
+    app = make(tmp_path, NEST_SAT__AUTH__JUDGE_BY_RANK="true", NEST_SAT__AUTH__IMPLIES="warden: moderator")
+    ion, mod, chief, owner = person(app, "Ion"), person(app, "Mod", ("moderator",)), person(app, "Sef", ("warden",)), person(app, "Stăpân", ("admin",))
+    for c, body in ((mod, "vorba unu"), (chief, "vorba doi"), (owner, "vorba trei")):
+        m = pairs.write(ion.db, c.uid, ion.uid, body)
+        assert ion.do(f"/mesaje/with/{c.uid}/report/{m.id}").status_code == 200
+    for c, wanted in ((mod, ()), (chief, ("unu",)), (owner, ("unu", "doi", "trei"))):
+        page = c.get("/admin/messages/").text
+        assert tuple(w for w in ("unu", "doi", "trei") if f"vorba {w}" in page) == wanted, c.uid
+        for n, w in enumerate(("unu", "doi", "trei"), 1):
+            if w not in wanted:
+                assert c.do(f"/admin/messages/{n}", do="keep").status_code == 404
+    assert pairs.waiting(ion.db, 0) == 3 and owner.do("/admin/messages/3", do="hide").status_code == 303
 
 
 def test_what_was_shown_goes_in_time_and_with_the_account(two):

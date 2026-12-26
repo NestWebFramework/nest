@@ -7,7 +7,7 @@ The moderators are shown copies of what one of the two chose to show, never the 
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -346,11 +346,18 @@ def show(db: Any, t: Talk, user_id: int, message_id: int, more: set[int], reason
     return True
 
 
-def shown(db: Any, judge_id: int, *, judged: bool = False) -> list[tuple[Shown, list[ShownLine]]]:
+def _theirs(s: Any, judge_id: int, may: Any) -> Any:
+    """The condition for what this moderator judges: nothing of their own, or as ``may`` says of whoever wrote it."""
+    if may is None:
+        return Shown.sender_id != judge_id
+    return Shown.sender_id.not_in([uid for uid in s.scalars(select(Shown.sender_id).distinct()) if uid is not None and not may(uid)])
+
+
+def shown(db: Any, judge_id: int, *, judged: bool = False, may: Callable[[int], bool] | None = None) -> list[tuple[Shown, list[ShownLine]]]:
     """What was shown to the moderators and waits, or was judged, but for what concerns the moderator who
-    asks: each with its lines, in their order."""
+    asks (``may``: whether they judge what this account wrote): each with its lines, in their order."""
     with db.session() as s:
-        q = select(Shown).where(Shown.sender_id != judge_id).where(Shown.judged_at.is_not(None) if judged else Shown.judged_at.is_(None))
+        q = select(Shown).where(_theirs(s, judge_id, may)).where(Shown.judged_at.is_not(None) if judged else Shown.judged_at.is_(None))
         rows = list(s.scalars(q.order_by(Shown.id.desc()).limit(200)))
         lines: dict[int, list[ShownLine]] = {}
         for x in s.scalars(select(ShownLine).where(ShownLine.shown_id.in_([r.id for r in rows])).order_by(ShownLine.message_id)):
@@ -378,10 +385,10 @@ def judge(db: Any, shown_id: int, *, hide: bool) -> int | None:
         return m.conversation_id
 
 
-def waiting(db: Any, judge_id: int) -> int:
-    """How many wait for this moderator: none is shown what concerns themselves."""
+def waiting(db: Any, judge_id: int, may: Callable[[int], bool] | None = None) -> int:
+    """How many wait for this moderator: none is shown what concerns themselves (``may``: as in ``shown``)."""
     with db.session() as s:
-        return int(s.scalar(select(func.count()).select_from(Shown).where(Shown.judged_at.is_(None), Shown.sender_id != judge_id)) or 0)
+        return int(s.scalar(select(func.count()).select_from(Shown).where(Shown.judged_at.is_(None), _theirs(s, judge_id, may))) or 0)
 
 
 def drop_shown(s: Any, which: Any) -> int:

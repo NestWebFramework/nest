@@ -84,10 +84,11 @@ def remove_moderator(db: Any, board_id: int, user_id: int) -> None:
 
 
 def report(db: Any, post_id: int, reporter_id: int, reason: str = "") -> bool:
-    """A member shows a post to the moderators: once per post and member, never one's own."""
+    """A member shows a post to the moderators: once per post and member, never one's own, nor the words of
+    a thing no member wrote (another module's: its page hides it)."""
     with db.session() as s, s.begin():
         p = s.get(Post, post_id)
-        if p is None or p.author_id == reporter_id:
+        if p is None or p.author_id == reporter_id or (p.part and not p.author_id):
             return False
         if s.scalar(select(Report.id).where(Report.post_id == post_id, Report.reporter_id == reporter_id)):
             return False

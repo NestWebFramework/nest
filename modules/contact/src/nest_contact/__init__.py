@@ -116,6 +116,7 @@ def setup(host: ModuleHost) -> None:
 
     # what a member signed with their account goes with it, and is in what they download
     host.answer("account.forget", lambda user_id: service.erase(db, int(user_id), host.state["storage"]))
+    host.answer("account.join", lambda ask: service.join(ask["s"], ask["old"], ask["new"], ask["name"]))
 
     def export(user_id: Any) -> dict[str, Any] | None:
         rows = [{"at": m.created_at.isoformat(timespec="seconds") + "Z", "subject": m.topic, "name": m.name, "email": m.email,

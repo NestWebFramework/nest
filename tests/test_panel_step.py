@@ -35,7 +35,8 @@ modules:
       judge_by_rank: true
       stop_most_days: 7
       implies: "warden: moderator"
-      grants: "warden: auth.stop_longer"
+      grants: "warden: auth.stop_longer forum.status"
+      revokes: "moderator: forum.status"
   - {name: keys, route: /keys, config: {panel_only: true}}
   - {name: htmx, route: /htmx}
   - {name: chat, route: /chat}
@@ -405,6 +406,23 @@ def test_a_moderator_stops_for_a_week_at_most_however_it_is_repeated(app):
     assert mod.post(f"/chat/mute/{second}", json={"hours": 24}, headers=head).status_code == 403
     assert post(mod, f"/forum/u/{plain.uid}/mute", post=n, hours=168, why="new").status_code == 303
     assert moderation.muted_until(app.db, plain.uid, CHESS) is not None
+
+
+def test_a_topics_status_is_a_right_of_its_own(app):
+    """forum.status: one who moderates and is without it hides and closes, and says nothing of how far it has come."""
+    mod, chief, plain = (opened(app, member(app, "Mara", ("moderator", CHESS))), opened(app, member(app, "Dan", ("warden", CHESS))),
+                         member(app, "Ana"))
+    forum.update_board(app.db, app.board.id, title="Chess", description="", statuses="seen, done")
+    t, _p = forum.start_topic(app.db, app.board, plain.uid, "A clock", "please")
+    page = f"/forum/t/{t.id}/{t.slug}"
+    assert f"/t/{t.id}/status" not in mod.get(page).text and f"/t/{t.id}/moderate" in mod.get(page).text
+    assert post(mod, f"/forum/t/{t.id}/status", status="seen").status_code == 403
+    assert post(plain, f"/forum/t/{t.id}/status", status="seen").status_code == 403
+    assert f"/t/{t.id}/status" in chief.get(page).text and post(chief, f"/forum/t/{t.id}/status", status="seen").status_code == 303
+    assert forum.topic(app.db, t.id).status == "seen"
+    # a board's own moderator has it there
+    moderation.add_moderator(app.db, app.board.id, mod.uid)
+    assert post(mod, f"/forum/t/{t.id}/status", status="done").status_code == 303
 
 
 def test_a_site_that_asks_for_none_of_it_is_as_it_was(app):

@@ -67,7 +67,8 @@ A subject without its own goes to the general one; no page of the site shows any
 `/contact/?topic=data`.
 
 **Who wrote.** Nobody signed in is named without being asked. One who signs is known by number too: the message goes with
-their account, is in what they download, and `nest_contact.erase(request, user_id)` deletes it. A message without a name stays
+their account, is in what they download, and `nest_contact.erase(request, user_id)` deletes it; of two accounts made one
+(`account.join`), it goes on with the one that stays, under its name. A message without a name stays
 until its time has passed. Where members may sign (`member_name`), the panel and the mail
 say of each name whether it is an account's or only typed. What is older than `keep_days` is deleted once a day; a copy that was mailed is the mailbox's to delete.
 

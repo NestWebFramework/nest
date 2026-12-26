@@ -125,7 +125,9 @@ by answering `account.join` (see [lookups](../../docs/develop/lookups.md#two-acc
 does not, no accounts are joined (`unjoined(nest)` names it). Refused (`JoinRefused`, its `code`): an account with any role, everywhere or in a part, a
 staff one, a suspended one, the same one twice. The sessions of `old` end, with its password. Its name is held for `new` 180 days
 (`auth_held_name`, migration `auth_0011`): `name_taken` counts it, so nobody else takes it or one that reads the same; it goes sooner with the
-account. The log keeps both numbers and no name.
+account. The log keeps both numbers and no name:
+`accounts_behind(session, user_id)` gives an account's number with those made one with it, for whoever reads the log about a member. A row of stops
+(`stop_most_days`, below) goes on over them.
 
 ## The panel opened apart
 
@@ -165,7 +167,7 @@ longest a moderator without the right `auth.stop_longer` keeps somebody from wri
 so none is made longer by giving it again, by lifting and giving it anew, from another module, or for what was written before it ended. One stop
 is not shortened or lifted by a moderator when somebody of a higher role gave it.
 
-A module that judges asks `may_judge` (to show the buttons), `stop_choices` (the lengths to offer), and before the act
+A module that judges asks `by_rank` (whether the site goes by it), `may_judge` (to show the buttons), `stop_choices` (the lengths to offer), and before the act
 `may_act_on`, `check_stop` and `check_anothers`. The forum and the chat do.
 
 ## The audit log

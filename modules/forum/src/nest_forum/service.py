@@ -7,8 +7,8 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
 
-from nest_auth.models import User
-from sqlalchemy import delete, func, select, update
+from nest_auth import hold_account
+from sqlalchemy import delete, func, select
 
 from nest.text import slugify
 from nest_forum.models import (
@@ -268,7 +268,7 @@ def not_too_many(db: Any, author_id: int, most: int) -> None:
 def _in_turn(s: Any, author_id: int, most: int) -> None:
     """The same, counted in the step the post is written in, so that several sent at once do not pass it together: the member's
     row is written as it is, and so it is locked (on SQLite one writes at a time)."""
-    s.execute(update(User).where(User.id == author_id).values(name=User.name).execution_options(synchronize_session=False))
+    hold_account(s, author_id, first=True)
     _too_many(s, author_id, most)
 
 

@@ -8,6 +8,7 @@ whom: the page then asks for it, as its reader. Every page is for its reader alo
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from datetime import UTC, datetime
 from functools import partial
 from typing import Any
@@ -19,9 +20,11 @@ from nest_auth import (
     CurrentUser,
     act,
     active_user,
+    by_rank,
     find_person,
     icons_of,
     known_as,
+    may_judge,
     place_words,
     require,
     require_user,
@@ -395,13 +398,19 @@ async def report_send(
 # --- the moderators' page: what was shown to them, and nothing else -----------------------------------------
 
 
+def may(request: Request, user: CurrentUser) -> Callable[[int], bool] | None:
+    """Where the site goes by rank (auth's judge_by_rank): whether this moderator judges what an account wrote, so that what
+    is about them or somebody above waits for those above. Elsewhere None: all but their own."""
+    return partial(may_judge, request, user) if by_rank(request.app.state.nest) else None
+
+
 @admin.get("/")
 def shown(request: Request, judged: int = 0, user: CurrentUser = Depends(moderator), db: Database = bound(Database)):
     return _shown(request, db, user, bool(judged))
 
 
 def _shown(request: Request, db: Any, user: CurrentUser, judged: bool = False, *, status: int = 200, error: str = "") -> Response:
-    rows = pairs.shown(db, user.id, judged=judged)
+    rows = pairs.shown(db, user.id, judged=judged, may=may(request, user))
     names = _names(request.app.state.nest, db, {r.sender_id for r, _ in rows} | {r.reporter_id for r, _ in rows})
     return _page(request, "shown.html", status=status, rows=rows, names=names, judged=judged, error=error, days=_state(request)["reports_days"],
                  action=f"{request.app.state.nest.admin_root}/messages")  # fmt: skip
@@ -412,7 +421,8 @@ async def judge(request: Request, shown_id: int, user: CurrentUser = Depends(mod
     """A shown message hidden from both, or kept. The audit log says so without a word of it."""
     form = await request.form()
     r = await run_in_threadpool(pairs.shown_one, db, shown_id) if shown_id <= MOST else None
-    if r is None or r.sender_id == user.id:
+    mine = may(request, user)
+    if r is None or (r.sender_id == user.id if mine is None else not await run_in_threadpool(mine, r.sender_id)):
         raise HTTPException(404)
     hide = str(form.get("do")) == "hide"
     try:

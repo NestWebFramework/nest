@@ -73,7 +73,7 @@ and groups are not for it (`send_letter` and `send_dispatch` refuse).
   written to may answer. One refused reads the same words, whatever the reason.
 - **Shown to the moderators**: one message, and of the five before and the five after only those the one who reports it ticks. A copy of those is
   what the moderators see (`messages.judge`, for the whole site), until `reports_days` after they judged it; one's own case is not
-  shown to a moderator it concerns. A hidden message is shown to neither of the two, nor can it be reported again or added to a report. No page, search, audit entry, log or live message holds any other text.
+  shown to a moderator it concerns, nor, where auth goes by rank (`judge_by_rank`), one of somebody above them; the administrators then see all. A hidden message is shown to neither of the two, nor can it be reported again or added to a report. No page, search, audit entry, log or live message holds any other text.
 - **Live**: `messages.user.<id>` says only that there is something new with someone. The page then asks for it. It closes within a minute
   after its sign-in ended. `<route>/unread` gives the count for the site's menu.
 

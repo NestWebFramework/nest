@@ -119,7 +119,7 @@ def _pairs(host: ModuleHost, db: Any, base: str, own_channel: Any) -> None:
 
     def waiting(request: Any = None) -> dict[str, int] | None:
         user = current_user(request) if request is not None else None
-        n = pairs.waiting(db, user.id) if user is not None and user.can("messages.judge") else 0
+        n = pairs.waiting(db, user.id, pairs_web.may(request, user)) if user is not None and user.can("messages.judge") else 0
         return {"messages": n} if n else None
 
     def forget(user_id: Any) -> bool:

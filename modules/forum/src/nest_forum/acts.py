@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 from fastapi import HTTPException, Request
 from fastapi.responses import Response
 from fastapi.routing import APIRoute
-from nest_auth import JUDGED, ActRefused, act, by_field, current_user, in_words
+from nest_auth import JUDGED, ActRefused, act, by_field, by_rank, current_user, in_words
 from sqlalchemy import select
 
 from nest import admin_url, is_htmx, local_path, render, translator
@@ -127,7 +127,7 @@ def on_writing(request: Request, user: Any, code: str, target: str, author: int,
     """An act on what a member wrote, by a moderator: with a reason (one of the short list, or their own
     words) where the site asks reasons, except on the moderator's own writing."""
     judged = str(form.get("judged") or "")
-    ranked = module_state(request, "auth")["judge_by_rank"] and code in TAKES and (author != user.id or code.endswith("_hide"))
+    ranked = by_rank(request.app.state.nest) and code in TAKES and (author != user.id or code.endswith("_hide"))
     return act(request, user, code, target, account=author, judged=judged, judges=bool(code in JUDGES or ranked),
                ask_why=None if asks and author != user.id else False, **more)
 

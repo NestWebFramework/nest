@@ -33,7 +33,16 @@ from sqlalchemy import delete, func, literal, select, tuple_, update
 
 from nest_auth import sessions
 from nest_auth.audit import keep
-from nest_auth.models import AuditWords, Grant, HeldName, PasswordLink, Session, User, utcnow
+from nest_auth.models import (
+    AuditEntry,
+    AuditWords,
+    Grant,
+    HeldName,
+    PasswordLink,
+    Session,
+    User,
+    utcnow,
+)
 
 log = logging.getLogger("nest.auth")
 
@@ -55,6 +64,16 @@ class JoinRefused(sessions.AccountError):
 def unjoined(nest: Any) -> list[str]:
     """The modules that keep something of an account's and could not move it to another."""
     return sorted(set(nest.answering("account.forget")) - set(nest.answering("account.join")))
+
+
+def accounts_behind(s: Any, user_id: int) -> set[int]:
+    """The account, and the numbers of those that were made one with it, each since: the audit log keeps theirs."""
+    found, new = {user_id}, {user_id}
+    while new:
+        rows = s.scalars(select(AuditEntry.account).where(AuditEntry.action == "auth.join", AuditEntry.target.in_([f"account:{n}" for n in new])))
+        new = {n for n in rows if n is not None} - found
+        found |= new
+    return found
 
 
 def _problem(s: Any, old: int, new: int) -> str:

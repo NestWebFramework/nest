@@ -19,7 +19,7 @@ from datetime import datetime, timedelta
 from functools import lru_cache
 from typing import Any
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 
 from nest_auth.models import HeldName, PasswordLink, Session, User, utcnow
 from nest_auth.passwords import (
@@ -467,8 +467,11 @@ def close_session_id(db: Any, user_id: int, session_id: str) -> None:
         s.execute(delete(Session).where(Session.user_id == user_id, Session.id == session_id))
 
 
-def hold_account(s: Any, user_id: int) -> bool:
-    """Whether the account is active, and it stays so to the end of the transaction ``s`` (the caller's own)."""
+def hold_account(s: Any, user_id: int, *, first: bool = False) -> bool:
+    """Whether the account is active, and it stays so to the end of the transaction ``s`` (the caller's own). ``first``: this is the
+    transaction's first step, and two for one account go one after another on SQLite too, which locks nothing by reading."""
+    if first:
+        s.execute(update(User).where(User.id == user_id).values(active=User.active).execution_options(synchronize_session=False))
     return bool(s.scalar(select(User.active).where(User.id == user_id).with_for_update()))
 
 

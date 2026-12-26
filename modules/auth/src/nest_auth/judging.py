@@ -6,7 +6,7 @@ default, for a site whose helpers do not all stand on the same step).
   counts only against roles held everywhere, one held in a part against those they hold in the part acted in.
 * ``stop_most_days``: who holds no ``auth.stop_longer`` keeps nobody from writing longer than this, counted from the
   first stop of a row: a second one, one after a lifted one, one from another module, or one for what was
-  written before the first ended all belong to the row.
+  written before the first ended all belong to the row, and so do those of an account since made one with it.
 
 The administrators are held to neither. A refusal is an ActRefused (403), in the audit log like the act it refused.
 """
@@ -20,6 +20,7 @@ from sqlalchemy import select
 
 from nest_auth import permissions
 from nest_auth.audit import ActRefused
+from nest_auth.joining import accounts_behind
 from nest_auth.models import AuditEntry, User, utcnow
 from nest_auth.sessions import AccountError, CurrentUser
 
@@ -76,9 +77,10 @@ def _rows(db: Any, user_id: int, scope: str, but: int) -> list[tuple[datetime, d
     """The stops the log has of an account in this part of the site (and everywhere): from when, till when."""
     e = AuditEntry
     with db.session() as s:
-        undone = select(e.of_id).where(e.account == user_id, e.of_id.is_not(None), e.outcome.in_(("refused", "failed")))
+        who = accounts_behind(s, user_id)
+        undone = select(e.of_id).where(e.account.in_(who), e.of_id.is_not(None), e.outcome.in_(("refused", "failed")))
         rows = s.execute(select(e.at, e.after).where(
-            e.account == user_id, e.action.in_(STOPS), e.scope.in_({scope, ""}), e.of_id.is_(None), e.id != but,
+            e.account.in_(who), e.action.in_(STOPS), e.scope.in_({scope, ""}), e.of_id.is_(None), e.id != but,
             e.id.not_in(undone)).order_by(e.at)).all()  # fmt: skip
     return [(at, at + timedelta(hours=int(after))) for at, after in rows if str(after).isdecimal()]
 
