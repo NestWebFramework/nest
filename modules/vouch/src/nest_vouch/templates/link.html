@@ -3,6 +3,7 @@
 {% block content %}
 <section class="card narrow stack vouch vouch-link">
   <h1>{{ _("Link {site} to this account?", site=site.title) }}</h1>
+  {% if sought %}<p class="notice" role="status">{{ _("Your account on {site} has no name here yet, so there is nothing to make one. If it was not the right one, say no, sign in there with the other and try again.", site=site.title) }}</p>{% endif %}
   <p>{{ _("You are signed in as {name}. With this link you can also come into this account from {site}.", name=me.label or "#%d"|format(me.id), site=site.title) }}</p>
   <form method="post" action="{{ base }}/link" class="vouch-acts">
     {{ csrf_field }}

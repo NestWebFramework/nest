@@ -324,7 +324,8 @@ def back(request: Request, t: str = "", db: Database = bound(Database)):
             return _drop(_refused(request, "elsewhere", 409, site=site))
         if not _may_link(request, user):
             return _drop(_refused(request, "entrusted", site=site))
-        return _keep(request, _to(f"{st['base']}/link"), "link", iss=iss, sub=sub, uid=user.id, next=target)
+        return _keep(request, _to(f"{st['base']}/link"), "link", iss=iss, sub=sub, uid=user.id, next=target,
+                     sought="join" in began)
     if known is None:
         made = f"vouch-new|{_client(request)}"
         if st["new_accounts"].blocked(made):
@@ -545,7 +546,7 @@ def _linking(request: Request, user: CurrentUser) -> tuple[dict[str, Any], Site]
 @router.get("/link", dependencies=RECEIVES)
 def link_page(request: Request, user: CurrentUser = Depends(require_user)):
     asked = _linking(request, user)
-    return _page(request, "link", site=asked[1], me=user) if asked else _to(f"{_st(request)['base']}/linked")
+    return _page(request, "link", site=asked[1], me=user, sought=asked[0].get("sought")) if asked else _to(f"{_st(request)['base']}/linked")
 
 
 @router.post("/link", dependencies=RECEIVES)

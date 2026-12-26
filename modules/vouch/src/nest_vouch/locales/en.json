@@ -83,5 +83,6 @@
  "{name} stays. {other} is gone, and signed out everywhere.": "{name} stays. {other} is gone, and signed out everywhere.",
  "{site} does not learn": "{site} does not learn",
  "{site} learns": "{site} learns",
- "{site} opened the very account you are in. Sign in there with the other one, then try again.": "{site} opened the very account you are in. Sign in there with the other one, then try again."
+ "{site} opened the very account you are in. Sign in there with the other one, then try again.": "{site} opened the very account you are in. Sign in there with the other one, then try again.",
+ "Your account on {site} has no name here yet, so there is nothing to make one. If it was not the right one, say no, sign in there with the other and try again.": "Your account on {site} has no name here yet, so there is nothing to make one. If it was not the right one, say no, sign in there with the other and try again."
 }

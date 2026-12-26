@@ -192,7 +192,9 @@ def test_the_yes_pressed_twice_is_done_once(club, pair):
 
 def test_a_site_with_no_account_here_is_linked_as_ever(club, pair):
     r = back(pair[0], sub="x" * 43)
-    assert r.headers["location"] == "/enter/link" and pair[0].post("/enter/link", answer="yes").status_code == 303
+    assert r.headers["location"] == "/enter/link"
+    assert "nothing to make one" in pair[0].get("/enter/link").text
+    assert pair[0].post("/enter/link", answer="yes").status_code == 303
     assert len(service.identities(club.db, pair[0].id)) == 2
     two_still(club)
 
