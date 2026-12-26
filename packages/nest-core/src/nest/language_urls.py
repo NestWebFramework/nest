@@ -121,8 +121,9 @@ class LanguageURLs:
                 headers = list(message.get("headers", []))
                 html = any(k == b"content-type" and v.startswith(b"text/html") for k, v in headers)
                 if prefix:
+                    host = next((v for k, v in scope.get("headers", []) if k == b"host"), b"")
                     headers = [
-                        (k, self._prefix_location(v, prefix)) if k == b"location" else (k, v)
+                        (k, self._prefix_location(v, prefix, host)) if k == b"location" else (k, v)
                         for k, v in headers
                     ]
                 message = {**message, "headers": headers}
@@ -147,8 +148,15 @@ class LanguageURLs:
 
         return wrapped
 
-    def _prefix_location(self, value: bytes, prefix: str) -> bytes:
-        text = value.decode("latin-1")
+    def _prefix_location(self, value: bytes, prefix: str, host: bytes = b"") -> bytes:
+        text, site = value.decode("latin-1"), ""
+        # a whole address of this site (what adds or drops a last slash answers with one)
+        if (
+            host
+            and (whole := re.match(r"https?://[^/]+(?=/)", text))
+            and whole[0].split("//")[1] == host.decode("latin-1")
+        ):
+            site, text = whole[0], text[whole.end() :]
         already = any(text == f"/{lang}" or text.startswith(f"/{lang}/") for lang in self.prefixed)
         if (
             text.startswith("/")
@@ -156,7 +164,7 @@ class LanguageURLs:
             and not self._kept(text)
             and not already
         ):
-            return (prefix + text).encode("latin-1")
+            return (site + prefix + text).encode("latin-1")
         return value
 
     def _rewrite(self, body: bytes, scope: Scope, prefix: str) -> bytes:

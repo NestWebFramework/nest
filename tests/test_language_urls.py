@@ -50,6 +50,10 @@ def test_the_default_is_at_the_root_and_the_others_under_their_prefix(site, tmp_
         assert c.get("/en/admin/").headers["location"] == "/admin/"  # the panel has one
         assert c.get("/en/assets/base/nest.css").headers["location"] == "/assets/base/nest.css"
         assert c.get("/de/forum/").status_code == 404  # not a language of the site
+        # a last slash too many or too few: still in the language (that redirect gives the whole address)
+        assert c.get("/en/forum/t/1/").headers["location"] == "http://testserver/en/forum/t/1"
+        assert c.get("/en/admin").headers["location"].endswith("/admin")
+        assert c.get("/forum/t/1/").headers["location"] == "http://testserver/forum/t/1"
 
 
 def test_an_english_pages_links_stay_in_english(site, tmp_path):
