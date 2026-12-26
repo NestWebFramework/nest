@@ -31,11 +31,13 @@ modules:
 | `allow_registration` | bool | `False` |
 | `first_account_admin` | str | `auto` |
 | `unique_names` | bool | `False` |
+| `hold_names_days` | int | `0` |
 | `reserved_names` | str |  |
 | `session_days` | int | `14` |
 | `staff_session_days` | int | `3` |
 | `staff_session_most_days` | int | `14` |
 | `password_link_days` | int | `2` |
+| `matrix_groups` | str |  |
 | `min_password_length` | int | `10` |
 | `login_attempts` | int | `5` |
 | `lockout_minutes` | int | `15` |
@@ -46,7 +48,6 @@ modules:
 | `grants` | str |  |
 | `revokes` | str |  |
 | `admin_only_permissions` | str |  |
-| `matrix_groups` | str |  |
 | `audit_reasons` | bool | `False` |
 | `audit_export_most` | int | `10000` |
 | `handoff_key` | str | *(secret)* |

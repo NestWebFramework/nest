@@ -123,6 +123,13 @@ def count_open(db: Any, board_ids: list[int] | None = None) -> int:
     return len(open_reports(db, board_ids))
 
 
+def waiting_about(db: Any, user_id: int) -> list[datetime]:
+    """reports.waiting: when each report of a member's posts was made, of those no moderator has judged."""
+    with db.session() as s:
+        ask = select(Report.created_at).join(Post, Post.id == Report.post_id)
+        return list(s.scalars(ask.where(Post.author_id == user_id, Report.resolved.is_(False))))
+
+
 def resolve(db: Any, post_id: int) -> None:
     """A post's reports seen to (the post hidden or kept)."""
     with db.session() as s, s.begin():

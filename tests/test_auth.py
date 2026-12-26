@@ -678,3 +678,34 @@ def test_members_may_sign_in_elsewhere(site, tmp_path):
     for bad in ("https://evil.example/", "//evil.example"):
         nest.settings.set("auth.sign_in", bad)
         assert c.get("/private/", follow_redirects=False).headers["location"].startswith("/auth/login?next=")
+
+
+def test_a_name_given_up_is_held_for_a_while(site, tmp_path):
+    """hold_names_days: the last five a member gave up are nobody else's; without it they are free at once."""
+    from datetime import timedelta  # noqa: PLC0415
+    from types import SimpleNamespace  # noqa: PLC0415
+
+    from nest_auth.models import HeldName  # noqa: PLC0415
+    from nest_auth.sessions import HELD_MOST, create_user, name_taken, rename_alone  # noqa: PLC0415
+    from sqlalchemy import select, update  # noqa: PLC0415
+
+    with client_for(site, tmp_path / "ws") as c:
+        db = c.app.state.nest.bindings.get("nest.db")
+    ana, dan = (create_user(db, f"{n[:3]}@held.example", PASSWORD, name=n).id for n in ("Ana Maria", "Dan Munteanu"))
+
+    def holding(days):
+        return SimpleNamespace(module_state={"auth": {"hold_names_days": days}}, answered=lambda _name: False)
+
+    assert rename_alone(db, ana, "Ioana Pop", nest=holding(0)) and not name_taken(db, "Ana Maria", but=dan)
+    assert rename_alone(db, ana, "Ana Maria", nest=holding(180)) and name_taken(db, "Ioana-Pop", but=dan)
+    assert not rename_alone(db, dan, "Ioana Pop", nest=holding(180)) and not name_taken(db, "Ioana Pop", but=ana)
+    with db.session() as s:
+        held = {(h.user_id, h.name) for h in s.scalars(select(HeldName))}
+    assert held == {(ana, "Ioana Pop"), (dan, "Dan Munteanu")}  # not the name one did not get; one's own hinders no one
+    for n in ("Barbu Unu", "Barbu Doi", "Barbu Trei", "Barbu Patru", "Barbu Cinci", "Barbu Sase"):
+        assert rename_alone(db, ana, n, nest=holding(180))
+    with db.session() as s, s.begin():
+        held = [h.name for h in s.scalars(select(HeldName).where(HeldName.user_id == ana).order_by(HeldName.id))]
+        assert len(held) == HELD_MOST and held[-1] == "Barbu Cinci" and "Ioana Pop" not in held
+        s.execute(update(HeldName).values(until=HeldName.until - timedelta(days=181)))
+    assert not name_taken(db, "Barbu Cinci", but=dan)

@@ -340,6 +340,13 @@ def reports(db: Any, *, resolved: bool = False) -> list[dict[str, Any]]:
     return list(out.values())
 
 
+def waiting_about(db: Any, user_id: int) -> list[datetime]:
+    """reports.waiting: when each report of a member's messages was made, of those no moderator has judged."""
+    with db.session() as s:
+        ask = select(Report.created_at).join(Message, Message.id == Report.message_id)
+        return list(s.scalars(ask.where(Message.sender_id == user_id, Report.resolved.is_(False))))
+
+
 def reported(db: Any, message_id: int) -> Message | None:
     """The message, if somebody reported it."""
     with db.session() as s:

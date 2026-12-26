@@ -100,6 +100,7 @@ def setup(host: ModuleHost) -> None:
 
     host.answer("account.join", join)
     host.answer("admin.waiting", waiting)
+    host.answer("reports.waiting", lambda uid: service.waiting_about(db, int(uid)))
     host.answer("audit.acts", lambda _key=None: ACTS)
     host.answer("audit.names", numbered("chat", {"chat.message": "Chat message {n}"}))
     host.answer("chat.limits", lambda _key=None: limits())  # for an application's own routes

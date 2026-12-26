@@ -72,6 +72,13 @@ settings:
     type: bool
     default: false
     description: "Whether a member's name must be theirs alone (from 3 to 40 characters, neither an email nor an address, in the letters of one alphabet), where names are what others know each other by. Off: two people may share one. The names accounts already have stay; the rule is for the next change."
+  hold_names_days:
+    label: Days an old name is held
+    type: int
+    default: 0
+    min: 0
+    max: 3650
+    description: "Where names are unique: how many days the name a member gave up for another is kept from everyone else, so that nobody takes it to pass for them. They may take it back. 0: free at once. A member holds the last five; the names go with the account."
   reserved_names:
     label: Names kept for those with a role
     type: str

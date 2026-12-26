@@ -39,6 +39,11 @@ This documentation is for **Nest %NEST_VERSION%**.
 - **A site tells another of the reports it shows (issues 0.5.0, vouch, releases).** `feed_to` names one site this one vouches to, which reads
   `<route>/_feed/v1`: titles, states, versions, days, the answers to everyone, a text with its writer's yes; nothing of who wrote it. For
   that, vouch signs what one server asks another (`vouch.call`, `vouch.caller`), and releases' careful GET takes more headers.
+- **An offer to install, placed by the page (pwa 0.3.0).** `{% include "pwa/offer.html" %}` with a `label`: one button where the browser
+  installs by itself, the two steps on an iPhone or from the browser's menu elsewhere; not shown inside the installed app.
+- **A name given up is held (auth, `hold_names_days`, 0 by default).** Where names are unique, the one a member changes for another is
+  nobody else's for so many days; they may take it back; the last five are held. **`reports.waiting`**: the chat, the forum and the messages say
+  which reports about a member are not judged yet, for an application that lets no one leave before that.
 - **An icon for each member, by itself: the new module avatars (0.1.0; auth 0.12.6, hub 0.1.0, forum 0.11.5).** A stitched motif, white on a
   colour, drawn at random the first time it is needed and kept: nothing of the member is in it. The database refuses the same motif to two;
   one that could be taken for another's of the same colour is refused too. A member may take another a few times a day, the team may give

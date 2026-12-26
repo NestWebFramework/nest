@@ -87,3 +87,9 @@
   border-radius: 8px;
   white-space: nowrap;
 }
+
+/* an offer a page places itself (pwa/offer.html): in the page, with the theme's own button and text */
+.nest-pwa-offer[hidden],
+.nest-pwa-offer [hidden] {
+  display: none;
+}

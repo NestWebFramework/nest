@@ -1,0 +1,14 @@
+{#- An offer to install the app, for a place of the page's own (one's account page, the footer):
+      {% with label = _("Put {name} on the phone", name=...) %}{% include "pwa/offer.html" ignore missing %}{% endwith %}
+    Hidden until pwa.js knows the browser can: one button where it installs by itself, the steps on an iPhone and where
+    only the browser's menu does it. Never inside the installed app. ``label`` is for phones; a computer gets its own. -#}
+{% set p = pwa() if pwa is defined else none %}
+{% if p and not in_admin %}{% set words = label|default(_("Install the app"), true) %}
+<div class="nest-pwa-offer" data-pwa-offer hidden>
+  <button type="button" class="secondary" data-pwa="install" data-computer="{{ _('Install the app') }}" hidden>{{ words }}</button>
+  <details data-pwa-steps="ios" hidden><summary>{{ words }}</summary>
+    <ol><li>{{ _("Tap Share, the square with an arrow, in the browser's bar.") }}</li><li>{{ _("Choose “Add to Home Screen”.") }}</li></ol></details>
+  <details data-pwa-steps="menu" hidden><summary>{{ words }}</summary>
+    <ol><li>{{ _("Open the browser's menu, the three dots or lines.") }}</li><li>{{ _("Choose “Install” or “Add to Home screen”.") }}</li></ol></details>
+</div>
+{% endif %}
