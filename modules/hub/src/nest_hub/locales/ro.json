@@ -58,5 +58,18 @@
     "semnalat de {n} de ori"
   ],
   "Write, report, block…": "Scrie, semnalează, blochează…",
-  "Write to {name}": "Trimite mesaj către {name}"
+  "Write to {name}": "Trimite mesaj către {name}",
+  "The room is closed. What was written can be read until {day}.": "Camera e închisă. Ce s-a scris se mai poate citi până pe {day}.",
+  "No room can be made there.": "Acolo nu se poate face nicio cameră.",
+  "This room is no longer here.": "Camera aceasta nu mai există.",
+  "Give the room a name.": "Dă camerei un nume.",
+  "The name is too long ({n} characters at most).": "Numele e prea lung (cel mult {n} de caractere).",
+  "The description is too long ({n} characters at most).": "Descrierea e prea lungă (cel mult {n} de caractere).",
+  "There is already a room with this name here.": "Aici este deja o cameră cu numele acesta.",
+  "No more rooms fit here ({n} at most).": "Nu mai încap camere aici (cel mult {n}).",
+  "Choose who reads the room.": "Alege cine citește camera.",
+  "This room always stays open.": "Camera aceasta rămâne mereu deschisă.",
+  "The last open room here cannot be closed.": "Ultima cameră deschisă de aici nu se poate închide.",
+  "The room is closed.": "Camera e închisă.",
+  "The room is open.": "Camera e deschisă."
 }

@@ -49,5 +49,18 @@
     "reported {n} times"
   ],
   "Write, report, block…": "Write, report, block…",
-  "Write to {name}": "Write to {name}"
+  "Write to {name}": "Write to {name}",
+  "The room is closed. What was written can be read until {day}.": "The room is closed. What was written can be read until {day}.",
+  "No room can be made there.": "No room can be made there.",
+  "This room is no longer here.": "This room is no longer here.",
+  "Give the room a name.": "Give the room a name.",
+  "The name is too long ({n} characters at most).": "The name is too long ({n} characters at most).",
+  "The description is too long ({n} characters at most).": "The description is too long ({n} characters at most).",
+  "There is already a room with this name here.": "There is already a room with this name here.",
+  "No more rooms fit here ({n} at most).": "No more rooms fit here ({n} at most).",
+  "Choose who reads the room.": "Choose who reads the room.",
+  "This room always stays open.": "This room always stays open.",
+  "The last open room here cannot be closed.": "The last open room here cannot be closed.",
+  "The room is closed.": "The room is closed.",
+  "The room is open.": "The room is open."
 }

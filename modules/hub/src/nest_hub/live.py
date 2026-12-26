@@ -17,7 +17,7 @@ import json
 import logging
 import time
 import uuid
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -41,10 +41,23 @@ class Page:
     blocked: set[str] = field(default_factory=set)
     loop: asyncio.AbstractEventLoop = field(default_factory=asyncio.get_running_loop)
     session: str = ""  # the sign-in it was opened with (its id, not the token)
+    known: frozenset[str] = frozenset()  # all the rooms there were, read by its reader or not
+    shut: bool = False  # its room was closed
 
     def tell(self, event: str, data: str) -> None:
         with contextlib.suppress(RuntimeError):  # its loop is closed: the page is gone
             self.loop.call_soon_threadsafe(self.send, event, data)
+
+    def stays(self, reads: frozenset[str], there: Mapping[str, Any]) -> bool:
+        """Whether it may stay open now that its reader reads these rooms, of those there are: not when they gained or lost
+        one there was before, nor when its own is gone, was closed or is open again. A room made since is heard from now on."""
+        before = (self.known | self.rooms) & there.keys()
+        if self.rooms & before != reads & before or (self.room and self.room not in reads):
+            return False
+        if self.room and self.shut != (there[self.room].closed_at is not None):
+            return False
+        self.rooms, self.known = reads, frozenset(there)
+        return True
 
 
 class Live:
@@ -55,6 +68,7 @@ class Live:
         self.pages: set[Page] = set()
         self.app: Any = None  # the application, once a page connected (its roles' permissions)
         self.look: Callable[[int | None], None] = lambda _user_id: None  # may its pages stay open?
+        self.rooms: Callable[[], None] = lambda: None  # a room was made, closed or changed
         self._here: dict[int, tuple[str, Any, float]] = {}  # account: (name, icon, last seen)
         self._shown: dict[int, tuple[str, Any]] = {}  # as the pages were last told
 
@@ -103,6 +117,8 @@ class Live:
                     page.tell("here", self._names(page))
         elif kind == "changed":
             self.look(what["user_id"])
+        elif kind == "rooms":
+            self.rooms()
         elif kind == "here":
             for user_id, name, icon in what["people"]:
                 self._here[int(user_id)] = (str(name), icon, time.monotonic())

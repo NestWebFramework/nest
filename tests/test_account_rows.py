@@ -103,7 +103,7 @@ NUMBERS = {
     "content_menu_item": {"position"}, "content_term": {"legacy_id"},
     "forum_board": {"position"}, "forum_mark": {"board_id"}, "forum_poll_option": {"position"},
     "forum_post_image": {"height", "size", "width"}, "forum_topic": {"posts", "views"},
-    "hub_read": {"last_read"}, "issues_error": {"count"}, "issues_issue": {"duplicate_of"},
+    "hub_read": {"last_read"}, "hub_room": {"position"}, "issues_error": {"count"}, "issues_issue": {"duplicate_of"},
     "keys_account_key": {"saved"}, "keys_invite": {"used", "uses"}, "keys_passkey": {"sign_count", "synced"},
     "messages_dispatch": {"recipients"}, "messages_group": {"conversation_id"}, "messages_participant": {"cleared_id", "read_id"},
     "messages_shown": {"message_id"}, "messages_shown_line": {"message_id"},

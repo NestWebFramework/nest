@@ -4,6 +4,8 @@
     latest(request)              # the last line of each room the reader may read, for a home page
     erase(request, user.id)      # all a member wrote in the rooms, deleted
 
+Rooms made, renamed, moved and closed while the site runs: ``nest_hub.keeping``.
+
 Without importing: ``host.lookup("hub.latest", request)``. An application that knows some web
 addresses (a page of its guide) answers ``hub.card`` ({"url", "room"}: an address and the room it is
 written in, whose readers all see the answer) with {title, note, colour}, and
@@ -36,17 +38,25 @@ from nest_chat import service as chat
 from starlette.concurrency import run_in_threadpool
 
 from nest import ModuleHost
+from nest.host import Live as Fresh
 from nest.templating import local_zone
+from nest_hub import keeping
+from nest_hub.catalogue import Catalogue
+from nest_hub.keeping import RoomError
 from nest_hub.lines import line
 from nest_hub.live import Live, Page
 from nest_hub.marks import Marks
-from nest_hub.rooms import PREFIX, HubPolicy, gate, parse
+from nest_hub.rooms import PREFIX, HubPolicy, gate, parse, words
 from nest_hub.web import erase, latest, router
 
-__all__ = ["erase", "latest"]
+__all__ = ["RoomError", "erase", "keeping", "latest"]
 
-EVERY = 5  # seconds between two looks at who is here and two writings of the marks
+EVERY = 5  # seconds between two looks at who is here and at the rooms, and two writings of the marks
 STAFF_FOR = 60.0  # seconds the list of the team is believed
+
+
+def _shut(room: Any) -> bool:
+    return room is not None and room.closed_at is not None
 
 
 def _reader(request: Any) -> list[int]:
@@ -56,8 +66,7 @@ def _reader(request: Any) -> list[int]:
 
 def setup(host: ModuleHost) -> None:
     db = host.bound("nest.db")
-    spaces = parse(host.sections("hub"))
-    rooms = {r.slug: r for space in spaces for r in space.rooms}
+    catalogue = Catalogue(db, parse(host.sections("hub")), lambda: host.state["keep_days"])
     live = Live(host.bound_if("nest.pubsub"), f"hub:{host.app_name}")
     marks = Marks(db)
     team: dict[str, Any] = {"at": None, "ids": set()}
@@ -74,6 +83,10 @@ def setup(host: ModuleHost) -> None:
         if team["at"] is None or now - team["at"] > STAFF_FOR:
             team.update(at=now, ids=host.lookup("auth.entrusted") or set())
         return team["ids"]
+
+    def say(text: Any, locale: str) -> str:
+        """A room's text in a language, outside a page."""
+        return words(text, host.translator(locale).scoped("hub")[0], locale)
 
     def limits() -> chat.Limits:
         return host.lookup("chat.limits") or chat.Limits()
@@ -104,7 +117,7 @@ def setup(host: ModuleHost) -> None:
 
     def slug_of(key: str) -> str | None:
         slug = str(key).removeprefix(PREFIX)
-        return slug if slug != key and slug in rooms else None
+        return slug if slug != key and slug in catalogue.rooms else None
 
     def said(m: Any) -> None:
         if slug := slug_of(m["room"]):
@@ -141,25 +154,28 @@ def setup(host: ModuleHost) -> None:
     host.answer("account.join", lambda ask: marks.join(ask["s"], ask["old"], ask["new"]))  # (what was said: the chat)
     host.answer("account.export", lambda uid: {"read_until_message": marks.of(int(uid))})
     host.answer("hub.latest", lambda request: latest(request))
+    host.answer("hub.place", catalogue.place)
 
     # --- the pages' live connection -------------------------------------------------------
 
     def may_follow(request: Any, name: str) -> bool:  # "-": the list of rooms, of what one may read
-        room = rooms.get(name.removeprefix("hub.live."))
+        room = catalogue.rooms.get(name.removeprefix("hub.live."))
         return name == "hub.live.-" or (room is not None and gate(host, room, current_user(request)).read)
 
-    def readable(user: Any) -> frozenset[str]:
+    def readable(user: Any, there: Any) -> frozenset[str]:
         memo: dict[Any, Any] = {}
-        return frozenset(r.slug for r in rooms.values() if gate(host, r, user, memo).read)
+        return frozenset(r.slug for r in there.values() if gate(host, r, user, memo).read)
 
     async def connect(request: Any, name: str, send: Any) -> Page | None:
         user, slug = current_user(request), name.removeprefix("hub.live.")
-        live.app = request.app
+        live.app, there = request.app, catalogue.rooms
         page = Page(
             user.id if user else None,
             "" if slug == "-" else slug,
-            await run_in_threadpool(readable, user),
+            await run_in_threadpool(readable, user, there),
             send,
+            known=frozenset(there),
+            shut=_shut(there.get(slug)),
         )
         called, icon = "", None
         if user is not None:
@@ -178,8 +194,10 @@ def setup(host: ModuleHost) -> None:
     )
 
     def close_gone(only: int | None = None) -> None:
-        """The pages of an account barred, those opened with a sign-in since ended, and those of a
-        member who may read other rooms than when they were opened (a role given or taken away)."""
+        """The pages of an account barred, those opened with a sign-in since ended, those of a member who may
+        read other rooms than when they were opened (a role given or taken away), and those of a room closed, opened
+        again or gone since."""
+        there = catalogue.rooms
         for user_id in {p.user_id for p in list(live.pages) if only is None or p.user_id == only} - {None}:
             user = active_user(db, user_id)
             if user is None:
@@ -189,10 +207,18 @@ def setup(host: ModuleHost) -> None:
             now: dict[str, Any] = {}  # what each sign-in reads at this moment (None: it ended)
             for session in {p.session for p in theirs}:
                 asks = session_rights(live.app, session) if session else with_permissions(live.app, user)
-                now[session] = readable(asks) if asks is not None else None
-            live.end(p for p in theirs if p.rooms != now[p.session])
+                now[session] = readable(asks, there) if asks is not None else None
+            live.end([p for p in theirs if now[p.session] is None or not p.stays(now[p.session], there)])
+        if only is None and (visitors := [p for p in list(live.pages) if p.user_id is None]):
+            reads = readable(None, there)
+            live.end([p for p in visitors if not p.stays(reads, there)])
 
-    live.look = close_gone
+    def rooms_changed() -> None:
+        """Here, or in another worker: one made is heard from now on, on the pages open already."""
+        catalogue.look()
+        close_gone()
+
+    live.look, live.rooms = close_gone, rooms_changed
     # what this member may read has changed (None: every member): their open pages are looked at now
     host.answer("place.changed", lambda user_id: live.tell({"kind": "changed", "user_id": user_id}))
 
@@ -204,17 +230,18 @@ def setup(host: ModuleHost) -> None:
 
     @host.background
     async def _often() -> None:
-        live.loop, n = asyncio.get_running_loop(), 0
+        live.loop, n, known = asyncio.get_running_loop(), 0, None
         while True:
             await asyncio.sleep(EVERY)
             n += 1
             try:
                 live.refresh(relay=n % 5 == 0)
                 await run_in_threadpool(marks.flush)
-                if n % 12 == 0:
+                was, known = known, await run_in_threadpool(catalogue.look)
+                if n % 12 == 0 or known is not was:
                     await run_in_threadpool(close_gone)
             except Exception:  # noqa: BLE001 - the database is away: again in a moment
-                host.log.exception("hub: the marks were not written")
+                host.log.exception("hub: the marks were not written, or the rooms not looked at")
 
     host.background(live.listen)
 
@@ -235,8 +262,14 @@ def setup(host: ModuleHost) -> None:
         base="" if host.route in (None, "/") else host.route,
         keep_days=host.live("keep_days", int),
         sign_in=host.live("sign_in", str),
-        spaces=spaces,
-        rooms=rooms,
+        title_most=host.live("title_most", int),
+        about_most=host.live("about_most", int),
+        rooms_most=host.live("rooms_most", int),
+        spaces=Fresh(lambda: catalogue.spaces),  # as they are when asked for
+        rooms=Fresh(lambda: catalogue.rooms),
+        catalogue=catalogue,
+        languages=Fresh(lambda: list(dict.fromkeys([host.default_language, *host.languages]))),  # the site's own first
+        say=say,
         live=live,
         marks=marks,
         names=names,

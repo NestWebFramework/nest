@@ -29,8 +29,9 @@ from starlette.concurrency import run_in_threadpool
 
 from nest import bound, local_path, render, translator
 from nest.host import module_state
+from nest.templating import local_time, local_zone
 from nest_hub.lines import face
-from nest_hub.rooms import Room, gate, words
+from nest_hub.rooms import Room, Space, gate, words
 
 router = APIRouter()
 MOST = 2**31 - 1  # a message's number, as the databases keep it
@@ -112,17 +113,30 @@ def _lines(request: Request, db: Any, room: Room, before: int = 0) -> tuple[list
     return shown, len(found) > most
 
 
+def _space_of(spaces: Any, room: Room) -> Space | None:
+    return next((space for space in spaces if any(r.slug == room.slug for r in space.rooms)), None)
+
+
+def _called(request: Request, room: Room) -> tuple[str, str]:
+    """Its space's name, and its own away from its space: with that name before it where the space is apart (each of
+    those may have a "General talk")."""
+    say, space = _words(request), _space_of(_state(request)["spaces"], room)
+    title, home = say(room.title), say(space.title) if space is not None else ""
+    return home, f"{home} · {title}" if space is not None and space.apart and home != title else title
+
+
 def _spaces(request: Request, db: Any, marks: dict[str, int], here: Room | None) -> list[dict[str, Any]]:
     """The rooms this reader may read, by space, with how many messages wait in each. Beside a room of a space apart,
     the other spaces apart are left out."""
     user, state, say = current_user(request), _state(request), _words(request)
     waiting: dict[str, int] = {}
     if user is not None:
-        after = {r.key: marks.get(r.slug, 0) for r in state["rooms"].values() if r is not here and may(request, r).read}
+        after = {r.key: marks.get(r.slug, 0) for r in state["rooms"].values() if (here is None or r.slug != here.slug) and may(request, r).read}
         waiting = chat.unread(db, after, user_id=user.id, most=UNREAD + 1)
-    out, apart = [], any(space.apart and here in space.rooms for space in state["spaces"])
-    for space in state["spaces"]:
-        if apart and space.apart and here not in space.rooms:
+    out, spaces = [], state["spaces"]
+    mine = _space_of(spaces, here) if here is not None else None
+    for space in spaces:
+        if mine is not None and mine.apart and space.apart and space is not mine:
             continue
         rooms = [
             {
@@ -131,7 +145,8 @@ def _spaces(request: Request, db: Any, marks: dict[str, int], here: Room | None)
                 "colour": r.colour,
                 "href": f"{state['base']}/{r.slug}",
                 "unread": waiting.get(r.key, 0),
-                "here": r is here,
+                "here": here is not None and r.slug == here.slug,
+                "closed": r.closed_at is not None,
             }
             for r in space.rooms
             if may(request, r).read
@@ -176,7 +191,10 @@ def _page(request: Request, db: Any, room: Room | None = None, *, status: int = 
         **more,
     }
     if room is not None:
-        values["room"] = {"slug": room.slug, "title": say(room.title), "about": say(room.about), "colour": room.colour}
+        values["room"] = {
+            "slug": room.slug, "title": say(room.title), "about": say(room.about), "colour": room.colour,
+            "called": _called(request, room)[1], "closed": _closed(request, room),
+        }  # fmt: skip
         values["place"] = place_shown(request, may(request, room))
         values["judges"] = may(request, room).judge
     return render(
@@ -194,6 +212,15 @@ def _page(request: Request, db: Any, room: Room | None = None, *, status: int = 
         sign_in=None if user else _sign_in(request),
         **values,
     )
+
+
+def _closed(request: Request, room: Room) -> str:
+    """That the room is closed, and until which day it is read; "" while it is open."""
+    gone = _state(request)["catalogue"].gone_at(room)
+    if gone is None:
+        return ""
+    day = local_time(gone, local_zone(_state(request)["limits"]().timezone), "%d.%m.%Y")
+    return translator(request).scoped("hub")[0]("The room is closed. What was written can be read until {day}.", day=day)
 
 
 def _muted(request: Request, room: Room, user: CurrentUser) -> str:
@@ -251,7 +278,7 @@ def reports(request: Request, user: CurrentUser = Depends(require_user), db: Dat
 
 
 def _reports(request: Request, db: Any, user: CurrentUser, *, status: int = 200, error: str = "") -> Any:
-    mine, state, say, nest = _judged(request), _state(request), _words(request), request.app.state.nest
+    mine, state, nest = _judged(request), _state(request), request.app.state.nest
     if not mine:
         raise HTTPException(404)
     scopes = {may(request, r).scope for r in mine.values()}
@@ -264,7 +291,7 @@ def _reports(request: Request, db: Any, user: CurrentUser, *, status: int = 200,
         status_code=status,
         base=state["base"],
         rows=[
-            {**r, "line": state["show"](m), "room": say(mine[m["room"]].title), "slug": mine[m["room"]].slug, "id": m["id"]}
+            {**r, "line": state["show"](m), "room": _called(request, mine[m["room"]])[1], "slug": mine[m["room"]].slug, "id": m["id"]}
             for r, m in zip(rows, said, strict=True)
         ],
         mutes=[
@@ -362,6 +389,10 @@ async def say(request: Request, slug: str, user: CurrentUser = Depends(require_u
 
 def _say(request: Request, db: Any, room: Room, user: CurrentUser, body: str) -> Any:
     state = _state(request)
+    if room.closed_at is not None:  # while its page was open: said, not only refused
+        if _wants_json(request):
+            return _json({"error": _closed(request, room)}, 403)
+        return _room_page(request, db, room, status=403)
     if not may(request, room).write:
         raise HTTPException(403)
     name = state["names"](request, [user.id]).get(user.id, f"u{user.id}")
@@ -473,8 +504,9 @@ def _act_on(request: Request, db: Any, room: Room, message_id: int, user: Curren
 
 
 def latest(request: Request) -> list[dict[str, Any]]:
-    """The last line of each room the reader may read, the newest first: {slug, title, colour,
-    href, text (cut short), and the line as a page shows it (name, letter, tone, time, ...)}."""
+    """The last line of each room the reader may read, the newest first: {slug, title, space (its title), called (the
+    two together where each space is apart: "The club · General talk"), colour, href, text (cut short), and the
+    line as a page shows it (name, letter, tone, time, ...)}."""
     state, user, say = _state(request), current_user(request), _words(request)
     db = request.app.state.nest.bindings.get("nest.db")
     out = []
@@ -482,12 +514,14 @@ def latest(request: Request) -> list[dict[str, Any]]:
         if not may(request, room).read:
             continue
         for m in _renamed(request, chat.history(db, room.key, limit=1, user_id=user.id if user else None)):
-            text = " ".join(m["body"].split())
+            text, (space, called) = " ".join(m["body"].split()), _called(request, room)
             out.append(
                 {
                     **state["show"](m),
                     "slug": room.slug,
                     "title": say(room.title),
+                    "space": space,
+                    "called": called,
                     "colour": room.colour,
                     "href": f"{state['base']}/{room.slug}",
                     "text": text if len(text) <= 160 else f"{text[:159].rstrip()}…",

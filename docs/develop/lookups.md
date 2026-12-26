@@ -198,7 +198,8 @@ host.answer("account.join", join)
 | `messages.circle` | an application | messages, with `pairs` (lookup) | `{user, other}` → `True` when the two have something in common |
 | `messages.may_start` | an application | messages, with `pairs` (lookup) | an account's number → why it may not begin a conversation now, a string or one for each language |
 | `messages.blocked` | an application | messages, with `pairs` (gather) | `{user_id, other_id, on}`: a member blocked another, or took it back |
-| `hub.latest` | hub | an application's home page (lookup) | a request → the last line of each room its reader may read |
+| `hub.latest` | hub | an application's home page (lookup) | a request → the last line of each room its reader may read; `called`: the room's name, with its space's where that is apart |
+| `hub.place` | hub | an application that answers `place.access` (lookup) | `hub:<slug>` → `{space, audience, made, closed, gone}` of any room there ever was (`space`: its key; `audience`: `space` or `team`), or `None` |
 | `place.access` | an application | hub, forum (lookup) | `{user, place, memo}` → `{read, write, judge, …}` ([above](#who-may-read-a-place)) |
 | `place.wider` | the same | forum (lookup) | `{from, to}`, two places → whether some who may not read the first read the second |
 | `place.team` | the same | hub, forum (lookup) | a place → the accounts whose names carry the team's mark there; no answer: by their rights |

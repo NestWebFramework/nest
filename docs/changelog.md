@@ -11,6 +11,14 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **Rooms made while the site runs (hub 0.3.0).** An application with a page of its own for it may make rooms in a space that has a `key`, rename, move, close and
+  open them again (`nest_hub.keeping`), without a new version of the site; the hub adds no page, and a site that calls none of it stays as it was. The hub asks
+  nobody's rights there: the application does, and it goes on deciding who reads each room (`place.access`), told by the lookup `hub.place` which
+  space a room is in and whether it is the team's, which is chosen as it is made and never changed. A closed room is read for `keep_days` more and written in by nobody,
+  by any road; then it is gone, and its address is never another's. A room `keep: true` and the last open one of a space are never closed.
+  Settings: `title_most`, `about_most`, `rooms_most`. Migration `hub_0002`.
+- **A room's name with its space's (hub).** Where each space is apart, the last messages, the reports and the browser's tab say "The club · General talk";
+  `hub.latest` gives `space` and `called`. A visitor's open page of a room they may no longer read is closed too.
 - **A helper on one site is a helper on the other (vouch 0.2.0, auth 0.14.0).** Two sites that know each other's members may now agree on their helpers too, off until
   both say so. The one asked says which of its roles it tells, to whom and by which word (`roles_to`); the one that asked says in which part of it such a
   word is a role, and which it takes (`roles_from`): never the administrator's, never one everywhere, and only where the panel asks a step of its own.
