@@ -12,10 +12,11 @@
   <fieldset class="field"><legend>{{ _("Roles") }}</legend>
     {% for r in known %}<label class="checks inline"><input type="checkbox" name="role" value="{{ r }}"{% if r in acct.roles %} checked{% endif %}> {{ _(r) }}</label>
     {% endfor %}</fieldset>
-  {% set other = acct.roles | reject("in", known) | list %}
+  {% if only is none %}{% set other = acct.roles | reject("in", known) | list %}
   <label class="field">{{ _("Other roles") }}
     <input name="roles" value="{{ other|join(', ') }}">
     <span class="hint">{{ _("By comma, any not listed above. An administrator has every role.") }}</span></label>
+  {% elif elsewhere %}<p class="muted">{{ _("Also has, not given on this page:") }} {% for r in elsewhere %}{{ _(r) }}{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
   <label class="checks"><input type="checkbox" name="active" value="1"{% if acct.active %} checked{% endif %}> {{ _("Active (an inactive account cannot sign in, and is signed out)") }}</label>
   {% if acct.staff %}<p class="muted">{{ _("A staff account is suspended, not deleted: untick Active. Its name stays in the log.") }}</p>{% endif %}
   {% if on_team or admin_asks_why %}<label class="field">{{ _("Why") }} <input name="why" maxlength="500" autocomplete="off"{% if acct.staff or admin_asks_why %} required{% endif %}></label>{% endif %}
@@ -32,18 +33,18 @@
   {% call ui.confirm(base ~ "/" ~ acct.id ~ "/staff", _("Make it a staff account"), title=_("Make {name} a staff account?", name=acct.name or ("#" ~ acct.id)), danger=False,
       facts=[_("It is signed out everywhere and signs in anew."), _("It gets no key, its sessions are short, and it does the site's work only."), _("It cannot be made a member's again.")]) %}<label>{{ _("Why") }} <input name="why" required maxlength="500" autocomplete="off"></label>{% endcall %}
 </section>{% endif %}
-<section class="card">
+{% set parts = known | reject("equalto", "admin") | list %}{% if parts or grants %}<section class="card">
   <h2>{{ _("Roles in a part only") }}</h2>
   <p class="muted">{{ _("A role held only in a game or a world: there it does what the role does, elsewhere nothing.") }}</p>
   {% if grants %}<ul>{% for g in grants %}<li><b>{{ _(g.role) }}</b> · {{ dict(scopes).get(g.scope, g.scope) }}
     {% if g.source %}<span class="muted">{{ _("from {site}, given and taken away there", site=g.source_name or g.source) }}</span>{% else %}<form method="post" action="{{ base }}/{{ acct.id }}/grant/{{ g.id }}/delete" class="inline">{{ csrf_field }}{{ ui.why() }}<button class="secondary small">{{ _("Take away") }}</button></form>{% endif %}</li>{% endfor %}</ul>
   {% else %}<p class="muted">{{ _("None.") }}</p>{% endif %}
-  {% if by_hand %}<form method="post" action="{{ base }}/{{ acct.id }}/grant" class="row">{{ csrf_field }}
-    <label>{{ _("Role") }} <select name="role">{% for r in known if r != "admin" %}<option value="{{ r }}">{{ _(r) }}</option>{% endfor %}</select></label>
+  {% if parts %}<form method="post" action="{{ base }}/{{ acct.id }}/grant" class="row">{{ csrf_field }}
+    <label>{{ _("Role") }} <select name="role">{% for r in parts %}<option value="{{ r }}">{{ _(r) }}</option>{% endfor %}</select></label>
     <label>{{ _("In") }} {% if scopes %}<select name="scope">{% for sc, label in scopes %}<option value="{{ sc }}">{{ label }}</option>{% endfor %}</select>{% else %}<input name="scope" placeholder="game:voievodate">{% endif %}</label>
     {{ ui.why() }}<button class="secondary">{{ _("Give") }}</button>
   </form>{% endif %}
-</section>
+</section>{% endif %}
 <form method="post" action="{{ base }}/{{ acct.id }}/sign-out" class="danger-zone">{{ csrf_field }}{{ ui.why() }}<button class="secondary">{{ _("Sign out everywhere") }}</button></form>
 {% if "admin" in user.roles %}<section class="card">
   <h2>{{ _("A copy of their data") }}</h2>

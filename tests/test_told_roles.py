@@ -17,6 +17,7 @@ from nest_auth import (
     token_id,
     told_accounts,
     told_by,
+    waits_for_panel,
 )
 from nest_auth.joining import join_problem
 from nest_auth.models import AuditEntry, Grant, Session, User, utcnow
@@ -99,8 +100,10 @@ def test_taken_away_there_it_is_taken_away_here_and_the_panel_shut(app):  # noqa
 
 def test_given_by_hand_and_told_are_kept_apart(app):  # noqa: F811
     c, nest = member(app, "Mara", ("editor", "club:cards")), app.state.nest
-    tell(app, c.uid, MOD)
-    tell(app, c.uid, ("moderator", "club:go"), source="south")
+    assert tell(app, c.uid, MOD) is None and held_by(app.db, c.uid) == {("editor", "club:cards")}  # only where the panel is open
+    tell(app, c.uid, MOD, opened=True)
+    assert tell(app, c.uid, ("moderator", "club:go"), source="south") is None
+    tell(app, c.uid, ("moderator", "club:go"), source="south", opened=True)
     assert grant(app.db, c.uid, *MOD) is True  # the same by hand: a row of its own
     assert held_by(app.db, c.uid, by_hand=True) == {("editor", "club:cards"), MOD}
     assert entrust(nest, app.db, c.uid, set()) == {("editor", "club:cards"), MOD}
@@ -119,7 +122,7 @@ def test_given_by_hand_and_told_are_kept_apart(app):  # noqa: F811
 def test_its_ways_stay_while_any_role_is_left(app):  # noqa: F811
     c, nest = member(app, "Mara", MOD), app.state.nest
     opened(app, c)
-    tell(app, c.uid, ("editor", CHESS))
+    tell(app, c.uid, ("editor", CHESS), opened=True)
     entrust(nest, app.db, c.uid, set())
     assert post(c, "/auth/panel", password=PASSWORD).status_code == 303
     tell(app, c.uid)
@@ -149,7 +152,7 @@ def test_when_the_other_site_is_silent_it_rests_and_wakes(app):  # noqa: F811
     assert c.get("/rooms/reports").status_code == 200  # the same device, its step still good
     # one with a role of this site's own too goes on with that
     k = member(app, "Dan", ("warden", ""))
-    tell(app, k.uid, ("editor", CHESS))
+    tell(app, k.uid, ("editor", CHESS), opened=True)
     opened(app, k)
     shut(app, k.uid)
     assert k.get("/admin/", follow_redirects=False).status_code == 200
@@ -252,7 +255,7 @@ def test_an_administrator_reads_whose_it_is_and_cannot_take_it_away_here(app):  
     assert not held_by(app.db, c.uid)
 
 
-def test_where_such_roles_come_only_from_other_sites_the_account_s_page_gives_none(app):  # noqa: F811
+def test_the_accounts_pages_give_only_the_roles_the_site_says(app):  # noqa: F811
     from fastapi.testclient import TestClient  # noqa: PLC0415
 
     c = member(app, "Mara")
@@ -262,13 +265,50 @@ def test_where_such_roles_come_only_from_other_sites_the_account_s_page_gives_no
     post(boss, "/auth/login", email="boss@example.ro", password=PASSWORD)
     form, state = f'action="/admin/auth/{c.uid}/grant"', app.state.nest.module_state["auth"]
     said = {"role": MOD[0], "scope": MOD[1], "why": "so"}
-    assert state["part_roles"] is True and form in boss.get(f"/admin/auth/{c.uid}").text
-    state["part_roles"] = False
-    assert form not in boss.get(f"/admin/auth/{c.uid}").text
-    assert post(boss, f"/admin/auth/{c.uid}/grant", **said).status_code == 404 and not held_by(app.db, c.uid)
-    state["part_roles"] = True
+    assert state["roles_by_hand"] == "" and form in boss.get(f"/admin/auth/{c.uid}").text
+    entrust(app.state.nest, app.db, c.uid, {("editor", "")})
+    state["roles_by_hand"] = "admin"
+    page = boss.get(f"/admin/auth/{c.uid}").text
+    assert form not in page and "Roles in a part only" not in page and 'name="roles"' not in page
+    assert [r for r in ("admin", "editor", "moderator", "warden") if f'name="role" value="{r}"' in page] == ["admin"]
+    assert "not given on this page:" in page
+    assert post(boss, f"/admin/auth/{c.uid}/grant", **said).status_code == 403
+    for more in ({"role": "moderator"}, {"roles": "moderator"}, {"role": "Warden"}):
+        assert post(boss, f"/admin/auth/{c.uid}", active="1", why="so", **more).status_code == 403
+    assert post(boss, f"/admin/auth/{c.uid}", active="1", why="so").status_code in (200, 303)
+    assert held_by(app.db, c.uid) == {("editor", "")}  # given another way: neither given nor taken away here
+    # nor a second account for the panel, with any of them
+    assert "/admin/auth/new" not in boss.get("/admin/auth/team").text and boss.get("/admin/auth/new").status_code == 404
+    post(boss, "/admin/auth/new", name="Alt", email="alt@example.ro", role="moderator", why="so")
+    with app.db.session() as s:
+        assert not s.scalar(select(User.id).where(User.email == "alt@example.ro"))
+    state["roles_by_hand"] = "moderator"
+    assert "/admin/auth/new" in boss.get("/admin/auth/team").text and form in boss.get(f"/admin/auth/{c.uid}").text
+    state["roles_by_hand"] = ""
     post(boss, f"/admin/auth/{c.uid}/grant", **said)
-    assert held_by(app.db, c.uid) == {MOD}
+    assert held_by(app.db, c.uid) == {("editor", ""), MOD}
+
+
+def test_one_that_rests_is_no_role_above_another_s(app):  # noqa: F811
+    """What gives its holder nothing keeps nobody from deciding about them."""
+    from nest_auth import covers_account, judging  # noqa: PLC0415
+
+    boss, mod, nest = member(app, "Mara"), member(app, "Dan", MOD), app.state.nest
+    opened(app, mod)
+    me = session_rights(app, token_id(mod.cookies["nest_session"]))
+    tell(app, boss.uid, ("warden", CHESS))
+    nest.module_state["auth"]["judge_by_rank"] = True
+    assert judging.barred(nest, app.db, me, boss.uid, CHESS) == judging.ABOVE and not covers_account(app.db, me, boss.uid)
+    shut(app, boss.uid)
+    assert judging.barred(nest, app.db, me, boss.uid, CHESS) == "" and covers_account(app.db, me, boss.uid)
+
+
+def test_an_account_with_an_email_takes_one_only_signed_in_by_it(app):  # noqa: F811
+    """Its password is a way in from before, and stays: whoever has it is to show it first."""
+    own = sessions.create_user(app.db, "own@example.ro", PASSWORD, name="Own")
+    assert waits_for_panel(app.db, own.id, "north") and tell(app, own.id, MOD) is None and not told_by(app.db, own.id)
+    assert tell(app, own.id, MOD, opened=True) is True and not waits_for_panel(app.db, own.id, "north")
+    assert tell(app, own.id, ("editor", CHESS)) is True  # the same site's next word needs nothing
 
 
 def test_an_old_enrolment_does_not_outlive_the_role(app):  # noqa: F811

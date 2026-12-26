@@ -3,7 +3,7 @@
 
 Accounts with roles, sign-in and sign-out, server-side sessions on the bound database, and the dependencies other modules protect routes with.
 
-**Version 0.13.0** · module · works with Nest `>=0.5,<1` · licence MIT
+**Version 0.14.0** · module · works with Nest `>=0.5,<1` · licence MIT
 
 | | |
 |---|---|
@@ -49,7 +49,7 @@ modules:
 | `revokes` | str |  |
 | `admin_only_permissions` | str |  |
 | `panel_step` | bool | `False` |
-| `part_roles` | bool | `True` |
+| `roles_by_hand` | str |  |
 | `panel_hours` | int | `12` |
 | `judge_by_rank` | bool | `False` |
 | `stop_most_days` | int | `0` |
@@ -168,14 +168,19 @@ from nest_auth import entrust_from, told_by
 
 entrust_from(nest, db, uid, "north:12", {("moderator", "game:north")}, until, name="North")   # all that site says of them
 entrust_from(nest, db, uid, "north:12", set(), name="North")                                  # nothing any more: the panel shut
+entrust_from(..., opened=True)                              # they came by a browser with the panel open (`opened_here`)
 told_by(db, uid)                                            # [Told(source, name, held, until, since)], .rests past its time
 ```
+
+The first word of a site about an account that has anything else (a role given by hand, an email, another site's word) is written only with
+`opened`: else `entrust_from` answers `None` and changes nothing (`waits_for_panel(db, uid, source)` tells beforehand). Without that, a
+way into the panel set for one role would open the other's, and it may be somebody else's: whoever was let in by the first site alone.
 
 It is never the administrator's nor one held everywhere, and is taken only where `panel_step` is on. Past its time it rests
 (`CurrentUser.resting`): it gives nothing until it is told again. As the panel is opened auth gathers `auth.roles_asked`
 (`{"user": id, "now": True}`), so that the module that knows the site asks it first. A suspended account loses it, one deleted too; of two
-accounts made one it does not go on: it is told again. A site whose parts are looked after only so sets `part_roles: false`: the
-account's page then gives no role in a part by hand.
+accounts made one it does not go on: it is told again. A site whose other roles come only so, or by a page of its own, names in
+`roles_by_hand` (`admin`) the few that an administrator still gives on an account's page or with a new staff account.
 
 ## Whom one may judge
 

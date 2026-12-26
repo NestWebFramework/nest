@@ -64,6 +64,11 @@ def known_roles(request: Request) -> list[str]:
     return ["admin"] + sorted(out - {"admin"})
 
 
+def by_hand(request: Request) -> set[str] | None:
+    """The only roles given on these pages (auth's ``roles_by_hand``); None: any."""
+    return set(str(_state(request)["roles_by_hand"] or "").replace(",", " ").lower().split()) or None
+
+
 def may_act(db: Database, user: CurrentUser, user_id: int, *, change: Any = (), roles: bool = False) -> None:
     """Refuse (403) what only an administrator may do to an account: anything, where it holds a role
     (everywhere or in a scope) that ``user`` does not cover; giving or taking a role above one's own
@@ -118,8 +123,11 @@ def _account_page(request: Request, db: Database, user_id: int, status: int = 20
     if acct is None:
         raise HTTPException(404)
     on_team = acct.staff or bool(entrusted_accounts(_matrix(request), db, user_id))
+    only, known = by_hand(request), known_roles(request)
+    given = [r for r in known if only is None or r in only]
     return render(request, "auth/user.html", status_code=status, acct=acct, error=error, base=admin_url(request, "auth"),
-                  known=known_roles(request), grants=grants_of(db, user_id), by_hand=bool(_state(request)["part_roles"]), scopes=scope_options(request),
+                  known=given, only=only, elsewhere=[r for r in acct.roles if only is not None and r not in only],
+                  grants=grants_of(db, user_id), scopes=scope_options(request),
                   on_team=on_team, may_mark=on_team and not acct.staff and not staff_refused(request, db, acct),
                   waiting=staff.links(db).get(user_id), now=utcnow())
 
@@ -141,6 +149,10 @@ def save(
     if was is None:
         raise HTTPException(404)
     wanted = {r.strip().lower() for r in [*role, *roles.replace(" ", ",").split(",")] if r.strip()}
+    if (only := by_hand(request)) is not None:  # what is given another way stays as it is
+        if wanted - only - set(was.roles):
+            raise HTTPException(403, "This role is not given on this page.")
+        wanted |= set(was.roles) - only
     may_act(db, user, user_id, change=wanted ^ set(was.roles), roles=True)
     try:
         if sorted(was.roles) != sorted(wanted) or was.active != bool(active):
@@ -216,8 +228,10 @@ def _in_words(request: Request, role: str) -> dict[str, str]:
 def may_give(request: Request, user: CurrentUser) -> list[dict[str, str]]:
     """The roles a new staff account may be given: those that give rights, none above ``user``'s own,
     nor the administrator's (an administrator gives that one on the account's own page)."""
-    m = _matrix(request)
+    m, only = _matrix(request), by_hand(request)
     giving = m.giving() - {"admin"}
+    if only is not None:
+        giving &= only
     return [_in_words(request, r) for r in by_reach(m, known_roles(request)) if r in giving and user.covers({r})]
 
 
@@ -244,7 +258,7 @@ def team_page(request: Request, user: CurrentUser = Depends(administrator), db: 
                      "passkey": any(nest.gather("auth.way_in", a.id)),
                      "may_mark": not a.staff and a.active and not staff_refused(request, db, a)})
     rows.sort(key=lambda r: (r["state"] == "suspended", not r["admin"], (r["account"].name or "").casefold(), r["account"].id))
-    return render(request, "auth/team.html", rows=rows, passkeys=nest.answered("auth.way_in"), base=admin_url(request, "auth"))
+    return render(request, "auth/team.html", rows=rows, makes=by_hand(request) is None or bool(may_give(request, user)), passkeys=nest.answered("auth.way_in"), base=admin_url(request, "auth"))
 
 
 def _new_page(request: Request, user: CurrentUser, status: int = 200, **values: Any) -> Any:
@@ -263,6 +277,8 @@ def _link_page(request: Request, db: Database, user: CurrentUser, user_id: int, 
 
 @admin.get("/new")
 def new_page(request: Request, user: CurrentUser = Depends(administrator)):
+    if by_hand(request) is not None and not may_give(request, user):
+        raise HTTPException(404)
     return _new_page(request, user)
 
 
@@ -485,9 +501,11 @@ def grant_add(
     user: CurrentUser = Depends(administrator),
     db: Database = bound(Database),
 ):
-    """A role for the account in a scope only (a game, a world); not where such roles come from other sites alone (``part_roles``)."""
-    if account(db, user_id) is None or not _state(request)["part_roles"]:
+    """A role for the account in a scope only (a game, a world); one of ``roles_by_hand`` where that is set."""
+    if account(db, user_id) is None:
         raise HTTPException(404)
+    if (only := by_hand(request)) is not None and role.strip().lower() not in only:
+        raise HTTPException(403, "This role is not given on this page.")
     may_act(db, user, user_id, change={role.strip()} - {""}, roles=True)
     role, scope = role.strip(), scope.strip()
     held = any((g.role, g.scope) == (role, scope) and not g.source for g in grants_of(db, user_id))

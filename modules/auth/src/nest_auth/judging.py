@@ -3,7 +3,8 @@ default, for a site whose helpers do not all stand on the same step).
 
 * ``judge_by_rank``: nobody decides about a report on themselves, nor hides, stops or lets write again an account
   whose role is above their own there. A role is above when theirs does not include it: a role held everywhere
-  counts only against roles held everywhere, one held in a part against those they hold in the part acted in.
+  counts only against roles held everywhere, one held in a part against those they hold in the part acted in. One that
+  another site told of and has not told again in time (nest_auth.sourced) is no role.
 * ``stop_most_days``: who holds no ``auth.stop_longer`` keeps nobody from writing longer than this, counted from the
   first stop of a row: a second one, one after a lifted one, one from another module, or one for what was
   written before the first ended all belong to the row, and so do those of an account since made one with it.
@@ -49,7 +50,7 @@ def above(db: Any, user: CurrentUser, user_id: int | None, scope: str = "") -> b
         return False
     if row[1] or not user.covers({r for r in (row[0] or "").split(",") if r}):
         return True
-    return not user.covers({g.role for g in permissions.grants_of(db, user_id)}, scope)
+    return not user.covers({g.role for g in permissions.grants_of(db, user_id, holding=True)}, scope)
 
 
 def barred(nest: Any, db: Any, user: Any, user_id: int, scope: str = "") -> str:

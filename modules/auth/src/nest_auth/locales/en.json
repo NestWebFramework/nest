@@ -326,6 +326,7 @@
  "Your role comes from {site}, which does not answer now. It rests until it does; try again in a few minutes.": "Your role comes from {site}, which does not answer now. It rests until it does; try again in a few minutes.",
  "Try again": "Try again",
  "This account has no way into the panel yet. It is set as you come in from {site}: go out here, then come in from there again.": "This account has no way into the panel yet. It is set as you come in from {site}: go out here, then come in from there again.",
+ "Also has, not given on this page:": "Also has, not given on this page:",
  "from {site}, given and taken away there": "from {site}, given and taken away there",
  "Role given by another site": "Role given by another site",
  "Role changed by another site": "Role changed by another site",

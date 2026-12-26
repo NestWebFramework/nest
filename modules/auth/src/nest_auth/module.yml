@@ -15,7 +15,7 @@ module:
   id: nest.module.auth
   type: module
   title: Accounts
-  version: 0.13.0
+  version: 0.14.0
   description: >
     Accounts with roles, sign-in and sign-out, server-side sessions on the
     bound database, and the dependencies other modules protect routes with.
@@ -32,7 +32,7 @@ admin_styles: [team.css]  # the team, a new staff account, the roles and rights
 
 provides:
   import: nest_auth
-  exports: [handoff, CurrentUser, current_user, covers_account, key_only, key_refused, other_way_in, require_user, require_role, require, require_in, require_somewhere, record, hash_password, verify_password, find_user, find_named, find_person, known_as, marks_beside, Place, place_access, place_memo, place_shown, place_wider, place_words, users_by_ids, active_user, create_keyless, sign_in, session_token, token_id, close_session, close_all_sessions, close_session_id, close_other_sessions, sessions_of, SessionInfo, act, Act, ActRefused, AccountError, AuditEntry, JUDGED, why, asks_why, changed, by_field, in_words, numbered, cell, audit_page, copy_in, erase_words, keyless_accounts, hold_account, never_used, remove_account, join_accounts, join_problem, JoinRefused, accounts_behind, unjoined, move_rows, ONE, HELD_DAYS, make_throttle, name_taken, name_problem, name_for_new, tidy_name, rename, rename_alone, NAME_MIN, NAME_MAX, with_permissions, icons_beside, icons_of, not_theirs, place_team, entrust, entrust_from, held_by, told, Told, told_by, told_accounts, panel_asks, panel_opened, let_enrol, may_add, way_added, open_panel, session_rights, by_rank, may_act_on, may_judge, stop_choices, check_stop, check_anothers]
+  exports: [handoff, CurrentUser, current_user, covers_account, key_only, key_refused, other_way_in, require_user, require_role, require, require_in, require_somewhere, record, hash_password, verify_password, find_user, find_named, find_person, known_as, marks_beside, Place, place_access, place_memo, place_shown, place_wider, place_words, users_by_ids, active_user, create_keyless, sign_in, session_token, token_id, close_session, close_all_sessions, close_session_id, close_other_sessions, sessions_of, SessionInfo, act, Act, ActRefused, AccountError, AuditEntry, JUDGED, why, asks_why, changed, by_field, in_words, numbered, cell, audit_page, copy_in, erase_words, keyless_accounts, hold_account, never_used, remove_account, join_accounts, join_problem, JoinRefused, accounts_behind, unjoined, move_rows, ONE, HELD_DAYS, make_throttle, name_taken, name_problem, name_for_new, tidy_name, rename, rename_alone, NAME_MIN, NAME_MAX, with_permissions, icons_beside, icons_of, not_theirs, place_team, entrust, entrust_from, held_by, told, Told, told_by, told_accounts, waits_for_panel, opened_here, panel_asks, panel_opened, let_enrol, may_add, way_added, open_panel, session_rights, by_rank, may_act_on, may_judge, stop_choices, check_stop, check_anothers]
 
 requires:
   interfaces: [nest.db]
@@ -174,11 +174,11 @@ settings:
     type: bool
     default: false
     description: "Where members come in by another way than a password (a game's account, a key): what a role gives opens only after one step more on each device, a passkey (the keys module) or a password kept for the panel alone. A sign-in with a password, a passkey or a hand-off is that step already. To a member with no role the panel's address is not found. Off: being signed in is enough."
-  part_roles:
-    label: Roles in a part are given by hand
-    type: bool
-    default: true
-    description: "Whether an administrator gives a role in one part of the site on an account's page. Off, where such roles come only from the sites whose helpers they are (the vouch module's roles_from): those given before stay until they are taken away."
+  roles_by_hand:
+    label: Roles given on the accounts' pages
+    type: str
+    default: ""
+    description: "The only roles an administrator gives on an account's page or with a new staff account, everywhere or in one part of the site, separated by spaces. For a site whose other roles come another way: from the sites whose helpers they are (the vouch module's roles_from), or by a page of its own. Those an account has already are shown there and stay as they are. Empty: any role."
   panel_hours:
     label: Hours the panel stays open
     type: int

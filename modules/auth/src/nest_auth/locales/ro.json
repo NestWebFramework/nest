@@ -332,6 +332,7 @@
  "Your role comes from {site}, which does not answer now. It rests until it does; try again in a few minutes.": "Rolul tău vine din {site}, care nu răspunde acum. Rolul stă în așteptare până răspunde; încearcă din nou peste câteva minute.",
  "Try again": "Încearcă din nou",
  "This account has no way into the panel yet. It is set as you come in from {site}: go out here, then come in from there again.": "Contul acesta nu are încă o intrare în panou. Se pune când vii din {site}: ieși de aici, apoi intră din nou de acolo.",
+ "Also has, not given on this page:": "Mai are, dar nu se dă din pagina asta:",
  "from {site}, given and taken away there": "din {site}, se dă și se ia acolo",
  "Role given by another site": "Rol dat de alt site",
  "Role changed by another site": "Rol schimbat de alt site",

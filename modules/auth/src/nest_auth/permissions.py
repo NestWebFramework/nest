@@ -222,19 +222,24 @@ def other_way_in(nest: Any, db: Any, user_id: int) -> bool:
     return any(nest.gather("auth.way_in", user_id))
 
 
-def grants_of(db: Any, user_id: int) -> list[Grant]:
+def grants_of(db: Any, user_id: int, *, holding: bool = False) -> list[Grant]:
+    """An account's roles in a scope. ``holding``: without those another site told of and has not told again in time."""
     with db.session() as s:
-        rows = list(s.scalars(select(Grant).where(Grant.user_id == user_id).order_by(Grant.scope, Grant.role)))
+        asked = select(Grant).where(Grant.user_id == user_id)
+        if holding:
+            asked = asked.where((Grant.source == "") | (Grant.until > utcnow()))
+        rows = list(s.scalars(asked.order_by(Grant.scope, Grant.role)))
         s.expunge_all()
         return rows
 
 
 def covers_account(db: Any, user: Any, user_id: int) -> bool:
     """Whether ``user`` covers every role an account holds, everywhere or in a scope: asked before
-    anything is done to it (a mute, an order, a suspension). An account gone holds none."""
+    anything is done to it (a mute, an order, a suspension). An account gone holds none; one another site told of
+    and has not told again in time gives nothing, this neither."""
     with db.session() as s:
         roles = set((s.scalar(select(User.roles).where(User.id == user_id)) or "").split(",")) - {""}
-    return user.covers(roles | {g.role for g in grants_of(db, user_id)})
+    return user.covers(roles | {g.role for g in grants_of(db, user_id, holding=True)})
 
 
 def grant(db: Any, user_id: int, role: str, scope: str, by: int | None = None) -> bool:

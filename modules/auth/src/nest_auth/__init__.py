@@ -105,11 +105,12 @@ from nest_auth.sessions import (
     token_id,
     users_by_ids,
 )
-from nest_auth.sourced import Told, entrust_from, told_accounts, told_by
+from nest_auth.sourced import Told, entrust_from, told_accounts, told_by, waits_for_panel
 from nest_auth.step import (
     let_enrol,
     may_add,
     open_panel,
+    opened_here,
     panel_asks,
     panel_opened,
     session_rights,
@@ -202,6 +203,7 @@ __all__ = [
     "name_taken",
     "numbered",
     "open_panel",
+    "opened_here",
     "panel_asks",
     "panel_opened",
     "other_way_in",
@@ -229,6 +231,7 @@ __all__ = [
     "told",
     "told_accounts",
     "told_by",
+    "waits_for_panel",
     "token_id",
     "unjoined",
     "users_by_ids",
@@ -260,7 +263,7 @@ def setup(host: ModuleHost) -> None:
         audit_reasons=host.live("audit_reasons", bool),
         audit_export_most=host.live("audit_export_most", int),
         panel_step=host.live("panel_step", bool),
-        part_roles=host.live("part_roles", bool),
+        roles_by_hand=host.live("roles_by_hand", str),
         panel_hours=host.live("panel_hours", int),
         judge_by_rank=host.live("judge_by_rank", bool),
         stop_most_days=host.live("stop_most_days", int),

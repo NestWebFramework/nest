@@ -2,7 +2,7 @@
 {% import "admin/ui.html" as ui with context %}
 {% block title %}{{ _("The team") }} · {{ app.title }}{% endblock %}
 {% block admin_content %}
-{% call ui.head(_("The team")) %}<a class="button" href="{{ base }}/new">{{ _("New staff account") }}</a>{% endcall %}
+{% call ui.head(_("The team")) %}{% if makes %}<a class="button" href="{{ base }}/new">{{ _("New staff account") }}</a>{% endif %}{% endcall %}
 <div class="table-wrap cards-on-phone team-table"><table>
   <thead><tr><th scope="col">{{ _("Who") }}</th><th scope="col">{{ _("Role") }}</th>{% if passkeys %}<th scope="col">{{ _("Passkey") }}</th>{% endif %}<th scope="col">{{ _("Last sign-in") }}</th><th scope="col">{{ _("State") }}</th><th></th></tr></thead>
   <tbody>

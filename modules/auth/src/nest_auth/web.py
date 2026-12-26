@@ -357,6 +357,8 @@ def sign_in(
     state = _state(request)
     db = request.app.state.nest.bindings.get("nest.db")
     span = days or state["session_days"]
+    if opened:
+        step.ask_before(request.app.state.nest, db, user.id)
     token = sessions.open_session(
         db, user, days=span, user_agent=request.headers.get("user-agent", ""), slide_days=days, via=via, opened=opened
     )
@@ -440,6 +442,7 @@ def login(
         )
     for throttle, key in counted[:2]:  # the email's counts; the address keeps its own
         throttle.clear(key)
+    step.ask_before(request.app.state.nest, db, user.id)
     token = sessions.open_session(
         db, user, days=state["session_days"], user_agent=request.headers.get("user-agent", ""), opened=True
     )

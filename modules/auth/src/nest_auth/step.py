@@ -89,6 +89,21 @@ def panel_opened(nest: Any, db: Any, user_ids: Any) -> set[int]:
             Session.user_id.in_(ids), Session.opened_at > since, Session.expires_at > utcnow()))) if ids else set()
 
 
+def opened_here(nest: Any, db: Any, token: str) -> bool:
+    """Whether the session of this token has the panel's step taken, and not too long ago."""
+    since = utcnow() - timedelta(hours=max(1, int(nest.module_state["auth"].get("panel_hours") or 12)))
+    with db.session() as s:
+        row = s.get(Session, sessions.token_id(token)) if token else None
+        return row is not None and row.expires_at > utcnow() and row.opened_at is not None and row.opened_at > since
+
+
+def ask_before(nest: Any, db: Any, user_id: int) -> None:
+    """Before a sign-in that is the step already (a password, a passkey, a hand-off): what other sites told of the
+    account is asked of them, as it is before the panel is opened."""
+    if on(nest):
+        ask_again(nest, db, user_id, now=True)
+
+
 # --- the ways to take it -------------------------------------------------------------------------------
 
 

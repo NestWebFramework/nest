@@ -10,6 +10,11 @@ It holds until a time (``Grant.until``), and is told again before it. Past that 
 when it is told again (``CurrentUser.resting``). What the other site no longer says is taken away at once, with the
 panel shut in every process and the ways into it ended, as ``permissions.entrust`` does.
 
+An account has ways into the panel for what it was trusted with already. So a site's first word about an account that
+has anything else (a role, an email to sign in with, another site's word) is taken only in a browser with the panel
+open on it (``opened``): there it is one person. Otherwise whoever tied somebody else's member to an account of
+their own would open that member's role with their own password (``waits_for_panel``).
+
 The module answers ``auth.roles_asked`` ({"user", "now"}): asked as somebody with such a role opens the panel, it asks
 the other site there and then, and says ``entrust_from`` with the answer.
 """
@@ -80,6 +85,23 @@ def nothing_held(s: Any, user_id: int) -> bool:
         select(func.count(Grant.id)).where(Grant.user_id == user_id))
 
 
+def _has_else(s: Any, user: User, source: str) -> bool:
+    """Whether an account has a way in or a role that did not come with ``source``'s word."""
+    return bool(user.email or user.roles) or bool(
+        s.scalar(select(func.count(Grant.id)).where(Grant.user_id == user.id, Grant.source != source)))
+
+
+def waits_for_panel(db: Any, user_id: int, source: str) -> bool:
+    """Whether a first word of ``source`` about this account is taken only where the panel is open on it. Never so of
+    an administrator or a staff account, who get no role from another site at all."""
+    with db.session() as s:
+        user = s.get(User, user_id)
+        if user is None or user.staff or "admin" in (user.roles or "").split(","):
+            return False
+        known = s.scalar(select(func.count(Grant.id)).where(Grant.user_id == user_id, Grant.source == source))
+        return not known and _has_else(s, user, source)
+
+
 def drop_told(s: Any, user_id: int, source: str = "") -> int:
     """In the transaction ``s``: what other sites (``source``: that one) told of an account goes, and the log says so;
     how many roles there were. The caller looks at the rest (``permissions.look_again``)."""
@@ -98,11 +120,13 @@ def drop_told(s: Any, user_id: int, source: str = "") -> int:
 
 def entrust_from(
     nest: Any, db: Any, user_id: int, source: str, held: Any, until: datetime | None = None, *, name: str = "",
-    still: Callable[[Any], bool] = lambda _s: True, left: bool = False,
+    still: Callable[[Any], bool] = lambda _s: True, left: bool = False, opened: bool = False,
 ) -> bool | None:
     """What ``source`` (a site, as the module that knows it calls it; ``name``: as people do) tells of an account
     becomes ``held`` ({(role, scope)}), all of it, and holds until ``until``. Whether anything changed; None when it
-    was not written: the account is gone or suspended, or ``still`` (given the transaction) no longer holds.
+    was not written: the account is gone or suspended, ``still`` (given the transaction) no longer holds, or it is that
+    site's first word of an account that has something else, and the browser it came by has not the panel open
+    (``opened``).
 
     An administrator or a staff account gets none. ``left``: it is not that site that took it away, but that the two
     are no longer tied (the log says it so). Told again as it was, only the time moves and the panel stays open."""
@@ -119,6 +143,8 @@ def entrust_from(
         if user.staff or "admin" in (user.roles or "").split(","):
             held = set()
         rows = {(g.role, g.scope): g for g in s.scalars(select(Grant).where(Grant.user_id == user_id, Grant.source == source))}
+        if held and not rows and not opened and _has_else(s, user, source):
+            return None
         was, first = set(rows), nothing_held(s, user_id)
         woken = any(g.until is None or g.until <= now for g in rows.values())
         for key, row in rows.items():
