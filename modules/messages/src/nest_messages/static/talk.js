@@ -74,14 +74,19 @@
             if (box.value === data.get("body")) box.value = ""; // (else more was written meanwhile)
             await news().catch(() => {});
             down();
-          } else if (got.error) { error.textContent = got.error; error.hidden = false; }
+          } else if (got.error) { error.textContent = got.error; error.hidden = false; down(); }
           else { form.submit(); return; } // signed out meanwhile, say: the page itself tells it
-        } catch { unsent.hidden = false; }
+        } catch { unsent.hidden = false; down(); }
         button.disabled = false;
         box.focus();
       });
     }
   }
+
+  addEventListener("click", (e) => { // what was opened closes at a press elsewhere
+    const open = document.querySelector(".talk-acts[open]");
+    if (open && !open.contains(e.target)) open.open = false;
+  });
 
   const again = (what) => Promise.resolve(news(what)).then(changed).catch(() => {});
   const events = new EventSource(`/_nest/events?topic=${encodeURIComponent(topic)}`);

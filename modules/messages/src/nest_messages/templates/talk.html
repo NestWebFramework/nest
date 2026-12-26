@@ -6,10 +6,11 @@
 {% block head %}<meta name="robots" content="noindex">{% if other %}<script src="{{ asset('messages', 'talk.js') }}" defer></script>{% endif %}{% endblock %}
 {% block content %}
 <section class="talk"{% if other %} data-talk="{{ address }}" data-with="{{ other }}" data-topic="messages.user.{{ me.id }}" data-csrf="{{ csrf_token }}"{% if before %} data-older{% endif %}{% endif %}>
-  <p><a class="talk-link" href="{{ base }}/">‹ {{ _("Messages") }}</a></p>
-  <h1 dir="auto">{{ name or _("deleted account") }}</h1>
-  <p class="talk-readers">{{ readers({"kind": "private", "open": false, "label": _("Only the two of you")}) }}</p>
-  {% if not before %}<details class="talk-acts"><summary>{{ _("Block or delete") if other else _("Delete") }}</summary>
+  <header class="talk-head">
+    <a class="talk-link" href="{{ base }}/">‹ <span>{{ _("Messages") }}</span></a>
+    <div class="talk-with"><h1 dir="auto">{{ name or _("deleted account") }}</h1>
+      <p class="talk-readers">{{ readers({"kind": "private", "open": false, "label": _("Only the two of you")}) }}</p></div>
+    {% if not before and (other or lines) %}<details class="talk-acts"><summary>{{ _("Options") }}</summary><div>
     {% if other %}<form method="post" action="{{ base }}/block">{{ csrf_field }}<input type="hidden" name="user" value="{{ other }}"><input type="hidden" name="back" value="talk"><input type="hidden" name="on" value="{{ '0' if blocked else '1' }}">
       <p>{{ _("They may write to you again.") if blocked else _("They can no longer write to you. They are not told.") }}</p>
       <button class="secondary">{{ _("Take the block off") if blocked else _("Block {name}", name=name) }}</button></form>{% endif %}
@@ -17,7 +18,9 @@
       <p>{{ _("Your copy of this conversation goes for good. The other's copy stays with them.") if other else _("Your copy of this conversation goes for good.") }}</p>
       <label class="check"><input type="checkbox" name="sure" value="1" required> {{ _("I am sure") }}</label>
       <button class="danger">{{ _("Delete my copy") }}</button></form>{% endif %}
-  </details>{% endif %}
+    {% if other and lines %}<p class="muted">{{ _("To report a message, press ⋯ beside it.") }}</p>{% endif %}
+    </div></details>{% endif %}
+  </header>
   {% if older %}<p><a class="button secondary talk-older" href="{{ address }}?before={{ lines[0].id }}">{{ _("Older messages") }}</a></p>{% endif %}
   <ol class="talk-lines" role="log" aria-label="{{ _('Messages') }}">
     {% for m in lines %}{% if m.id == new %}<li class="talk-new"><span>{{ _("new messages") }}</span></li>{% endif %}{{ x.line(m, name, address, other) }}{% endfor %}
@@ -27,12 +30,14 @@
   {% if before %}<p><a class="button secondary" href="{{ address }}#last">{{ _("To the latest messages") }}</a></p>
   {% else %}
   <p class="notice danger talk-error" role="alert"{% if not error %} hidden{% endif %}>{{ error }}</p>
+  <p class="notice danger talk-unsent" role="alert" hidden>{{ _("Not sent: the connection was lost. Your words are still in the box; try again.") }}</p>
   {% if refused and not error %}<p class="notice talk-refused">{{ refused }}</p>
+  {% if blocked %}<form method="post" action="{{ base }}/block">{{ csrf_field }}<input type="hidden" name="user" value="{{ other }}"><input type="hidden" name="back" value="talk"><input type="hidden" name="on" value="0">
+    <button class="secondary">{{ _("Take the block off") }}</button></form>{% endif %}
   {% elif other and (typed or not refused) %}
   <form class="talk-say" method="post" action="{{ address }}">{{ csrf_field }}
     <textarea name="body" rows="1" maxlength="{{ max_length }}" required autocomplete="off" aria-label="{{ _('Your message') }}" placeholder="{{ _('Write here…') }}">{{ typed }}</textarea>
     <button>{{ _("Send") }}</button></form>
   {% endif %}{% endif %}
-  <p class="notice danger talk-unsent" role="alert" hidden>{{ _("Not sent: the connection was lost. Your words are still in the box; try again.") }}</p>
 </section>
 {% endblock %}

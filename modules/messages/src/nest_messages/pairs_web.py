@@ -8,6 +8,7 @@ whom: the page then asks for it, as its reader. Every page is for its reader alo
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from functools import partial
 from typing import Any
 
@@ -49,7 +50,7 @@ def _say(request: Request) -> Any:
 
 
 def _page(request: Request, template: str, *, status: int = 200, **values: Any) -> Response:
-    return render(request, f"messages/{template}", status_code=status, headers=PRIVATE, base=_state(request)["base"], **values)
+    return render(request, f"messages/{template}", status_code=status, headers=PRIVATE, base=_state(request)["base"], now=datetime.now(UTC), **values)
 
 
 def _json(data: Any, status: int = 200) -> JSONResponse:

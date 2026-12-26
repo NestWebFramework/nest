@@ -1,13 +1,14 @@
 {% extends "layout.html" %}
+{% import "messages/_line.html" as x with context %}
 {#- A message shown to the moderators, with those around it that the reader ticks. -#}
 {% block title %}{{ _("Report this message") }} · {{ app.title }}{% endblock %}
 {% block head %}<meta name="robots" content="noindex">{% endblock %}
-{% macro said(m) %}<b dir="auto">{{ _("You") if m.sender_id == me_id else name }}</b> <time class="muted" datetime="{{ m.created_at.isoformat() }}Z">{{ m.created_at|local("%d.%m.%Y, %H:%M") }}</time><span class="talk-quoted" dir="auto">{{ m.body }}</span>{% endmacro %}
+{% macro said(m) %}<b dir="auto">{{ _("You") if m.sender_id == me_id else name }}</b> <time class="muted" datetime="{{ m.created_at.isoformat() }}Z">{{ x.when(m.created_at) }}</time><span class="talk-quoted" dir="auto">{{ m.body }}</span>{% endmacro %}
 {% macro choose(rows) %}{% for m in rows if not m.hidden %}<label class="check"><input type="checkbox" name="more" value="{{ m.id }}"> <span>{{ said(m) }}</span></label>{% endfor %}{% endmacro %}
 {% block content %}
 {% set back = base ~ "/with/" ~ other %}
 <section class="talk-one">
-  <p><a class="talk-link" href="{{ back }}#m-{{ m.id }}">‹ {{ _("Back to the conversation") }}</a></p>
+  <p class="talk-back"><a class="talk-link" href="{{ back }}#m-{{ m.id }}">‹ {{ _("Back to the conversation") }}</a></p>
   <h1>{{ _("Report this message") }}</h1>
   {% if done %}
   <p class="notice ok" role="status">{{ _("Thank you. The moderators will look at it.") }}</p>

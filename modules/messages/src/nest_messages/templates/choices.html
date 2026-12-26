@@ -4,7 +4,7 @@
 {% block content %}
 {% set said = {"anyone": _("Anyone who has an account here"), "circle": _("Those I have something in common with"), "nobody": _("Nobody")} %}
 <section class="talk-one">
-  <p><a class="talk-link" href="{{ base }}/">‹ {{ _("Messages") }}</a></p>
+  <p class="talk-back"><a class="talk-link" href="{{ base }}/">‹ {{ _("Messages") }}</a></p>
   <h1>{{ _("Who may write to me") }}</h1>
   {% if saved %}<p class="notice ok" role="status">{{ _("Saved.") }}</p>{% endif %}
   <form method="post" action="{{ base }}/settings">{{ csrf_field }}

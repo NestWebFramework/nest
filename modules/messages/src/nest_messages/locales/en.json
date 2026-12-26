@@ -86,7 +86,6 @@
   "Who may write to me, and whom I blocked": "Who may write to me, and whom I blocked",
   "Their name, whole, as it is shown here.": "Their name, whole, as it is shown here.",
   "Only the two of you": "Only the two of you",
-  "Block or delete": "Block or delete",
   "They may write to you again.": "They may write to you again.",
   "They can no longer write to you. They are not told.": "They can no longer write to you. They are not told.",
   "Take the block off": "Take the block off",
@@ -126,5 +125,8 @@
   "You blocked {name}. To write to them, take the block off first.": "You blocked {name}. To write to them, take the block off first.",
   "You have begun many conversations today; try again tomorrow.": "You have begun many conversations today; try again tomorrow.",
   "{name} does not take messages from you now.": "{name} does not take messages from you now.",
-  "This account was deleted. What you wrote to each other stays in your copy.": "This account was deleted. What you wrote to each other stays in your copy."
+  "This account was deleted. What you wrote to each other stays in your copy.": "This account was deleted. What you wrote to each other stays in your copy.",
+  "Options": "Options",
+  "To report a message, press ⋯ beside it.": "To report a message, press ⋯ beside it.",
+  "No conversations yet. Press “New message”, or the name of someone where they wrote.": "No conversations yet. Press “New message”, or the name of someone where they wrote."
 }

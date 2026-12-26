@@ -1,4 +1,5 @@
 {% extends "layout.html" %}
+{% import "messages/_line.html" as x with context %}
 {#- One's conversations of two, the latest first. -#}
 {% block title %}{{ _("Messages") }} · {{ app.title }}{% endblock %}
 {% block head %}<meta name="robots" content="noindex"><script src="{{ asset('messages', 'talk.js') }}" defer></script>{% endblock %}
@@ -9,10 +10,10 @@
     {% for r in rows %}{% set name = names.get(r.talk.other) %}
     <li><a class="talk-row{% if r.unread %} unread{% endif %}" href="{{ base }}/{{ 'with/' ~ r.talk.other if name else r.talk.id }}#last">
       <b dir="auto">{{ name or _("deleted account") }}</b>
-      <time class="muted" datetime="{{ r.last.created_at.isoformat() }}Z">{{ r.last.created_at|local("%d.%m.%Y, %H:%M") }}</time>
+      <time class="muted" datetime="{{ r.last.created_at.isoformat() }}Z">{{ x.when(r.last.created_at, day=true) }}</time>
       <span class="talk-last muted" dir="auto">{% if r.last.hidden %}{{ _("Hidden by a moderator.") }}{% else %}{% if r.last.sender_id == me.id %}{{ _("You") }}: {% endif %}{{ r.last.body | truncate(120) }}{% endif %}</span>
       {% if r.unread %}<span class="badge new">{{ r.unread if r.unread <= most else most ~ "+" }}<span class="visually-hidden"> {{ _("unread") }}</span></span>{% endif %}</a></li>
-    {% else %}<li class="muted">{{ _("No conversations.") }}</li>{% endfor %}
+    {% else %}<li class="muted">{{ _("No conversations yet. Press “New message”, or the name of someone where they wrote.") }}</li>{% endfor %}
   </ul>
   {% if before or more %}<p class="row">{% if before %}<a class="button secondary" href="{{ base }}/">{{ _("To the latest ones") }}</a>{% endif %}
     {% if more %}<a class="button secondary" href="{{ base }}/?before={{ more }}">{{ _("Older conversations") }}</a>{% endif %}</p>{% endif %}

@@ -241,6 +241,9 @@ def test_blocked_and_nobody_and_a_stranger_read_the_same(two):
     answer(two.app, "messages.circle", lambda q: frozenset((q["user"], q["other"])) in friends)
     ion.do("/mesaje/block", user=ana.uid)
     blocked = refused(ana, ion)
+    # the one who blocked may take it off right there, where the words would be written
+    end = ion.get(f"/mesaje/with/{ana.uid}").text.split('talk-refused"')[1]
+    assert 'name="on" value="0"' in end and 'name="on"' not in ana.get(f"/mesaje/with/{ion.uid}").text.split('talk-refused"')[1]
     ion.do("/mesaje/block", user=ana.uid, on="0")
     assert ana.say(ion).status_code == 303
     eva.do("/mesaje/settings", who="nobody")
