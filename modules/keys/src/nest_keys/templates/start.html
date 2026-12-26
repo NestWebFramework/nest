@@ -9,11 +9,11 @@
   <p><a class="button" href="{{ play }}">{{ _("Start playing") }}</a></p>
   <h2>{{ _("I already have a character") }}</h2>{% endif %}
   {% include "keys/_passkeys_open.html" %}
-    <p><button type="button" data-passkey-enter hidden>{{ _("Fingerprint, face or the device's PIN") }}</button></p>
+    <p><button type="button" data-passkey-enter{% if next|default("") %} data-next="{{ next }}"{% endif %} hidden>{{ _("Fingerprint, face or the device's PIN") }}</button></p>
     <p class="notice danger" data-passkey-say hidden role="alert"></p>
   </div>
   <form method="post" action="{{ base }}/cheie" class="stack" data-key-form>
-    {{ csrf_field }}
+    {{ csrf_field }}{% if next|default("") %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
     <label for="cod">{{ _("or your character's key: paste its link, or type its code") }}</label>
     <input id="cod" name="cod" autocomplete="off" autocapitalize="none" spellcheck="false" required placeholder="abcd-efgh-jkmn-pqrs-tuvw">
     <button type="submit" class="secondary">{{ _("Come back") }}</button>

@@ -92,6 +92,8 @@ def setup(host: ModuleHost) -> None:
     host.answer("keys.protected", lambda uid: service.protected(db(), int(uid)))
     host.answer("auth.way_in", lambda uid: service.has_passkey(db(), int(uid)))  # (a way in beside the key)
     host.answer("auth.ways_in_end", lambda uid: service.end_passkeys(db(), int(uid)))  # (a new password by a link)
+    # where a member comes in by a passkey or the key (none where passkeys only open the panel)
+    host.answer("keys.sign_in", lambda _key=None: None if host.state["panel_only"] else host.state["base"])
     host.answer("keys.pages", lambda _key=None: host.state["base"] or "/")
     # a staff account's first sign-in with its password: a passkey offered, then on to where it went
     host.answer("auth.first_sign_in", lambda said: None if service.has_passkey(db(), int(said["user"]))

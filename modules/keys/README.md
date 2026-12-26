@@ -3,7 +3,7 @@
 
 Accounts without email or password - kept by a passkey or by its key (a link, a QR code), on any device.
 
-**Version 0.8.0** · module · works with Nest `>=0.5.2,<1` · licence MIT
+**Version 0.9.0** · module · works with Nest `>=0.5.2,<1` · licence MIT
 
 | | |
 |---|---|
@@ -69,12 +69,18 @@ panel and every invitation are in the audit log, without the code.
 A staff account (auth's) has no key at all: one it had before opens nothing. At its first sign-in it is
 offered a passkey (`<route>/acces`), which it may leave for later.
 
+Where the panel asks a step of its own (auth's `panel_step`, below) a key opens nothing of a role, for anyone. There an
+account with a role and no email makes and gets keys as any other: without one, a helper who lost every device could not come back at all.
+
 ## Opening the panel
 
 With auth's `panel_step`, a passkey opens the admin panel on a device: its button stands on `<auth>/panel`, and asks
 `POST <route>/acces/panou`. Only the signed-in account's own passkeys are taken. `panel_only` (off by default) leaves the
 module only that: no accounts made here, no keys, no invitations, no page in the panel, no clearing of accounts; the
 passkeys are for the team, on a site whose members come in another way.
+
+The first page (`<route>/`) and the key's form take `?next=`, only to the panel or to the step before it, so that a helper sent to sign in goes on
+there; any other address is left out. `keys.sign_in` answers where members come in (none with `panel_only`).
 
 ## The account's own data, and invitations
 

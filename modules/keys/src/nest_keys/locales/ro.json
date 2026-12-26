@@ -130,5 +130,7 @@
  "This device is set already.": "Aparatul acesta este deja pus.",
  "Open with the fingerprint, face or PIN": "Deschide cu amprentă, față sau PIN",
  "Set this device: fingerprint, face or PIN": "Pune acest aparat: amprentă, față sau PIN",
- "For the fingerprint, face or PIN, the browser must know passkeys and run scripts.": "Pentru amprentă, față sau PIN, browserul trebuie să știe de chei de acces și să ruleze scripturi."
+ "For the fingerprint, face or PIN, the browser must know passkeys and run scripts.": "Pentru amprentă, față sau PIN, browserul trebuie să știe de chei de acces și să ruleze scripturi.",
+ "Open it": "Deschide",
+ "Your role in the site's team rests on this device until you confirm that it is you.": "Rolul tău în echipa site-ului stă oprit pe acest aparat până confirmi că ești tu."
 }

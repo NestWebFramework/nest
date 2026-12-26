@@ -1,7 +1,8 @@
 """The keys in the admin panel: the accounts kept by a key (no email, no password), found by
 their name or number, and a new key for one whose player lost theirs (shown once; the old one
-stops working), never for one with a role that gives rights; a one-time invitation with a role
-(a tester's), its link shown once. Both are in the audit log before they are made, without the key. The
+stops working), never for one with a role that gives rights, but where the panel asks a step of its own (auth's
+``panel_step``): no key opens it there, and a helper who lost everything needs one to come in with; a one-time
+invitation with a role (a tester's), its link shown once. Both are in the audit log before they are made, without the key. The
 administrator's alone."""
 
 from __future__ import annotations
@@ -9,7 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
-from nest_auth import CurrentUser, act, require_role
+from nest_auth import CurrentUser, act, panel_asks, require_role
 from nest_auth.models import User
 from nest_db import Database
 from sqlalchemy import or_, select
@@ -26,7 +27,7 @@ owner = require_role("admin")
 
 def _found(request: Request, db: Any, q: str) -> list[dict[str, Any]]:
     """The keyless accounts whose name holds q (or whose number is q), newest first, 50 at most."""
-    trusted = request.app.state.nest.lookup("auth.entrusted", None)
+    trusted = set() if panel_asks(request.app.state.nest) else request.app.state.nest.lookup("auth.entrusted", None)
     with db.session() as s:
         query = select(User, AccountKey).outerjoin(AccountKey, AccountKey.user_id == User.id).where(User.email.is_(None))
         q = (q or "").strip()
@@ -79,13 +80,13 @@ def invite(
 @admin.post("/{user_id:int}/new-key")
 def new_key(request: Request, user_id: int, user: CurrentUser = Depends(owner), db: Database = bound(Database)):
     """A new key for that account: its code and link shown once; its old key stops working. None for
-    one with a role that gives rights: whoever is handed the key would hold them."""
+    one with a role that gives rights: whoever is handed the key would hold them (not where the panel has its step)."""
     with db.session() as s:
         who = s.get(User, user_id)
         if who is None or who.email is not None:
             raise HTTPException(404, "no account kept by a key with that number")
         name = who.name
-    if request.app.state.nest.lookup("auth.entrusted", user_id):
+    if not panel_asks(request.app.state.nest) and request.app.state.nest.lookup("auth.entrusted", user_id):
         return _page(request, 403, rows=_found(request, db, str(user_id)), q=str(user_id), error="entrusted")
     with act(request, user, "keys.new_key", f"account:{user_id}", level="danger"):
         code = service.new_key(db, user_id)

@@ -129,5 +129,7 @@
  "This device is set already.": "This device is set already.",
  "Open with the fingerprint, face or PIN": "Open with the fingerprint, face or PIN",
  "Set this device: fingerprint, face or PIN": "Set this device: fingerprint, face or PIN",
- "For the fingerprint, face or PIN, the browser must know passkeys and run scripts.": "For the fingerprint, face or PIN, the browser must know passkeys and run scripts."
+ "For the fingerprint, face or PIN, the browser must know passkeys and run scripts.": "For the fingerprint, face or PIN, the browser must know passkeys and run scripts.",
+ "Open it": "Open it",
+ "Your role in the site's team rests on this device until you confirm that it is you.": "Your role in the site's team rests on this device until you confirm that it is you."
 }

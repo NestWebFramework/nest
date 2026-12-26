@@ -31,10 +31,12 @@ from nest_auth import (
     may_add,
     name_for_new,
     other_way_in,
+    panel_asks,
     session_token,
     sign_in,
     way_added,
 )
+from nest_auth.step import leads
 from nest_db import Database
 
 from nest import bound, local_path, render, toast, translator
@@ -91,6 +93,14 @@ def _after(request: Request) -> str:
     return str(_st(request)["after"] or "/")
 
 
+def _next(request: Request, given: Any) -> str:
+    """Where one who came in goes on, when it is the panel or the step before it (a helper with no email, sent here from
+    there); else "" (the site's own place)."""
+    nest = request.app.state.nest
+    path = local_path(str(given or ""), "") if panel_asks(nest) else ""
+    return path if path and leads(nest, path) else ""
+
+
 def _in_app(request: Request) -> bool:
     """A social app's own browser (Facebook, Instagram…): its pages say how to keep the account."""
     return service.in_app(request.headers.get("user-agent", ""))
@@ -103,8 +113,9 @@ def _in_app(request: Request) -> bool:
 @router.get("/")
 def start(request: Request):
     again = request.query_params.get("acces") == "1"  # signed in by the key, now by a passkey (for the panel)
+    next_ = _next(request, request.query_params.get("next"))
     if current_user(request) is not None and not again:
-        return RedirectResponse(f"{_base(request)}/cont", status_code=303)
+        return RedirectResponse(next_ or f"{_base(request)}/cont", status_code=303)
     return render(
         request,
         "keys/start.html",
@@ -112,33 +123,36 @@ def start(request: Request):
         base=_base(request),
         error="",
         deleted=request.query_params.get("sters") == "1",
-        opens=opens_accounts(request) and not again,
+        opens=opens_accounts(request) and not again and not next_,
+        next=next_,
         in_app=_in_app(request),
     )
 
 
 @router.get("/cheie")
 def enter_key_page(request: Request):
-    return render(request, "keys/enter.html", base=_base(request), error="")
+    return render(request, "keys/enter.html", base=_base(request), error="", next="")
 
 
 @router.post("/cheie")
-def enter_key(request: Request, cod: str = Form(""), db: Database = bound(Database)):
+def enter_key(request: Request, cod: str = Form(""), next: str = Form(""), db: Database = bound(Database)):
+    next_ = _next(request, next)
     if wait := _tried(request):
         return render(
             request,
             "keys/enter.html",
             status_code=429,
             base=_base(request),
+            next=next_,
             error=f"wait:{wait // 60 or 1}",
         )
     user = service.by_key(db, service.code_in(cod))  # the code, the whole link or the key's file pasted
     if user is None:
         _failed(request)
         return render(
-            request, "keys/enter.html", status_code=400, base=_base(request), error="wrong"
+            request, "keys/enter.html", status_code=400, base=_base(request), next=next_, error="wrong"
         )
-    response = RedirectResponse(_after(request), status_code=303)
+    response = RedirectResponse(next_ or _after(request), status_code=303)
     _device(request, response, user, via="key")
     return response
 
@@ -240,9 +254,10 @@ def entrusted(request: Request, user_id: int) -> bool:
 
 def may_key(request: Request, user: Any) -> bool:
     """Whether the account may make a key: any without an email; one with an email where the site
-    says so (``key_with_email``). Never one with a role that gives rights: a key is a link, good for
-    a year on any device that opens it."""
-    if entrusted(request, user.id):
+    says so (``key_with_email``). Not one with a role that gives rights: a key is a link, good for
+    a year on any device that opens it; except where the panel asks a step of its own, which no key takes, one
+    with no email, that has nothing else to come in with."""
+    if entrusted(request, user.id) and (getattr(user, "email", None) or not panel_asks(request.app.state.nest)):
         return False
     return not getattr(user, "email", None) or bool(_st(request)["key_with_email"])
 
@@ -255,18 +270,21 @@ def account(request: Request, db: Database = bound(Database)):
     if user is None:
         return RedirectResponse(f"{_base(request)}/", status_code=303)
     key, trusted = service.key_of(db, user.id), entrusted(request, user.id)
+    keeps, step = may_key(request, user), panel_asks(request.app.state.nest)
     return render(
         request,
         "keys/account.html",
         key_kept=bool(key and key.saved),
         passkeys=len(passkeys.of(db, user.id)),
         with_email=bool(getattr(user, "email", None)),  # an account with an email and a password (one made by hand)
-        may_key=may_key(request, user),
-        entrusted=trusted,  # it gets no key; one of before still signs in, till it is stopped here
-        key_stops=trusted and key is not None and other_way_in(request.app.state.nest, db, user.id),
+        may_key=keeps,
+        entrusted=trusted,  # it gets no key (but where the panel has its step); one of before still signs in, till stopped here
+        asleep=user.asleep,  # its role waits for the panel's step on this device
+        may_add=not user.asleep or may_add(request, user),  # (so does another way into it)
+        key_stops=trusted and not keeps and key is not None and other_way_in(request.app.state.nest, db, user.id),
         by_key=key_refused(request.app.state.nest, user),  # (a new way in is not set with the key alone)
         # a role beyond an invitation's: the key opens that work too, said beside it
-        key_opens_more=bool(set(user.roles) - set(service.roles_allowed(_st(request)["invite_roles"]))),
+        key_opens_more=not step and bool(set(user.roles) - set(service.roles_allowed(_st(request)["invite_roles"]))),
         signed_out=request.query_params.get("iesit") == "1",
         is_admin="admin" in user.roles,
         base=_base(request),
