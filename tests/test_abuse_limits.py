@@ -365,6 +365,25 @@ def test_a_name_that_looks_like_another_s_is_taken(strict):
     assert named(ion, "\u0415\u0441\u043e").status_code != 303  # every letter of it Cyrillic
 
 
+@pytest.mark.parametrize(("theirs", "bad"), [
+    ("Ion-Vodă", "Ion–Vodă"), ("Ion-Vodă", "Ion\u2011Vodă"), ("Ion-Vodă", "Ion\u2212Vodă"), ("Ion-Vodă", "Ion-Vodǎ"),
+    ("Ion-Vodă", "Ion-Voda"), ("Ștefan", "Stefan"), ("Ștefan", "Śtefan"), ("Ștefan", "Șteƒan"), ("D'Argeș", "D’Argeș"),
+    ("D'Argeș", "D\u02bcArgeș"), ("Ana Maria", "AnaMaria"), ("Ana Maria", "Ana Maria."), ("Ana Maria", "Ana_Maria"),
+    ("Ana Maria", "Ana Mari\u1ea1"), ("Moldova", "Mo\u2223dova"), ("Moldova", "Mo\u019adova"), ("Lup Alb", "Lup·Alb!"),
+    ("Lup Alb", "Lup Alb \u20dd"), ("Will", "VViII"), ("Corneliu", "Comeliu"), ("Marin", "M\u0430r\u0456n"), ("Moldova", "M\u07c0ldova"),
+    ("Moldova", "M\u0966ldova"), ("Moldova", "Moldo\u0667a"), ("Moldova", "M\u05e1ldova")])
+def test_a_name_that_reads_like_another_s_is_refused(strict, theirs, bad):
+    sessions.create_keyless(strict.db, theirs)
+    assert sessions.name_problem(strict.db, bad) in ("taken", "mixed"), ascii(bad)
+
+
+@pytest.mark.parametrize("good", ["Ștefana", "Ion Vodă cel Mic", "Мария", "Μαρία", "李小龍", "Kenji 健二", "山田 Taro", "김민수", "مريم ٧", "Oʻzbek", "★★★"])
+def test_a_name_of_its_own_is_free_in_any_alphabet(strict, good):
+    for theirs in ("Ștefan", "Ion Vodă", "☆☆☆"):
+        sessions.create_keyless(strict.db, theirs)
+    assert sessions.name_problem(strict.db, good) == ""
+
+
 def test_a_name_has_letters_and_no_pile_of_marks(strict):
     ion = member(strict, "Ion")
     assert named(ion, "\u0301" * 6).status_code != 303 and name_of(ion) == "Ion"

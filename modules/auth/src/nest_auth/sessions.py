@@ -16,6 +16,7 @@ import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
+from functools import lru_cache
 from typing import Any
 
 from sqlalchemy import delete, func, select
@@ -519,7 +520,10 @@ _LOOKS = {
     **{c: n[-1].lower() for c in (*range(0x0250, 0x02B0), *range(0x1D00, 0x1D30), 0xA730, 0xA731)
        if re.fullmatch(r"LATIN LETTER SMALL CAPITAL [A-Z]", n := unicodedata.name(chr(c), ""))},
 }
-_LOOKS |= {c: "l" for c, b in _LOOKS.items() if b == "I"} | dict.fromkeys(map(ord, "I1|"), "l") | {ord("0"): "o"}
+_LOOKS |= {c: "l" for c, b in _LOOKS.items() if b == "I"} | dict.fromkeys(map(ord, "I1|¦∣│┃❘⎮ǀ׀।"), "l") | {ord("0"): "o"}
+# what is written over, under or through a letter ("ǎ", "ã" and "ă" are one to the eye), and the marks that stand for an apostrophe
+_OVER = re.compile("[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f\u02b0-\u02ff]")
+_BESIDE = ("CJK", "HIRAGANA", "KATAKANA", "HANGUL", "BOPOMOFO")  # no letter of theirs passes for a Latin one
 # what a kept word is also written with, to be read as it and not found
 _WRITTEN = str.maketrans("i!34@5$7đłøħ", "lleaasstdloh")
 
@@ -545,15 +549,32 @@ def _same(name: str) -> str:
     return tidy_name(name).casefold()
 
 
+@lru_cache(maxsize=4096)
+def _bare(c: str) -> str:
+    """A Latin letter without the stroke or the hook that is part of it: "ł" → "l", "ƒ" → "f"."""
+    found = re.match(r"LATIN (SMALL|CAPITAL) LETTER ([A-Z]) WITH ", unicodedata.name(c, ""))
+    return c if found is None else found[2].lower() if found[1] == "SMALL" else found[2]
+
+
 def _looks(name: str) -> str:
-    """A name as the eye takes it: letters that pass for one another ("I" and "l", "о" of Cyrillic) are one."""
-    return tidy_name(name).translate(_LOOKS).casefold()
+    """A name as the eye takes it, and as it is said: its letters and digits alone ("Ana-Maria", "Ana Maria." and
+    "AnaMaria" are one), bare of accents ("Ștefan" and "Stefan"), those that pass for one another ("I" and "l", "о" of
+    Cyrillic, "rn" and "m") one. A name of signs alone is as it is."""
+    name = tidy_name(name)
+    if not name.isascii():
+        name = "".join(map(_bare, _OVER.sub("", unicodedata.normalize("NFKD", name))))
+    seen = name.translate(_LOOKS).casefold()
+    said = "".join(c for c in seen if unicodedata.category(c)[0] in "LNM")
+    return said.replace("rn", "m").replace("vv", "w") or seen
 
 
 def _mixed(name: str) -> bool:
-    """Whether a name's letters are of two alphabets that look alike: no one writes so but to
-    pass for another."""
-    return len({unicodedata.name(c, "").split(" ")[0] for c in name if c.isalpha()} & _ALIKE) > 1
+    """Whether a name's letters are of two alphabets that look alike, or a letter or digit of any other stands among
+    them ("Moldo٧a"): no one writes so but to pass for another."""
+    of = {re.split("[ -]", unicodedata.name(c, ""))[0] for c in name if not c.isascii() and unicodedata.category(c) in ("Lu", "Ll", "Lt", "Lo", "Nd")}
+    if any(c.isascii() and c.isalpha() for c in name):
+        of.add("LATIN")
+    return bool(of & _ALIKE) and len(of.difference(_BESIDE)) > 1
 
 
 def name_taken(db: Any, name: str, *, but: int | None = None, nest: Any = None) -> bool:
