@@ -1,4 +1,5 @@
-/* track.css — the steps of a thing as a line of days (a column on a phone), and the button to support it. --c: its colour. */
+/* track.css — what the modules that show proposals, problems or requests draw alike: a list of them, the steps of one as a line of days
+   (a column on a phone), the button to support it, its page in two columns. On the theme's tokens; --c: their colour. */
 .track-life { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 22px 0; padding: 0; list-style: none; --track-c: var(--c, var(--accent)); }
 .track-life li { position: relative; padding: 26px 8px 0 0; }
 .track-life li::before { content: ""; position: absolute; top: 7px; left: 0; right: 0; height: 4px; background: var(--border); }
@@ -14,8 +15,44 @@
 .track-life small { color: var(--muted); }
 .track-support { margin: 0; }
 .track-support button { width: 100%; }
+.track-tag { display: inline-flex; align-items: center; min-height: 28px; max-width: 100%; padding: 0 10px; border-radius: 6px; background: var(--t, var(--bg)); color: var(--text); font-size: .92em; overflow-wrap: anywhere; }
+/* where it is, in a word: a ring; is-early: nobody works on it yet, is-end: done, is-out: it goes no further */
+.track-step { display: inline-flex; align-items: center; gap: 7px; margin: 0; font-weight: 500; }
+.track-step::before { content: ""; flex: none; box-sizing: border-box; width: 12px; height: 12px; border: 3px solid var(--c, var(--accent)); border-radius: 50%; }
+.track-step.is-end::before { background: var(--c, var(--accent)); }
+.track-step:is(.is-early, .is-out)::before { border-color: var(--edge, var(--muted)); }
+.track-step.is-out::before { background: var(--edge, var(--muted)); }
+/* the list */
+.track-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 16px 0; }
+.track-filter :is(label, select, button) { margin: 0; }
+.track-filter select { width: auto; max-width: 100%; min-height: var(--tap, 46px); }
+.track-row { display: grid; grid-template-columns: 78px minmax(0, 1fr) auto; align-items: center; gap: 4px 16px; margin-top: 8px; padding: 12px 16px; border-radius: var(--radius); background: var(--surface); }
+.track-row > * { min-width: 0; }
+.track-row :is(form, p) { margin: 0; }
+.track-n { display: grid; place-items: center; align-content: center; box-sizing: border-box; width: 100%; min-height: 56px; margin: 0; padding: 4px; border: 1.5px solid var(--edge, var(--border)); border-radius: var(--radius); background: var(--surface); color: var(--text); font-size: .88em; font-weight: 400; line-height: 1.15; }
+.track-n b { font-size: 1.35em; }
+p.track-n { border-color: var(--border); }
+.track-n.mine { border-color: var(--c, var(--accent)); background: var(--c, var(--accent)); color: #fff; }
+.track-what > a { display: inline-flex; align-items: center; min-height: var(--tap, 46px); color: inherit; font-size: 1.05em; font-weight: 500; overflow-wrap: anywhere; }
+.track-what p { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+/* the page of one: what it is, and beside it what one may do and what there is to know */
+.track-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 8px; }
+.track-page { display: grid; grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: auto 1fr; gap: 16px 24px; align-items: start; }
+.track-main { grid-column: 1; grid-row: 1 / span 2; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.track-do, .track-side { grid-column: 2; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.track-do { box-sizing: border-box; padding: 16px 18px; border-radius: 12px; background: var(--surface); }
+.track-do :is(button, .button, input) { box-sizing: border-box; width: 100%; } .track-do :is(form, p) { margin: 0; }
+.track-note { padding: 14px 18px; border-left: 8px solid var(--c, var(--accent)); border-radius: var(--radius); background: var(--surface); }
+.track-note :is(h2, p) { margin: 0; } .track-note h2 { font-size: 1.2rem; }
+.track-note.is-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.track-text { white-space: pre-line; overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  .track-page { display: flex; flex-direction: column; align-items: stretch; }
+}
 @media (max-width: 640px) {
   .track-life { grid-auto-flow: row; }
   .track-life li { display: flex; justify-content: space-between; gap: 10px; padding: 0 0 14px 32px; }
   .track-life li::before { top: 4px; bottom: 0; left: 7px; right: auto; width: 4px; height: auto; }
+  .track-row { grid-template-columns: 70px minmax(0, 1fr); gap: 4px 12px; padding: 12px; } .track-row > .track-step { grid-column: 2; }
+  .track-filter > * { flex: 1 1 130px; } .track-filter label > select { width: 100%; }
 }

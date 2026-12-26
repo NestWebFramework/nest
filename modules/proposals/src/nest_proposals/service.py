@@ -3,6 +3,7 @@ it is web.py's to ask. Nothing here takes a request."""
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import re
@@ -24,6 +25,7 @@ STEPS = ("proposed", "seen", "discussed", "accepted", "started", "released")
 NOT_NOW = "not_now"
 LABELS = {"proposed": "Proposed", "seen": "Seen", "discussed": "In discussion", "accepted": "Accepted", "started": "In the works",
           "released": "Released", NOT_NOW: "Not now"}
+LOOKS = {"proposed": " is-early", "seen": " is-early", "released": " is-end", NOT_NOW: " is-out"}  # (track.css, .track-step)
 COLUMNS = ("discussed", "accepted", "started", "released")  # of the board
 TITLE_MOST, QUESTION_MOST = 200, 500
 
@@ -387,9 +389,25 @@ def _words(host: Any, value: Any) -> str:
     return str(value or "")
 
 
+def _answers(value: Any) -> list[dict[str, str]]:
+    """The last fifty, each {day, text}, of a day that is one."""
+    out = []
+    for a in value[-50:] if isinstance(value, list) else ():
+        with contextlib.suppress(TypeError, ValueError, KeyError):
+            day, text = date.fromisoformat(a["day"]).isoformat(), str(a["text"]).strip()[:6000]
+            if text:
+                out.append({"day": day, "text": text})
+    return out
+
+
+def answers_of(p: Proposal) -> list[dict[str, Any]]:
+    return [{"at": datetime.combine(date.fromisoformat(a["day"]), time(12)), "text": a["text"]} for a in json.loads(p.answers or "[]")]
+
+
 def take(host: Any, told: Any) -> int | None:
     """proposals.take: an idea sent from elsewhere (a game, another site), by its key there; the same key again brings it up to
-    date. Its steps are the other site's until somebody of the team moves it here."""
+    date. Its steps (``since``, the day of the last) are the other site's until somebody of the team moves it here, or a release that names it brings it.
+    ``same_as``, another's key there: joined to it. ``answers``: what the team said of it there, shown before the discussion."""
     if not isinstance(told, dict) or not (key := str(told.get("key") or "")) or len(key) > 120:
         return None
     shelf = host.state["shelves"].get(str(told.get("place") or ""))
@@ -404,14 +422,11 @@ def take(host: Any, told: Any) -> int | None:
         return None
     if p is not None and p.told == mark and not p.withdrawn:
         return p.id
-    try:
-        day = datetime.combine(date.fromisoformat(str(told.get("day") or "")), time(12))
-    except ValueError:
-        day = utcnow()
+    day, since = _day_of(told.get("day")), _day_of(told.get("since"))
     if p is None:
         t = talk.open_one(host._nest, board(host, shelf), title, text)
         try:
-            p = add_idea(db, shelf, title, t.id, at=min(day, utcnow()), source=key)
+            p = add_idea(db, shelf, title, t.id, at=day, source=key)
         except IntegrityError:  # another process took it at the same moment
             talk.drop(host._nest, t.id)
             return None
@@ -419,27 +434,61 @@ def take(host: Any, told: Any) -> int | None:
         talk.retitle(host._nest, p.topic_id, title, text)
         if p.withdrawn:
             talk.hide(host._nest, p.topic_id, False)
-    change(db, p.id, title=title, withdrawn=False)
+    change(db, p.id, title=title, withdrawn=False, answers=json.dumps(_answers(told.get("answers")), ensure_ascii=False))
     step, reason = TOLD.get(str(told.get("step") or "")), str(told.get("reason") or "")
     if step == NOT_NOW and not reason.strip():
         step = None
-    if step and not p.by_hand:
-        move(host, get(db, p.id), step, note=reason, version_=str(told.get("version") or ""))
-    change(db, p.id, told=mark)  # last: what was cut short is done again
+    p = get(db, p.id)
+    if step and not p.by_hand and not (step != "released" and _brought(host, shelf, p)):
+        move(host, p, step, note=reason, version_=str(told.get("version") or ""), at=since)
+    other = _of_source(db, str(told.get("same_as") or ""))
+    if other is not None and other.shelf == shelf.key and other.id != p.id and not track.joined(db, KIND, [p.id]):
+        with contextlib.suppress(track.TrackError):  # two that say so of each other
+            track.join(db, KIND, p.id, other.id)
+            talk.lock(db, p.topic_id)
+    if other is not None or not told.get("same_as"):
+        change(db, p.id, told=mark)  # last: what was cut short (or waits for the other) is done again
     return p.id
+
+
+def _day_of(value: Any) -> datetime:
+    """The noon of a day told, never one to come; now, when it is none."""
+    try:
+        return min(datetime.combine(date.fromisoformat(str(value or "")), time(12)), utcnow())
+    except ValueError:
+        return utcnow()
+
+
+def _of_source(db: Any, key: str) -> Proposal | None:
+    with db.session() as s:
+        return s.scalar(select(Proposal).where(Proposal.source == key, Proposal.withdrawn.is_(False))) if key else None
+
+
+def _brought(host: Any, shelf: Shelf, p: Proposal) -> bool:
+    """Whether it is released by the word of a release that names it."""
+    found = host.lookup("releases.of", host.default_language) if p.step == "released" and shelf.product else None
+    its = {p.id, *track.duplicates(host.bound("nest.db"), KIND, p.id)}
+    return found is not None and any(r.version == p.release and its & set(r.proposals) for r in found.all(shelf.product))
 
 
 def withdraw(host: Any, told: Any) -> int:
     """proposals.withdraw: those with a key of this ``prefix`` that are not among those to ``keep`` were withdrawn where they
-    came from: hidden at once with all said under them, their words deleted. How many."""
+    came from: hidden at once with all said under them, their words deleted, what was joined to them on its own again.
+    ``keep_under``: prefixes whose own are all left alone. How many."""
     if not isinstance(told, dict) or not (prefix := str(told.get("prefix") or "")):
         return 0
-    db, keep = host.bound("nest.db"), {str(k) for k in told.get("keep") or ()}
+    db, keep, under = host.bound("nest.db"), {str(k) for k in told.get("keep") or ()}, tuple(str(k) for k in told.get("keep_under") or ())
     with db.session() as s:
         rows = list(s.scalars(select(Proposal).where(Proposal.source.startswith(prefix, autoescape=True), Proposal.withdrawn.is_(False))))
-    gone = [p for p in rows if p.source not in keep]
+    gone = [p for p in rows if p.source not in keep and not p.source.startswith(under)]
     for p in gone:
-        change(db, p.id, withdrawn=True, title="", told="")
+        change(db, p.id, withdrawn=True, title="", told="", answers="[]")
+        track.hush(db, KIND, p.id)
+        was = track.duplicates(db, KIND, p.id)
+        for n in (p.id, *was):
+            track.part(db, KIND, n)
+        for other in many(db, was).values():
+            talk.lock(db, other.topic_id, False)
         talk.retitle(host._nest, p.topic_id, "-", "-")
         talk.hide(host._nest, p.topic_id)
     return len(gone)

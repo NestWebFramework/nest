@@ -644,15 +644,17 @@ def test_every_word_has_its_translation():
     assert said - set(en) == set()
 
 
-def test_the_proposals_a_release_brings_are_told_from_site_to_site(tmp_path, stand):
+def test_the_proposals_and_problems_of_a_release_are_told_from_site_to_site(tmp_path, stand):
     """Numbers alone, each once, whatever else is written there; carried through the reading and the feed."""
-    stand.tell({"version": "1.2", "date": "2026-12-24", "title": {"ro": "A"}, "proposals": [12, 40, 12, "7", -1, 2**40, True, None]},
-               {"version": "1.1", "date": "2026-12-01", "title": {"ro": "B"}, "proposals": "12"})
-    app = make(tmp_path, own="releases:\n- {version: '9.0', date: '2026-12-25', title: C, proposals: [3]}\n",
+    stand.tell({"version": "1.2", "date": "2026-12-24", "title": {"ro": "A"}, "proposals": [12, 40, 12, "7", -1, 2**40, True, None], "issues": [7, "x"]},
+               {"version": "1.1", "date": "2026-12-01", "title": {"ro": "B"}, "proposals": "12", "issues": {"7": 1}})
+    app = make(tmp_path, own="releases:\n- {version: '9.0', date: '2026-12-25', title: C, proposals: [3], issues: [5, 5]}\n",
                sources=f"{stand.url} | Jocul", private_networks=True)
     with TestClient(app) as c:
         go(app)
         rows = app.state.nest.lookup("releases.of", "ro").all()
         assert {r.version: r.proposals for r in rows} == {"9.0": (3,), "1.2": (12, 40), "1.1": ()}
+        assert {r.version: r.issues for r in rows} == {"9.0": (5,), "1.2": (7,), "1.1": ()}
+        assert [r.get("issues") for r in c.get("/releases.json").json()["releases"]] == [[5], [7], None]
         told = {r["version"]: r.get("proposals") for r in c.get("/releases.json").json()["releases"]}
     assert told == {"9.0": [3], "1.2": [12, 40], "1.1": None}

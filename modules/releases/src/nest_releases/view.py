@@ -39,7 +39,8 @@ class Release:
     name: str  # the product's
     key: str  # ... as an address has it: "my-game"
     source: str  # the address it was read at; "" for this site's own
-    proposals: tuple[int, ...] = ()  # those it brings, by their numbers where they are made
+    proposals: tuple[int, ...] = ()  # those it carries out, by their numbers where they are shown
+    issues: tuple[int, ...] = ()  # the problems it mends, by theirs
 
     @property
     def paragraphs(self) -> list[str]:
@@ -115,7 +116,7 @@ class News:
         if kept is None or kept[0] is not rows or kept[3] != name:
             out = []
             for r in rows:
-                one = {k: r[k] for k in ("version", "date", "title", "text", "url", "proposals") if k in r}
+                one = {k: r[k] for k in ("version", "date", "title", "text", "url", *form.BROUGHT) if k in r}
                 if r["key"] != form.slug(name):
                     one["name"] = r["name"]
                 if one.get("url", "").startswith("/"):
@@ -172,5 +173,5 @@ class Releases:
         return Release(
             r["version"], date.fromisoformat(r["date"]), self._said(r["title"]), self._said(r.get("text")), r.get("url", ""),
             tuple(Picture(p["src"], p["thumb"], self._said(p.get("caption"))) for p in r["pictures"]),
-            r["name"], r["key"], r["source"], tuple(r.get("proposals", ())),
+            r["name"], r["key"], r["source"], *(tuple(r.get(what, ())) for what in form.BROUGHT),
         )

@@ -7,17 +7,17 @@
 {% block content %}
 {% if talk %}<script src="{{ asset('forum', 'forum.js') }}" defer></script>{% endif %}
 {% set at = base ~ p.id ~ "/" %}
-<p class="proposal-head">{% for t in tags %}<span class="proposal-tag" dir="auto">{{ tag_name(t) }}</span>{% endfor %}{% if not p.published_at %}<span class="proposal-tag proposal-doc">{{ _("Draft: only the team sees it") }}</span>{% elif p.open %}<span class="muted">{{ _("Anyone may read the document") }}</span>{% elif place %}{{ readers(place) }}{% endif %} <span class="muted">{{ _("Proposal {n}", n=p.id) }}</span></p>
+<p class="track-head">{% for t in tags %}<span class="track-tag" dir="auto">{{ tag_name(t) }}</span>{% endfor %}{% if not p.published_at %}<span class="track-tag proposal-doc">{{ _("Draft: only the team sees it") }}</span>{% elif p.open %}<span class="muted">{{ _("Anyone may read the document") }}</span>{% elif place %}{{ readers(place) }}{% endif %} <span class="muted">{{ _("Proposal {n}", n=p.id) }}</span></p>
 <h1 dir="auto">{{ p.title }}</h1>
 <p class="muted">{% if p.form == "document" %}{{ _("Document from the {shelf} team", shelf=team) }} · {{ _("version {n}", n=p.version) }}, {{ day(versions[0][1]) }}{% elif author %}{{ _("Idea from {name}", name=author) }}, {{ day(p.created_at) }}{% elif p.source %}{{ _("Sent from another site") }}, {{ day(p.created_at) }}{% else %}{{ _("Idea") }}, {{ day(p.created_at) }}{% endif %}</p>
 {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
 {% if talk and talk.topic.hidden %}<p class="notice">{{ _("Hidden: only its moderators see it.") }}</p>{% endif %}
 {% if p.published_at %}{% set labels = say_labels %}{% include "track/_life.html" %}{% endif %}
-{% if into %}<div class="proposal-note"><h2>{{ _("The same as another") }}</h2><p><a href="{{ base }}{{ into.id }}/" dir="auto">{{ into.title }}</a></p><p class="muted">{{ _("Its supporters count there, and there it is talked about.") }}</p></div>{% endif %}
-{% if release %}<div class="proposal-note proposal-out"><div><h2>{{ _("It is out, since {release}", release=release.name) }}</h2>{% if last and not last.by_id %}<p class="muted">{{ _("The release itself told of it.") }}</p>{% endif %}</div>{% if release.href %}<a class="button" href="{{ release.href }}">{{ _("See the news") }}</a>{% endif %}</div>{% endif %}
-{% if last and last.note %}<div class="proposal-note"><h2>{{ say_labels[last.step] }}</h2><p class="proposal-text" dir="auto">{{ last.note }}</p></div>{% endif %}
-<div class="proposal">
-  <div class="proposal-do">
+{% if into %}<div class="track-note proposal-note"><h2>{{ _("The same as another") }}</h2><p><a href="{{ base }}{{ into.id }}/" dir="auto">{{ into.title }}</a></p><p class="muted">{{ _("Its supporters count there, and there it is talked about.") }}</p></div>{% endif %}
+{% if release %}<div class="track-note is-end proposal-note"><div><h2>{{ _("It is out, since {release}", release=release.name) }}</h2>{% if last and not last.by_id %}<p class="muted">{{ _("The release itself told of it.") }}</p>{% endif %}</div>{% if release.href %}<a class="button" href="{{ release.href }}">{{ _("See the news") }}</a>{% endif %}</div>{% endif %}
+{% if last and last.note %}<div class="track-note proposal-note"><h2>{{ say_labels[last.step] }}</h2><p class="track-text" dir="auto">{{ last.note }}</p></div>{% endif %}
+<div class="track-page proposal">
+  <div class="track-do">
     {% if p.published_at %}{% with action = at ~ "support", words = {"on": _("I support it"), "off": _("You support it"), "n": ngettext("supports it", "support it", support.n)} %}{% include "track/_support.html" %}{% endwith %}
     {% if user and talk %}<form method="post" action="{{ forum_url }}/t/{{ talk.topic.id }}/follow">{{ csrf_field }}<input type="hidden" name="on" value="{{ '0' if talk.following else '1' }}"><button class="secondary" aria-pressed="{{ 'true' if talk.following else 'false' }}">{{ _("You follow it") if talk.following else _("Follow") }}</button></form>{% endif %}
     {% if joined %}<p class="muted">{{ ngettext("{n} proposal like it was joined here.", "{n} proposals like it were joined here.", joined) }}</p>{% endif %}
@@ -25,14 +25,14 @@
     <a class="button secondary" href="{{ at }}document">{{ _("Change it") }}</a>
     <details><summary>{{ _("Delete the draft") }}</summary><form method="post" action="{{ at }}delete">{{ csrf_field }}<button class="danger">{{ _("Yes, delete it") }}</button></form></details>{% endif %}
   </div>
-  <div class="proposal-main">
+  <div class="track-main proposal-main">
     {% if doc %}<section class="proposal-paper"><div class="proposal-paper-bar">
         {% if versions|length > 1 %}<form method="get" action="{{ at }}"><select name="v" aria-label="{{ _('The version') }}">{% for n, when in versions %}<option value="{{ n }}"{% if n == doc.n %} selected{% endif %}>{{ _("Version {n}", n=n) }}, {{ day(when) }}</option>{% endfor %}</select> <button class="secondary">{{ _("Open") }}</button></form>{% else %}<span class="muted">{{ _("Version {n}", n=doc.n) }}</span>{% endif %}
         <a class="button secondary" href="{{ at }}read{{ '?v=' ~ doc.n if doc.n != p.version }}">{{ _("Whole screen") }}</a></div>
       {% include "proposals/_document.html" %}</section>
       {% if p.question %}<p class="proposal-asks" dir="auto"><b>{{ _("What we would like to hear from you:") }}</b> {{ p.question }}</p>{% endif %}
     {% elif p.author_id and talk and talk.opening %}<ol class="posts proposal-opening">{{ talk.opening }}</ol>
-    {% elif text %}<div class="proposal-text proposal-opening" dir="auto">{{ text | forum_text }}</div>{% endif %}
+    {% elif text %}<div class="track-text proposal-opening" dir="auto">{{ text | forum_text }}</div>{% endif %}
     {% if p.reviews and may.read and p.published_at %}<section id="reviews"><h2>{{ _("Reviews") }}</h2>
       {% for r, post in reviews %}<div class="proposal-review"><p>{{ stars_of(r.stars) }}{% if p.form == "document" %} <span class="muted">{{ _("about version {n}", n=r.version) }}</span>{% endif %}</p><ol class="posts">{{ post }}</ol></div>{% else %}<p class="muted">{{ _("None yet.") }}</p>{% endfor %}
       {% if may_review %}<details class="proposal-write" id="review"{% if values.stars is defined %} open{% endif %}><summary class="button secondary">{{ _("Change your review") if my else _("Write a review") }}</summary>
@@ -41,7 +41,8 @@
           <fieldset><legend>{{ _("Stars") }}</legend>{% for n in range(1, 6) %}<label class="check"><input type="radio" name="stars" value="{{ n }}" required{% if n == given %} checked{% endif %}> {{ n }} ★</label>{% endfor %}</fieldset>
           <label>{{ _("In a few words") }}<textarea name="body" rows="4" required maxlength="5000">{{ values.body if values.body is defined else (my_text.body if my_text else "") }}</textarea></label>
           <button>{{ _("Send the review") }}</button></form></details>{% endif %}</section>{% endif %}
-    {% if talk and p.published_at %}<section id="talk"><h2>{{ _("Discussion") }}{% if talk.n %} <span class="muted">{{ talk.n }}</span>{% endif %}</h2>
+    {% if talk and p.published_at %}<section id="talk"><h2>{{ _("Discussion") }}{% if talk.n + answers|length %} <span class="muted">{{ talk.n + answers|length }}</span>{% endif %}</h2>
+      {% for x in answers %}<article class="post"><p class="post-meta"><strong>{{ _("The {shelf} team", shelf=team) }}</strong> · {{ day(x.at) }}</p><div class="post-body track-text" dir="auto">{{ x.text }}</div></article>{% endfor %}
       {{ talk.html }}
       {% if manage and not talk.poll and not into %}<details class="proposal-write"{% if values.poll_question is defined %} open{% endif %}><summary class="button secondary">{{ _("Make a poll") }}</summary>
         <form method="post" action="{{ at }}poll">{{ csrf_field }}
@@ -51,7 +52,7 @@
           <button>{{ _("Start the poll") }}</button></form></details>{% endif %}</section>
     {% elif p.published_at and not may.read %}<p class="muted">{{ _("The reviews and the discussion are for members.") }}</p>{% endif %}
   </div>
-  <div class="proposal-side">
+  <div class="track-side proposal-side">
     {% if p.reviews and may.read and reviewed %}<section class="card"><p class="proposal-mean"><b>{{ "%.1f"|format(average)|replace(".", _("decimal point")) }}</b> <span>{{ stars_of((average + 0.5)|int) }}<br><span class="muted">{{ ngettext("from {n} review", "from {n} reviews", reviewed) }}</span></span></p>
       <dl class="proposal-bars">{% for n, how in stars.items() %}<dt>{{ n }} ★</dt><dd><progress max="{{ reviewed }}" value="{{ how }}" aria-hidden="true"></progress> {{ how }}</dd>{% endfor %}</dl></section>{% endif %}
     {% if linked %}<section class="card"><h2>{{ _("To do with it") }}</h2><ul>{% for x in linked %}<li><a href="{{ base }}{{ x.id }}/" dir="auto">{{ x.title }}</a></li>{% endfor %}</ul></section>{% endif %}

@@ -127,7 +127,7 @@ def _page(request: Request, template: str, a: At, *, status_code: int = 200, **m
     language = translator(request).locale
     page = render(
         request, f"proposals/{template}.html", status_code=status_code, shelf=a.shelf, shelf_title=said(a.shelf.title, language),
-        about=said(a.shelf.about, language), place=a.may.place, may=a.may, manage=a.manage, base=_url(request, a), labels=LABELS, steps=STEPS, not_now=NOT_NOW, **more,
+        about=said(a.shelf.about, language), place=a.may.place, may=a.may, manage=a.manage, base=_url(request, a), labels=LABELS, looks=service.LOOKS, steps=STEPS, not_now=NOT_NOW, **more,
     )  # fmt: skip
     if a.user is not None:
         page.headers["cache-control"] = "private, no-store"
@@ -268,7 +268,7 @@ def _item(request: Request, a: At, p: Proposal, *, status: int = 200, error: str
         forum_url=(request.app.state.nest.module_url("forum") or "").rstrip("/"), joined=len(track.duplicates(db, KIND, p.id)), tags=tags, all_tags=_tags(request, a) if a.manage else [],
         linked=service.seen_among(db, a.shelf, track.linked(db, KIND, p.id), everybody=a.everybody), link_numbers=track.linked(db, KIND, p.id) if a.manage else [],
         talk=t, author=names.get(p.author_id, ""), team=said(a.shelf.title, language), text=talk.opening_of(db, p.topic_id) if p.topic_id and p.form == "idea" else "",
-        doc=service.version(db, p.id, v) if p.form == "document" else None, versions=service.versions(db, p.id) if p.form == "document" else [],
+        answers=service.answers_of(p) if a.may.read else [], doc=service.version(db, p.id, v) if p.form == "document" else None, versions=service.versions(db, p.id) if p.form == "document" else [],
         reviews=[(r, posts[r.post_id]) for r in seen if r.post_id in posts], stars=stars, reviewed=sum(stars.values()),
         average=sum(k * n for k, n in stars.items()) / max(1, sum(stars.values())),
         my=my, my_text=(talk.posts(db, [my.post_id]).get(my.post_id) if my else None), may_review=_may_review(a, p) and not into and bool(t and t.may_write),

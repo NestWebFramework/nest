@@ -36,6 +36,7 @@ def upgrade() -> None:
         sa.Column("source", sa.String(120), nullable=True),
         sa.Column("told", sa.String(64), nullable=False),
         sa.Column("withdrawn", sa.Boolean(), nullable=False),
+        sa.Column("answers", sa.Text().with_variant(mysql.MEDIUMTEXT(), "mysql", "mariadb"), nullable=False),
         sa.Column("created_at", sa.DateTime(), nullable=False),
         sa.Column("published_at", sa.DateTime(), nullable=True),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_proposals_proposal")),

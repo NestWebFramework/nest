@@ -335,7 +335,8 @@ def test_ideas_sent_from_another_site(app):
     assert n and nest.lookup("proposals.take", told) == n and nest.lookup("proposals.take", {**told, "place": "none", "key": "k"}) is None
     page = ion.get(f"{AT}{n}/").text
     assert "A clock" in page and "&lt;img src=x" in page and "<img src=x" not in page and "Sent from another site" in page
-    nest.lookup("proposals.take", {**told, "step": "progress"})
+    nest.lookup("proposals.take", {**told, "step": "progress", "since": "2026-12-21"})
+    assert "21.12.2026" in ion.get(f"{AT}{n}/").text
     assert service.get(db_of(app), n).step == "started"
     send(boss, f"{AT}{n}/step", {"step": "accepted"})
     nest.lookup("proposals.take", {**told, "step": "seen"})
@@ -344,6 +345,35 @@ def test_ideas_sent_from_another_site(app):
     assert nest.lookup("proposals.withdraw", {"prefix": "issues:alfa:", "keep": []}) == 1
     assert ion.get(f"{AT}{n}/").status_code == 404 == boss.get(f"{AT}{n}/").status_code and "A clock" not in ion.get(AT).text
     assert nest.lookup("proposals.take", told) == n and ion.get(f"{AT}{n}/").status_code == 200
+
+
+def test_one_sent_is_the_same_as_another_answered_there_and_brought_by_a_release(app):
+    ion, nest, db = member(app, "Ion"), app.state.nest, db_of(app)
+
+    def told(key, title, **more):
+        return {"key": f"issues:{key}", "place": "chess", "title": title, "text": "x", "day": "2026-12-20", "step": "seen", **more}
+
+    second = told("alfa:2", "Clocks", same_as="issues:alfa:1", step="not_now", reason="SAID WHY")
+    n = nest.lookup("proposals.take", second)
+    assert track.joined(db, "proposals", [n]) == {}  # the other has not come yet
+    one = nest.lookup("proposals.take", told("alfa:1", "A clock", answers=[{"day": "2026-12-21", "text": "<b>Soon</b>"}, {"day": "x", "text": "no"}, 3]))
+    assert nest.lookup("proposals.take", second) == n and track.joined(db, "proposals", [n]) == {n: one}
+    page = ion.get(f"{AT}{one}/").text
+    assert "The Chess team" in page and "&lt;b&gt;Soon&lt;/b&gt;" in page and "Clocks" not in ion.get(AT).text
+    # a release brings it: what is told of it afterwards does not take it back, as long as that release says so
+    app.releases = [SimpleNamespace(version="1.3", date=date(2026, 12, 24), name="Chess", anchor="chess-1.3", proposals=(one,))]
+    assert app.state.nest.module_state["proposals"]["settle"]() == 1
+    nest.lookup("proposals.take", told("alfa:1", "A clock", step="progress"))
+    assert service.get(db, one).step == "released"
+    app.releases = []
+    nest.lookup("proposals.take", told("alfa:1", "The clock", step="progress"))
+    assert service.get(db, one).step == "started"
+    # taken back: its words go, and what was joined to it stands alone, written under again
+    assert nest.lookup("proposals.withdraw", {"prefix": "issues:", "keep_under": ["issues:alfa:"]}) == 0
+    assert nest.lookup("proposals.withdraw", {"prefix": "issues:", "keep": ["issues:alfa:2"]}) == 1
+    assert "Clocks" in ion.get(AT).text and not forum.topic(db, service.get(db, n).topic_id).locked
+    assert nest.lookup("proposals.withdraw", {"prefix": "issues:"}) == 1
+    assert all(not s.note for s in track.history(db, "proposals", n)) and service.get(db, one).answers == "[]"
 
 
 def test_a_member_gone(app):

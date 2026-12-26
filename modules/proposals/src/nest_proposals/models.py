@@ -41,6 +41,7 @@ class Proposal(Base):
     source: Mapped[str | None] = mapped_column(String(120), nullable=True, unique=True)
     told: Mapped[str] = mapped_column(String(64), default="")
     withdrawn: Mapped[bool] = mapped_column(Boolean, default=False)
+    answers: Mapped[str] = mapped_column(LONG, default="[]")  # JSON: what the team said of it there, [{day, text}]
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     published_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
 

@@ -48,6 +48,12 @@ def move(db: Any, kind: str, item: int, step: str, *, by: int | None = None, not
         return row
 
 
+def hush(db: Any, kind: str, item: int) -> None:
+    """The words said at its steps deleted (it was taken back); the steps and their days stay."""
+    with db.session() as s, s.begin():
+        s.execute(update(Step).where(Step.kind == kind, Step.item == item).values(note=""))
+
+
 def history(db: Any, kind: str, item: int) -> list[Step]:
     """Its steps, in the order it came to them."""
     return histories(db, kind, [item]).get(item, [])

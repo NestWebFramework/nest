@@ -6,7 +6,7 @@
 {% if about %}<p class="lead muted">{{ about }}</p>{% endif %}
 {% if drafts %}<section class="proposal-drafts"><h2>{{ _("Drafts") }}</h2><p class="muted">{{ _("Only the team sees them.") }}</p>
   <ul>{% for p in drafts %}<li><a href="{{ base }}{{ p.id }}/" dir="auto">{{ p.title }}</a></li>{% endfor %}</ul></section>{% endif %}
-<form class="proposal-filter" method="get" action="{{ base }}">
+<form class="track-filter" method="get" action="{{ base }}">
   <select name="step" aria-label="{{ _('The step') }}"><option value="">{{ _("Any step") }}</option>{% for s in steps + (not_now,) %}<option value="{{ s }}"{% if s == step %} selected{% endif %}>{{ _(labels[s]) }}</option>{% endfor %}</select>
   {% if all_tags %}<select name="tag" aria-label="{{ _('The tag') }}"><option value="">{{ _("Any tag") }}</option>{% for n, name in all_tags %}<option value="{{ n }}"{% if n == tag %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>{% endif %}
   <select name="order" aria-label="{{ _('The order') }}"><option value="">{{ _("Most supported") }}</option><option value="new"{% if newest %} selected{% endif %}>{{ _("Newest") }}</option></select>

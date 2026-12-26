@@ -140,8 +140,8 @@ for a module with places of its own. Tell the modules when it changed for a memb
 | `seo.site_url` | seo | the host (prefixed language URLs) | none → the site's public address |
 | `forum.board` | forum | any module with members' boards | `{scope, title, slug?, description?}` → `{slug, url}` |
 | `forum.home` | a module that owns a board (`nest_forum.talk`) | forum | `{owner, board, topic}` (`topic` None: the board itself) → the path of that module's page |
-| `proposals.take` | proposals | a module that reads ideas sent from another site | `{key, place, title, text, day, step, version, reason}` → the proposal's number, or None; the same `key` again brings it up to date |
-| `proposals.withdraw` | proposals | the same | `{prefix, keep}` → how many of that prefix, not in `keep`, are hidden and their words deleted |
+| `proposals.take` | proposals | a module that reads ideas sent from another site | `{key, place, title, text, day, step, since, version, reason, same_as, answers}` → the proposal's number, or None; the same `key` again brings it up to date |
+| `proposals.withdraw` | proposals | the same | `{prefix, keep, keep_under}` → how many of that prefix, not in `keep` nor of a prefix in `keep_under`, are hidden and their words deleted |
 | `proposals.news` | the application | proposals | `{request, shelf, version}` → the path where that release is told of (else the shelf's `news`) |
 | `gallery.spotlight` | gallery | content | `{html, all, viewer}` → `{html, used}`, an article's pictures framed |
 | `geo.near` | maps | geo (gather) | `{lat, lon, km, limit}` → `{title, places: [...]}` |

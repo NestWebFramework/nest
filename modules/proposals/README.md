@@ -77,6 +77,6 @@ those who thanked the first post support them, and their old addresses lead to t
 
 From other modules: `nest_proposals.erase(request, user_id)` after `nest_forum.erase`; `of_release(request, shelf, version)`, the proposals a
 version brought, for its news; `readable(request, shelf)`, for a menu. Lookups: `proposals.take` (an idea sent from another site, by its `key`
-there; the same key again brings it up to date) and `proposals.withdraw` (`{prefix, keep}`: those no longer told there are hidden, their
-words deleted). Where a release is told of, when `news` is not
+there; the same key again brings it up to date; `same_as`, another's key, joins the two) and `proposals.withdraw` (`{prefix, keep}`: those no
+longer told there are hidden, their words deleted; `keep_under`, prefixes left alone). Where a release is told of, when `news` is not
 one page: answer `proposals.news` (`{request, shelf, version}` → a path). How a day is written: your own `templates/proposals/_say.html`.

@@ -6,8 +6,9 @@ have. What does not hold is left out, with a word on why; nothing here raises fo
       "title": {"en": "…"}, "text": {"en": "…"}, "url": "https://…",
       "pictures": [{"src": "https://…", "thumb": "https://…", "caption": {"en": "…"}}]}]}
 
-A release may carry a "name" of its own, where a feed tells of several products, and "proposals": the numbers of the
-proposals it brings ([12, 40]), as the site where the product's proposals are made knows them (the proposals module).
+A release may carry a "name" of its own, where a feed tells of several products, and the numbers of what it brings
+([12, 40]), as the site where those are shown knows them: "proposals", those it carries out (the proposals module),
+"issues", the problems it mends.
 """
 
 from __future__ import annotations
@@ -21,7 +22,8 @@ from typing import Any
 from urllib.parse import urlsplit
 
 FORMAT = 1
-RELEASES_MAX, PICTURES_MAX, LANGUAGES_MAX, PROPOSALS_MAX = 500, 12, 12, 100
+RELEASES_MAX, PICTURES_MAX, LANGUAGES_MAX, NUMBERS_MAX = 500, 12, 12, 100
+BROUGHT = ("proposals", "issues")  # lists of numbers, each optional
 NAME_MAX, TITLE_MAX, CAPTION_MAX, TEXT_MAX = 60, 200, 300, 6000
 _VERSION = re.compile(r"[0-9A-Za-z][0-9A-Za-z.+_-]{0,39}")
 _LANGUAGE = re.compile(r"[a-z]{2,3}(-[A-Za-z0-9]{2,8})?")
@@ -154,9 +156,9 @@ def releases(
             one["text"] = text
         if url := link(r.get("url")):
             one["url"] = url
-        numbers = r.get("proposals")
-        if isinstance(numbers, list) and (numbers := [n for n in dict.fromkeys(x for x in numbers if type(x) is int) if 0 < n < 2**31]):
-            one["proposals"] = numbers[:PROPOSALS_MAX]
+        for what in BROUGHT:
+            if numbers := _numbers(r.get(what)):
+                one[what] = numbers
         shown = []
         given = r.get("pictures")
         for p in given[:PICTURES_MAX] if isinstance(given, list) else []:
@@ -170,6 +172,13 @@ def releases(
         into.releases.append(one)
     into.notes = into.notes[:50]
     return into
+
+
+def _numbers(value: Any) -> list[int]:
+    """Whole numbers, each once."""
+    if not isinstance(value, list):
+        return []
+    return [n for n in dict.fromkeys(x for x in value if type(x) is int) if 0 < n < 2**31][:NUMBERS_MAX]
 
 
 def _day(value: Any) -> str:
