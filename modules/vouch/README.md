@@ -3,7 +3,7 @@
 
 One site vouches for its signed-in member to another, which signs them in without an email, a password or a name from the first.
 
-**Version 0.2.0** · module · works with Nest `>=0.5.2,<1` · licence MIT
+**Version 0.3.0** · module · works with Nest `>=0.5.2,<1` · licence MIT
 
 | | |
 |---|---|

@@ -34,6 +34,7 @@ from nest_auth import (
     require,
     require_user,
     tidy_name,
+    to_the_step,
     users_by_ids,
     with_permissions,
 )
@@ -152,8 +153,19 @@ def _board_or_404(request: Request, b: Any, *, post: bool = False) -> Any:
         raise HTTPException(404)
     read, write = _may(request, b)
     if not read or (post and not write):
+        nest = request.app.state.nest
+        if not nest.answered("place.access") and would_moderate(request, b) and not (
+                post and service.archived_in(nest.bindings.get("nest.db"), b)):
+            raise to_the_step(request)
         raise HTTPException(404)
     return b
+
+
+def would_moderate(request: Request, b: Any) -> bool:
+    """Whether this member moderates the board once the panel's step is taken on this device (auth's ``panel_step``):
+    refused, they are led to it."""
+    user = current_user(request)
+    return user is not None and user.asleep and user.sleeps("forum.moderate", scopes=[_scope(request, b)])
 
 
 def names_for(request: Request, db: Any, b: Any, ids: list[int]) -> dict[int, Any]:
@@ -187,7 +199,8 @@ def _person(nest: Any, db: Any, user_id: int) -> str:
 
 def _marked(request: Request, user: Any) -> bool:
     """Whether this account's posts on public boards bear the mark of those who moderate."""
-    return bool(_state(request).get("staff_mark")) and user.can_anywhere("forum.moderate")
+    return bool(_state(request).get("staff_mark")) and (  # (the mark stands also while their role rests on this device)
+        user.can_anywhere("forum.moderate") or user.sleeps("forum.moderate"))
 
 
 def own_name(nest: Any, db: Any, user: Any) -> bool:
@@ -413,8 +426,10 @@ def _gives_status(request: Request, db: Any, b: Any) -> bool:
 
 def _judged(request: Request, db: Any, b: Any, *hidden: bool) -> None:
     """For its moderators alone: 403 to who reads the board; to the others it is not there, nor (``hidden``: whether the
-    topic or the post is) what a moderator hid there."""
+    topic or the post is) what a moderator hid there. One whose role rests on this device is led to wake it."""
     if not _moderates(request, db, b):
+        if would_moderate(request, b):
+            raise to_the_step(request)
         raise HTTPException(403 if _may(request, b)[0] and not any(hidden) else 404)
 
 
@@ -754,6 +769,8 @@ def new_topic(
     b = _board_or_404(request, service.board(db, slug), post=True)
     _not_owned(b)
     if b.staff_topics and not _moderates(request, db, b):
+        if would_moderate(request, b):
+            raise to_the_step(request)
         raise HTTPException(403, translator(request)("Only its moderators start topics here."))
     trail = service.trail(db, b)
     return render(
@@ -784,6 +801,8 @@ async def create_topic(
     b = await run_in_threadpool(lambda: _board_or_404(request, b, post=True))
     _not_owned(b)
     if b.staff_topics and not await run_in_threadpool(_moderates, request, db, b):
+        if await run_in_threadpool(would_moderate, request, b):
+            raise to_the_step(request)
         raise HTTPException(403, translator(request)("Only its moderators start topics here."))
     form = await request.form()
     values = {
@@ -877,6 +896,8 @@ def topic_page(request: Request, topic_id: int, slug: str = "", db: Database = b
     b0 = service.board_by_id(db, t.board_id) if t is not None else None
     moderating = b0 is not None and _moderates(request, db, b0)
     if t is None or (t.hidden and not moderating):
+        if t is not None and would_moderate(request, b0):
+            raise to_the_step(request)
         raise HTTPException(404)
     b = _board_or_404(request, b0)
     home = home_of(request, b, t)
@@ -1072,7 +1093,7 @@ def edit_form(
         raise HTTPException(404)
     b = _board_or_404(request, service.board_by_id(db, t.board_id), post=True)
     if not service.may_edit(p, user, state["edit_minutes"], _moderates(request, db, b)):
-        raise HTTPException(404)
+        raise to_the_step(request) if would_moderate(request, b) else HTTPException(404)
     return render(request, "forum/edit.html", fragment="edit", p=p, base=state["base"],
                   asks_why=p.author_id != user.id and asks_why(request.app.state.nest))
 
@@ -1093,7 +1114,7 @@ async def save_edit(
         t = service.topic(db, p.topic_id)
         b = _board_or_404(request, service.board_by_id(db, t.board_id) if t else None, post=True)
         if not service.may_edit(p, user, state["edit_minutes"], _moderates(request, db, b)):
-            raise HTTPException(404)
+            raise to_the_step(request) if would_moderate(request, b) else HTTPException(404)
         return b
 
     b = await run_in_threadpool(board_of)
@@ -1211,6 +1232,8 @@ def reports_page(request: Request, user: CurrentUser = Depends(require_user), db
         return RedirectResponse(theirs["href"], status_code=303)
     mine = _looked_after(request, db, user)
     if mine is not None and not mine:
+        if user.sleeps("forum.moderate"):
+            raise to_the_step(request)
         raise HTTPException(404 if request.app.state.nest.answered("reports.open") else 403)
     scopes = _mute_scopes(request, db, user)
     mutes = [] if not scopes else moderation.mutes(db, None if "" in scopes else scopes)
@@ -1331,6 +1354,8 @@ async def mute_member(
     p = await run_in_threadpool(service.post, db, _number(form.get("post")))
     b = (await run_in_threadpool(_topic_and_board, db, p.topic_id))[1] if p is not None and p.author_id == user_id else None
     if not (user.can("forum.mute") or (b is not None and await run_in_threadpool(_moderates, request, db, b))):
+        if user.sleeps("forum.mute", scopes=()) or (b is not None and await run_in_threadpool(would_moderate, request, b)):
+            raise to_the_step(request)
         raise HTTPException(403)
     reason = str(form.get("why") or form.get("reason") or "")  # told to them, and kept in the log
     scope = await run_in_threadpool(_scope, request, b)
@@ -1350,6 +1375,8 @@ async def unmute_member(
     scope = str(form.get("scope", ""))
     scopes = await run_in_threadpool(_mute_scopes, request, db, user)
     if scope not in scopes and "" not in scopes:
+        if user.sleeps("forum.mute", scopes=()) or user.sleeps("forum.moderate", scopes=[scope]):
+            raise to_the_step(request)
         raise HTTPException(403)
     await run_in_threadpool(partial(judging.lift_stop, request, db, user, user_id, scope=scope, judged=str(form.get("judged") or "")))
     return RedirectResponse(f"{_state(request)['base']}/reports", status_code=303)
@@ -1529,7 +1556,7 @@ def _poll_of(request: Request, db: Any, user: CurrentUser, topic_id: int) -> Any
         if not read or (t.author_id == user.id and (t.hidden or not write)):
             raise HTTPException(404)
         if t.author_id != user.id or b.owner:
-            raise HTTPException(403)
+            raise to_the_step(request) if would_moderate(request, b) else HTTPException(403)
         try:
             _not_muted(request, db, user, b)
         except ForumError as e:

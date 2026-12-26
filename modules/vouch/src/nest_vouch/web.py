@@ -191,9 +191,11 @@ def waiting(request: Request) -> dict[str, str] | None:
 
 
 def _too_weak(request: Request, user: CurrentUser) -> str:
-    """Why this session tells no role: "key" (the account's key alone opened it), "asleep" (the panel is not open on
-    this device, where it asks a step of its own); "" when it may."""
-    return "key" if user.via == "key" or key_refused(request.app.state.nest, user) else "asleep" if user.asleep else ""
+    """Why this session tells no role: "asleep" (the panel is not open on this device, where it asks a step of its own),
+    "key" (elsewhere: the account's key alone opened it); "" when it may."""
+    if user.asleep:
+        return "asleep"
+    return "key" if user.via == "key" or key_refused(request.app.state.nest, user) else ""
 
 
 def _role_kept(request: Request, db: Any, user: CurrentUser, site: Site) -> str:

@@ -14,7 +14,7 @@ module:
   id: nest.module.vouch
   type: module
   title: Signing in from another site
-  version: 0.2.0
+  version: 0.3.0
   description: One site vouches for its signed-in member to another, which signs them in without an email, a password or a name from the first.
   license: MIT
   created: "2026-12-26"
@@ -30,7 +30,7 @@ requires:
   interfaces: [nest.db]
 
 deps:
-  auth: ">=0.14,<1"
+  auth: ">=0.15,<1"
   db: ">=0.2,<1"
 
 db:

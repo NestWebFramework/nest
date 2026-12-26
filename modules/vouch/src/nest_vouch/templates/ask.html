@@ -19,7 +19,8 @@
     <ul>{% block learns_not %}{% if user is defined and user and user.email %}<li>{{ _("your email address or your password") }}</li>{% endif %}
       <li>{% if role %}{{ _("your name here, or anything else you do here") }}{% else %}{{ _("your name here, or what you do here") }}{% endif %}</li>{% endblock %}</ul>
   </div>
-  {% if kept %}<p class="notice" role="status">{% if kept == "key" %}{{ _("{site} is not told now what you look after here: you came in with a key alone. Set a passkey on your account's page and sign in with it, then go again.", site=site.title) }}{% else %}{{ _("{site} is not told now what you look after here: open the panel on this device first, then go again.", site=site.title) }}{% endif %}</p>{% endif %}
+  {% if kept %}<p class="notice" role="status">{% if kept == "key" %}{{ _("{site} is not told now what you look after here: you came in with a key alone. Set a passkey on your account's page and sign in with it, then go again.", site=site.title) }}{% else %}{{ _("{site} is not told now what you look after here: open the panel on this device first, then go again.", site=site.title) }}
+    <a href="{{ auth.panel }}?next={{ ((lang_prefix or "") ~ request.url.path ~ ("?" ~ request.url.query if request.url.query else "")) | urlencode }}">{{ _("Open it") }}</a>{% endif %}</p>{% endif %}
   <form method="post" action="{{ base }}/ask" class="vouch-acts">
     {{ csrf_field }}
     <input type="hidden" name="to" value="{{ site.slug }}">

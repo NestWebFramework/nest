@@ -3,7 +3,7 @@
 
 Pages, posts and any declared content type with custom fields; categories and tags; menus; media in nest.storage; revisions; search; a WordPress importer that keeps the old addresses.
 
-**Version 0.3.3** · module · works with Nest `>=0.4,<1` · licence MIT
+**Version 0.3.4** · module · works with Nest `>=0.4,<1` · licence MIT
 
 | | |
 |---|---|
@@ -36,7 +36,6 @@ modules:
 
 What each does: the reference page, or the admin panel's Settings.
 <!-- /nest:readme -->
-
 **The audit log.** What the editors do is in auth's audit log: pages and articles written, changed (which fields; of a long text
 only its length), put in the trash, brought back or deleted for good, categories and tags, pictures, menus and
 their links. No reason is asked for them.

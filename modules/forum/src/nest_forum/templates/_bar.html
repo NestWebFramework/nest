@@ -1,6 +1,7 @@
 {#- the forum's bar on its public pages: the latest activity, what is new to this member, the
     search, everything marked read -#}
 {% if bar is defined and bar %}
+{% with needs = ["forum.moderate", "forum.mute", "forum.boards"] %}{% include "auth/asleep.html" ignore missing %}{% endwith %}
 <div class="forum-bar" role="navigation" aria-label="{{ _('Forum') }}">
   <a class="forum-act" href="{{ base }}/recent">{{ _("Latest activity") }}</a>
   {% if user %}<a class="forum-act" href="{{ base }}/recent?show=new">{{ _("New posts") }}{% if new_count %} <span class="badge new">{{ new_count }}</span>{% endif %}</a>{% endif %}
