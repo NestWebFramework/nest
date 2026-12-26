@@ -56,10 +56,11 @@ def ensure_board(
     statuses: str | None = None,
     notice: str | None = None,
     support: bool | None = None,
+    owner: str | None = None,
 ) -> Board:
     """The board of this slug (or, with a scope and no parent, the scope's own board), made
     if missing. A board made in another (``parent``) takes its scope. ``group``, ``statuses``,
-    ``notice`` and ``support`` as in update_board: None leaves them as they are."""
+    ``notice`` and ``support`` as in update_board: None leaves them as they are; ``owner``: see nest_forum.talk."""
     slug = slugify(slug or title)
     if parent is not None:
         scope = parent.scope
@@ -83,6 +84,8 @@ def ensure_board(
             s.add(b)
         b.title, b.description = title, description or b.description
         _choices(b, group=group, statuses=statuses, notice=notice, support=support)
+        if owner is not None:
+            b.owner = owner[:60]
         s.flush()
         return b
 
@@ -101,14 +104,15 @@ def _choices(b: Board, *, group: str | None, statuses: str | None, notice: str |
 def boards(
     db: Any, *, scoped: bool = False, parent_id: int | None = None, group: str | None = None
 ) -> list[BoardRow]:
-    """The forum's own public boards (the index), or those in one ``group``; the boards in a
+    """The forum's own public boards (the index: not those another module shows on pages of
+    its own), or those in one ``group``; the boards in a
     board (``parent_id``); with scoped, every board (the admin panel)."""
     with db.session() as s:
         q = select(Board).order_by(Board.position, Board.title)
         if parent_id is not None:
             q = q.where(Board.parent_id == parent_id)
         elif not scoped:
-            q = q.where(Board.scope.is_(None), Board.parent_id.is_(None))
+            q = q.where(Board.scope.is_(None), Board.parent_id.is_(None), Board.owner == "")
             if group is not None:
                 q = q.where(Board.group_key == group)
         rows = list(s.scalars(q))
@@ -217,10 +221,13 @@ def topic(db: Any, topic_id: int) -> Topic | None:
 
 
 def posts(
-    db: Any, topic_id: int, *, page: int, per_page: int, include_hidden: bool = False
+    db: Any, topic_id: int, *, page: int, per_page: int, include_hidden: bool = False, part: str | None = None
 ) -> tuple[list[Post], int]:
+    """A page of a topic's posts, and how many there are; ``part``: of one part alone (Post.part)."""
     with db.session() as s:
         q = select(Post).where(Post.topic_id == topic_id)
+        if part is not None:
+            q = q.where(Post.part == part)
         if not include_hidden:
             q = q.where(Post.hidden.is_(False))
         total = s.scalar(select(func.count()).select_from(q.subquery())) or 0
@@ -259,7 +266,7 @@ def recent_posts(db: Any, author_id: int, minutes: int = 1) -> int:
         )
 
 
-def start_topic(db: Any, b: Board, author_id: int, title: str, body: str) -> tuple[Topic, Post]:
+def start_topic(db: Any, b: Board, author_id: int, title: str, body: str, *, part: str = "") -> tuple[Topic, Post]:
     title = (title or "").strip()
     if not title:
         raise ForumError("A topic needs a title.")
@@ -282,13 +289,13 @@ def start_topic(db: Any, b: Board, author_id: int, title: str, body: str) -> tup
         )
         s.add(t)
         s.flush()
-        p = Post(topic_id=t.id, author_id=author_id, body=body, created_at=now)
+        p = Post(topic_id=t.id, author_id=author_id, body=body, created_at=now, part=part)
         s.add(p)
         s.flush()
         return t, p
 
 
-def reply(db: Any, topic_id: int, author_id: int, body: str) -> Post:
+def reply(db: Any, topic_id: int, author_id: int, body: str, *, part: str = "") -> Post:
     body = _check_body(body)
     now = utcnow()
     with db.session() as s, s.begin():
@@ -297,7 +304,7 @@ def reply(db: Any, topic_id: int, author_id: int, body: str) -> Post:
             raise ForumError("This topic no longer exists.")
         if t.locked or t.archived:
             raise ForumError("This topic is closed.")
-        p = Post(topic_id=t.id, author_id=author_id, body=body, created_at=now)
+        p = Post(topic_id=t.id, author_id=author_id, body=body, created_at=now, part=part)
         s.add(p)
         t.posts += 1
         t.last_post_at, t.last_author_id = now, author_id

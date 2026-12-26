@@ -44,6 +44,8 @@ class Board(Base):
     notice: Mapped[str] = mapped_column(String(500), default="")
     # its topics gather supporters: those who thanked the opening post, one a member
     support: Mapped[bool] = mapped_column(Boolean, default=False)
+    # the module whose things its topics are the discussions of (nest_forum.talk); empty: a board as any
+    owner: Mapped[str] = mapped_column(String(60), default="")
 
 
 class Topic(Base):
@@ -81,6 +83,8 @@ class Post(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
     edited_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     hidden: Mapped[bool] = mapped_column(Boolean, default=False)
+    # on a board another module owns: what this post is there ("opening", "review"); empty: a reply
+    part: Mapped[str] = mapped_column(String(20), default="")
 
 
 class Read(Base):
@@ -193,7 +197,7 @@ class BoardFollow(Base):
 
 class Notice(Base):
     """What a member is told: a reply in a topic followed, a new topic in a board followed, their
-    post quoted, their name mentioned."""
+    post quoted, their name mentioned, a step of what a topic is about (kind "step")."""
 
     __tablename__ = "forum_notice"
 
@@ -205,6 +209,8 @@ class Notice(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
     read: Mapped[bool] = mapped_column(Boolean, default=False)
     mailed: Mapped[bool] = mapped_column(Boolean, default=False)
+    # of a "step": the module that told of it and its word, to translate ("proposals:Accepted")
+    what: Mapped[str] = mapped_column(String(120), default="")
 
 
 class Prefs(Base):

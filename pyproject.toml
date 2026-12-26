@@ -56,6 +56,7 @@ dependencies = [
     "nest-keys",
     "nest-vouch",
     "nest-releases",
+    "nest-track",
 ]
 
 [tool.uv]
@@ -122,6 +123,7 @@ nest-rating = { workspace = true }
 nest-keys = { workspace = true }
 nest-vouch = { workspace = true }
 nest-releases = { workspace = true }
+nest-track = { workspace = true }
 
 [dependency-groups]
 dev = [

@@ -1,0 +1,48 @@
+#
+# track — the life of a thing people follow: a proposal, a problem, a request.
+#
+# For other modules, with no page of its own. A thing is named by its kind (its module's word:
+# "proposals") and its number there. Kept here of it: the steps it went through, each with its day
+# and a word on why; who supports it, once each; its tags, from a short list for each part of the
+# site; the duplicates joined to it, whose supporters then count as its own, each once; the things it
+# is linked to. Who may do any of it, and the words shown, are the other module's.
+#
+module:
+  name: track
+  id: nest.module.track
+  type: module
+  title: Steps and support
+  version: 0.1.0
+  description: "For other modules: the dated steps of a proposal or a problem, one support a member, tags, duplicates joined."
+  license: MIT
+  created: "2026-12-26"
+  category: community
+  fits: [any]
+
+nest: ">=0.5,<1"
+
+main: nest_track
+styles: [track.css]
+pages: false
+
+provides:
+  import: nest_track
+  exports: [service]
+
+requires:
+  interfaces: [nest.db]
+
+deps:
+  db: ">=0.2,<1"
+
+db:
+  migrations: migrations
+  metadata: "nest_track.models:Base"
+
+locales:
+  - {locale: ro, file: locales/ro.json}
+  - {locale: en, file: locales/en.json}
+
+docs:
+  title: Steps and support
+  section: modules

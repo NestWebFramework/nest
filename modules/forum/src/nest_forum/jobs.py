@@ -17,8 +17,8 @@ def daily(ctx: Any) -> str:
     db = host.bound("nest.db")
     base = (host.state or {}).get("base", "")
     site = str(getattr(host, "site_url", "") or (host.lookup("seo.site_url", None) if host.answered("seo.site_url") else "") or "").rstrip("/")
-    what = {"reply": "replied in", "topic": "began", "quote": "quoted you in", "mention": "named you in"}
-    ro = {"replied in": "a răspuns în", "began": "a deschis", "quoted you in": "te-a citat în", "named you in": "te-a pomenit în"}
+    what = {"reply": "replied in", "topic": "began", "quote": "quoted you in", "mention": "named you in", "step": "changed the state of"}
+    ro = {"replied in": "a răspuns în", "began": "a deschis", "quoted you in": "te-a citat în", "named you in": "te-a pomenit în", "changed the state of": "a schimbat starea la"}
     lang = str(host.settings.get("mail_language") or "ro")
 
     def emails(ids: list[int]) -> dict[int, str]:
@@ -30,7 +30,8 @@ def daily(ctx: Any) -> str:
         for n, p, t in rows[:40]:
             verb = what.get(n.kind, "")
             verb = ro.get(verb, verb) if lang == "ro" else verb
-            lines.append(f"- {names.get(n.actor_id, '?')} {verb} „{t.title}”: {site}{base}/p/{p.id}")
+            who = names.get(n.actor_id) or ("Echipa" if lang == "ro" else "The team")
+            lines.append(f"- {who} {verb} „{t.title}”: {site}{base}/p/{p.id}")
         if lang == "ro":
             subject = f"Forumul: {len(rows)} noutăți pentru tine"
             text = "Ce s-a întâmplat pe forum de când n-ai mai fost:\n\n" + "\n".join(lines) + \

@@ -1,0 +1,21 @@
+/* track.css — the steps of a thing as a line of days (a column on a phone), and the button to support it. --c: its colour. */
+.track-life { display: grid; grid-template-columns: repeat(var(--n, 6), minmax(0, 1fr)); margin: 22px 0; padding: 0; list-style: none; --track-c: var(--c, var(--accent)); }
+.track-life li { position: relative; padding: 26px 8px 0 0; }
+.track-life li::before { content: ""; position: absolute; top: 7px; left: 0; right: 0; height: 4px; background: var(--border); }
+.track-life li::after { content: ""; position: absolute; top: 0; left: 0; box-sizing: border-box; width: 18px; height: 18px; border: 4px solid var(--border); border-radius: 50%; background: var(--surface); }
+.track-life li:last-child::before { display: none; }
+.track-life .track-done::before { background: var(--track-c); }
+.track-life .track-done::after { border-color: var(--track-c); background: var(--track-c); }
+.track-life .track-now::after { border-color: var(--track-c); }
+.track-life .track-aside::after { border-color: var(--edge, var(--muted)); background: var(--edge, var(--muted)); }
+.track-life b { display: block; font-weight: 500; color: var(--muted); }
+.track-life :is(.track-done, .track-now) b { color: var(--track-c); }
+.track-life .track-aside b { color: var(--text); }
+.track-life small { color: var(--muted); }
+.track-support { margin: 0; }
+.track-support button { width: 100%; }
+@media (max-width: 640px) {
+  .track-life { grid-template-columns: minmax(0, 1fr); }
+  .track-life li { display: flex; justify-content: space-between; gap: 10px; padding: 0 0 14px 32px; }
+  .track-life li::before { top: 4px; bottom: 0; left: 7px; right: auto; width: 4px; height: auto; }
+}

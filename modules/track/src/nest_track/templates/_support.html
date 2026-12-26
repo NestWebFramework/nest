@@ -1,0 +1,4 @@
+{#- One support a member. action: where it is sent (on=1, on=0); support: {n, mine, may}; words: {on: "I support it", off:
+    "You support it", n: "supporters"}. -#}
+{% if support.may %}<form class="track-support" method="post" action="{{ action }}">{{ csrf_field }}<input type="hidden" name="on" value="{{ '0' if support.mine else '1' }}"><button aria-pressed="{{ 'true' if support.mine else 'false' }}">{% if support.mine %}✓ {% endif %}{{ words.off if support.mine else words.on }} · {{ support.n }}</button></form>
+{% else %}<p class="track-support"><b>{{ support.n }}</b> {{ words.n }}</p>{% endif %}

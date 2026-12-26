@@ -3,7 +3,7 @@
 
 Boards, topics and posts with moderation, editing, and replies that arrive live.
 
-**Version 0.11.5** · module · works with Nest `>=0.2,<1` · licence MIT
+**Version 0.12.0** · module · works with Nest `>=0.2,<1` · licence MIT
 
 | | |
 |---|---|
@@ -47,7 +47,6 @@ modules:
 
 What each does: the reference page, or the admin panel's Settings.
 <!-- /nest:readme -->
-
 **Groups.** The application may write groups for its boards in its own `module.yml`; the index then shows the boards under
 their group's name and colour, those in no group first, and a board's and a topic's pages say which group they are in:
 
@@ -105,6 +104,11 @@ community.open_polls(db, board_ids, 1, user_id)  # the newest open polls of thos
 
 and `forum/_poll.html` shows one, to vote in on that page (`poll`, `base`, `may_vote`, `back`: where the vote returns to). An application's
 `forum/_poll_more.html` stands under a topic's poll.
+
+**The discussion of another module's thing.** A module may own a board (`owner`, set by `nest_forum.talk.board`): its topics are the
+discussions under what that module shows (proposals, problems reported), on that module's pages, with the forum's replies, polls, reports, mutes,
+notices and search. The index does not list such a board and nobody begins, moves or merges topics there from the forum; the links to
+them lead to the module's page, by its answer to `forum.home`. How: the docstring of `nest_forum.talk`.
 
 **The audit log.** What the moderators and the keepers of the boards do is in auth's audit log: posts hidden, shown again,
 kept, or edited by another than their writer, topics, polls, mutes, boards and their moderators. The text of what is hidden,

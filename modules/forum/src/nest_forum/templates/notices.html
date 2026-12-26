@@ -9,8 +9,8 @@
 {% set what = {"reply": _("replied in"), "topic": _("began"), "quote": _("quoted you in"), "mention": _("named you in")} %}
 <ol class="forum-found forum-notices">
 {% for n, p, t in rows %}<li{% if not n.read %} class="unread"{% endif %}>
-  {% if not n.read %}<span class="badge new">{{ _("new") }}</span> {% endif %}<strong>{{ names[n.actor_id].label if n.actor_id in names else "?" }}</strong> {{ what[n.kind] }}
-  <a href="{{ base }}/p/{{ p.id }}">{{ t.title }}</a> <span class="muted">· {{ n.created_at|local("%d.%m.%Y %H:%M") }}</span></li>
+  {% if not n.read %}<span class="badge new">{{ _("new") }}</span> {% endif %}{% if n.id not in steps %}<strong>{{ names[n.actor_id].label if n.actor_id in names else "?" }}</strong> {{ what[n.kind] }}{% endif %}
+  <a href="{{ base }}/p/{{ p.id }}">{{ t.title }}</a>{% if n.id in steps %}: <strong>{{ steps[n.id] }}</strong>{% endif %} <span class="muted">· {{ n.created_at|local("%d.%m.%Y %H:%M") }}</span></li>
 {% else %}<li class="muted">{{ _("Nothing yet: you are told here of replies in the topics you follow, of your posts quoted and of your name.") }}</li>{% endfor %}
 </ol>
 {% endblock %}

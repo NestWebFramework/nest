@@ -1,0 +1,5 @@
+{#- The steps of a thing, the first to the last, each with its day. life: service.life(...); labels: {key: its word}; day, since:
+    macros that write a day, and since when it is where it is (else as 31.12.2026). -#}
+<ol class="track-life" style="--n: {{ life|length }}">
+{%- for x in life %}<li class="track-{{ x.state }}"{% if x.state == "now" or (x.state == "aside") %} aria-current="step"{% endif %}><b>{{ labels.get(x.key, x.key) }}</b>{% if x.at %} <small>{% if x.state == "now" %}{{ since(x.at) if since is defined else _("since {day}", day=x.at|local("%d.%m.%Y")) }}{% else %}{{ day(x.at) if day is defined else x.at|local("%d.%m.%Y") }}{% endif %}</small>{% endif %}</li>{% endfor -%}
+</ol>

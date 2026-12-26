@@ -139,6 +139,7 @@ for a module with places of its own. Tell the modules when it changed for a memb
 | `seo.text` | content | seo (lookup) | a subject (`"content.entry:12"`) → `{lead, text, context}`, the page's words for SEO proposals |
 | `seo.site_url` | seo | the host (prefixed language URLs) | none → the site's public address |
 | `forum.board` | forum | any module with members' boards | `{scope, title, slug?, description?}` → `{slug, url}` |
+| `forum.home` | a module that owns a board (`nest_forum.talk`) | forum | `{owner, board, topic}` (`topic` None: the board itself) → the path of that module's page |
 | `gallery.spotlight` | gallery | content | `{html, all, viewer}` → `{html, used}`, an article's pictures framed |
 | `geo.near` | maps | geo (gather) | `{lat, lon, km, limit}` → `{title, places: [...]}` |
 | `maps.element` | maps | any module showing a map on its pages | `{request, data, lat, lng, zoom, title, fit}` → a map's HTML |

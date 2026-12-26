@@ -98,6 +98,20 @@ def followed(db: Any, user_id: int, without: Collection[int] = ()) -> tuple[list
         return topics, boards
 
 
+def step_told(db: Any, topic_id: int, what: str, *, actor_id: int = 0, may_read: Callable[[int], bool]) -> list[int]:
+    """What a topic is about came to a new step (``what``: "module:Word", translated when read): its followers and its
+    author are told, but who made the step. On its opening post, for a notice leads to a post."""
+    with db.session() as s, s.begin():
+        t = s.get(Topic, topic_id)
+        post_id = s.scalar(select(func.min(Post.id)).where(Post.topic_id == topic_id)) if t is not None else None
+        if post_id is None or t.hidden:
+            return []
+        whom = {*s.scalars(select(TopicFollow.user_id).where(TopicFollow.topic_id == topic_id)), t.author_id} - {0, actor_id}
+        told = sorted(uid for uid in whom if may_read(uid))
+        s.add_all(Notice(user_id=uid, kind="step", post_id=post_id, actor_id=actor_id, what=what[:120], created_at=utcnow()) for uid in told)
+        return told
+
+
 # --- a post written ------------------------------------------------------------------------------
 
 

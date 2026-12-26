@@ -11,6 +11,18 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **Steps and support: the new module track (0.1.0), and discussions on another module's pages (forum 0.12.0).** track keeps, for the modules that
+  show proposals or problems, the dated steps of each, one support a member, tags, and duplicates joined, whose supporters count once. A
+  module may own a board of the forum (`nest_forum.talk`): its topics are the discussions under that module's things, shown on its pages, with the
+  forum's reports, mutes, notices and search; the forum's index does not list the board, and every link to a post leads to the module's
+  page (`forum.home`). Followers are told of a step (migrations `track_0001`, `forum_0012`). Nothing changes for the other boards.
+- **The writer says who may see a report (issues 0.5.0).** Off by default (`writer_choice`). The form takes a short title and asks: the
+  team alone, or the other members too. An admin reads the second kind first, then shows it with its text, or keeps it private with a word
+  to its writer, who may make it private again at any time. A kind in `private_kinds` (`abuse`) is never offered it. Reports keep the day
+  of each step, the version they were found in can be corrected, and *Will not be changed* says why. Migration `issues_0004`.
+- **A site tells another of the reports it shows (issues 0.5.0, vouch, releases).** `feed_to` names one site this one vouches to, which reads
+  `<route>/_feed/v1`: titles, states, versions, days, the answers to everyone, a text with its writer's yes; nothing of who wrote it. For
+  that, vouch signs what one server asks another (`vouch.call`, `vouch.caller`), and releases' careful GET takes more headers.
 - **A migration on SQLite no longer deletes what hangs from the table it changes (the db interface).** SQLite changes a table by making it
   anew, and dropping the old one with the foreign keys on deleted every row that pointed at it: `forum_0010` would have emptied a forum
   of its topics. The foreign keys are off while a module's migrations run, and on again after.

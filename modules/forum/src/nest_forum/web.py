@@ -431,8 +431,8 @@ def _topic_and_board(db: Any, topic_id: int) -> tuple[Any, Any]:
 def _sibling_boards(request: Request, db: Any, b: Any) -> list[Any]:
     """The boards a topic of this one may be moved to: those of the same scope, not archived, that this
     moderator moderates and nobody reads who may not read this one."""
-    return [r.board for r in service.boards(db, scoped=True)
-            if r.board.scope == b.scope and not r.board.archived and r.board.id != b.id
+    return [] if b.owner else [r.board for r in service.boards(db, scoped=True)
+            if r.board.scope == b.scope and not r.board.owner and not r.board.archived and r.board.id != b.id
             and (not request.app.state.nest.answered("place.access") or _moderates(request, db, r.board))
             and not _wider(request, db, b, r.board)]
 
@@ -447,6 +447,20 @@ def _wider(request: Request, db: Any, b: Any, to: Any) -> bool:
 def _not_wider(request: Request, db: Any, b: Any, to: Any) -> None:
     if _wider(request, db, b, to):
         raise HTTPException(400, translator(request)("More people read that board: what was written here is not moved there."))
+
+
+def home_of(request: Request, b: Any, t: Any = None) -> str:
+    """The page another module shows this board (or this topic of it) on: its answer to forum.home; "": the forum's own."""
+    if b is None or not b.owner:
+        return ""
+    said = request.app.state.nest.lookup("forum.home", {"owner": b.owner, "board": b.slug, "topic": t.id if t is not None else None})
+    return local_path(str(said or ""), "")
+
+
+def _not_owned(*boards: Any) -> None:
+    """Its topics are begun, moved and joined on the pages of the module that owns it."""
+    if any(b is not None and b.owner for b in boards):
+        raise HTTPException(404)
 
 
 def topic_url(base: str, t: Any) -> str:
@@ -531,9 +545,11 @@ def permalink(request: Request, post_id: int, db: Database = bound(Database)):
     if t is None or ((t.hidden or p.hidden) and not moderating):
         raise HTTPException(404)
     _board_or_404(request, service.board_by_id(db, t.board_id))
-    page = finding.page_of(db, p, state["posts_per_page"])
+    b = service.board_by_id(db, t.board_id)
+    home = home_of(request, b, t)
+    page = finding.page_of(db, p, state["posts_per_page"], own_part=bool(home)) if not (home and p.part) else 1
     at = f"?page={page}" if page > 1 else ""
-    return RedirectResponse(f"{topic_url(state['base'], t)}{at}#post-{p.id}", status_code=303)
+    return RedirectResponse(f"{home or topic_url(state['base'], t)}{at}#post-{p.id}", status_code=303)
 
 
 @router.post("/read")
@@ -592,6 +608,8 @@ def index(request: Request, db: Database = bound(Database)):
 @router.get("/{slug}/")
 def board_page(request: Request, slug: str, db: Database = bound(Database)):
     b = _board_or_404(request, service.board(db, slug))
+    if home := home_of(request, b):
+        return RedirectResponse(home, status_code=303)
     page, per_page = _page(request), _state(request)["topics_per_page"]
     user = current_user(request)
     moderating = _moderates(request, db, b)
@@ -668,6 +686,7 @@ async def add_board(
     parent = await run_in_threadpool(service.board, db, slug)
     if parent is None:
         raise HTTPException(404)
+    _not_owned(parent)
     if await run_in_threadpool(service.archived_in, db, parent):
         raise HTTPException(400, translator(request)("This board is closed."))
     form = await request.form()
@@ -696,6 +715,7 @@ def new_topic(
     db: Database = bound(Database),
 ):
     b = _board_or_404(request, service.board(db, slug), post=True)
+    _not_owned(b)
     if b.staff_topics and not _moderates(request, db, b):
         raise HTTPException(403, translator(request)("Only its moderators start topics here."))
     trail = service.trail(db, b)
@@ -725,6 +745,7 @@ async def create_topic(
 ):
     b = await run_in_threadpool(service.board, db, slug)
     b = await run_in_threadpool(lambda: _board_or_404(request, b, post=True))
+    _not_owned(b)
     if b.staff_topics and not await run_in_threadpool(_moderates, request, db, b):
         raise HTTPException(403, translator(request)("Only its moderators start topics here."))
     form = await request.form()
@@ -822,19 +843,29 @@ def topic_page(request: Request, topic_id: int, slug: str = "", db: Database = b
     if t is None or (t.hidden and not moderating):
         raise HTTPException(404)
     b = _board_or_404(request, b0)
-    if slug != t.slug:
+    home = home_of(request, b, t)
+    if slug != t.slug and not home:
         return RedirectResponse(topic_url(state["base"], t), status_code=301)
     if request.query_params.get("unread") and user is not None:  # to the first post not yet read
         first = reading.first_unread(db, user.id, t)
         if first is not None:
             return RedirectResponse(f"{state['base']}/p/{first}", status_code=303)
-        return RedirectResponse(f"{topic_url(state['base'], t)}?last=1", status_code=303)
+        return RedirectResponse(f"{home or topic_url(state['base'], t)}?last=1", status_code=303)
     if request.query_params.get("last") and "page" not in request.query_params:
         newest = service.newest_post(db, t.id)  # an older post edited since the last reply: to it
         if newest is not None and newest.edited_at is not None:
             return RedirectResponse(f"{state['base']}/p/{newest.id}", status_code=303)
+    if home:
+        asked = {k: request.query_params[k] for k in ("page", "last") if k in request.query_params}
+        return RedirectResponse(home + (f"?{urlencode(asked)}" if asked else ""), status_code=303)
+    return render(request, "forum/topic.html", **shown_topic(request, db, t, b))
+
+
+def shown_topic(request: Request, db: Any, t: Any, b: Any, part: str | None = None) -> dict[str, Any]:
+    """What a page of a topic shows, for who asks for it (they may read it: asked before). ``part``: its posts of one part."""
+    state, user, moderating = _state(request), current_user(request), _moderates(request, db, b)
     per_page = state["posts_per_page"]
-    rows, total = service.posts(db, t.id, page=1, per_page=1, include_hidden=moderating)
+    rows, total = service.posts(db, t.id, page=1, per_page=1, include_hidden=moderating, part=part)
     pages = max(1, math.ceil(total / per_page))
     page = (
         min(_page(request), pages)
@@ -843,7 +874,7 @@ def topic_page(request: Request, topic_id: int, slug: str = "", db: Database = b
         if request.query_params.get("last")
         else _page(request)
     )
-    rows, _ = service.posts(db, t.id, page=page, per_page=per_page, include_hidden=moderating)
+    rows, _ = service.posts(db, t.id, page=page, per_page=per_page, include_hidden=moderating, part=part)
     service.count_view(db, t.id)
     if user is not None and rows:
         reading.see(db, user.id, t.id, max(p.edited_at or p.created_at for p in rows))
@@ -855,10 +886,9 @@ def topic_page(request: Request, topic_id: int, slug: str = "", db: Database = b
         counts, mine = community.supporters(db, [t.id], user.id if user else None)
         support = {"n": counts.get(t.id, 0), "mine": t.id in mine,
                    "may": bool(user and may_post and not t.locked and t.author_id not in (0, user.id))}
-    return render(
-        request,
-        "forum/topic.html",
-        **(bar(request, db) if b.scope is None else {}),
+    return dict(
+        **(bar(request, db) if b.scope is None and not b.owner else {}),
+        total=total,
         first_n=(page - 1) * per_page,
         need_name=needs_name(request, b, user),
         statuses=moderation.statuses_of(b),
@@ -974,7 +1004,7 @@ async def reply(
     await run_in_threadpool(lambda: tell(request, db, p, t, b, new_topic=False))
     # Everyone reading the topic, the poster included, gets the post over SSE.
     html = await run_in_threadpool(
-        lambda: post_html(request, p, controls=False, board=b, n=t.posts + 1)
+        lambda: post_html(request, p, controls=False, board=b, n=0 if b.owner else t.posts + 1)
     )
     state["realtime"].publish(f"forum.topic.{topic_id}", "post", html)
     if is_htmx(request):
@@ -1203,6 +1233,7 @@ async def topic_move(
     form = await request.form()
     to = await run_in_threadpool(service.board, db, str(form.get("to", "")))
     await run_in_threadpool(_judged, request, db, b)
+    _not_owned(b, to)
     if to is None or to.scope != b.scope or not (await run_in_threadpool(_may, request, to))[0]:
         raise HTTPException(400, translator(request)("Choose a board to move it to."))
     await run_in_threadpool(_judged, request, db, to)
@@ -1231,6 +1262,7 @@ async def topic_merge(
     into, to = await run_in_threadpool(_topic_and_board, db, _number(m.group(1)))
     if not (await run_in_threadpool(_may, request, to))[0]:
         raise HTTPException(404)
+    _not_owned(b, to)
     if to.scope != b.scope:
         raise HTTPException(400, translator(request)("A topic is merged only into one of the same kind of board."))
     await run_in_threadpool(_judged, request, db, to)
@@ -1347,8 +1379,13 @@ async def follow_board(request: Request, slug: str, user: CurrentUser = Depends(
 def notices_page(request: Request, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
     """A member's notices, the newest first (those not read marked)."""
     rows = notify.notices(db, user.id, without=closed(request))
-    names = names_for(request, db, None, [n.actor_id for n, _p, _t in rows])
-    return render(request, "forum/notices.html", rows=rows, names=names, base=_state(request)["base"], **bar(request, db))
+    names = names_for(request, db, None, [n.actor_id for n, _p, _t in rows if n.kind != "step"])
+    steps = {}
+    for n, _p, _t in rows:
+        if n.kind == "step":
+            module, _sep, word = n.what.partition(":")
+            steps[n.id] = translator(request).scoped(module)[0](word)
+    return render(request, "forum/notices.html", rows=rows, names=names, steps=steps, base=_state(request)["base"], **bar(request, db))
 
 
 @router.post("/notices")
@@ -1691,6 +1728,7 @@ async def api_new_topic(request: Request, slug: str, user: CurrentUser = Depends
     data = await _api_json(request)
     b = await run_in_threadpool(service.board, db, slug)
     b = await run_in_threadpool(lambda: _board_or_404(request, b, post=True))
+    _not_owned(b)
     try:
         if b.staff_topics and not await run_in_threadpool(_moderates, request, db, b):
             raise ForumError("Only its moderators start topics here.")

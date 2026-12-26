@@ -45,8 +45,8 @@ def plain(body: str) -> str:
         return str(body or "")
 
 
-def page_of(db: Any, p: Post, per_page: int) -> int:
-    """The page of its topic a post is on (counting the posts everyone sees)."""
+def page_of(db: Any, p: Post, per_page: int, *, own_part: bool = False) -> int:
+    """The page of its topic a post is on (counting the posts everyone sees; ``own_part``: those of its part alone)."""
     with db.session() as s:
         before = (
             s.scalar(
@@ -55,6 +55,7 @@ def page_of(db: Any, p: Post, per_page: int) -> int:
                 .where(
                     Post.topic_id == p.topic_id,
                     Post.hidden.is_(False),
+                    *([Post.part == p.part] if own_part else []),
                     or_(
                         Post.created_at < p.created_at,
                         (Post.created_at == p.created_at) & (Post.id < p.id),

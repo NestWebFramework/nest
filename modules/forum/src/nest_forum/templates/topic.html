@@ -31,12 +31,14 @@
     <button class="secondary">{{ _("Merge") }}</button></form>
 </details>
 {% endif %}
+{#- the poll, the posts and the reply's form: another module shows them on a page of its own (nest_forum.talk) -#}
+{% block talk %}
 {% if poll %}<section class="card forum-poll"><h2>{{ poll.question }}</h2>
   {% with may_vote = user and may_post, back = "" %}{% include "forum/_poll.html" %}{% endwith %}
   {% if may_close_poll %}<form class="inline" method="post" action="{{ base }}/t/{{ topic.id }}/poll">{{ csrf_field }}<input type="hidden" name="closed" value="{{ '0' if poll.closed else '1' }}"><button class="forum-act">{{ _("Open the poll again") if poll.closed else _("Close the poll") }}</button></form> <a class="forum-act" href="{{ base }}/t/{{ topic.id }}/poll/edit">{{ _("Edit the poll") }}</a>{% endif %}
   {% include "forum/_poll_more.html" ignore missing %}
 </section>{% endif %}
-{% if user %}<form class="inline forum-follow" method="post" action="{{ base }}/t/{{ topic.id }}/follow">{{ csrf_field }}<input type="hidden" name="on" value="{{ '0' if following else '1' }}"><button class="forum-act">{{ _("Stop following") if following else _("Follow this topic") }}</button></form>{% endif %}
+{% if user and not (elsewhere is defined and elsewhere) %}<form class="inline forum-follow" method="post" action="{{ base }}/t/{{ topic.id }}/follow">{{ csrf_field }}<input type="hidden" name="on" value="{{ '0' if following else '1' }}"><button class="forum-act">{{ _("Stop following") if following else _("Follow this topic") }}</button></form>{% endif %}
 <div{% if live %} hx-ext="sse" sse-connect="/_nest/events?topic=forum.topic.{{ topic.id }}"{% endif %}>
   <ol id="posts" class="posts" data-wrote="{{ _('wrote') }}"{% if live %} sse-swap="post" hx-swap="beforeend"{% endif %}>
     {% for p in posts %}{% block post scoped %}
@@ -91,4 +93,5 @@
 {% endblock %}
 {% elif not user %}<p class="muted">{{ _("Sign in to reply.") }}</p>
 {% elif not may_post and board.scope and not topic.archived %}<p class="muted forum-readonly">{{ _("You may read here; only some of its members may write.") }}</p>{% endif %}
+{% endblock %}
 {% endblock %}
