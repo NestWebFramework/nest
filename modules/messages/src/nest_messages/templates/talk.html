@@ -9,7 +9,7 @@
   <header class="talk-head">
     <a class="talk-link" href="{{ base }}/">‹ <span>{{ _("Messages") }}</span></a>
     <div class="talk-with"><h1 dir="auto">{{ name or _("deleted account") }}</h1>
-      <p class="talk-readers">{{ readers({"kind": "private", "open": false, "label": _("Only the two of you")}) }}</p></div>
+      {% if other %}<p class="talk-readers">{{ readers({"kind": "private", "open": false, "label": _("Only the two of you")}) }}</p>{% endif %}</div>
     {% if not before and (other or lines) %}<details class="talk-acts"><summary>{{ _("Options") }}</summary><div>
     {% if other %}<form method="post" action="{{ base }}/block">{{ csrf_field }}<input type="hidden" name="user" value="{{ other }}"><input type="hidden" name="back" value="talk"><input type="hidden" name="on" value="{{ '0' if blocked else '1' }}">
       <p>{{ _("They may write to you again.") if blocked else _("They can no longer write to you. They are not told.") }}</p>
