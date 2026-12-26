@@ -3,7 +3,7 @@
 A message is plain text: control characters dropped, its length and links limited. The
 form carries when it was shown, signed (a robot sends it back at once); the visitor's
 address is kept only as a keyed hash, enough to limit how many messages come from one
-place in an hour, not to know who wrote.
+place in an hour, not to know who wrote, and forgotten after two days.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ import time
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 
 from nest_contact.models import STATUSES, Message, utcnow
 
@@ -131,6 +131,7 @@ def add(
     max_links: int,
     per_hour: int,
     consent: bool = False,
+    user_id: int | None = None,
 ) -> tuple[int, bool]:
     """A message kept: its id, and whether it is new (False: the same sent twice, kept once);
     ContactError when it is refused."""
@@ -158,28 +159,42 @@ def add(
             body=body,
             address=address,
             consent=bool(consent),
+            user_id=user_id,
         )
         s.add(row)
         s.flush()
         return row.id, True
 
 
-def listing(db: Any, status: str = "new", limit: int = 200) -> list[Message]:
+def forget_addresses(db: Any) -> int:
+    """Where the messages came from, forgotten once it no longer limits anything: a day after them, twice
+    that to be sure. The messages stay."""
+    with db.session() as s, s.begin():
+        old = Message.created_at < utcnow() - timedelta(days=2)
+        return s.execute(update(Message).where(Message.address != "", old).values(address="")).rowcount or 0
+
+
+def _within(reach: Any, q: Any) -> Any:
+    """A query of messages, kept to the subjects someone reads (subjects.Reach; None: all)."""
+    return q if reach is None else reach.within(q)
+
+
+def listing(db: Any, status: str = "new", limit: int = 200, reach: Any = None) -> list[Message]:
     with db.session() as s:
         q = select(Message).order_by(Message.created_at.desc()).limit(limit)
         if status in STATUSES:
             q = q.where(Message.status == status)
-        return list(s.scalars(q))
+        return list(s.scalars(_within(reach, q)))
 
 
-def with_photos(db: Any, limit: int = 200) -> list[Message]:
+def with_photos(db: Any, limit: int = 200, reach: Any = None) -> list[Message]:
     """The messages with photos waiting to be published or rejected."""
     from nest_contact.models import Photo  # noqa: PLC0415
 
     with db.session() as s:
         waiting = select(Photo.message_id).where(Photo.status == "pending")
         q = select(Message).where(Message.id.in_(waiting)).order_by(Message.created_at.desc()).limit(limit)
-        return list(s.scalars(q))
+        return list(s.scalars(_within(reach, q)))
 
 
 def title_of(path: str) -> str:
@@ -188,15 +203,18 @@ def title_of(path: str) -> str:
     return last[-1].replace("-", " ").strip().capitalize() if last else ""
 
 
-def counts(db: Any) -> dict[str, int]:
+def counts(db: Any, reach: Any = None) -> dict[str, int]:
     with db.session() as s:
-        rows = s.execute(select(Message.status, func.count(Message.id)).group_by(Message.status)).all()
+        rows = s.execute(_within(reach, select(Message.status, func.count(Message.id)).group_by(Message.status))).all()
     return {k: n for k, n in rows}
 
 
-def one(db: Any, message_id: int, *, read: bool = False) -> Message | None:
+def one(db: Any, message_id: int, *, read: bool = False, reach: Any = None) -> Message | None:
+    """A message, marked read when it is opened (``read``); None too when its subject is not in ``reach``."""
     with db.session() as s, s.begin():
         row = s.get(Message, message_id)
+        if row is not None and reach is not None and row.topic not in reach:
+            return None
         if row is not None and read and row.status == "new":
             row.status, row.read_at = "read", utcnow()
         if row is not None:
@@ -239,8 +257,25 @@ def forget_old(db: Any, keep_days: int, storage: Any = None) -> int:
         return gone.rowcount or 0
 
 
-def waiting(db: Any) -> tuple[int, Any]:
+def written_by(db: Any, user_id: int) -> list[Message]:
+    """The messages a member signed with their account."""
     with db.session() as s:
-        return s.execute(
-            select(func.count(Message.id), func.min(Message.created_at)).where(Message.status == "new")
-        ).one()
+        return list(s.scalars(select(Message).where(Message.user_id == user_id).order_by(Message.id)))
+
+
+def erase(db: Any, user_id: int, storage: Any = None) -> int:
+    """The messages a member signed with their account deleted, their photos' files with them; how many."""
+    from nest_contact import photos  # noqa: PLC0415
+
+    ids = [m.id for m in written_by(db, user_id)]
+    if ids:
+        photos.forget(db, storage, ids)
+        with db.session() as s, s.begin():
+            s.execute(delete(Message).where(Message.id.in_(ids)))
+    return len(ids)
+
+
+def waiting(db: Any, reach: Any = None) -> tuple[int, Any]:
+    q = select(func.count(Message.id), func.min(Message.created_at)).where(Message.status == "new")
+    with db.session() as s:
+        return s.execute(_within(reach, q)).one()

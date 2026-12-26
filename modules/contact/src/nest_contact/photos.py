@@ -52,9 +52,13 @@ def prepare(data: bytes, max_bytes: int) -> tuple[bytes, str, int, int]:
     return cleaned, kind, w, h
 
 
-def pending_count(db: Any) -> int:
+def pending_count(db: Any, reach: Any = None) -> int:
+    """How many wait, in all or (``reach``) with the messages on the subjects someone reads."""
+    q = select(func.count(Photo.id)).where(Photo.status == "pending")
+    if reach is not None:
+        q = reach.within(q.join(Message, Message.id == Photo.message_id))
     with db.session() as s:
-        return s.scalar(select(func.count(Photo.id)).where(Photo.status == "pending")) or 0
+        return s.scalar(q) or 0
 
 
 def store(db: Any, storage: Any, message_id: int, prepared: list[tuple[bytes, str, int, int]]) -> int:

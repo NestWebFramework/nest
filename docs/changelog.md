@@ -11,6 +11,12 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **A contact form for several teams (contact 0.5.0).** Each subject may have its own address (`topic_addresses`; the others go to
+  `forward_to`), may belong to a part of the site (`topic_scopes`: read by who holds `contact.manage` there) or be private
+  (`private_topics`: read only with the new right `contact.private`). With `member_name` a signed-in member is asked whether to sign
+  with their name; what they signed goes with their account and is in what they download (migration `contact_0003`). The page says how
+  long a message is kept when it is not a year, old messages are deleted once a day even where nobody writes any more, the
+  keyed hash of the address one came from after two days, and a form sent back too soon may be sent again without a new wait. Without these settings the form is as it was.
 - **A migration on SQLite no longer deletes what hangs from the table it changes (the db interface).** SQLite changes a table by making it
   anew, and dropping the old one with the foreign keys on deleted every row that pointed at it: `forum_0010` would have emptied a forum
   of its topics. The foreign keys are off while a module's migrations run, and on again after.

@@ -91,5 +91,16 @@
  "Visitor's photo published": "Fotografia unui vizitator, publicată",
  "Visitor's photo rejected, deleted": "Fotografia unui vizitator, respinsă și ștearsă",
  "Contact message {n}": "Mesajul de contact {n}",
- "Photo {n}": "Fotografia {n}"
+ "Photo {n}": "Fotografia {n}",
+ "Sign it with my name here, {name}. Otherwise the message does not say who I am.": "Semnează cu numele meu de aici, {name}. Altfel, mesajul nu spune cine sunt.",
+ "Your message and what you write in it are kept only for us to read and answer, and deleted after {n} day; your address is not kept.": [
+  "Mesajul și ce scrieți în el sunt păstrate doar ca să le citim și să răspundem, și sunt șterse după {n} zi; adresa dumneavoastră nu e păstrată.",
+  "Mesajul și ce scrieți în el sunt păstrate doar ca să le citim și să răspundem, și sunt șterse după {n} zile; adresa dumneavoastră nu e păstrată.",
+  "Mesajul și ce scrieți în el sunt păstrate doar ca să le citim și să răspundem, și sunt șterse după {n} de zile; adresa dumneavoastră nu e păstrată."
+ ],
+ "Your message and what you write in it are kept only for us to read and answer; your address is not kept.": "Mesajul și ce scrieți în el sunt păstrate doar ca să le citim și să răspundem; adresa dumneavoastră nu e păstrată.",
+ "signed with their account": "semnat cu contul",
+ "There is no subject '{key}'.": "Nu există subiectul „{key}”.",
+ "The address of '{key}' does not look right.": "Adresa pentru „{key}” nu pare corectă.",
+ "Contact messages on the private subjects (personal data)": "Mesaje de contact pe subiectele private (date personale)"
 }

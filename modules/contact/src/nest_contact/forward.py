@@ -1,4 +1,4 @@
-"""A new message mailed to the address the site set (``forward_to``), as well as kept.
+"""A new message mailed to the address the site set (``forward_to``, or its subject's own), as well as kept.
 
 The address is a setting no page of the site shows (the administrators' settings alone). The mail says what
 the message is about, who wrote (as they said) and the message; its Reply-To is the writer's

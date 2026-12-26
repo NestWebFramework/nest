@@ -4,12 +4,17 @@
 # A visitor writes: a name, an email if an answer is wanted, what it is about (a short list
 # the site sets), the message, and the page it came from when a page sent them (?despre=).
 # Messages are kept for the site's admins (the admin panel: new, read, archived) and the
-# keeper is told how many are new; they are deleted after keep_days. Plain text only.
+# keeper is told how many are new; they are deleted after keep_days (looked at once a day). Plain text only.
 # Robots meet a honeypot, a minimum time between showing and sending the form, a limit
 # per address (kept only as a keyed hash) and a limit on links; no captcha service, no
 # third party. When the site sets forward_to (an address no page shows) and mail is said in
 # the environment (NEST_SMTP_URL, NEST_MAIL_FROM: nest.mail), each new message is also mailed
 # there (the form never shows it), its Reply-To the writer's email; it is kept all the same.
+#
+# A site with several teams says it by subject: topic_addresses (each subject's own address), topic_scopes
+# (a subject of one part of the site, read by who holds contact.manage there) and private_topics (read only
+# by who holds contact.private). A signed-in member is told nothing of being known: with member_name the form
+# asks whether to sign with their name; such a message goes with their account.
 #
 # With nest.storage bound and the media module there, a visitor may send a few photos
 # with a message (photos): each read whole and written again without its metadata (no
@@ -23,7 +28,7 @@ module:
   id: nest.module.contact
   type: module
   title: Contact
-  version: 0.4.2
+  version: 0.5.0
   description: A contact form whose messages are kept for the site's admins, with spam defences and no captcha service.
   license: MIT
   created: "2026-11-29"
@@ -59,6 +64,26 @@ settings:
     type: str
     default: "correction = A correction; proposal = A proposal; story = A story or a photograph; other = Something else"
     description: "What a message may be about, as key = Label; separated by ;. Labels in English, translated by the site's locales."
+  topic_addresses:
+    label: Mail by subject
+    type: str
+    default: ""
+    description: "A subject's own address, as key = address; separated by ; (chess = chess@example.org). One not named goes to the general address below. Never shown on the site's pages; best said in the server's environment."
+  topic_scopes:
+    label: Subjects of a part of the site
+    type: str
+    default: ""
+    description: "Whose a subject is, as key = scope; separated by ; (chess = club:chess): who may read messages in that scope alone reads these, and no others."
+  private_topics:
+    label: Private subjects
+    type: str
+    default: ""
+    description: "Subjects read only by who holds the right to the private ones (personal data), whatever else they may read: keys, separated by commas."
+  member_name:
+    label: Offer to sign with the account
+    type: bool
+    default: false
+    description: "A signed-in member is asked whether to sign the message with the name they have here. Unless they say so, the message does not tell who they are."
   privacy_url:
     type: str
     default: ""
@@ -111,7 +136,7 @@ settings:
     label: Mail new messages to
     type: str
     default: ""
-    description: "An address each new message is also mailed to (never shown on the site's pages; the administrators see it here), when mail is set in the environment (NEST_SMTP_URL, NEST_MAIL_FROM). Empty: the messages are only kept here."
+    description: "An address each new message is also mailed to, unless its subject has its own (never shown on the site's pages; the administrators see it here), when mail is set in the environment (NEST_SMTP_URL, NEST_MAIL_FROM). Empty: the messages are only kept here."
 
 locales:
   - {locale: ro, file: locales/ro.json}
@@ -134,3 +159,4 @@ offers:
 # what may be done here (the matrix, Accounts → Permissions, says which role holds it)
 permissions:
   contact.manage: {label: "Contact messages: read, status, delete", level: write, roles: []}
+  contact.private: {label: "Contact messages on the private subjects (personal data)", level: danger, roles: []}

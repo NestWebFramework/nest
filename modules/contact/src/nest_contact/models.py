@@ -35,6 +35,8 @@ class Message(Base):
     read_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # its writer agreed that the photos sent with it may be published, with their name
     consent: Mapped[bool] = mapped_column(Boolean, default=False)
+    # the account it was signed with, when its writer asked for it (the setting member_name)
+    user_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
 
 
 class Photo(Base):

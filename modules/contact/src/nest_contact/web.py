@@ -6,24 +6,47 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
-from nest_auth import CurrentUser, act, require
+from nest_auth import CurrentUser, act, current_user, known_as, require_somewhere
 from nest_db import Database
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
 from nest import admin_url, bound, render, translator
 from nest.host import module_state
-from nest_contact import forward, photos, service
+from nest_contact import forward, photos, service, subjects
 from nest_contact.models import STATUSES
 from nest_contact.service import ContactError
 
+DAY = 86400  # seconds a form may stay open
+
 router = APIRouter()
 admin = APIRouter()  # the admin panel mounts it at <admin route>/contact
-reader = require("contact.manage")
+may_read = require_somewhere(subjects.MANAGE, subjects.PRIVATE)
+
+
+def reader(request: Request, user: CurrentUser = Depends(may_read)) -> CurrentUser:
+    """Who reads some of the messages: each page then shows those on their subjects."""
+    if not _reach(request, user):
+        raise HTTPException(403, "not allowed")
+    return user
 
 
 def _state(request: Request) -> dict[str, Any]:
     return module_state(request, "contact")
+
+
+def _reach(request: Request, user: CurrentUser) -> subjects.Reach:
+    return subjects.reach(_state(request)["settings"], user)
+
+
+def _member(request: Request, db: Any) -> tuple[int, str] | None:
+    """The signed-in member and the name others know them by, where the site offers to sign with it
+    (never the email an account with no name would show)."""
+    user = current_user(request) if _state(request)["settings"].get("member_name") else None
+    if user is None:
+        return None
+    known = known_as(request.app.state.nest, db, [user.id]).get(user.id)
+    return (user.id, known.name) if known is not None and known.name else None
 
 
 def _privacy(request: Request, state: dict[str, Any]) -> str:
@@ -54,13 +77,18 @@ def _form(request: Request, *, error: str = "", values: dict[str, str] | None = 
     nest = request.app.state.nest
     values = values or {}
     about = service.about_path(values.get("about") or request.query_params.get("despre"))
+    member = _member(request, nest.bindings.get("nest.db"))
+    if "topic" not in values:  # a link may say what it is about
+        values = {**values, "topic": request.query_params.get("topic", "")}
+    seen = str(values.get("stamp") or "")  # sent back too soon: the same page still, not one just shown
+    age = service.stamp_age(nest.secret, seen) if seen else None
     return render(
         request,
         "contact/form.html",
         status_code=status_code,
         intro=str(settings.get("intro") or ""),
         topics=service.topics(settings.get("topics")),
-        stamp=service.stamp(nest.secret),
+        stamp=seen if age is not None and age <= DAY else service.stamp(nest.secret),
         about=about,
         values=values,
         error=error,
@@ -70,6 +98,9 @@ def _form(request: Request, *, error: str = "", values: dict[str, str] | None = 
         max_length=int(settings.get("max_length") or 5000),
         photos=_photos_on(state),
         photo_mb=int(settings.get("photo_max_mb") or 8),
+        member=member[1] if member else "",
+        keep_days=max(0, int(settings.get("keep_days") or 0)),
+        mailed=any(forward.wanted(subjects.address_of(settings, k), nest.environ) for k, _ in service.topics(settings.get("topics"))),
     )
 
 
@@ -85,14 +116,15 @@ async def send(request: Request, db: Database = bound(Database)):
     settings = state["settings"]
     t = translator(request)
     form = await request.form()
-    values = {k: str(form.get(k, "")) for k in ("name", "email", "topic", "about", "body", "consent")}
+    values = {k: str(form.get(k, "")) for k in ("name", "email", "topic", "about", "body", "consent", "sign", "stamp")}
     done = RedirectResponse(state["base"] + "/?trimis=1", status_code=303)
     if str(form.get("website", "")):  # the honeypot: people cannot see it, robots fill it
         return done
     age = service.stamp_age(nest.secret, str(form.get("stamp", "")))
-    if age is None or age < float(settings.get("min_seconds") or 0) or age > 86400:
+    if age is None or age < float(settings.get("min_seconds") or 0) or age > DAY:
         return _form(request, error=t("That was quick. Please send it again."), values=values, status_code=400)
     address = service.address_hash(nest.secret, request.client.host if request.client else "")
+    member = await run_in_threadpool(_member, request, db) if values["sign"] == "1" else None
     allowed = _photos_on(state)
     sent = [f for f in form.getlist("photos") if getattr(f, "filename", "") and hasattr(f, "read")]
     prepared: list[tuple[bytes, str, int, int]] = []
@@ -117,7 +149,7 @@ async def send(request: Request, db: Database = bound(Database)):
         message_id, new = await run_in_threadpool(
             lambda: service.add(
                 db,
-                name=values["name"],
+                name=member[1] if member else values["name"],
                 email=values["email"],
                 topic=values["topic"],
                 about=values["about"],
@@ -128,6 +160,7 @@ async def send(request: Request, db: Database = bound(Database)):
                 max_links=max_links,
                 per_hour=per_hour,
                 consent=bool(prepared) and str(form.get("consent", "")) == "1",
+                user_id=member[0] if member else None,
             )
         )
     except ContactError as e:
@@ -141,15 +174,13 @@ async def send(request: Request, db: Database = bound(Database)):
 
 
 def _forwarding(request: Request, db: Any, message_id: int) -> BackgroundTask | None:
-    """The message mailed to ``forward_to`` once the visitor has their answer (when an
-    address is set and mail is said in the environment); None when it is not mailed."""
+    """The message mailed to its subject's address, else to ``forward_to``, once the visitor has their
+    answer (when one is set and mail is said in the environment); None when it is not mailed."""
     nest = request.app.state.nest
     settings = _state(request)["settings"]
-    to = str(settings.get("forward_to") or "")
-    if not forward.wanted(to, nest.environ):
-        return None
     m = service.one(db, message_id)
-    if m is None:
+    to = subjects.address_of(settings, m.topic) if m is not None else ""
+    if m is None or not forward.wanted(to, nest.environ):
         return None
     label = dict(service.topics(settings.get("topics"))).get(m.topic, m.topic)
     link = ""
@@ -165,12 +196,13 @@ def _forwarding(request: Request, db: Any, message_id: int) -> BackgroundTask | 
 @admin.get("/")
 def inbox(request: Request, status: str = "new", user: CurrentUser = Depends(reader), db: Database = bound(Database)):
     status = status if status in (*STATUSES, "photos") else "new"
-    counts = service.counts(db)
-    counts["photos"] = photos.pending_count(db)
+    reach = _reach(request, user)
+    counts = service.counts(db, reach)
+    counts["photos"] = photos.pending_count(db, reach)
     return render(
         request,
         "contact/admin.html",
-        messages=service.with_photos(db) if status == "photos" else service.listing(db, status),
+        messages=service.with_photos(db, reach=reach) if status == "photos" else service.listing(db, status, reach=reach),
         counts=counts,
         status=status,
         topics=dict(service.topics(_state(request)["settings"].get("topics"))),
@@ -180,7 +212,7 @@ def inbox(request: Request, status: str = "new", user: CurrentUser = Depends(rea
 
 @admin.get("/{message_id:int}")
 def message(request: Request, message_id: int, user: CurrentUser = Depends(reader), db: Database = bound(Database)):
-    m = service.one(db, message_id, read=True)
+    m = service.one(db, message_id, read=True, reach=_reach(request, user))
     if m is None:
         raise HTTPException(404)
     return _message_page(request, m, db)
@@ -227,6 +259,8 @@ def photo(
 ):
     p = photos.one(db, message_id, photo_id)
     storage = _state(request).get("storage")
+    if service.one(db, message_id, reach=_reach(request, user)) is None:
+        raise HTTPException(404)
     if p is None or not p.key or storage is None or p.kind not in photos.TYPES:
         raise HTTPException(404)
     try:
@@ -250,11 +284,12 @@ async def decide(
     form = await request.form()
     back = RedirectResponse(f"{admin_url(request, 'contact')}/{message_id}", status_code=303)
     p = await run_in_threadpool(photos.one, db, message_id, photo_id)
-    m = await run_in_threadpool(service.one, db, message_id)
+    m = await run_in_threadpool(lambda: service.one(db, message_id, reach=_reach(request, user)))
     if m is None or p is None:
         raise HTTPException(404)
+    scope = subjects.scope_of(settings, m.topic)
     if str(form.get("do", "")) == "reject":
-        async with act(request, user, "contact.photo_reject", f"contact.photo:{p.id}", before=f"#{m.id}"):
+        async with act(request, user, "contact.photo_reject", f"contact.photo:{p.id}", before=f"#{m.id}", scope=scope):
             await run_in_threadpool(photos.reject, db, state.get("storage"), message_id, photo_id)
         return back
     where = str(form.get("gallery", ""))
@@ -278,7 +313,7 @@ async def decide(
         )
 
     try:
-        async with act(request, user, "contact.photo_publish", f"contact.photo:{p.id}", ask_why=False, before=f"#{m.id}"):
+        async with act(request, user, "contact.photo_publish", f"contact.photo:{p.id}", ask_why=False, before=f"#{m.id}", scope=scope):
             await run_in_threadpool(publish)
     except ContactError as e:
         return _message_page(request, m, db, error=_said(translator(request), e), status_code=400)
@@ -291,13 +326,14 @@ async def change(request: Request, message_id: int, user: CurrentUser = Depends(
     they were: they have no account whose going would take it away."""
     form = await request.form()
     status = str(form.get("status", ""))
-    m = await run_in_threadpool(service.one, db, message_id)
+    m = await run_in_threadpool(lambda: service.one(db, message_id, reach=_reach(request, user)))
     if m is None:
         raise HTTPException(404)
+    scope = subjects.scope_of(_state(request)["settings"], m.topic)
     if status == "delete":
-        async with act(request, user, "contact.delete", f"contact.message:{m.id}", level="danger", before=m.status):
+        async with act(request, user, "contact.delete", f"contact.message:{m.id}", level="danger", before=m.status, scope=scope):
             await run_in_threadpool(service.remove, db, message_id, _state(request).get("storage"))
     elif status in STATUSES:
-        async with act(request, user, "contact.status", f"contact.message:{m.id}", ask_why=False, before=m.status, after=status):
+        async with act(request, user, "contact.status", f"contact.message:{m.id}", ask_why=False, before=m.status, after=status, scope=scope):
             await run_in_threadpool(service.set_status, db, message_id, status)
     return RedirectResponse(admin_url(request, "contact") + "/", status_code=303)
