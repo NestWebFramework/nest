@@ -147,14 +147,19 @@ def _not_open(scope: Scope) -> Response:
 
 def key_only(nest: Any, user: CurrentUser) -> bool:
     """Whether an account with a role that gives rights has nothing but its key to come back with:
-    the key then opens the panel too, or nobody could, and the panel says to set another way in."""
+    the key then opens the panel too, or nobody could, and the panel says to set another way in. Never so
+    where the panel has a step of its own: that asks for a way, whatever one signed in with."""
+    return not step.on(nest) and _no_other_way(nest, user)
+
+
+def _no_other_way(nest: Any, user: CurrentUser) -> bool:
     return user.entrusted and not permissions.other_way_in(nest, nest.bindings.get("nest.db"), user.id)
 
 
 def key_refused(nest: Any, user: CurrentUser) -> bool:
     """Whether this session may not do what an account with such a role is trusted with (the panel,
     a new way in): its key alone opened it, and the account has a better way."""
-    return user.via == "key" and user.entrusted and not key_only(nest, user)
+    return user.via == "key" and user.entrusted and not _no_other_way(nest, user)
 
 
 def _shareable(headers: Headers) -> bool:

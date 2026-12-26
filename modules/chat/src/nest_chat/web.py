@@ -293,6 +293,8 @@ def judge_message(
 def reports(
     request: Request, judged: int = 0, user: CurrentUser = Depends(moderator), db: Database = bound(Database)
 ):
+    if theirs := request.app.state.nest.lookup("reports.open", request):  # the application's own page for all of them
+        return RedirectResponse(theirs["href"], status_code=303)
     state = _state(request)
     zone = state["limits"]().timezone
     return render(
