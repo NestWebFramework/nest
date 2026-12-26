@@ -64,7 +64,7 @@ Include it too; a route is optional (`- name: chat`). `timezone`, `history`, `ma
 messages, who is here. On a phone the list and the room are pages of their own. Everything is done by links and forms;
 `hub.js` adds what comes live.
 
-**Unread.** For each account and room, the last message read. Opening a room moves its mark; while it stays open the page says
+**Unread.** For each account and room, the last message read; at a member's first visit all that was said before counts as read. Opening a room moves its mark; while it stays open the page says
 now and then how far it was read, and these are written together every five seconds, only where they moved. Another
 worker counts them after that.
 
