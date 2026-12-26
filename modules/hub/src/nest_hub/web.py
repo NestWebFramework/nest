@@ -17,6 +17,7 @@ from starlette.concurrency import run_in_threadpool
 
 from nest import bound, local_path, render, translator
 from nest.host import module_state
+from nest_hub.lines import face
 from nest_hub.rooms import Room, reads, words
 
 router = APIRouter()
@@ -128,9 +129,11 @@ def _page(request: Request, db: Any, room: Room | None = None, *, status: int = 
     marks = more.pop("marks", None)
     if marks is None:
         marks = _marks(request, db)
-    people = None
+    people = me = None
     if user is not None:
-        state["live"].seen(user.id, state["names"](request, [user.id]).get(user.id, ""))
+        name = state["names"](request, [user.id]).get(user.id, "")
+        me = {**face(name, f"u{user.id}"), "staff": user.id in state["staff"]()}
+        state["live"].seen(user.id, name)
         people = state["live"].people(chat.blocked(db, user.id))
     values = {
         "room": None,
@@ -148,6 +151,7 @@ def _page(request: Request, db: Any, room: Room | None = None, *, status: int = 
         spaces=_spaces(request, db, marks, room),
         most=UNREAD,
         people=people,
+        me=me,
         sign_in=None if user else _sign_in(request),
         **values,
     )

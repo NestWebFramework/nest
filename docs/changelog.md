@@ -15,7 +15,7 @@ This documentation is for **Nest %NEST_VERSION%**.
   own `module.yml` (`hub:`): who reads each (members, or everyone), who writes (everyone, or the team). The hub has the list of
   rooms with what each member has not read, a room with its older messages, who is here (in memory only), a message's menu
   (report, block; for moderators hide and mute) and the members one blocked. All of it works without scripts; with them,
-  messages come live, and each page is sent only what its reader may see: nothing of whom they blocked, and a hidden message
+  messages come live, one's own is shown at once (and says so if it did not go, with a way to send it again), and each page is sent only what its reader may see: nothing of whom they blocked, and a hidden message
   goes at once. Several workers need `nest.pubsub` for that. Rooms keep 90 days. For the chat: its route is optional, a
   policy may say how long its rooms keep their messages (`keep_days`), other modules hear `chat.said`, `chat.judged` and
   `chat.blocked`, and the service has `message`, `unread`, `tidy`, `erase` and `forget`. Nothing changes for who uses it already.

@@ -49,20 +49,24 @@
     return li;
   }
 
-  const lines = () => (list ? [...list.querySelectorAll(".hub-line")] : []); // the list of rooms has none
+  const lines = () => (list ? [...list.querySelectorAll(".hub-line:not(.hub-sending)")] : []); // the list of rooms has none
   const last = () => Number(lines().at(-1)?.dataset.id || 0);
   const low = () => scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 80;
   const down = () => { scroll.scrollTop = scroll.scrollHeight; };
-  const empty = () => { $(".hub-empty").hidden = lines().length > 0; };
+  const empty = () => { $(".hub-empty").hidden = !!$(".hub-line"); };
 
   // a message in its place, by its number, once
   function put(m) {
     if (document.getElementById(`m-${m.id}`)) return;
     const li = build(m), next = lines().find((x) => Number(x.dataset.id) > m.id);
     if (!next && !m.mine && document.hidden && !list.querySelector(".hub-new")) list.append(made("new"));
-    next ? next.before(li) : list.append(li);
+    const after = next || $(".hub-sending"); // one's own, not yet there, stay last
+    after ? after.before(li) : list.append(li);
     empty();
   }
+
+  let sending = 0; // one's own messages on their way
+  const held = []; // ...and those of them the live connection told first
 
   // --- read marks: said now and then, and as the page is left ---
   let told = last(), timer = 0;
@@ -103,7 +107,13 @@
     addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); }); // back to a page kept asleep
     on("closed", () => { events.close(); location.reload(); }); // the account may read no more
     on("again", () => { if (list) again().catch(() => {}); });
-    on("said", (data) => { const stay = low(); put(JSON.parse(data)); if (stay) down(); looked(); });
+    on("said", (data) => {
+      const m = JSON.parse(data), stay = low();
+      if (m.mine && sending) { held.push(m); return; } // its own answer is on the way
+      put(m);
+      if (stay) down();
+      looked();
+    });
     on("gone", (data) => { for (const id of JSON.parse(data)) document.getElementById(`m-${id}`)?.remove(); empty(); });
     on("new", (room) => {
       const a = hub.querySelector(`a[data-room="${CSS.escape(room)}"]`), n = a?.querySelector(".hub-count");
@@ -127,7 +137,9 @@
   if (list) {
     const first = list.querySelector(".hub-new");
     if (live) first ? first.scrollIntoView({ block: "center" }) : down();
-    scroll.addEventListener("scroll", looked, { passive: true });
+    let end = low(); // the last message stays in sight when a phone's keyboard opens
+    scroll.addEventListener("scroll", () => { end = low(); looked(); }, { passive: true });
+    new ResizeObserver(() => { if (end) down(); }).observe(scroll);
     document.addEventListener("visibilitychange", () => (document.hidden ? tellRead(true) : looked()));
     addEventListener("pagehide", () => tellRead(true));
 
@@ -150,27 +162,50 @@
   }
 
   if (form) {
-    const box = form.elements.body, error = $(".hub-error"), button = form.querySelector("button");
+    const box = form.elements.body, error = $(".hub-error");
     const say = (text) => { error.textContent = text; error.hidden = !text; };
     box.addEventListener("keydown", (e) => {
       if (e.key !== "Enter" || e.shiftKey || e.isComposing || matchMedia("(pointer: coarse)").matches) return;
       e.preventDefault();
       form.requestSubmit();
     });
-    form.addEventListener("submit", async (e) => {
+    // shown at once, faint until it is there; one that did not go says so and may be sent again
+    async function send(body, li) {
+      li.classList.remove("hub-unsent");
+      li.querySelector(".hub-failed")?.remove();
+      try {
+        const data = new FormData();
+        data.set("body", body);
+        const r = await post(form.action, data);
+        const got = await r.json().catch(() => ({}));
+        if (r.ok) { li.remove(); put(got); say(""); }
+        else if (got.error) { li.remove(); say(got.error); box.value ||= body; } // the text stays
+        else { box.value = body; form.submit(); } // signed out meanwhile, say: the page itself tells it
+      } catch {
+        const failed = made("failed");
+        failed.querySelector("button").addEventListener("click", () => queue(body, li));
+        li.classList.add("hub-unsent");
+        li.querySelector(".hub-said").append(failed);
+      }
+      if (!--sending) held.splice(0).forEach(put);
+      empty();
+      down();
+      looked();
+    }
+    let turn = Promise.resolve(); // one after another, as they were written
+    const queue = (body, li) => { sending++; turn = turn.then(() => send(body, li)); };
+    form.addEventListener("submit", (e) => {
       if (!live) return; // from the older messages: sent as a form, back to the latest
       e.preventDefault();
-      if (button.disabled) return;
-      button.disabled = true;
-      try {
-        const r = await post(form.action, new FormData(form));
-        const got = await r.json().catch(() => ({}));
-        if (r.ok) { box.value = ""; say(""); put(got); down(); looked(); }
-        else if (got.error) say(got.error); // the text stays
-        else form.submit(); // signed out meanwhile, say: the page itself tells it
-      } catch { $(".hub-offline").hidden = false; }
-      button.disabled = false;
+      const body = box.value.trim(), li = made("mine");
+      box.value = "";
       box.focus();
+      if (!body) return;
+      li.querySelector(".hub-body").textContent = body;
+      list.append(li);
+      empty();
+      down();
+      queue(body, li);
     });
   }
 

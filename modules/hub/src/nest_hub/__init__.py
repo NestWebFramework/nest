@@ -174,6 +174,7 @@ def setup(host: ModuleHost) -> None:
         live=live,
         marks=marks,
         names=names,
+        staff=staff,
         limits=limits,
         show=show,
         erase=wipe,

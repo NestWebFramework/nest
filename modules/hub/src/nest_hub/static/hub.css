@@ -34,6 +34,9 @@
 .hub-said { min-width: 0; flex: 1; }
 .hub-who, .hub-body { margin: 0; }
 .hub-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.hub-sending { opacity: .55; }
+.hub-unsent { opacity: 1; }
+.hub-failed { margin: 0; color: var(--danger); font-size: .9rem; }
 .hub-name { overflow-wrap: anywhere; }
 .hub-time { color: var(--muted); font-size: .85rem; }
 .hub-team { font-size: .85rem; color: var(--accent); }
