@@ -22,6 +22,8 @@ from nest.host import module_state
 from nest.security import cookie_name
 from nest_auth import permissions, sessions, staff, step
 from nest_auth.sessions import WRONG_CURRENT, AccountError, CurrentUser
+from nest_auth.streams import PATH as STREAM
+from nest_auth.streams import Streams
 
 log = logging.getLogger("nest.auth")
 FAIL_DELAY = 0.5  # seconds a wrong password waits, and up to as much again: guessing slows
@@ -47,9 +49,10 @@ class AuthMiddleware:
     request slid the session forward, the answer gives the browser its cookie anew. In the
     admin panel a session the account's key alone opened is nobody's (``key_refused``)."""
 
-    def __init__(self, app: ASGIApp, *, session_days: int):
+    def __init__(self, app: ASGIApp, *, session_days: int, streams: Streams | None = None):
         self.app = app
         self.days = session_days
+        self.streams = streams
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http":
@@ -78,6 +81,10 @@ class AuthMiddleware:
                 if user.via == "key" and inside and await run_in_threadpool(key_refused, nest, user):
                     user = None  # sent to sign in, where it reads why
             scope.setdefault("state", {})["user"] = user
+            token = _cookie(scope, COOKIE) if user is not None and scope["path"] == STREAM else None
+            if token and self.streams is not None:  # shut once the session ends
+                await self.streams.run(sessions.token_id(token), self.app, scope, receive, send)
+                return
         await self.app(scope, receive, send)
 
     async def who(self, scope: Scope) -> tuple[CurrentUser | None, int]:

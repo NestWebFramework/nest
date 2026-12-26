@@ -253,3 +253,8 @@ browser in for: a device's year), at most once an hour, and the answer to the re
 gives the browser its cookie anew for as long. An answer that sets or deletes that cookie itself, or
 that a shared cache may keep, is left as it is (the next slide renews it). With an engine process,
 the worker that slides the session tells the engine, whose answer carries the cookie.
+
+An event stream (`/_nest/events`) ends with the session that opened it. Each process looks every ten seconds at the sessions its
+open streams came with and closes those of the ones signed out (in any process), expired, or whose account is barred or gone; the page
+asks again and is refused. A process remembers who a session is for 30 seconds at most: signed out in another, a device is out
+everywhere within that time.

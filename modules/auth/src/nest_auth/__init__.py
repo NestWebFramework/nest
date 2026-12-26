@@ -116,6 +116,7 @@ from nest_auth.step import (
     session_rights,
     way_added,
 )
+from nest_auth.streams import LOOK, Streams
 from nest_auth.throttle import make_throttle
 from nest_auth.users import admin
 from nest_auth.web import (
@@ -356,7 +357,8 @@ def setup(host: ModuleHost) -> None:
         return {"user": getattr(request.state, "user", None), "auth": urls,
                 "role_word": lambda role: translator(request).scoped("auth")[0](role)}  # a role as the site names it, on any page
 
-    host.add_middleware(AuthMiddleware, session_days=days)
+    host.state["streams"] = streams = Streams()
+    host.add_middleware(AuthMiddleware, session_days=days, streams=streams)
     voucher = AuthMiddleware(None, session_days=days)  # its way of finding who asks, for an engine's
     host.answer("auth.vouch", lambda _key: voucher.vouch)  # requests: the worker vouches (nest.engine)
     if host.route is not None:  # sign-in pages; pulled in only as a dependency, it has none
@@ -379,6 +381,18 @@ def setup(host: ModuleHost) -> None:
     host.answer("auth.rights", lambda user: with_rights(matrix, db, user))
     host.guard_admin(guard_page)
     host.answer("audit.acts", lambda _key=None: ACTS)
+
+    @host.background
+    async def _streams_ended() -> None:
+        """The live pages of the sessions that ended, wherever they were signed out from (each process its own)."""
+        while True:
+            await asyncio.sleep(LOOK)
+            if not streams.open:
+                continue
+            try:
+                streams.close(await run_in_threadpool(sessions.ended_among, db, list(streams.open)))
+            except Exception:  # noqa: BLE001 - the database is away: again in a moment
+                host.log.exception("auth: the live pages of the ended sessions were not looked at")
 
     @host.background(single=True)
     async def _daily() -> None:

@@ -479,6 +479,22 @@ def sessions_of(db: Any, user_id: int) -> list[SessionInfo]:
         return [SessionInfo(r.id, r.user_agent, r.created_at, r.last_seen_at) for r in rows]
 
 
+def ended_among(db: Any, ids: Iterable[str]) -> set[str]:
+    """Of these sessions (by id), those that are no more: signed out, expired, their account barred or gone. Forgotten
+    here too, so that this process does not go on by what it remembers of them."""
+    asked = list(ids)
+    live: set[str] = set()
+    now = utcnow()
+    with db.session() as s:
+        for k in range(0, len(asked), 500):
+            live |= set(s.scalars(select(Session.id).join(User, User.id == Session.user_id).where(
+                Session.id.in_(asked[k : k + 500]), Session.expires_at > now, User.active)))
+    ended = set(asked) - live
+    for sid in ended:
+        _forget(sid)
+    return ended
+
+
 def close_session_id(db: Any, user_id: int, session_id: str) -> None:
     """Sign one of an account's browsers out, by its session's id."""
     with db.session() as s, s.begin():
