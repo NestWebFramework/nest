@@ -1,0 +1,363 @@
+"""Conversations of two (the setting ``pairs``): one for each two members, and each of them with a copy of
+their own. What one deletes from their copy goes at once; what both have deleted, or the last of them, is
+gone from the database. No names are kept with the messages: a page asks who they are now, and one whose
+account is gone is nobody's name.
+
+The moderators are shown copies of what one of the two chose to show, never the conversation."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Any
+
+from sqlalchemy import and_, delete, func, or_, select, update
+from sqlalchemy.exc import IntegrityError, StatementError
+
+from nest_messages.models import (
+    Block,
+    Choice,
+    Conversation,
+    Message,
+    Participant,
+    Shown,
+    ShownLine,
+    utcnow,
+)
+from nest_messages.service import MessageError, _body
+
+ANYONE, CIRCLE, NOBODY = "anyone", "circle", "nobody"
+CHOICES = (ANYONE, CIRCLE, NOBODY)
+PAGE = 50  # messages, or conversations, on a page
+AROUND = 5  # messages before a reported one, and after it, that may be added to the report
+MOST = 100  # counted no further
+
+
+@contextmanager
+def _begin(db: Any) -> Iterator[Any]:
+    """A transaction; if it fails, the error that reaches a log does not carry what was written."""
+    try:
+        with db.session() as s, s.begin():
+            yield s
+    except StatementError as e:
+        e.hide_parameters = True
+        raise
+
+
+def key(a: int, b: int) -> str:
+    return f"{min(a, b)}:{max(a, b)}"
+
+
+@dataclass(frozen=True)
+class Talk:
+    """A conversation as one of the two has it. ``other``: the other's account, None once it is gone."""
+
+    id: int
+    other: int | None
+    read_id: int
+    cleared_id: int
+
+
+@dataclass(frozen=True)
+class Row:
+    talk: Talk
+    last: Message
+    unread: int
+
+
+def _talk(s: Any, c: Conversation, user_id: int) -> Talk | None:
+    mine = s.get(Participant, (c.id, user_id))
+    if c.pair is None or mine is None:
+        return None
+    other = s.scalar(select(Participant.user_id).where(Participant.conversation_id == c.id, Participant.user_id != user_id))
+    return Talk(c.id, other, mine.read_id, mine.cleared_id)
+
+
+def between(db: Any, user_id: int, other_id: int) -> Talk | None:
+    """The conversation of these two, as the first has it."""
+    with db.session() as s:
+        c = s.scalar(select(Conversation).where(Conversation.pair == key(user_id, other_id)))
+        return _talk(s, c, user_id) if c is not None else None
+
+
+def talk(db: Any, conversation_id: int, user_id: int) -> Talk | None:
+    """A conversation by its number, only for one of its two."""
+    with db.session() as s:
+        c = s.get(Conversation, conversation_id)
+        return _talk(s, c, user_id) if c is not None else None
+
+
+# --- reading ----------------------------------------------------------------------------------
+
+
+def _mine(user_id: int) -> Any:
+    """The messages in one's own copies."""
+    return and_(Participant.conversation_id == Message.conversation_id, Participant.user_id == user_id, Message.id > Participant.cleared_id)
+
+
+def _new(user_id: int) -> Any:
+    return and_(Message.id > Participant.read_id, Message.sender_id != user_id, Message.hidden.is_(False))
+
+
+def talks(db: Any, user_id: int, before: int = 0) -> tuple[list[Row], bool]:
+    """One's conversations that have something in them, the latest first (``before``: those whose last
+    message is older than this one); whether there are more."""
+    with db.session() as s:
+        last = func.max(Message.id)
+        q = (select(last).join(Participant, _mine(user_id)).join(Conversation, Conversation.id == Message.conversation_id)
+             .where(Conversation.pair.is_not(None)).group_by(Message.conversation_id))  # fmt: skip
+        if before:
+            q = q.having(last < before)
+        ids = list(s.scalars(q.order_by(last.desc()).limit(PAGE + 1)))
+        lasts = list(s.scalars(select(Message).where(Message.id.in_(ids[:PAGE])).order_by(Message.id.desc())))
+        found = [m.conversation_id for m in lasts]
+        waiting = dict(s.execute(
+            select(Message.conversation_id, func.count()).join(Participant, _mine(user_id))
+            .where(Message.conversation_id.in_(found), _new(user_id)).group_by(Message.conversation_id)).all())  # fmt: skip
+        people: dict[int, dict[int, Participant]] = {}
+        for p in s.scalars(select(Participant).where(Participant.conversation_id.in_(found))):
+            people.setdefault(p.conversation_id, {})[p.user_id] = p
+        rows = []
+        for m in lasts:
+            two = people[m.conversation_id]
+            mine, other = two[user_id], next((uid for uid in two if uid != user_id), None)
+            rows.append(Row(Talk(m.conversation_id, other, mine.read_id, mine.cleared_id), m, waiting.get(m.conversation_id, 0)))
+        return rows, len(ids) > PAGE
+
+
+def unread(db: Any, user_id: int) -> int:
+    """How many messages wait for a member (MOST: that many, or more)."""
+    with db.session() as s:
+        q = (select(Message.id).join(Participant, _mine(user_id)).join(Conversation, Conversation.id == Message.conversation_id)
+             .where(Conversation.pair.is_not(None), _new(user_id)).limit(MOST))  # fmt: skip
+        return int(s.scalar(select(func.count()).select_from(q.subquery())) or 0)
+
+
+def messages(db: Any, t: Talk, *, before: int = 0, after: int = 0) -> tuple[list[Message], bool]:
+    """The last messages of one's copy, oldest first (before one, or after one); whether there are older."""
+    with db.session() as s:
+        q = select(Message).where(Message.conversation_id == t.id, Message.id > max(t.cleared_id, after))
+        if before:
+            q = q.where(Message.id < before)
+        rows = list(s.scalars(q.order_by(Message.id.desc()).limit(PAGE + 1)))
+        return rows[:PAGE][::-1], len(rows) > PAGE
+
+
+def read(db: Any, t: Talk, user_id: int, upto: int) -> bool:
+    """One has seen the messages up to this one. Whether that is news."""
+    with db.session() as s, s.begin():
+        last = s.scalar(select(func.max(Message.id)).where(Message.conversation_id == t.id)) or 0
+        upto = min(int(upto), last)
+        return bool(s.execute(
+            update(Participant).where(Participant.conversation_id == t.id, Participant.user_id == user_id, Participant.read_id < upto)
+            .values(read_id=upto)).rowcount)  # fmt: skip
+
+
+# --- who may write to whom -----------------------------------------------------------------------
+
+
+def choice(db: Any, user_id: int, default: str = ANYONE) -> str:
+    """Whom a member lets write to them first."""
+    with db.session() as s:
+        who = s.scalar(select(Choice.who).where(Choice.user_id == user_id)) or default
+    return who if who in CHOICES else NOBODY
+
+
+def choose(db: Any, user_id: int, who: str) -> None:
+    if who not in CHOICES:
+        raise MessageError("Choose one of them.")
+    with db.session() as s, s.begin():
+        s.merge(Choice(user_id=user_id, who=who))
+
+
+def blocks(db: Any, user_id: int, other_id: int) -> tuple[bool, bool]:
+    """Whether the first blocked the second, and the second the first."""
+    with db.session() as s:
+        found = set(s.scalars(select(Block.user_id).where(
+            or_(and_(Block.user_id == user_id, Block.blocked_id == other_id), and_(Block.user_id == other_id, Block.blocked_id == user_id)))))  # fmt: skip
+    return user_id in found, other_id in found
+
+
+def answered(db: Any, user_id: int, other_id: int) -> bool:
+    """Whether the other has written to this member, and still has it in their copy: they are then in talk,
+    and the member may go on writing whatever the other chose."""
+    with db.session() as s:
+        return s.scalar(
+            select(Message.id).join(Conversation, Conversation.id == Message.conversation_id).join(Participant, _mine(other_id))
+            .where(Conversation.pair == key(user_id, other_id), Message.sender_id == other_id).limit(1)
+        ) is not None  # fmt: skip
+
+
+def begun_lately(db: Any, user_id: int, hours: int = 24) -> int:
+    """How many conversations a member began in the last day."""
+    with db.session() as s:
+        return int(s.scalar(select(func.count()).select_from(Conversation).where(
+            Conversation.starter_id == user_id, Conversation.created_at > utcnow() - timedelta(hours=hours))) or 0)  # fmt: skip
+
+
+# --- writing -------------------------------------------------------------------------------------
+
+
+def text(body: str) -> str:
+    return _body(str(body or "").replace("\x00", "").replace("\r\n", "\n"))
+
+
+def write(db: Any, sender_id: int, to_id: int, body: str) -> Message:
+    """A message from one to the other, in the one conversation they have (made if there is none)."""
+    body = text(body)
+    if sender_id == to_id:
+        raise MessageError("Write to someone other than yourself.")
+    try:
+        return _write(db, sender_id, to_id, body)
+    except IntegrityError:  # begun, or deleted, by the other in the same moment: it is there now, or is not
+        return _write(db, sender_id, to_id, body)
+
+
+def _write(db: Any, sender_id: int, to_id: int, body: str) -> Message:
+    now = utcnow()
+    with _begin(db) as s:
+        c = s.scalar(select(Conversation).where(Conversation.pair == key(sender_id, to_id)))
+        if c is None:
+            c = Conversation(subject="", created_at=now, last_message_at=now, pair=key(sender_id, to_id), starter_id=sender_id)
+            s.add(c)
+            s.flush()
+            s.add_all(Participant(conversation_id=c.id, user_id=uid, name="", read_id=0, cleared_id=0) for uid in (sender_id, to_id))
+            s.flush()
+        m = Message(conversation_id=c.id, sender_id=sender_id, sender_name="", body=body, created_at=now)
+        s.add(m)
+        s.flush()
+        c.last_message_at = now
+        # what came meanwhile and was not seen yet stays unread: one's own message never counts
+        s.expunge(m)
+        return m
+
+
+# --- one's own copy --------------------------------------------------------------------------------
+
+
+def clear(db: Any, t: Talk, user_id: int, upto: int = 0) -> None:
+    """One's own copy deleted, up to the last message they saw (0: all of it). The other keeps theirs."""
+    with db.session() as s, s.begin():
+        last = s.scalar(select(func.max(Message.id)).where(Message.conversation_id == t.id)) or 0
+        upto = min(upto or last, last)
+        s.execute(update(Participant).where(
+            Participant.conversation_id == t.id, Participant.user_id == user_id, Participant.cleared_id < upto).values(cleared_id=upto))  # fmt: skip
+        _tidy(s, t.id)
+
+
+def _tidy(s: Any, conversation_id: int) -> None:
+    """What is in nobody's copy any more goes from the database, and the conversation with the last of it."""
+    s.flush()
+    kept = s.scalar(select(func.min(Participant.cleared_id)).where(Participant.conversation_id == conversation_id))
+    gone = delete(Message).where(Message.conversation_id == conversation_id)
+    s.execute(gone if kept is None else gone.where(Message.id <= kept))
+    if s.scalar(select(Message.id).where(Message.conversation_id == conversation_id).limit(1)) is None:
+        s.execute(delete(Participant).where(Participant.conversation_id == conversation_id))
+        s.execute(delete(Conversation).where(Conversation.id == conversation_id))
+
+
+def forget(db: Any, user_id: int) -> None:
+    """An account goes: its copies, blocks and choice with it, and what was shown of its messages. The others
+    keep their copies, where its messages are nobody's by name or number."""
+    with db.session() as s, s.begin():
+        for cid in list(s.scalars(select(Participant.conversation_id).where(Participant.user_id == user_id))):
+            s.execute(delete(Participant).where(Participant.conversation_id == cid, Participant.user_id == user_id))
+            s.execute(update(Message).where(Message.conversation_id == cid, Message.sender_id == user_id).values(sender_id=0, sender_name=""))
+            s.execute(update(Conversation).where(Conversation.id == cid, Conversation.starter_id == user_id).values(starter_id=None))
+            s.execute(update(Conversation).where(Conversation.id == cid, Conversation.pair.is_not(None)).values(pair=f"gone:{cid}"))
+            _tidy(s, cid)
+        s.execute(delete(Block).where(or_(Block.user_id == user_id, Block.blocked_id == user_id)))
+        s.execute(delete(Choice).where(Choice.user_id == user_id))
+        _drop(s, Shown.sender_id == user_id)
+        theirs = select(Shown.id).where(Shown.reporter_id == user_id)
+        s.execute(delete(ShownLine).where(ShownLine.sender_id == user_id, ShownLine.shown_id.in_(theirs)))
+        s.execute(update(Shown).where(Shown.reporter_id == user_id).values(reporter_id=0))
+
+
+# --- shown to the moderators --------------------------------------------------------------------------
+
+
+def around(db: Any, t: Talk, message_id: int) -> tuple[Message | None, list[Message], list[Message]]:
+    """A message of one's copy, with the few before it and the few after."""
+    with db.session() as s:
+        mine = select(Message).where(Message.conversation_id == t.id, Message.id > t.cleared_id)
+        m = s.scalar(mine.where(Message.id == message_id))
+        if m is None:
+            return None, [], []
+        before = list(s.scalars(mine.where(Message.id < message_id).order_by(Message.id.desc()).limit(AROUND)))
+        after = list(s.scalars(mine.where(Message.id > message_id).order_by(Message.id).limit(AROUND)))
+        return m, before[::-1], after
+
+
+def show(db: Any, t: Talk, user_id: int, message_id: int, more: set[int], reason: str = "") -> bool:
+    """One message of the other's shown to the moderators, with those of the few around it (``more``) the
+    reader chose. Once: shown again, it stays as it was. False: there is no such message."""
+    m, before, after = around(db, t, message_id)
+    if m is None or not m.sender_id or m.sender_id == user_id:
+        return False
+    lines = [m, *(x for x in (*before, *after) if x.id in more)]
+    try:
+        with _begin(db) as s:
+            if s.scalar(select(Shown.id).where(Shown.message_id == m.id, Shown.sent_at == m.created_at)) is not None:
+                return True
+            shown = Shown(message_id=m.id, sent_at=m.created_at, sender_id=m.sender_id, reporter_id=user_id,
+                          reason=" ".join(str(reason or "").replace("\x00", "").split())[:300], created_at=utcnow(), hidden=False)  # fmt: skip
+            s.add(shown)
+            s.flush()
+            s.add_all(ShownLine(shown_id=shown.id, message_id=x.id, sender_id=x.sender_id, body=x.body, sent_at=x.created_at) for x in lines)
+    except IntegrityError:  # pressed twice
+        pass
+    return True
+
+
+def shown(db: Any, judge_id: int, *, judged: bool = False) -> list[tuple[Shown, list[ShownLine]]]:
+    """What was shown to the moderators and waits, or was judged, but for what concerns the moderator who
+    asks: each with its lines, in their order."""
+    with db.session() as s:
+        q = select(Shown).where(Shown.sender_id != judge_id).where(Shown.judged_at.is_not(None) if judged else Shown.judged_at.is_(None))
+        rows = list(s.scalars(q.order_by(Shown.id.desc()).limit(200)))
+        lines: dict[int, list[ShownLine]] = {}
+        for x in s.scalars(select(ShownLine).where(ShownLine.shown_id.in_([r.id for r in rows])).order_by(ShownLine.message_id)):
+            lines.setdefault(x.shown_id, []).append(x)
+        return [(r, lines.get(r.id, [])) for r in rows]
+
+
+def shown_one(db: Any, shown_id: int) -> Shown | None:
+    with db.session() as s:
+        return s.get(Shown, shown_id)
+
+
+def judge(db: Any, shown_id: int, *, hide: bool) -> int | None:
+    """What was shown is judged: the message hidden from both, or kept. Its conversation, if it is still there."""
+    with db.session() as s, s.begin():
+        r = s.get(Shown, shown_id)
+        if r is None:
+            return None
+        r.hidden, r.judged_at = hide, utcnow()
+        m = s.scalar(select(Message).where(  # (a number given again to another message is not this one)
+            Message.id == r.message_id, Message.created_at == r.sent_at, Message.sender_id == r.sender_id))  # fmt: skip
+        if m is None:
+            return None
+        m.hidden = hide
+        return m.conversation_id
+
+
+def waiting(db: Any, judge_id: int) -> int:
+    """How many wait for this moderator: none is shown what concerns themselves."""
+    with db.session() as s:
+        return int(s.scalar(select(func.count()).select_from(Shown).where(Shown.judged_at.is_(None), Shown.sender_id != judge_id)) or 0)
+
+
+def _drop(s: Any, which: Any) -> int:
+    ids = list(s.scalars(select(Shown.id).where(which)))
+    s.execute(delete(ShownLine).where(ShownLine.shown_id.in_(ids)))
+    s.execute(delete(Shown).where(Shown.id.in_(ids)))
+    return len(ids)
+
+
+def drop_judged(db: Any, days: int, now: datetime | None = None) -> int:
+    """The copies the moderators judged more than ``days`` ago, deleted; how many."""
+    with db.session() as s, s.begin():
+        return _drop(s, Shown.judged_at < (now or utcnow()) - timedelta(days=days))

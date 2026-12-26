@@ -10,19 +10,23 @@
 # were when written. A participant may report a message to the moderators.
 # Plain text; a limit per hour.
 #
+# With the setting pairs (off by default) it is another thing: one conversation
+# for each two members, a copy of it for each, whom one lets write, and
+# moderators who are shown what one of the two chose to show, nothing else.
+#
 module:
   name: messages
   id: nest.module.messages
   type: module
   title: Messages
-  version: 0.9.6
+  version: 0.10.0
   description: Private conversations between members, with read state and live delivery.
   license: MIT
   created: "2026-11-13"
   category: community
   fits: [site, game]
 # the nest-core versions it works with (a registry refuses a package without)
-nest: ">=0.2,<1"
+nest: ">=0.5,<1"
 
 main: nest_messages
 styles: [messages.css]  # its base look; an application restyles it
@@ -37,7 +41,7 @@ requires:
 
 deps:
   db: ">=0.2,<1"
-  auth: ">=0.12.5,<1"
+  auth: ">=0.12.6,<1"
   htmx: ">=0.1,<1"
 
 db:
@@ -54,6 +58,28 @@ admin:
 settings:
   max_recipients: {type: int, default: 10, description: People one conversation may start with.}
   per_hour: {type: int, default: 60, description: Messages a member may send per hour.}
+  pairs:
+    type: bool
+    default: false
+    restart: true
+    label: Conversations of two
+    description: "One conversation for each two members, with a copy for each: who deletes theirs does not touch the other's. Moderators see only what one of the two shows them. Choose it from the start: conversations begun before are not shown, and official letters and groups are not for it."
+  who_default:
+    type: str
+    default: anyone
+    choices: [anyone, circle, nobody]
+    label: Who may write first
+    description: "With conversations of two: whom a member lets write to them until they choose. circle: those the application says they have something in common with."
+  new_per_day:
+    type: int
+    default: 0
+    label: New conversations in a day
+    description: "With conversations of two: how many a member may begin in a day. 0: no limit."
+  reports_days:
+    type: int
+    default: 30
+    label: Judged reports are kept for
+    description: "With conversations of two: the days the copy of a reported message stays with the moderators after they have judged it."
 
 locales:
   - {locale: ro, file: locales/ro.json}

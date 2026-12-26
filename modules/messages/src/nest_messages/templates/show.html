@@ -1,0 +1,29 @@
+{% extends "layout.html" %}
+{#- A message shown to the moderators, with those around it that the reader ticks. -#}
+{% block title %}{{ _("Report this message") }} · {{ app.title }}{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% macro said(m) %}<b dir="auto">{{ _("You") if m.sender_id == me_id else name }}</b> <time class="muted" datetime="{{ m.created_at.isoformat() }}Z">{{ m.created_at|local("%d.%m.%Y, %H:%M") }}</time><span class="talk-quoted" dir="auto">{{ m.body }}</span>{% endmacro %}
+{% macro choose(rows) %}{% for m in rows if not m.hidden %}<label class="check"><input type="checkbox" name="more" value="{{ m.id }}"> <span>{{ said(m) }}</span></label>{% endfor %}{% endmacro %}
+{% block content %}
+{% set back = base ~ "/with/" ~ other %}
+<section class="talk-one">
+  <p><a class="talk-link" href="{{ back }}#m-{{ m.id }}">‹ {{ _("Back to the conversation") }}</a></p>
+  <h1>{{ _("Report this message") }}</h1>
+  {% if done %}
+  <p class="notice ok" role="status">{{ _("Thank you. The moderators will look at it.") }}</p>
+  <form method="post" action="{{ base }}/block">{{ csrf_field }}<input type="hidden" name="user" value="{{ other }}"><input type="hidden" name="back" value="talk">
+    <p>{{ _("If you do not want them to write to you any more, you can block them. They are not told.") }}</p>
+    <button class="secondary">{{ _("Block {name}", name=name) }}</button></form>
+  {% else %}
+  <blockquote class="talk-shown">{{ said(m) }}</blockquote>
+  <form class="stack" method="post" action="{{ back }}/report/{{ m.id }}">{{ csrf_field }}
+    <p>{{ _("The moderators will see this message, your name and what you write below. They see nothing else of the conversation, except what you tick.") }}</p>
+    {% if before or after %}<fieldset class="talk-around"><legend>{{ _("Add messages around it, if they help") }}</legend>
+      {% if before %}<p class="muted">{{ _("Before it") }}</p>{{ choose(before) }}{% endif %}
+      {% if after %}<p class="muted">{{ _("After it") }}</p>{{ choose(after) }}{% endif %}</fieldset>{% endif %}
+    <div class="field"><label for="reason">{{ _("What is wrong with it (optional)") }}</label><input id="reason" name="reason" maxlength="300" autocomplete="off"></div>
+    <button>{{ _("Send to the moderators") }}</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

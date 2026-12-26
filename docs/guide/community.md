@@ -179,6 +179,21 @@ The module that owns the scope answers `forum.access` and decides who its member
 - **An unread badge.** A layout shows the unread count with
   `{% include "messages/badge.html" %}`.
 
+For a site whose members only talk to each other, `pairs: true` makes it something simpler: one
+conversation for each two members, with a copy for each. Choose it from the start.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `pairs` | off | Conversations of two |
+| `who_default` | `anyone` | Whom a member lets write until they choose: `anyone`, `circle` (the application says who), `nobody` |
+| `new_per_day` | 0 | Conversations a member may begin in a day; 0 is no limit |
+| `reports_days` | 30 | Days a judged report is kept |
+
+- **Privacy.** Moderators see only what one of the two shows them: a message, and those around it that they tick.
+  It is not sealed end to end; say so on your privacy page.
+- **Blocks and choices.** One refused reads the same words, whether blocked or not let in.
+- **Deleting.** Each deletes their own copy. When an account goes, the other's copy stays under *deleted account*.
+
 ## Notifications
 
 `notifications` shows short messages, called toasts, after an action: "Saved.",

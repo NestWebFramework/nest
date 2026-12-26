@@ -1161,7 +1161,7 @@ requires-dist = [
 
 [[package]]
 name = "nest-messages"
-version = "0.9.6"
+version = "0.10.0"
 source = { editable = "modules/messages" }
 dependencies = [
     { name = "nest-auth" },

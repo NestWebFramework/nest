@@ -11,6 +11,12 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **Conversations of two (messages 0.10.0, `pairs`, off by default).** One for each two members, whoever begins, with a copy for each: deleting
+  one's own leaves the other's, and what is in nobody's copy is gone. A member says who may write to them (anyone, those the application says they
+  have something in common with, nobody) and blocks; one refused reads the same words whatever the reason. A report shows the moderators one
+  message, and around it only those its writer ticks. No text in the live channel, the audit log or a failure's words. Migration
+  `messages_0007`. The hub and the forum lead to it from a member's name (`people.write`). auth: `find_named`, a member by name
+  whatever the case, and `find_person(..., email=False)`.
 - **A migration on SQLite no longer deletes what hangs from the table it changes (the db interface).** SQLite changes a table by making it
   anew, and dropping the old one with the foreign keys on deleted every row that pointed at it: `forum_0010` would have emptied a forum
   of its topics. The foreign keys are off while a module's migrations run, and on again after.

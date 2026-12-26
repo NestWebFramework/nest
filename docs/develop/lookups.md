@@ -147,6 +147,10 @@ for a module with places of its own. Tell the modules when it changed for a memb
 | `chat.said` | any module that shows the chat's rooms on pages of its own (hub) | chat (gather) | a message as `service.say` gives it: it was just written. Talks between two are told as well: answer for your rooms only |
 | `chat.judged` | the same | chat (gather) | `{id, room, hidden}`: a moderator hid a message, or kept it |
 | `chat.blocked` | the same | chat (gather) | `{user_id, speaker, on}`: a member blocked a speaker, or took it back |
+| `people.write` | messages, with `pairs` | any module that shows members: hub, forum (lookup) | an account's number → the address where one writes to it |
+| `messages.circle` | an application | messages, with `pairs` (lookup) | `{user, other}` → `True` when the two have something in common |
+| `messages.may_start` | an application | messages, with `pairs` (lookup) | an account's number → why it may not begin a conversation now, a string or one for each language |
+| `messages.blocked` | an application | messages, with `pairs` (gather) | `{user_id, other_id, on}`: a member blocked another, or took it back |
 | `hub.latest` | hub | an application's home page (lookup) | a request → the last line of each room its reader may read |
 | `place.access` | an application | hub, forum (lookup) | `{user, place, memo}` → `{read, write, judge, …}` ([above](#who-may-read-a-place)) |
 | `place.wider` | the same | forum (lookup) | `{from, to}`, two places → whether some who may not read the first read the second |

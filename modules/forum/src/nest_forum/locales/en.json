@@ -296,5 +296,6 @@
  "until {when}": "until {when}",
  "More people read that board: what was written here is not moved there.": "More people read that board: what was written here is not moved there.",
  "Give the poll's last day as a date.": "Give the poll's last day as a date.",
- "A poll's last day is from today to a year from now.": "A poll's last day is from today to a year from now."
+ "A poll's last day is from today to a year from now.": "A poll's last day is from today to a year from now.",
+ "Write to {name}": "Write to {name}"
 }

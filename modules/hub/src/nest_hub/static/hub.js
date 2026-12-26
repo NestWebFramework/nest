@@ -41,6 +41,8 @@
     time.textContent = m.time;
     if (menu && m.mine) menu.remove();
     else if (menu) menu.href = `${at}/m/${m.id}`;
+    const name = li.querySelector("a.hub-name"); // where members may write to each other
+    if (name && !m.mine) name.href = `${at}/m/${m.id}`;
     const body = li.querySelector(".hub-body");
     for (const p of m.parts) {
       if (!p.href) { body.append(p.text); continue; }
@@ -260,7 +262,7 @@
     dialog.querySelector("[autofocus]")?.focus(); // not its first box: a phone's keyboard would cover it
   }
   hub.addEventListener("click", async (e) => {
-    const more = e.target.closest(".hub-more");
+    const more = e.target.closest(".hub-more, a.hub-name[href]");
     if (e.target === dialog || e.target.closest(".hub-dialog .hub-close")) { e.preventDefault(); dialog.close(); }
     if (!more || e.ctrlKey || e.metaKey || e.shiftKey) return;
     e.preventDefault();

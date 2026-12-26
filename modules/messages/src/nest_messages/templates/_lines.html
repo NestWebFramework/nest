@@ -1,0 +1,2 @@
+{% import "messages/_line.html" as x with context %}
+{% for m in lines %}{{ x.line(m, name, address, true) }}{% endfor %}

@@ -3,8 +3,8 @@
 <li class="hub-line{% if m.mine %} hub-mine{% if not m.id %} hub-sending{% endif %}{% endif %}"{% if m.id %} id="m-{{ m.id }}" data-id="{{ m.id }}"{% endif %}>
   <span class="hub-face hub-tone-{{ m.tone }}" aria-hidden="true">{{ m.letter }}</span>
   <div class="hub-said">
-    <p class="hub-who"><b class="hub-name" dir="auto">{{ m.name }}</b><span class="hub-marks">{% for k in m.marks %}{{ mark(k.colour, say(k.text)) }}{% endfor %}</span> <span class="hub-team"{% if not m.staff %} hidden{% endif %}>{{ _("team") }}</span> <time class="hub-time" datetime="{{ m.at }}">{{ m.time }}</time>
-      {% if menu %}<a class="hub-more" rel="nofollow" href="{{ menu }}/{{ m.id }}" title="{{ _('Report, block…') }}" aria-label="{{ _('Report, block…') }}">⋯</a>{% endif %}</p>
+    <p class="hub-who">{% if menu and writes %}<a class="hub-name" dir="auto" rel="nofollow"{% if m.id %} href="{{ menu }}/{{ m.id }}"{% endif %}>{{ m.name }}</a>{% else %}<b class="hub-name" dir="auto">{{ m.name }}</b>{% endif %}<span class="hub-marks">{% for k in m.marks %}{{ mark(k.colour, say(k.text)) }}{% endfor %}</span> <span class="hub-team"{% if not m.staff %} hidden{% endif %}>{{ _("team") }}</span> <time class="hub-time" datetime="{{ m.at }}">{{ m.time }}</time>
+      {% if menu %}<a class="hub-more" rel="nofollow" href="{{ menu }}/{{ m.id }}" title="{{ _('Write, report, block…') if writes else _('Report, block…') }}" aria-label="{{ _('Write, report, block…') if writes else _('Report, block…') }}">⋯</a>{% endif %}</p>
     <p class="hub-body" dir="auto">{% for p in m.parts %}{% if p.href is defined %}<a href="{{ p.href }}" rel="nofollow ugc noopener" target="_blank">{{ p.text }}</a>{% else %}{{ p.text }}{% endif %}{% endfor %}</p>
     {% for c in m.cards %}{{ card(c) }}{% endfor %}
   </div>

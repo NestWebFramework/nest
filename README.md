@@ -466,6 +466,8 @@ Two core registries let modules cooperate without importing each other:
 * **Live delivery:** each member has a channel, `messages.user.<id>`, that only they may follow. A
   new message appears in their open conversation, rendered for them, and their inbox refreshes.
   `{% include "messages/badge.html" %}` shows the unread count.
+* **Conversations of two** (`pairs`, off by default): one for each two members, a copy each, whom one lets
+  write, and moderators who see only what one of the two shows them.
 
 ```sh
 uv run nest forum add-board applications/hello "Discuții generale" --description "Orice despre Nest."

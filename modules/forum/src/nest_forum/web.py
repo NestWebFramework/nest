@@ -1553,6 +1553,12 @@ async def poll_edit(request: Request, topic_id: int, user: CurrentUser = Depends
     return RedirectResponse(topic_url(_state(request)["base"], t), status_code=303)
 
 
+def _write_to(request: Request, user_id: int) -> str | None:
+    """Where the reader writes to this member, when a module lets members write to each other (people.write)."""
+    user = current_user(request)
+    return request.app.state.nest.lookup("people.write", user_id) if user is not None and user.id != user_id else None
+
+
 @router.get("/u/{user_id:int}")
 def member_page(request: Request, user_id: int, db: Database = bound(Database)):
     """A member's profile on the forum (where posts show the accounts' own names): their name,
@@ -1565,7 +1571,7 @@ def member_page(request: Request, user_id: int, db: Database = bound(Database)):
         raise HTTPException(404)
     topics = [t for t, _b in finding.activity(db, "mine", user_id=user_id, page=1, per_page=10, without=closed(request))[0]]
     return render(request, "forum/profile.html", member=found[user_id], marks=marks_of(request, None, [user_id]), profile=community.profile(db, user_id),
-                  stats=community.stats(db, user_id, closed(request)), topics=topics, base=_state(request)["base"], **bar(request, db))
+                  write_to=_write_to(request, user_id), stats=community.stats(db, user_id, closed(request)), topics=topics, base=_state(request)["base"], **bar(request, db))
 
 
 # --- a JSON face, for an application drawing the forum its own way (F5: a game's assemblies) ---

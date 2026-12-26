@@ -859,12 +859,24 @@ def _mark(said: Any) -> dict[str, Any] | None:
     return {"text": text, "colour": colour if re.fullmatch(r"[a-z0-9-]{1,60}", colour) else "slate"} if text else None
 
 
-def find_person(nest: Any, db: Any, who: str) -> CurrentUser | None:
-    """A member by the name the application knows them by (people.find), else by account."""
+def find_person(nest: Any, db: Any, who: str, *, email: bool = True) -> CurrentUser | None:
+    """A member by the name the application knows them by (people.find), else by account; ``email`` False:
+    by the name alone, so that no page tells whose an address is."""
     if nest.answered("people.find"):
         uid = nest.lookup("people.find", (who or "").strip())
         return known_as(nest, db, [uid]).get(uid) if uid is not None else None
-    return find_user(db, who)
+    return find_user(db, who) if email else find_named(db, who)
+
+
+def find_named(db: Any, name: str) -> CurrentUser | None:
+    """The one active member who goes by this name, as both read (tidy_name), whatever their case."""
+    wanted = _same(name)
+    if not wanted:
+        return None
+    with db.session() as s:  # (every name read, as in name_taken)
+        rows = s.execute(select(User.id, User.name).where(User.name != "", User.active))
+        ids = [uid for uid, theirs in rows if _same(theirs) == wanted]
+        return _current(s.get(User, ids[0])) if len(ids) == 1 else None
 
 
 class HandoffRefused(AccountError):
