@@ -38,3 +38,5 @@
   min-height: 46px; font-family: var(--font, var(--book, inherit)); font-weight: 400; /* in the text's letters, not the labels', which may be small capitals */
 }
 .issues-form button { min-height: 46px; }
+/* shown in columns, a question is not cut in two */
+.issues-form :is(.field, .issues-who) { break-inside: avoid; }
