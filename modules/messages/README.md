@@ -64,7 +64,8 @@ and groups are not for it (`send_letter` and `send_dispatch` refuse).
 - **One conversation for each two members**, whoever begins, at `<route>/with/<account>`. It is begun from a member's name (the
   hub's and the forum's pages link to it by themselves) or by a name written whole; never by an email address.
 - **A copy for each.** Who deletes theirs does not touch the other's; what is in nobody's copy is gone from the database. When an account
-  goes (`account.forget`) so do its copies, and the other's stays under *deleted account*.
+  goes (`account.forget`) so do its copies, and the other's stays under *deleted account*. What was written in the very moment it went is
+  found and treated alike within hours.
 - **Two accounts made one** (`account.join`): the conversations of both go on with the one that stays. Two with the same member become one,
   in the order it was written; what either of the two had deleted from their copy does not come back, and nothing unread is taken for
   read. What the two accounts wrote to each other is deleted. All blocks stay, and the narrower of the two choices.
@@ -72,7 +73,7 @@ and groups are not for it (`send_letter` and `send_dispatch` refuse).
   written to may answer. One refused reads the same words, whatever the reason.
 - **Shown to the moderators**: one message, and of the five before and the five after only those the one who reports it ticks. A copy of those is
   what the moderators see (`messages.judge`, for the whole site), until `reports_days` after they judged it; one's own case is not
-  shown to a moderator it concerns. No page, search, audit entry, log or live message holds any other text.
+  shown to a moderator it concerns. A hidden message is shown to neither of the two, nor can it be reported again or added to a report. No page, search, audit entry, log or live message holds any other text.
 - **Live**: `messages.user.<id>` says only that there is something new with someone. The page then asks for it. It closes within a minute
   after its sign-in ended. `<route>/unread` gives the count for the site's menu.
 

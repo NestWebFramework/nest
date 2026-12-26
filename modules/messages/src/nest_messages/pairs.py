@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
+from nest_auth import users_by_ids
 from sqlalchemy import and_, delete, func, not_, or_, select, update
 from sqlalchemy.exc import IntegrityError, StatementError
 
@@ -294,13 +295,28 @@ def forget(db: Any, user_id: int) -> None:
         s.execute(update(Shown).where(Shown.reporter_id == user_id).values(reporter_id=0))
 
 
+def forget_gone(db: Any) -> int:
+    """What is kept of accounts there are no more, gone as in ``forget``: one written to in the moment it went, or
+    removed without this module being told. How many."""
+    with db.session() as s:
+        ids = {uid for q in (
+            select(Participant.user_id).join(Conversation, Conversation.id == Participant.conversation_id).where(Conversation.pair.is_not(None)),
+            select(Block.user_id), select(Block.blocked_id), select(Choice.user_id)) for uid in s.scalars(q.distinct())}  # fmt: skip
+    known, listed = set[int](), sorted(ids)
+    for at in range(0, len(listed), 500):
+        known |= users_by_ids(db, listed[at : at + 500]).keys()
+    for user_id in sorted(ids - known):
+        forget(db, user_id)
+    return len(ids - known)
+
+
 # --- shown to the moderators --------------------------------------------------------------------------
 
 
 def around(db: Any, t: Talk, message_id: int) -> tuple[Message | None, list[Message], list[Message]]:
-    """A message of one's copy, with the few before it and the few after."""
+    """A message of one's copy, with the few before it and the few after: none that a moderator has hidden."""
     with db.session() as s:
-        mine = select(Message).where(_copy(t))
+        mine = select(Message).where(_copy(t), Message.hidden.is_(False))
         m = s.scalar(mine.where(Message.id == message_id))
         if m is None:
             return None, [], []

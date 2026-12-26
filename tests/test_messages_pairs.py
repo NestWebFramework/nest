@@ -365,6 +365,29 @@ def test_an_account_gone_leaves_the_others_copy_without_its_name(two):
     assert count(db, Message) == 0
 
 
+def test_what_was_written_as_the_account_went_does_not_stay(two):
+    """Between the account's data and the account itself, or by a page that was already sending; and an account removed
+    without the module being told."""
+    ana, ion, eva, db = two.ana, two.ion, two.eva, two.ana.db
+    ana.say(ion, "de la Ana")
+    two.app.state.nest.gather("account.forget", ana.uid)
+    pairs.write(db, ion.uid, ana.uid, "prea târziu")
+    remove_account(db, ana.uid)
+    pairs.write(db, ana.uid, eva.uid, "și mai târziu")
+    ion.do("/mesaje/block", user=eva.uid)
+    assert pairs.forget_gone(db) == 1 and pairs.forget_gone(db) == 0
+    with db.session() as s:
+        for t, col in (("message", "sender_id"), ("participant", "user_id"), ("conversation", "starter_id")):
+            assert s.scalar(text(f"SELECT count(*) FROM messages_{t} WHERE {col} = :i"), {"i": ana.uid}) == 0, t
+    assert pairs.blocks(db, ion.uid, eva.uid) == (True, False)  # (theirs, who are here, stays)
+    for c, said in ((ion, 2), (eva, 1)):
+        listed = c.get("/mesaje/").text
+        assert listed.count("deleted account") == said
+        for number in re.findall(r"/mesaje/(\d+)#last", listed):
+            c.do(f"/mesaje/{number}/delete", sure="1")
+    assert count(db, Message) == count(db, Conversation) == count(db, Participant) == 0
+
+
 # --- shown to the moderators ------------------------------------------------------------------------------
 
 
@@ -402,6 +425,10 @@ def test_a_report_shows_what_was_added_to_it_and_nothing_else(two):
     for c, o in ((ana, ion), (ion, ana)):
         shown = c.get(f"/mesaje/with/{o.uid}").text
         assert "rostul6" not in shown and "Hidden by a moderator" in shown and "rostul5" in shown
+    # nor by the way of a report: neither itself, nor beside another
+    assert ion.get(f"/mesaje/with/{ana.uid}/report/{ids[6]}").status_code == 404
+    assert ion.do(f"/mesaje/with/{ana.uid}/report/{ids[6]}").status_code == 404
+    assert "rostul6" not in ion.get(f"/mesaje/with/{ana.uid}/report/{ids[8]}").text
     with ana.db.session() as s:
         row = s.scalar(select(AuditEntry).where(AuditEntry.action == "messages.hide"))
         assert row.account == ana.uid and s.scalar(select(func.count()).select_from(AuditWords)) == 0

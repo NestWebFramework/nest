@@ -137,13 +137,15 @@ def _pairs(host: ModuleHost, db: Any, base: str, own_channel: Any) -> None:
                 host.log.exception("messages: the open pages were not looked at")
 
     @host.background(single=True)
-    async def _judged_long_ago() -> None:
+    async def _no_longer_kept() -> None:
+        """The reports judged long ago, and what is left of accounts that are gone."""
         await asyncio.sleep(90)
         while True:
             try:
                 await run_in_threadpool(pairs.drop_judged, db, max(1, host.state["reports_days"]))
+                await run_in_threadpool(pairs.forget_gone, db)
             except Exception:  # noqa: BLE001 - tried again later
-                host.log.exception("messages: old reports were not deleted")
+                host.log.exception("messages: what is no longer kept was not deleted")
             await asyncio.sleep(6 * 3600)
 
     host.answer("people.write", lambda user_id: f"{base}/with/{int(user_id)}")
