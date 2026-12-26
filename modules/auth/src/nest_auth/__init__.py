@@ -105,7 +105,7 @@ from nest_auth.sessions import (
     token_id,
     users_by_ids,
 )
-from nest_auth.step import let_enrol, may_add, open_panel, session_rights, way_added
+from nest_auth.step import let_enrol, may_add, open_panel, panel_asks, session_rights, way_added
 from nest_auth.throttle import make_throttle
 from nest_auth.users import admin
 from nest_auth.web import (
@@ -191,6 +191,7 @@ __all__ = [
     "name_taken",
     "numbered",
     "open_panel",
+    "panel_asks",
     "other_way_in",
     "place_access",
     "place_memo",

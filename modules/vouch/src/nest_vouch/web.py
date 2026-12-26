@@ -45,6 +45,7 @@ from nest_auth import (
     join_problem,
     name_problem,
     other_way_in,
+    panel_asks,
     remove_account,
     rename_alone,
     require_user,
@@ -276,15 +277,26 @@ def _ask_there(request: Request, site: Site, next: str, **values: Any) -> Respon
     return _keep(request, response, "state", iss=site.slug, state=state, next=target if len(target) <= 500 else "/", **values)
 
 
-def _may_link(request: Request, user: CurrentUser) -> bool:
-    """Not an account with a role that gives rights: another site's word would open all of it."""
-    return not request.app.state.nest.lookup("auth.entrusted", user.id)
+def _may_link(request: Request, user: CurrentUser, *, here: bool = False) -> bool:
+    """Not an account with a role that gives rights: another site's word would open all of it. But where the panel asks a
+    step of its own (auth's ``panel_step``) that word opens none of them, so such a member links a site, never staff: themselves,
+    signed in on this browser (``here``) with the panel open on it."""
+    nest = request.app.state.nest
+    if not nest.lookup("auth.entrusted", user.id):
+        return True
+    return here and not user.staff and panel_asks(nest) and not user.asleep
 
 
-def _enters(user: CurrentUser) -> bool:
-    """Neither a staff account nor an administrator's, given that role since: they come in by the
-    site's own sign-in alone."""
-    return not user.staff and "admin" not in user.roles
+def _why_not_linked(request: Request, user: CurrentUser) -> str:
+    """refused.html's word for an account ``_may_link`` said no to, signed in here."""
+    return "asleep" if user.asleep and not user.staff and panel_asks(request.app.state.nest) else "entrusted"
+
+
+def _enters(request: Request, user: CurrentUser) -> bool:
+    """Whether another site's word may sign them in. Never a staff account; an administrator's (one given that role since,
+    too) only where the panel asks a step of its own: until it is taken they come in as any member. Elsewhere they come in by
+    the site's own sign-in alone."""
+    return not user.staff and ("admin" not in user.roles or panel_asks(request.app.state.nest))
 
 
 @router.get("/back", dependencies=RECEIVES)
@@ -323,8 +335,8 @@ def back(request: Request, t: str = "", db: Database = bound(Database)):
             return _drop(_to(target))
         if known is not None and not _free(request, db, known):
             return _drop(_refused(request, "elsewhere", 409, site=site))
-        if not _may_link(request, user):
-            return _drop(_refused(request, "entrusted", site=site))
+        if not _may_link(request, user, here=True):
+            return _drop(_refused(request, _why_not_linked(request, user), site=site))
         return _keep(request, _to(f"{st['base']}/link"), "link", iss=iss, sub=sub, uid=user.id, next=target,
                      sought="join" in began)
     if known is None:
@@ -336,7 +348,7 @@ def back(request: Request, t: str = "", db: Database = bound(Database)):
     account = active_user(db, known)
     if account is None:
         return _drop(_refused(request, "closed"))
-    if not _enters(account):
+    if not _enters(request, account):
         return _drop(_refused(request, "entrusted", site=site))
     if not account.name:  # signed in once they have a name others can know them by
         return _keep(request, _drop(_to(f"{st['base']}/name")), "name", NAMING, uid=known, iss=iss, sub=sub, next=target)
@@ -366,7 +378,7 @@ def _unnamed(request: Request, db: Any) -> tuple[dict[str, Any], CurrentUser] | 
     no name (named, this step was done and opens nothing twice) and is still theirs."""
     kept = _kept(request, "name", NAMING)
     account = active_user(db, kept["uid"]) if kept else None
-    if account is None or account.name or not _enters(account):
+    if account is None or account.name or not _enters(request, account):
         return None
     return (kept, account) if service.account_of(db, kept["iss"], kept["sub"]) == account.id else None
 
@@ -478,7 +490,7 @@ def _has_a_name(request: Request, db: Any, by: Site, sub: str, known: int | None
         return _drop(_to(f"{base}/name?known=no"))
     if active_user(db, has.id) is None:
         return _drop(_refused(request, "closed", naming=True))
-    if not _enters(has) or not _may_link(request, has):
+    if not _enters(request, has) or not _may_link(request, has):
         return _drop(_refused(request, "entrusted", site=by, naming=True))
     kept = unnamed[0]
     return _keep(request, _to(f"{base}/have"), "have", iss=kept["iss"], sub=kept["sub"], uid=kept["uid"],
@@ -517,7 +529,7 @@ def have(request: Request, answer: str = Form(""), db: Database = bound(Database
         return _drop(_refused(request, "used", naming=True))
     if answer != "yes":
         return _drop(_to(f"{base}/name"))
-    if not _enters(has) or not _may_link(request, has):  # given the site's care since
+    if not _enters(request, has) or not _may_link(request, has):  # given the site's care since
         return _drop(_refused(request, "entrusted", site=site, naming=True))
     if not _give(request, db, site.slug, kept["sub"], has.id):
         return _drop(_refused(request, "invalid", 409, naming=_unnamed(request, db) is not None))
@@ -569,8 +581,8 @@ def link(
     target = local_path(kept["next"])
     if answer != "yes":
         return _drop(_to(target))
-    if not _may_link(request, user):
-        return _drop(_refused(request, "entrusted", site=site))
+    if not _may_link(request, user, here=True):  # given the site's care since, or the panel's hours ended
+        return _drop(_refused(request, _why_not_linked(request, user), site=site))
     if not _give(request, db, site.slug, kept["sub"], user.id):
         return _drop(_refused(request, "elsewhere", 409, site=site))
     log.info("account %s linked to its account on %s", user.id, site.slug)
@@ -582,8 +594,8 @@ def _linked(request: Request, db: Any, user: CurrentUser, status: int = 200, err
     issuers, mine = _st(request)["issuers"](), service.identities(db, user.id)
     rows = [{"id": i.id, "title": issuers[i.iss].title if i.iss in issuers else i.iss, "since": i.created_at} for i in mine]
     held = {i.iss for i in mine}
-    more = [s for s in shown(request) if s["open"] and s["slug"] not in held] if _may_link(request, user) else []
-    return _page(request, "linked", status, me=user, rows=rows, more=more, error=error)
+    more = [s for s in shown(request) if s["open"] and s["slug"] not in held] if _may_link(request, user, here=True) else []
+    return _page(request, "linked", status, me=user, rows=rows, more=more, error=error, shut=_why_not_linked(request, user) == "asleep")
 
 
 @router.get("/linked", dependencies=RECEIVES)

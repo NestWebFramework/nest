@@ -144,5 +144,7 @@ deleted once a day, after they could no longer be shown again.
 
 An account inactive at the issuer is not vouched for; one inactive at the receiver stays closed, whatever a note says. No site can
 be linked to an account with a role that gives rights, and a staff account or an administrator's is never signed in by a note:
-another site's word would open all they may do. The access log keeps this module's addresses without what follows `?`; a proxy in
+another site's word would open all they may do. It is otherwise where auth's `panel_step` is on, for that word then opens none of it:
+who looks after the site links another one themselves, signed in and with the panel open on that device, and comes in by it as any
+member until they take the panel's step. A staff account never does. The access log keeps this module's addresses without what follows `?`; a proxy in
 front should be told the same. It has limits by address (sign-ins begun, notes refused, new accounts) and by account (notes, names).

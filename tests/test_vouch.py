@@ -13,7 +13,7 @@ import pytest
 from fastapi import Request
 from fastapi.testclient import TestClient
 from nest_auth import sessions
-from nest_auth.models import User
+from nest_auth.models import Session, User
 from nest_auth.sessions import create_user, update_account
 from nest_vouch import notes, service, sites
 from nest_vouch.models import Identity, Used, utcnow
@@ -487,6 +487,69 @@ def test_no_site_is_linked_to_an_account_with_rights(two):
     create_user(club.db, "boss@example.org", PASSWORD, name="Boss", roles=("admin",))
     club.sign_in("boss@example.org")
     assert "looks after the site" in refused(club.get(vouched(north.sign_in("ana@example.org"), club)))
+
+
+@pytest.fixture
+def stepped(tmp_path):
+    """The club asks a step of its own for its panel."""
+    manifest = RECEIVER.replace('{reserved_names: "admin, moderator"}', '{reserved_names: "admin, moderator", panel_step: true}').replace(
+        "  - {name: keys, route: /keys}", "  - {name: admin, route: /admin}\n  - {name: htmx, route: /htmx}\n  - {name: keys, route: /keys}")
+    north = Site(make(tmp_path, "north", ISSUER.format(name="north", title="North"), NEST_NORTH__VOUCH__KEYS=f"club={KEY}",
+                      NEST_NORTH__VOUCH__SUBJECT_SECRET=SECRET), NORTH)
+    club = Site(make(tmp_path, "club", manifest, NEST_CLUB__VOUCH__KEYS=f"north={KEY}, south={KEY2}"), CLUB)
+    north.member("ana@example.org")
+    create_user(club.db, "boss@example.org", PASSWORD, name="Boss", roles=("admin",))
+    return north.sign_in("ana@example.org"), club
+
+
+def test_where_the_panel_asks_its_own_step_the_administrator_links_a_site_and_comes_in_by_it(stepped):
+    north, club = stepped
+    boss = club.another_browser().sign_in("boss@example.org")
+    assert "/enter/start/north" in boss.get("/enter/linked").text
+    assert boss.get(vouched(north, boss)).headers["location"] == "/enter/link"
+    assert boss.post("/enter/link", answer="yes").status_code == 303 and count(club, User) == 1
+    # from another browser, by the other site alone: the same account, and none of its rights
+    there = club.another_browser()
+    assert there.get(vouched(north, there)).headers["location"] == "/" and who(there) == "Boss"
+    r = there.get("/admin/")
+    assert r.status_code == 303 and r.headers["location"].startswith("/account/panel?next=")
+    assert there.post("/admin/settings/auth").status_code == 401
+    # such a session gives itself no other way in, nor another site
+    assert there.post("/account/panel/password", new="another horse battery", again="another horse battery").status_code == 403
+    assert there.post("/keys/acces/inregistrare/optiuni").status_code == 403
+    page = there.get("/enter/linked").text
+    assert "/enter/start/south" not in page and "open the panel on this device first" in page and "/account/panel?next=/enter/linked" in page
+    refused(there.get(vouched_by_south(there)))
+    assert count(club, Identity) == 1
+    # with its own password the panel opens, and there it may
+    assert there.post("/account/panel", password=PASSWORD).status_code == 303
+    assert there.get("/admin/").status_code == 200 and "/enter/start/south" in there.get("/enter/linked").text
+
+
+def vouched_by_south(browser):
+    _to, state = ask(browser, "south")
+    return f"/enter/back?t={notes.make(KEY2, iss='south', aud='club', sub='s' * 43, state=state)}"
+
+
+def test_the_panels_hours_ended_between_the_question_and_the_yes(stepped):
+    north, club = stepped
+    boss = club.another_browser().sign_in("boss@example.org")
+    boss.get(vouched(north, boss))
+    with club.db.session() as s, s.begin():
+        s.execute(update(Session).values(opened_at=utcnow() - timedelta(hours=13)))
+    assert "Open the panel on this device first" in refused(boss.post("/enter/link", answer="yes"))
+    assert count(club, Identity) == 0
+
+
+def test_a_staff_account_never_comes_in_by_another_site(stepped):
+    north, club = stepped
+    boss = club.another_browser().sign_in("boss@example.org")
+    boss.get(vouched(north, boss))
+    boss.post("/enter/link", answer="yes")
+    with club.db.session() as s, s.begin():
+        s.execute(update(User).values(staff=True))
+    there = club.another_browser()
+    assert "looks after the site" in refused(there.get(vouched(north, there)))
 
 
 def test_the_last_way_in_is_not_unlinked(two):

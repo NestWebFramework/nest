@@ -11,6 +11,9 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## 0.5.5
 
+- **One account for who looks after the site (vouch).** Where the panel asks a step of its own (auth's `panel_step`), an administrator or a
+  helper may link their account on another site, signed in and with the panel open on that device, and come in by it from then on: as any member,
+  their rights asleep until the step. Without `panel_step` it stays as it was (their own sign-in alone); a staff account never comes in so.
 - **What another site does not learn (vouch).** The question before going there speaks of an email address and a password only to a member
   whose account has them.
 - **A board's name in the page's language (forum).** A site's catalog may give a board's name and line in another language, by the words they

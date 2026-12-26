@@ -41,6 +41,11 @@ def on(nest: Any) -> bool:
     return bool((nest.module_state.get("auth") or {}).get("panel_step"))
 
 
+def panel_asks(nest: Any) -> bool:
+    """Whether the panel asks a step of its own here: a sign-in that another site vouched for opens no right."""
+    return on(nest)
+
+
 def settle(nest: Any, user: CurrentUser) -> CurrentUser:
     """The user as this session may act: its roles asleep until it takes the step, and once that is too old."""
     if not on(nest) or not user.entrusted:
