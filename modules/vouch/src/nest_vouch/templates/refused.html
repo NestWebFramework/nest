@@ -1,0 +1,19 @@
+{% extends "layout.html" %}
+{# `why`: invalid, used, closed, barred, elsewhere, entrusted or wait (`minutes`). #}
+{% block title %}{{ _("You could not be signed in") }} · {{ app.title }}{% endblock %}
+{% block content %}
+<section class="card narrow stack vouch vouch-refused">
+  <h1>{{ _("Nothing was linked") if why == "elsewhere" else _("You could not be signed in") }}</h1>
+  <p role="alert">
+    {%- if why == "used" %}{{ _("This sign-in was already used. Begin again.") }}
+    {%- elif why == "closed" %}{{ _("This account is closed.") }}
+    {%- elif why == "barred" %}{{ _("Your account here is closed or suspended, so it cannot be used on another site.") }}
+    {%- elif why == "elsewhere" %}{{ _("Your account on {site} is already linked to another account here. To come into that one, sign out first.", site=_(site.title)) }}
+    {%- elif why == "entrusted" %}{{ _("This account looks after the site: it signs in only with its own email and password.") }}
+    {%- elif why == "wait" %}{{ _("Too many tries. Wait {n} minutes.", n=minutes) }}
+    {%- else %}{{ _("This sign-in has ended, or was begun in another browser. Begin again.") }}{% endif -%}
+  </p>
+  {% if why in ("used", "invalid") %}<p><a class="button" href="{{ base }}/">{{ _("Begin again") }}</a></p>
+  {% else %}<p><a href="/">{{ _("To the first page") }}</a></p>{% endif %}
+</section>
+{% endblock %}

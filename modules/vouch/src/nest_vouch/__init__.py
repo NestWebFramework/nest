@@ -1,0 +1,110 @@
+"""Signing in to one site with the account a person has on another (see module.yml).
+
+An application restyles the pages by its own ``templates/vouch/*.html`` and rewords them in its
+catalogs (``"vouch::Yes, go": "…"``). It may refuse to vouch for a member it has barred in its own
+way: answer ``vouch.refused`` (an account's id) with True, else None.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from nest import ModuleHost
+from nest.host import HostError
+from nest_vouch import service, sites
+from nest_vouch.models import Identity
+from nest_vouch.service import identities
+
+__all__ = ["Identity", "identities", "setup", "waiting"]
+
+
+def waiting(request: Any) -> dict[str, str] | None:
+    """The other site a member was on the way to when sent to sign in here: {"title", "url"} for a
+    way on from wherever signing in led them; None when there is none."""
+    from nest_vouch.web import waiting as found  # noqa: PLC0415
+
+    return found(request)
+
+
+def setup(host: ModuleHost) -> None:
+    from nest_auth import make_throttle  # noqa: PLC0415
+
+    from nest_vouch import logs, web  # noqa: PLC0415
+
+    https = host.production
+
+    def problems(values: dict[str, Any]) -> list[str]:
+        """What is wrong with the settings, in words that hold no key."""
+        to, wrong_to = sites.parse(str(values.get("vouch_to") or ""), https=https)
+        of, wrong_from = sites.parse(str(values.get("vouch_from") or ""), asked=True, https=https)
+        wrong = [*(f"vouch_to: {w}" for w in wrong_to), *(f"vouch_from: {w}" for w in wrong_from)]
+        slug, secret = str(values.get("slug") or ""), str(values.get("subject_secret") or "")
+        if (to or of) and not sites.SLUG.fullmatch(slug):
+            wrong.append("slug: this site needs its own short name (lower-case letters, digits, -)")
+        if secret and len(secret) < sites.KEY_MIN:
+            wrong.append(f"subject_secret: fewer than {sites.KEY_MIN} characters")
+        return [*wrong, *sites.keys_of(str(values.get("keys") or ""))[1]]
+
+    names = ("slug", "vouch_to", "vouch_from", "keys", "subject_secret")
+    if wrong := problems({n: host.settings.get(n) for n in names}):
+        raise HostError("vouch: " + "; ".join(wrong))
+    host.check_settings(problems)
+
+    def receivers() -> dict[str, sites.Site]:
+        """The sites vouched to, by name: none without the secret the members are numbered with."""
+        if not host.settings.get("subject_secret"):
+            return {}
+        return sites.parse(str(host.settings.get("vouch_to") or ""), str(host.settings.get("keys") or ""), https=https)[0]
+
+    def issuers() -> dict[str, sites.Site]:
+        """The sites whose word is taken, by name, in the order they are written."""
+        return sites.parse(str(host.settings.get("vouch_from") or ""), str(host.settings.get("keys") or ""),
+                           asked=True, https=https)[0]
+
+    db, cache = host.bound("nest.db"), host.bound_if("nest.cache", shared=True)
+    base = "" if host.route in (None, "/") else host.route.rstrip("/")
+    host.state.update(
+        host=host,
+        base=base,
+        slug=host.live("slug", str),
+        sign_in=host.live("sign_in", str),
+        stay=host.live("stay", str),
+        receivers=receivers,
+        issuers=issuers,
+        # by address: sign-ins begun, notes refused, new accounts; by account: notes made; names tried
+        starts=make_throttle(db, cache, 40, 15 * 60),
+        refusals=make_throttle(db, cache, 10, 15 * 60),
+        notes=make_throttle(db, cache, 20, 15 * 60),
+        names=make_throttle(db, cache, 20, 15 * 60),
+        new_accounts=make_throttle(db, cache, max(1, int(host.settings.get("new_accounts_per_day"))), 86400),
+    )
+    for which, found in (("vouch_to", sites.parse(str(host.settings.get("vouch_to") or ""), https=https)[0]),
+                         ("vouch_from", issuers())):
+        keyed = sites.keys_of(str(host.settings.get("keys") or ""))[0]
+        for slug, site in found.items():
+            if site.open and slug not in keyed:
+                host.log.warning("%s: '%s' has no key (NEST_<APP>__VOUCH__KEYS), so it is off", which, slug)
+        if which == "vouch_to" and found and not host.settings.get("subject_secret"):
+            host.log.warning("vouch_to: no subject_secret is set, so nobody is vouched for")
+
+    if host.route is not None:
+        host.mount(web.router)
+        logs.keep_out(base)
+    host.by_engine("/ask")  # what another module knows of a barred member may be the engine's alone
+
+    @host.context
+    def _vouch(request: Any) -> dict[str, Any]:
+        """``vouch``: the module's pages, the sites one may sign in from, and the one waiting."""
+        return {"vouch": {
+            "enter": f"{base}/", "name": f"{base}/name", "linked": f"{base}/linked",
+            "sites": lambda: web.shown(request), "waiting": lambda: web.waiting(request)}}
+
+    host.answer("vouch.sites", lambda _key=None: web.listed(base, issuers()))
+    host.answer("vouch.identities", lambda uid: service.identities(db, int(uid)))
+    host.answer("keys.kept", lambda _key=None: service.accounts_with(db, _open(issuers())))  # not left unprotected
+    host.answer("account.forget", lambda uid: service.forget(db, int(uid)))
+    host.answer("account.export", lambda uid: service.export(db, int(uid)))
+
+
+def _open(found: dict[str, sites.Site]) -> list[str]:
+    return [s.slug for s in found.values() if s.usable]

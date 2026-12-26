@@ -53,6 +53,7 @@ dependencies = [
     "nest-push",
     "nest-rating",
     "nest-keys",
+    "nest-vouch",
 ]
 
 [tool.uv]
@@ -116,6 +117,7 @@ nest-pwa = { workspace = true }
 nest-push = { workspace = true }
 nest-rating = { workspace = true }
 nest-keys = { workspace = true }
+nest-vouch = { workspace = true }
 
 [dependency-groups]
 dev = [

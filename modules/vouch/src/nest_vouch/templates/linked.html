@@ -1,0 +1,16 @@
+{% extends "layout.html" %}
+{% block title %}{{ _("Where you sign in from") }} · {{ app.title }}{% endblock %}
+{% block content %}
+<section class="narrow stack vouch vouch-linked">
+  <h1>{{ _("Where you sign in from") }}</h1>
+  {% if error == "last" %}<p class="notice danger" role="alert">{{ _("This is the only way into your account: link another site first.") }}</p>{% endif %}
+  {% if rows %}<ul class="vouch-sites">
+    {% for r in rows %}<li class="vouch-site"><b>{{ _(r.title) }}</b>
+      <form method="post" action="{{ base }}/unlink">{{ csrf_field }}<input type="hidden" name="identity" value="{{ r.id }}">
+        <button type="submit" class="secondary" aria-label="{{ _('Unlink {site}', site=_(r.title)) }}">{{ _("Unlink") }}</button></form></li>
+    {% endfor %}
+  </ul>{% else %}<p class="muted">{{ _("No other site is linked to this account.") }}</p>{% endif %}
+  {% if more %}<h2>{{ _("Link another") }}</h2>
+  {% with sites = more, next = base ~ "/linked" %}{% include "vouch/_sites.html" %}{% endwith %}{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,18 @@
+{% extends "layout.html" %}
+{# The name others see: `first` before the first sign-in, else changed. #}
+{% block title %}{{ _("What shall we call you?") }} · {{ app.title }}{% endblock %}
+{% block content %}
+<section class="narrow stack vouch vouch-name">
+  <h1>{{ _("What shall we call you?") }}</h1>
+  <p class="muted">{% block about %}{{ _("The name others see. It may be another than the one you use elsewhere.") }}{% endblock %}</p>
+  {% if error %}<p class="notice danger" role="alert" id="vouch-name-error">{{ error }}</p>{% endif %}
+  <form class="stack" method="post" action="{{ base }}/name">
+    {{ csrf_field }}
+    <input type="hidden" name="next" value="{{ next }}">
+    <div><label for="vouch-name">{{ _("Name") }}</label>
+      <input id="vouch-name" name="name" value="{{ name }}" minlength="3" maxlength="40" autocomplete="nickname" required{% if error %} aria-invalid="true" aria-describedby="vouch-name-error"{% endif %}></div>
+    <button type="submit">{{ _("Come in") if first else _("Save") }}</button>
+  </form>
+  {% block after %}{% endblock %}
+</section>
+{% endblock %}

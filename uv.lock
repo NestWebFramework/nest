@@ -57,6 +57,7 @@ members = [
     "nest-theme-paper",
     "nest-theme-slate",
     "nest-translations",
+    "nest-vouch",
     "nest-workspace",
 ]
 
@@ -1408,8 +1409,25 @@ requires-dist = [
 ]
 
 [[package]]
+name = "nest-vouch"
+version = "0.1.0"
+source = { editable = "modules/vouch" }
+dependencies = [
+    { name = "nest-auth" },
+    { name = "nest-core" },
+    { name = "nest-db" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "nest-auth", editable = "modules/auth" },
+    { name = "nest-core", editable = "packages/nest-core" },
+    { name = "nest-db", editable = "interfaces/db" },
+]
+
+[[package]]
 name = "nest-workspace"
-version = "0.5.2"
+version = "0.5.4"
 source = { virtual = "." }
 dependencies = [
     { name = "nest-admin" },
@@ -1460,6 +1478,7 @@ dependencies = [
     { name = "nest-theme-paper" },
     { name = "nest-theme-slate" },
     { name = "nest-translations" },
+    { name = "nest-vouch" },
 ]
 
 [package.dev-dependencies]
@@ -1519,6 +1538,7 @@ requires-dist = [
     { name = "nest-theme-paper", editable = "themes/paper" },
     { name = "nest-theme-slate", editable = "themes/slate" },
     { name = "nest-translations", editable = "modules/translations" },
+    { name = "nest-vouch", editable = "modules/vouch" },
 ]
 
 [package.metadata.requires-dev]

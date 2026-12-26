@@ -1,0 +1,128 @@
+<!-- nest:readme -->
+# Signing in from another site
+
+One site vouches for its signed-in member to another, which signs them in without an email, a password or a name from the first.
+
+**Version 0.1.0** · module · works with Nest `>=0.5.2,<1` · licence MIT
+
+| | |
+|---|---|
+| package | `nest-vouch` |
+| name in a manifest | `vouch` |
+| category | community |
+| reference | https://nest-framework.org/docs/reference/modules/vouch |
+
+## Using it
+
+In an application's `module.yml`:
+
+```yaml
+modules:
+  - name: vouch
+    route: /vouch
+```
+
+## Settings
+
+| setting | kind | default |
+|---|---|---|
+| `slug` | str |  |
+| `vouch_to` | str |  |
+| `vouch_from` | str |  |
+| `keys` | str | *(secret)* |
+| `subject_secret` | str | *(secret)* |
+| `sign_in` | str |  |
+| `stay` | str | `/` |
+| `new_accounts_per_day` | int | `20` |
+
+What each does: the reference page, or the admin panel's Settings.
+<!-- /nest:readme -->
+## How it works
+
+Two sites, each with this module: the **issuer**, where people have accounts, and the **receiver**, which they come in to.
+
+1. The receiver's sign-in page (`GET <route>/`, or your own page: see below) lists the sites it trusts. `GET <route>/start/<site>`
+   keeps a random state in this browser's cookie and sends it to the issuer.
+2. The issuer (`<route>/ask`) has the person sign in if they are not, then says what the other site learns of them and what it does
+   not. Their *yes* is a form with the usual token; a *no* goes to `stay`.
+3. The browser goes back, only ever to the address written in the issuer's settings, with a signed note: who vouches, to whom, a
+   number for the member, the state, an end a minute away, a nonce. Nothing else.
+4. The receiver (`<route>/back`) checks the signature with the key of the site this browser went to, both names, the end, the state
+   against the cookie, and that the note was not used. A member it knows is signed in. For a new one it makes an account with no
+   email and no password, and asks for the name others will see (`<route>/name`, by the accounts module's rules: its
+   `reserved_names`, and nobody else's name); they are signed in once they have one.
+
+Someone signed in already is asked whether to link the site to their account (`<route>/link`). `<route>/linked` lists an account's
+sites, each to unlink, except the last way in.
+
+## Setting it up
+
+The key of a pair is the same at both ends, random, at least 32 characters (`openssl rand -hex 32`), and only in the environment.
+
+The issuer, "north":
+
+```yaml
+modules:
+  - name: vouch
+    route: /vouch
+    config:
+      slug: north
+      vouch_to: "club | The Club | https://club.example/enter/back"
+```
+
+```sh
+NEST_NORTH__VOUCH__KEYS="club=<the key>"
+NEST_NORTH__VOUCH__SUBJECT_SECRET="<another random text>"
+```
+
+The receiver, "club":
+
+```yaml
+modules:
+  - name: vouch
+    route: /enter
+    config:
+      slug: club
+      vouch_from: |
+        north | North | https://north.example/vouch/ask | on | the first one
+        south | South | https://south.example/vouch/ask | off | later
+```
+
+```sh
+NEST_CLUB__VOUCH__KEYS="north=<the key>"
+```
+
+`NEST_<APP>__VOUCH__VOUCH_TO` and `…__VOUCH_FROM` take the same lists, their entries separated by semicolons. In production the
+addresses are https. What does not hold stops the start; a site without a key is off, said in the log.
+
+> [!WARNING]
+> `subject_secret` must live as long as the accounts: with another one every member is a stranger at the other site. A site begun
+> anew (a new database, its account numbers given again) needs a new one, or its new members would be taken for the old.
+
+## Its looks and words
+
+An application restyles a page with its own `templates/vouch/ask.html`, `name.html`, `enter.html`, `link.html`, `linked.html` or
+`refused.html`, and rewords any of them in its catalog (`"vouch::Yes, go": "…"`). `ask.html` has the blocks `learns` and
+`learns_not` (list items), `name.html` the blocks `about` and `after`. The titles and notes of the sites go through the catalog
+too. Keep the form of `ask.html` as it is: `to`, `state`, `answer` and the token.
+
+Every template has `vouch`: `vouch.enter`, `vouch.name`, `vouch.linked` (addresses), `vouch.sites()` (`slug`, `title`, `note`,
+`open`, `start`; add `?next=/a/path` to `start`), and `vouch.waiting()`: at the issuer, the site a member was on the way to when
+they were sent to sign in (`title`, `url`, else none), for a way on where signing in led elsewhere than `?next=`.
+
+## For other modules
+
+| lookup | |
+|---|---|
+| `vouch.refused` | **answered by the application**: an account's id → `True` when it is barred in the application's own way and must not be vouched for, else `None`. Asked at the *yes*, in the engine process where there is one |
+| `vouch.sites` | the sites one may sign in from, as `vouch.sites()` |
+| `vouch.identities` | an account's id → its linked sites (`id`, `iss`, `created_at`) |
+
+It answers `account.forget` and `account.export`; whoever deletes an account asks the first.
+
+## What it does not do
+
+An account inactive at the issuer is not vouched for; one inactive at the receiver stays closed, whatever a note says. No site can
+be linked to an account with a role that gives rights, and a staff account or an administrator's is never signed in by a note:
+another site's word would open all they may do. The access log keeps this module's addresses without what follows `?`; a proxy in
+front should be told the same. It has limits by address (sign-ins begun, notes refused, new accounts) and by account (notes, names).

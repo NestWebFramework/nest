@@ -11,6 +11,12 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **Signing in from another site (vouch 0.1.0, new; keys 0.7.8).** One Nest site vouches for its signed-in member to another:
+  a page says what the other site learns (that they have an account) and what it does not, and at their yes a signed note, good
+  once and for a minute, signs them in there. No email, password, name or role is told; the number they are known by means nothing
+  anywhere else. The first time they choose the name others see; an account may be linked to several sites, and one taken off
+  unless it is the last way in. Both ends are the same module, off until configured. The keys module's cleanup leaves the accounts
+  another module gives a way back in (`keys.kept`) as it does those with a passkey.
 - **How a site runs, changed with an upgrade (deploy/site: nest-site, nest-host).** `nest-site retag SITE TAG` takes `MEMORY=4g`,
   `CPUS=3`, `NEST_ENGINE_MIRRORS=2`, `NEST_WORKERS=3`: applied in the upgrade's own restart; if the release does not hold, the
   old one starts again with the old values. nest-host's retag takes `memory`, `cpus` and `env` as `/resources` does (only where

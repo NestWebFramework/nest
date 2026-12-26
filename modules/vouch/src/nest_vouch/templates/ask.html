@@ -1,0 +1,26 @@
+{% extends "layout.html" %}
+{# The site asked: what `site` (its title) learns of the member. An application restyles it by its
+   own templates/vouch/ask.html (the form as it is here), or fills the blocks learns and learns_not. #}
+{% block title %}{{ _("Go to {site}?", site=site.title) }} · {{ app.title }}{% endblock %}
+{% block head %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block content %}
+<section class="card narrow stack vouch vouch-ask">
+  <h1>{{ _("Go to {site}?", site=site.title) }}</h1>
+  <div>
+    <h2>{{ _("{site} learns", site=site.title) }}</h2>
+    <ul>{% block learns %}<li>{{ _("that you have an account on {here}", here=app.title) }}</li>{% endblock %}</ul>
+  </div>
+  <div>
+    <h2>{{ _("{site} does not learn", site=site.title) }}</h2>
+    <ul>{% block learns_not %}<li>{{ _("your email address or your password") }}</li>
+      <li>{{ _("your name here, or what you do here") }}</li>{% endblock %}</ul>
+  </div>
+  <form method="post" action="{{ base }}/ask" class="vouch-acts">
+    {{ csrf_field }}
+    <input type="hidden" name="to" value="{{ site.slug }}">
+    <input type="hidden" name="state" value="{{ state }}">
+    <button type="submit" name="answer" value="yes">{{ _("Yes, go") }}</button>
+    <button type="submit" name="answer" value="no" class="secondary">{{ _("Stay here") }}</button>
+  </form>
+</section>
+{% endblock %}

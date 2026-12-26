@@ -1,0 +1,6 @@
+{# `sites` to sign in from; `next`: where to go then #}
+<ul class="vouch-sites">
+  {% for s in sites %}<li>{% if s.open %}<a class="vouch-site" href="{{ s.start }}{% if next|default('/') != '/' %}?next={{ next|urlencode }}{% endif %}" rel="nofollow"><b>{{ _(s.title) }}</b> <span class="muted">{{ _(s.note) if s.note }} ›</span></a>
+    {% else %}<span class="vouch-site off"><b>{{ _(s.title) }}</b> <span class="muted">{{ _(s.note) if s.note else _("not open yet") }}</span></span>{% endif %}</li>
+  {% endfor %}
+</ul>
