@@ -3,7 +3,8 @@
 {% block content %}
 <section class="narrow stack vouch vouch-linked">
   <h1>{{ _("Where you sign in from") }}</h1>
-  {% if error == "last" %}<p class="notice danger" role="alert">{{ _("This is the only way into your account: link another site first.") }}</p>{% endif %}
+  {% if error == "last" %}<p class="notice danger" role="alert">{{ _("This is the only way into your account: link another site first.") }}</p>
+  {% elif error == "stays" %}<p class="notice danger" role="alert">{{ _("The links of this account cannot be taken off now: a moderator's decision about it still holds.") }}</p>{% endif %}
   {% if rows %}<ul class="vouch-sites">
     {% for r in rows %}<li class="vouch-site"><b>{{ _(r.title) }}</b>
       <form method="post" action="{{ base }}/unlink">{{ csrf_field }}<input type="hidden" name="identity" value="{{ r.id }}">

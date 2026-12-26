@@ -115,6 +115,7 @@ they were sent to sign in (`title`, `url`, else none), for a way on where signin
 | lookup | |
 |---|---|
 | `vouch.refused` | **answered by the application**: an account's id → `True` when it is barred in the application's own way and must not be vouched for, else `None`. Asked at the *yes*, in the engine process where there is one |
+| `vouch.stays` | **answered by the application**: an account's id → `True` while its links may not be taken off, else `None`: one kept from writing would come back by the site taken off, as a new account |
 | `vouch.sites` | the sites one may sign in from, as `vouch.sites()` |
 | `vouch.identities` | an account's id → its linked sites (`id`, `iss`, `created_at`) |
 

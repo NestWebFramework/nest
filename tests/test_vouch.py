@@ -210,6 +210,28 @@ def test_a_name_is_nobody_elses(two):
     assert other.post("/enter/name", name="Dan").status_code == 303 and who(other) == "Dan"
 
 
+def test_of_two_taking_a_name_at_once_one_has_it(two, monkeypatch):
+    north, club = two
+    club.member("ilinca@example.org")
+    club.get(vouched(north.sign_in("ana@example.org"), club))
+    monkeypatch.setattr("nest_vouch.web.name_problem", lambda *a, **k: "")  # asked before the other's was written
+    assert "already has this name" in refused(club.post("/enter/name", name="Ilinca"), 400)
+    assert who(club) is None
+    assert club.post("/enter/name", name="Ilinca Pop").status_code == 303 and who(club) == "Ilinca Pop"
+
+
+def test_the_step_of_the_name_opens_the_account_once(two):
+    north, club = two
+    club.get(vouched(north.sign_in("ana@example.org"), club))
+    copied = dict(club.c.cookies)
+    assert club.post("/enter/name", name="Ilinca").status_code == 303
+    other = club.another_browser()
+    for name, value in copied.items():
+        other.c.cookies.set(name, value)
+    r = other.post("/enter/name", name="Alta")
+    assert r.headers["location"] == "/enter/" and who(other) is None and who(club) == "Ilinca"
+
+
 def test_the_pages_in_romanian(two):
     north, club = two
     north.sign_in("ana@example.org")
@@ -475,6 +497,31 @@ def test_the_last_way_in_is_not_unlinked(two):
     assert {i.iss for i in service.identities(club.db, 1)} == {"west", "south"}
     last = next(i.id for i in service.identities(club.db, 1) if i.iss == "south")
     assert club.post("/enter/unlink", identity=last).status_code == 409
+
+
+def test_an_account_the_application_holds_keeps_its_sites(two):
+    north, club = two
+    come_in(north.sign_in("ana@example.org"), club)
+    service.link(club.db, "south", "b" * 43, 1)
+    held = {1}
+    club.nest._lookups.setdefault("vouch.stays", []).append(("app", lambda uid: uid in held or None))
+    mine = service.identities(club.db, 1)[0].id
+    r = club.post("/enter/unlink", identity=mine)
+    assert r.status_code == 409 and "decision about it still holds" in r.text and count(club, Identity) == 2
+    held.clear()
+    assert club.post("/enter/unlink", identity=mine).status_code == 303 and count(club, Identity) == 1
+
+
+def test_a_home_s_ipv6_addresses_are_one():
+    from types import SimpleNamespace  # noqa: PLC0415
+
+    from nest_vouch.web import _client  # noqa: PLC0415
+
+    def of(host):
+        return _client(SimpleNamespace(client=SimpleNamespace(host=host)))
+
+    assert of("2001:db8:1:2::1") == of("2001:db8:1:2:ffff::9") != of("2001:db8:1:3::1")
+    assert of("192.0.2.1") != of("192.0.2.2") and of("testclient") == "testclient"
 
 
 def test_with_a_password_every_site_may_be_unlinked(two):

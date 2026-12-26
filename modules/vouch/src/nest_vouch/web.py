@@ -22,6 +22,7 @@ import logging
 import secrets
 import time
 from base64 import urlsafe_b64decode, urlsafe_b64encode
+from ipaddress import ip_address, ip_network
 from typing import Any
 from urllib.parse import quote, urlencode
 
@@ -35,7 +36,7 @@ from nest_auth import (
     current_user,
     name_problem,
     other_way_in,
-    rename,
+    rename_alone,
     require_user,
     sign_in,
     tidy_name,
@@ -60,7 +61,13 @@ def _st(request: Request) -> dict[str, Any]:
 
 
 def _client(request: Request) -> str:
-    return request.client.host if request.client else "-"
+    """The address the counts are kept by: of an IPv6 one its network, for a home has all of it."""
+    host = request.client.host if request.client else "-"
+    try:
+        ip = ip_address(host)
+    except ValueError:
+        return host
+    return str(ip_network((int(ip), 64), strict=False)) if ip.version == 6 and ip.ipv4_mapped is None else host
 
 
 def _quiet(response: Response) -> Response:
@@ -316,7 +323,9 @@ def _naming(request: Request, db: Any) -> tuple[CurrentUser | None, bool, str]:
         return user, False, "/"
     kept = _kept(request, "name")
     account = active_user(db, kept["uid"]) if kept else None
-    return (account, True, local_path(kept["next"])) if account is not None and _enters(account) else (None, False, "/")
+    if account is None or account.name or not _enters(account):  # (named: this step was done, and opens nothing twice)
+        return None, False, "/"
+    return account, True, local_path(kept["next"])
 
 
 def _name_words(request: Request, why: str) -> str:
@@ -356,7 +365,8 @@ def name_chosen(request: Request, name: str = Form(""), next: str = Form(""), db
         st["names"].fail(counted)
         if why := name_problem(db, name, user=account, unique=True, reserved=None, nest=request.app.state.nest):
             return again(_name_words(request, why), 400)
-        rename(db, account.id, name)
+        if not rename_alone(db, account.id, name, nest=request.app.state.nest):
+            return again(_name_words(request, "taken"), 400)
     if first:
         log.info("account %s has its name, and is signed in", account.id)
         return _come_in(request, account, target)
@@ -418,6 +428,8 @@ def unlink(
     request: Request, identity: int = Form(0), user: CurrentUser = Depends(require_user), db: Database = bound(Database)
 ):
     nest = request.app.state.nest
+    if nest.lookup("vouch.stays", user.id):
+        return _linked(request, db, user, 409, "stays")
     issuers = [s.slug for s in _st(request)["issuers"]().values() if s.usable]
     # (a password or a passkey; the keys module's own word for a key that was kept)
     other = other_way_in(nest, db, user.id) or bool(nest.lookup("keys.protected", user.id))

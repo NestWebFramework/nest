@@ -2,7 +2,9 @@
 
 An application restyles the pages by its own ``templates/vouch/*.html`` and rewords them in its
 catalogs (``"vouch::Yes, go": "…"``). It may refuse to vouch for a member it has barred in its own
-way: answer ``vouch.refused`` (an account's id) with True, else None.
+way: answer ``vouch.refused`` (an account's id) with True, else None. ``vouch.stays``
+(an account's id) True: its links are not taken off now (it is kept from writing, say, and the
+site taken off would open a new account that is not).
 """
 
 from __future__ import annotations
