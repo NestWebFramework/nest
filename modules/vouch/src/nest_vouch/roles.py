@@ -28,6 +28,8 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from nest_auth import (
+    IMPLIES,
+    Grant,
     active_user,
     entrust_from,
     held_by,
@@ -39,7 +41,6 @@ from nest_auth import (
     told_by,
     waits_for_panel,
 )
-from nest_auth.models import Grant
 from sqlalchemy import select, update
 
 from nest_vouch import notes, sites
@@ -145,8 +146,6 @@ def problems(values: dict[str, Any], to: dict[str, Any], of: dict[str, sites.Sit
 def word_for(db: Any, pairs: tuple[tuple[str, str], ...], user_id: int) -> str:
     """The word told of an account now, asked of the database; "" for none, or for one that may not come in. Only of
     what it holds everywhere: a role in one part of this site says nothing outside."""
-    from nest_auth.sessions import IMPLIES  # noqa: PLC0415
-
     user = active_user(db, user_id)
     if user is None:
         return ""
