@@ -6,7 +6,7 @@
 {% include "forum/_bar.html" %}
 <div class="forum-profile">
   {% if profile.avatar and media_url is defined %}<img class="forum-avatar big" src="{{ media_url(profile.avatar) }}" alt="" width="96" height="96">{% endif %}
-  <div><h1>{{ member.label }}</h1>
+  <div><h1>{{ member.label }}{% for k in marks.get(member.id, []) %}{% include "forum/_mark.html" %}{% endfor %}</h1>
     {% if profile.signature %}<p class="muted">{{ profile.signature }}</p>{% endif %}
     <p>{{ _("{n} posts", n=stats.posts) }} · {{ _("{n} topics", n=stats.topics) }} · {{ _("thanked {n} times", n=stats.thanked) }}</p>
     {% if stats.first %}<p class="muted">{{ _("Writing since {when}", when=stats.first|local("%d.%m.%Y")) }}{% if stats.last %} · {{ _("last on {when}", when=stats.last|local("%d.%m.%Y")) }}{% endif %}</p>{% endif %}

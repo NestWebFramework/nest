@@ -48,6 +48,43 @@ modules:
 What each does: the reference page, or the admin panel's Settings.
 <!-- /nest:readme -->
 
+**Groups.** The application may write groups for its boards in its own `module.yml`; the index then shows the boards under
+their group's name and colour, those in no group first, and a board's and a topic's pages say which group they are in:
+
+```yaml
+forum:
+  groups:
+    - {key: club, title: {ro: Clubul, en: The club}, colour: blue}
+```
+
+`title` is a string, translated by the application's catalogs, or one for each language; `colour` a name: `slate` (the default),
+`blue`, `green`, `orange`, `red`, `purple`, `teal`, `brown`, or one the application's stylesheet gives (`.forum-c-<name> { --forum-c: ... }`).
+A first-level board is put in a group on its page in the admin panel, or by the application; the boards in it follow. The pages
+`forum/board.html`, `forum/new.html` and `forum/topic.html`, and so the layout, have `group` (`key`, `title`, `colour`, or none).
+
+```python
+from nest_forum import service
+
+service.ensure_board(db, "Ideas", slug="club-ideas", group="club", support=True)
+service.ensure_board(db, "Problems", slug="club-problems", group="club", statuses="seen,fixed", notice="What is wrong, and where?")
+service.boards(db, group="club")            # that group's boards, as the index has them
+service.latest_topics(db, 5, group="club")  # the topics with the newest replies in them
+```
+
+What `ensure_board` is given, it sets each time it is called; what it is not given stays as the team left it.
+
+**Statuses** (`statuses`, separated by commas; none by default) are the marks a board's topics may be given by its moderators:
+shown in the lists and on the topic, each a filter of its board, every change in the audit log. **A notice** (`notice`) is a line above
+the form for a new topic. Both are translated by the application's catalogs, when these have them.
+
+**Supporters** (`support`, off by default): a member supports a topic of such a board, once, never their own, and may take it
+back. They are the thanks to the opening post, asked for by the topic's title instead of under the post. The board can be
+ordered by them; a closed topic's stay as they were; a topic merged into another brings its own along.
+
+**Marks beside names.** Answer `people.marks` (a list of account numbers) with `{number: [{text, colour}]}`: `text` (a string, or one for
+each language) is read by screen readers and shown under the pointer. Asked once for a page; never on a private board, which
+shows characters and does not say whose. The hub asks the same.
+
 **The audit log.** What the moderators and the keepers of the boards do is in auth's audit log: posts hidden, shown again,
 kept, or edited by another than their writer, topics, polls, mutes, boards and their moderators. The text of what is hidden,
 changed or merged away stays beside the row, under its writer's account, and goes with it; of a deleted topic, its

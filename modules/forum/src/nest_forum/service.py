@@ -51,9 +51,14 @@ def ensure_board(
     position: int | None = None,
     scope: str | None = None,
     parent: Board | None = None,
+    group: str | None = None,
+    statuses: str | None = None,
+    notice: str | None = None,
+    support: bool | None = None,
 ) -> Board:
     """The board of this slug (or, with a scope and no parent, the scope's own board), made
-    if missing. A board made in another (``parent``) takes its scope."""
+    if missing. A board made in another (``parent``) takes its scope. ``group``, ``statuses``,
+    ``notice`` and ``support`` as in update_board: None leaves them as they are."""
     slug = slugify(slug or title)
     if parent is not None:
         scope = parent.scope
@@ -76,19 +81,35 @@ def ensure_board(
             )
             s.add(b)
         b.title, b.description = title, description or b.description
+        _choices(b, group=group, statuses=statuses, notice=notice, support=support)
         s.flush()
         return b
 
 
-def boards(db: Any, *, scoped: bool = False, parent_id: int | None = None) -> list[BoardRow]:
-    """The forum's own public boards (the index); the boards in a board (``parent_id``);
-    with scoped, every board (the admin panel)."""
+def _choices(b: Board, *, group: str | None, statuses: str | None, notice: str | None, support: bool | None) -> None:
+    if group is not None:  # one of the application's groups, by its key; "": none
+        b.group_key = group[:60]
+    if statuses is not None:  # the states its topics may be given, separated by commas
+        b.statuses = ",".join(x.strip()[:60] for x in statuses.split(",") if x.strip())[:500]
+    if notice is not None:  # a line above the form for a new topic
+        b.notice = " ".join(notice.split())[:500]
+    if support is not None:  # whether its topics gather supporters
+        b.support = support
+
+
+def boards(
+    db: Any, *, scoped: bool = False, parent_id: int | None = None, group: str | None = None
+) -> list[BoardRow]:
+    """The forum's own public boards (the index), or those in one ``group``; the boards in a
+    board (``parent_id``); with scoped, every board (the admin panel)."""
     with db.session() as s:
         q = select(Board).order_by(Board.position, Board.title)
         if parent_id is not None:
             q = q.where(Board.parent_id == parent_id)
         elif not scoped:
             q = q.where(Board.scope.is_(None), Board.parent_id.is_(None))
+            if group is not None:
+                q = q.where(Board.group_key == group)
         rows = list(s.scalars(q))
         stats = dict(
             (b, (t, p))
@@ -151,6 +172,17 @@ def board(db: Any, slug: str) -> Board | None:
         return s.scalar(select(Board).where(Board.slug == slug))
 
 
+def supporters_of(topic: Any = Topic) -> Any:
+    """How many support a topic (a subquery): who thanked its opening post, its author's first."""
+    opening = (
+        select(func.min(Post.id))
+        .where(Post.topic_id == topic.id, Post.author_id == topic.author_id)
+        .correlate(topic)
+        .scalar_subquery()
+    )
+    return select(func.count()).select_from(Thanks).where(Thanks.post_id == opening).correlate(topic).scalar_subquery()
+
+
 def topics(
     db: Any,
     board_id: int,
@@ -160,6 +192,7 @@ def topics(
     include_hidden: bool = False,
     archived: bool = False,
     status: str | None = None,
+    by_support: bool = False,
 ) -> tuple[list[Topic], int]:
     with db.session() as s:
         q = select(Topic).where(Topic.board_id == board_id)
@@ -170,7 +203,7 @@ def topics(
             q = q.where(Topic.hidden.is_(False))
         total = s.scalar(select(func.count()).select_from(q.subquery())) or 0
         rows = s.scalars(
-            q.order_by(Topic.pinned.desc(), Topic.last_post_at.desc())
+            q.order_by(Topic.pinned.desc(), *([supporters_of().desc()] if by_support else []), Topic.last_post_at.desc())
             .offset((page - 1) * per_page)
             .limit(per_page)
         )
@@ -399,7 +432,8 @@ def archive_board(db: Any, board_id: int, archived: bool = True) -> Board | None
 
 def update_board(
     db: Any, board_id: int, *, title: str, description: str, position: int | None = None,
-    staff_topics: bool | None = None, statuses: str | None = None,
+    staff_topics: bool | None = None, statuses: str | None = None, group: str | None = None,
+    notice: str | None = None, support: bool | None = None,
 ) -> Board | None:
     with db.session() as s, s.begin():
         b = s.get(Board, board_id)
@@ -409,8 +443,7 @@ def update_board(
                 b.position = position
             if staff_topics is not None:  # only its moderators start topics (announcements)
                 b.staff_topics = staff_topics
-            if statuses is not None:  # the states its topics may be given, separated by commas
-                b.statuses = ",".join(x.strip()[:60] for x in statuses.split(",") if x.strip())[:500]
+            _choices(b, group=group, statuses=statuses, notice=notice, support=support)
         return b
 
 
@@ -480,10 +513,15 @@ def erase(db: Any, user_id: int, title: str) -> tuple[list[int], list[str]]:
     return ids, keys
 
 
-def latest_topics(db: Any, n: int = 5) -> list[tuple[Topic, Board]]:
+def latest_topics(db: Any, n: int = 5, *, group: str | None = None) -> list[tuple[Topic, Board]]:
     """The public topics with the newest replies (none of a private, archived or hidden
-    board or topic): what the forum's block shows anywhere on the site."""
+    board or topic): what the forum's block shows anywhere on the site. ``group``: of the
+    boards in one of the application's groups, and in them."""
     with db.session() as s:
+        within = []
+        if group is not None:
+            tops = s.scalars(select(Board.id).where(Board.group_key == group, Board.parent_id.is_(None), Board.scope.is_(None)))
+            within = [Topic.board_id.in_([i for top in tops.all() for i in _subtree(s, top)])]
         rows = s.execute(
             select(Topic, Board)
             .join(Board, Board.id == Topic.board_id)
@@ -492,6 +530,7 @@ def latest_topics(db: Any, n: int = 5) -> list[tuple[Topic, Board]]:
                 Board.archived.is_(False),
                 Topic.hidden.is_(False),
                 Topic.archived.is_(False),
+                *within,
             )
             .order_by(Topic.last_post_at.desc())
             .limit(max(1, min(n, 20)))

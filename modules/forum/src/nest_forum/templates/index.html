@@ -4,5 +4,8 @@
 {% block content %}
 <h1>{{ _("Forum") }}</h1>
 {% include "forum/_bar.html" %}
-{% include "forum/_boards.html" %}
+{% if groups %}{% if loose %}{% with rows = loose %}{% include "forum/_boards.html" %}{% endwith %}{% endif %}
+{% for g in groups %}<section class="forum-group forum-c-{{ g.colour }}" id="group-{{ g.key }}"><h2>{{ g.title }}</h2>
+{% with rows = g.rows %}{% include "forum/_boards.html" %}{% endwith %}</section>
+{% endfor %}{% else %}{% include "forum/_boards.html" %}{% endif %}
 {% endblock %}

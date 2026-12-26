@@ -28,6 +28,15 @@ This documentation is for **Nest %NEST_VERSION%**.
 - **Everything a member wrote in the forum, deleted (forum 0.11.5).** `nest_forum.erase(request, user_id)` for a page where members
   delete what they wrote: their posts, those posts' earlier versions and pictures, the topics nobody else wrote in. A topic with
   others' replies keeps them, without its title and its author.
+- **Boards in groups, topics with supporters (forum 0.11.5).** The application writes its boards' groups, each with a colour
+  (`forum: {groups: [...]}`): the index shows them so, a board's pages say which group they are in, and `service.boards` and
+  `service.latest_topics` take a `group`. A board may let members support its topics, once each (the thanks to the opening post),
+  and be ordered by it, and may have a line above the form for a new topic. Statuses are shown among the latest topics too, may be
+  translated by the application, and stay chosen from page to page. Migration `forum_0010`. Nothing changes until set.
+- **Rooms of the team's own (hub 0.1.0, chat 0.4.0).** `read: staff` in a room: only those with the new permission `hub.team`
+  read and write there; for the others there is no such room, nor its reported messages on the *Chat* page (a policy's `judges`).
+- **Small marks beside members' names (auth 0.12.6, hub 0.1.0, forum 0.11.5).** The application answers `people.marks` for all the
+  members of a page at once, with a text for screen readers and a colour's name; `nest_auth.marks_beside` asks it.
 - **For a site's own pages (content 0.3.3, forum 0.11.5).** Both modules' manifests export their `service` (the forum its `moderation` too),
   as the chat's does: an application's own module may read the latest topics or put its first pages in place.
 - **Where members sign in (auth 0.12.6).** The setting `sign_in`: a page of the site a visitor is sent to when one needs an account,

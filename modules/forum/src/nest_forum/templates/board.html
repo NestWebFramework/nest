@@ -3,7 +3,7 @@
 {% block nav %}{% if theme_setting is defined and theme_setting("menu") %}{{ super() }}{% elif menu is defined %}{% include "content/menu.html" %}{% endif %}{% include "auth/status.html" %}{% endblock %}
 {% block content %}
 {#- a board with a scope (an assembly, in the game's book) never leads out to the public forum -#}
-{% if not board.scope or trail %}<p class="muted forum-trail">{% if not board.scope %}<a href="{{ base }}/">{{ _("Forum") }}</a>{% endif %}{% for p in trail %}{% if not loop.first or not board.scope %} › {% endif %}<a href="{{ base }}/{{ p.slug }}/">{{ p.title }}</a>{% endfor %}</p>{% endif %}
+{% if not board.scope or trail %}<p class="muted forum-trail">{% if not board.scope %}<a href="{{ base }}/">{{ _("Forum") }}</a>{% endif %}{% if group is defined and group %} › <a class="forum-in forum-c-{{ group.colour }}" href="{{ base }}/#group-{{ group.key }}">{{ group.title }}</a>{% endif %}{% for p in trail %}{% if not loop.first or not board.scope %} › {% endif %}<a href="{{ base }}/{{ p.slug }}/">{{ p.title }}</a>{% endfor %}</p>{% endif %}
 {% include "forum/_bar.html" %}
 <div class="row between"><h1>{{ board.title }}{% if archived %} <span class="badge">{{ _("Archived") }}</span>{% endif %}</h1>
   {% if user and may_start and not board.locked %}<a class="button" href="{{ base }}/{{ board.slug }}/new">{{ _("New topic") }}</a>{% endif %}</div>
@@ -21,29 +21,30 @@
   </form>
 </details>
 {% endif %}
-{% if statuses %}<p class="forum-tabs forum-statuses" role="navigation" aria-label="{{ _('Status') }}"><a href="{{ base }}/{{ board.slug }}/"{% if not status %} aria-current="page"{% endif %}>{{ _("All") }}</a>{% for s in statuses %} <a href="?status={{ s|urlencode }}"{% if s == status %} aria-current="page"{% endif %}>{{ s }}</a>{% endfor %}</p>{% endif %}
+{% if statuses %}<p class="forum-tabs forum-statuses" role="navigation" aria-label="{{ _('Status') }}"><a href="{{ at(status='') }}"{% if not status %} aria-current="page"{% endif %}>{{ _("All") }}</a>{% for s in statuses %} <a href="{{ at(status=s) }}"{% if s == status %} aria-current="page"{% endif %}>{{ _(s) }}</a>{% endfor %}</p>{% endif %}
+{% if board.support %}<p class="forum-tabs" role="navigation" aria-label="{{ _('Order') }}"><a href="{{ at(sort='') }}"{% if not by_support %} aria-current="page"{% endif %}>{{ _("Newest activity") }}</a> <a href="{{ at(sort='support') }}"{% if by_support %} aria-current="page"{% endif %}>{{ _("Most supported") }}</a></p>{% endif %}
 {% if put_away %}<h2>{{ _("Archived topics") }}</h2><p><a href="{{ base }}/{{ board.slug }}/">← {{ _("The open topics") }}</a></p>
 {% elif archived_topics %}<p class="muted"><a href="?archived=1">{{ _("Archived topics") }} ({{ archived_topics }})</a></p>{% endif %}
 {% block topics %}
 <div id="topics" class="table-wrap"><table class="forum">
-  <thead><tr><th>{{ _("Topic") }}</th><th>{{ _("Replies") }}</th><th>{{ _("Views") }}</th><th>{{ _("Latest") }}</th></tr></thead>
+  <thead><tr><th>{{ _("Topic") }}</th>{% if board.support %}<th>{{ _("Supporters") }}</th>{% endif %}<th>{{ _("Replies") }}</th><th>{{ _("Views") }}</th><th>{{ _("Latest") }}</th></tr></thead>
   <tbody>
   {% for t in topics %}
   <tr class="{{ 'muted' if t.hidden }}{{ ' unread' if t.id in unread }}">
-    <td>{% if t.id in unread %}<a class="badge new" href="{{ base }}/t/{{ t.id }}/{{ t.slug }}?unread=1" title="{{ _('To the first new post') }}">{{ _("new") }}</a> {% endif %}{% if t.pinned %}<span class="badge">{{ _("Pinned") }}</span> {% endif %}{% if t.status %}<span class="badge forum-status">{{ t.status }}</span> {% endif %}{% if t.archived %}<span class="badge">{{ _("Archived") }}</span> {% elif t.locked %}<span class="badge">{{ _("Closed") }}</span> {% endif %}
+    <td>{% if t.id in unread %}<a class="badge new" href="{{ base }}/t/{{ t.id }}/{{ t.slug }}?unread=1" title="{{ _('To the first new post') }}">{{ _("new") }}</a> {% endif %}{% if t.pinned %}<span class="badge">{{ _("Pinned") }}</span> {% endif %}{% if t.status %}<span class="badge forum-status">{{ _(t.status) }}</span> {% endif %}{% if t.archived %}<span class="badge">{{ _("Archived") }}</span> {% elif t.locked %}<span class="badge">{{ _("Closed") }}</span> {% endif %}
       <a href="{{ base }}/t/{{ t.id }}/{{ t.slug }}"><strong>{{ t.title }}</strong></a><br>
       <span class="muted">{{ names[t.author_id].label if t.author_id in names else "?" }} · {{ t.created_at|local("%d.%m.%Y") }}</span></td>
-    <td data-label="{{ _('Replies') }}">{{ t.posts - 1 }}</td><td data-label="{{ _('Views') }}">{{ t.views }}</td>
+    {% if board.support %}<td data-label="{{ _('Supporters') }}">{{ supporters.get(t.id, 0) }}</td>{% endif %}<td data-label="{{ _('Replies') }}">{{ t.posts - 1 }}</td><td data-label="{{ _('Views') }}">{{ t.views }}</td>
     <td data-label="{{ _('Latest') }}"><a href="{{ base }}/t/{{ t.id }}/{{ t.slug }}?last=1">{{ t.last_post_at|local("%d.%m.%Y %H:%M") }}</a><br>
       <span class="muted">{{ names[t.last_author_id].label if t.last_author_id in names else "" }}</span></td>
   </tr>
-  {% else %}<tr><td colspan="4" class="muted">{{ _("No topics yet.") }}</td></tr>{% endfor %}
+  {% else %}<tr><td colspan="{{ 5 if board.support else 4 }}" class="muted">{{ _("No topics yet.") }}</td></tr>{% endfor %}
   </tbody>
 </table>
 {% if pages > 1 %}<nav class="row between pager" aria-label="{{ _('Pages') }}">
-  {% if page > 1 %}<a class="forum-act" href="?page={{ page - 1 }}{{ "&archived=1" if put_away else "" }}" hx-get="?page={{ page - 1 }}{{ "&archived=1" if put_away else "" }}" hx-target="#topics" hx-swap="outerHTML" hx-push-url="true">← {{ _("Newer") }}</a>{% else %}<span></span>{% endif %}
+  {% if page > 1 %}<a class="forum-act" href="{{ at(page=page - 1) }}" hx-get="{{ at(page=page - 1) }}" hx-target="#topics" hx-swap="outerHTML" hx-push-url="true">← {{ _("Newer") }}</a>{% else %}<span></span>{% endif %}
   <span class="muted">{{ page }} / {{ pages }}</span>
-  {% if page < pages %}<a class="forum-act" href="?page={{ page + 1 }}{{ "&archived=1" if put_away else "" }}" hx-get="?page={{ page + 1 }}{{ "&archived=1" if put_away else "" }}" hx-target="#topics" hx-swap="outerHTML" hx-push-url="true">{{ _("Older") }} →</a>{% endif %}
+  {% if page < pages %}<a class="forum-act" href="{{ at(page=page + 1) }}" hx-get="{{ at(page=page + 1) }}" hx-target="#topics" hx-swap="outerHTML" hx-push-url="true">{{ _("Older") }} →</a>{% endif %}
 </nav>{% endif %}
 </div>
 {% endblock %}

@@ -4,9 +4,11 @@
 {% block nav %}{% if theme_setting is defined and theme_setting("menu") %}{{ super() }}{% elif menu is defined %}{% include "content/menu.html" %}{% endif %}{% include "auth/status.html" %}{% endblock %}
 {% block content %}<script src="{{ asset('forum', 'forum.js') }}" defer></script>
 {% if editor_on is defined %}{% include "editor/script.html" %}{% endif %}
-<p class="muted forum-trail">{% if not board.scope %}<a href="{{ base }}/">{{ _("Forum") }}</a> › {% endif %}{% for p in trail %}<a href="{{ base }}/{{ p.slug }}/">{{ p.title }}</a> › {% endfor %}<a href="{{ base }}/{{ board.slug }}/">{{ board.title }}</a></p>
+<p class="muted forum-trail">{% if not board.scope %}<a href="{{ base }}/">{{ _("Forum") }}</a> › {% endif %}{% if group is defined and group %}<a class="forum-in forum-c-{{ group.colour }}" href="{{ base }}/#group-{{ group.key }}">{{ group.title }}</a> › {% endif %}{% for p in trail %}<a href="{{ base }}/{{ p.slug }}/">{{ p.title }}</a> › {% endfor %}<a href="{{ base }}/{{ board.slug }}/">{{ board.title }}</a></p>
 {% include "forum/_bar.html" %}
-<h1>{{ topic.title }}{% if topic.status %} <span class="badge forum-status">{{ topic.status }}</span>{% endif %}{% if topic.archived %} <span class="badge">{{ _("Archived") }}</span>{% elif topic.locked %} <span class="badge">{{ _("Closed") }}</span>{% endif %}</h1>
+<h1>{{ topic.title }}{% if topic.status %} <span class="badge forum-status">{{ _(topic.status) }}</span>{% endif %}{% if topic.archived %} <span class="badge">{{ _("Archived") }}</span>{% elif topic.locked %} <span class="badge">{{ _("Closed") }}</span>{% endif %}</h1>
+{% if support is defined and support %}{% if support.may %}<form class="forum-support" method="post" action="{{ base }}/t/{{ topic.id }}/support">{{ csrf_field }}<input type="hidden" name="on" value="{{ '0' if support.mine else '1' }}"><button class="{{ 'on' if support.mine else 'secondary' }}" aria-pressed="{{ 'true' if support.mine else 'false' }}">{{ _("I support it") }}{% if support.n %} · {{ support.n }}{% endif %}</button></form>
+{% else %}<p class="forum-support muted">{{ _("Supporters") }}: {{ support.n }}</p>{% endif %}{% endif %}
 {% if moderating %}
 <form class="row" method="post" action="{{ base }}/t/{{ topic.id }}/moderate">{{ csrf_field }}
   <button class="secondary" name="action" value="{{ 'unpin' if topic.pinned else 'pin' }}">{{ _("Unpin") if topic.pinned else _("Pin") }}</button>
@@ -17,7 +19,7 @@
 </form>
 <details class="forum-modtools"><summary class="forum-act">{{ _("More for the moderators") }}</summary>
   {% if statuses %}<form class="row" method="post" action="{{ base }}/t/{{ topic.id }}/status">{{ csrf_field }}
-    <label for="t-status">{{ _("Status") }}</label><select id="t-status" name="status"><option value="">—</option>{% for s in statuses %}<option{% if s == topic.status %} selected{% endif %}>{{ s }}</option>{% endfor %}</select>
+    <label for="t-status">{{ _("Status") }}</label><select id="t-status" name="status"><option value="">—</option>{% for s in statuses %}<option value="{{ s }}"{% if s == topic.status %} selected{% endif %}>{{ _(s) }}</option>{% endfor %}</select>
     <button class="secondary">{{ _("Set") }}</button></form>{% endif %}
   {% if move_to %}<form class="row" method="post" action="{{ base }}/t/{{ topic.id }}/move">{{ csrf_field }}
     <label for="t-move">{{ _("Move to") }}</label><select id="t-move" name="to">{% for mb in move_to %}<option value="{{ mb.slug }}">{{ mb.title }}</option>{% endfor %}</select>
@@ -43,7 +45,7 @@
     <li id="post-{{ p.id }}" class="post{% if p.hidden %} muted{% endif %}">
       {% if loop is defined and first_n is defined %}{% set num = first_n + loop.index %}{% else %}{% set num = n if n is defined else 0 %}{% endif %}
       {% set prof = profiles.get(p.author_id) if profiles is defined and profiles else none %}
-      <p class="post-meta">{% if prof and prof.avatar and media_url is defined %}<img class="forum-avatar" src="{{ media_url(prof.avatar) }}" alt="" width="32" height="32" loading="lazy">{% endif %}<span class="post-who"><strong class="post-author">{% if profiles_shown is defined and profiles_shown %}<a href="{{ base }}/u/{{ p.author_id }}">{{ names[p.author_id].label if p.author_id in names else "?" }}</a>{% else %}{{ names[p.author_id].label if p.author_id in names else "?" }}{% endif %}</strong>{% if staff is defined and p.author_id in staff %}<small class="forum-staff">{{ _("moderator") }}</small>{% endif %}</span>
+      <p class="post-meta">{% if prof and prof.avatar and media_url is defined %}<img class="forum-avatar" src="{{ media_url(prof.avatar) }}" alt="" width="32" height="32" loading="lazy">{% endif %}<span class="post-who"><strong class="post-author">{% if profiles_shown is defined and profiles_shown %}<a href="{{ base }}/u/{{ p.author_id }}">{{ names[p.author_id].label if p.author_id in names else "?" }}</a>{% else %}{{ names[p.author_id].label if p.author_id in names else "?" }}{% endif %}</strong>{% for k in (marks.get(p.author_id, []) if marks is defined else []) %}{% include "forum/_mark.html" %}{% endfor %}{% if staff is defined and p.author_id in staff %}<small class="forum-staff">{{ _("moderator") }}</small>{% endif %}</span>
         <a class="muted" href="{{ base }}/p/{{ p.id }}" title="{{ _("Link to this post") }}"><time datetime="{{ p.created_at.isoformat() }}">{{ p.created_at|local("%d.%m.%Y %H:%M") }}</time></a>
         {% if p.edited_at %}<span class="muted">· {{ _("edited") }}</span>{% endif %}
         <button type="button" class="forum-act forum-quote" hidden data-post="{{ p.id }}" data-href="{{ base }}/p/{{ p.id }}">{{ _("Quote it") }}</button>
@@ -62,9 +64,9 @@
       <div class="post-body">{{ p.body | forum_text }}</div>
       {% if images is defined and images.get(p.id) and media_url is defined %}<div class="forum-images">{% for im in images[p.id] %}<a href="{{ media_url(im.key) }}" target="_blank" rel="noopener"><img src="{{ media_url(im.key, 320) }}" alt="" loading="lazy"{% if im.width %} width="{{ [im.width, 320]|min }}"{% endif %}></a>{% endfor %}</div>{% endif %}
       {% if prof and prof.signature %}<p class="forum-signature muted">{{ prof.signature }}</p>{% endif %}
-      {% block thanks scoped %}<div class="forum-thanks" id="thanks-{{ p.id }}">{% set nthanks = thanks.get(p.id, 0) if thanks is defined else 0 %}
+      {% if not (opening is defined and p.id == opening) %}{% block thanks scoped %}<div class="forum-thanks" id="thanks-{{ p.id }}">{% set nthanks = thanks.get(p.id, 0) if thanks is defined else 0 %}
         {% if may_report is defined and may_report and user is defined and user and p.author_id != user.id %}<form class="inline" method="post" action="{{ base }}/p/{{ p.id }}/thanks" hx-post="{{ base }}/p/{{ p.id }}/thanks" hx-target="#thanks-{{ p.id }}" hx-swap="outerHTML">{{ csrf_field }}<button class="forum-act{% if thanked is defined and p.id in thanked %} on{% endif %}" aria-pressed="{{ 'true' if thanked is defined and p.id in thanked else 'false' }}">{{ _("Thanks") }}{% if nthanks %} · {{ nthanks }}{% endif %}</button></form>
-        {% elif nthanks %}<span class="muted">{{ _("Thanks") }} · {{ nthanks }}</span>{% endif %}</div>{% endblock %}
+        {% elif nthanks %}<span class="muted">{{ _("Thanks") }} · {{ nthanks }}</span>{% endif %}</div>{% endblock %}{% endif %}
     </li>
     {% endblock %}{% endfor %}
   </ol>

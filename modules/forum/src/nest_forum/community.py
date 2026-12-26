@@ -18,8 +18,19 @@ from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
 
-from nest_forum.models import Poll, PollOption, PollVote, Post, PostImage, Profile, Thanks, Topic
+from nest_forum.models import (
+    Board,
+    Poll,
+    PollOption,
+    PollVote,
+    Post,
+    PostImage,
+    Profile,
+    Thanks,
+    Topic,
+)
 from nest_forum.service import ForumError
 
 log = logging.getLogger("nest.forum")
@@ -103,6 +114,9 @@ def thank(db: Any, post_id: int, user_id: int) -> bool:
         p = s.get(Post, post_id)
         if p is None or p.author_id == user_id:
             raise ForumError("Not one's own post.")
+        t = s.get(Topic, p.topic_id)
+        if (t.locked or t.archived) and s.get(Board, t.board_id).support and opening_id(s, t) == post_id:
+            raise ForumError("This topic is closed.")  # its supporters are counted as they were then
         row = s.get(Thanks, (post_id, user_id))
         if row is None:
             s.add(Thanks(post_id=post_id, user_id=user_id))
@@ -120,6 +134,45 @@ def thanks_of(db: Any, post_ids: list[int], user_id: int | None) -> tuple[dict[i
                                 .group_by(Thanks.post_id)).all())
         mine = set(s.scalars(select(Thanks.post_id).where(Thanks.post_id.in_(post_ids), Thanks.user_id == user_id))) if user_id else set()
         return counts, mine
+
+
+# --- a topic's supporters: the thanks to its opening post, on the boards that ask for them -------
+
+
+def opening_id(s: Any, t: Topic) -> int | None:
+    """The post a topic was opened with (its author's first; none when it was erased)."""
+    return s.scalar(select(func.min(Post.id)).where(Post.topic_id == t.id, Post.author_id == t.author_id))
+
+
+def opening_of(db: Any, topic_id: int) -> int:
+    with db.session() as s:
+        t = s.get(Topic, topic_id)
+        return (opening_id(s, t) or 0) if t is not None else 0
+
+
+def supporters(db: Any, topic_ids: list[int], user_id: int | None = None) -> tuple[dict[int, int], set[int]]:
+    """How many support each of these topics, and which of them this member does."""
+    if not topic_ids:
+        return {}, set()
+    with db.session() as s:
+        opening = dict(s.execute(
+            select(func.min(Post.id), Topic.id).select_from(Post).join(Topic, (Topic.id == Post.topic_id) & (Topic.author_id == Post.author_id))
+            .where(Topic.id.in_(topic_ids)).group_by(Topic.id)).all())  # fmt: skip
+    counts, mine = thanks_of(db, list(opening), user_id)
+    return {opening[p]: n for p, n in counts.items()}, {opening[p] for p in mine}
+
+
+def support(db: Any, topic_id: int, user_id: int, on: bool = True) -> None:
+    """A member supports a topic (once; never their own), or no longer does."""
+    with db.session() as s:
+        t = s.get(Topic, topic_id)
+        post_id = opening_id(s, t) if t is not None and not t.hidden else None
+        already = post_id is not None and s.get(Thanks, (post_id, user_id)) is not None
+    if post_id is None:
+        raise ForumError("This topic no longer exists.")
+    if already != on:
+        with contextlib.suppress(IntegrityError):  # pressed twice at once: it is there
+            thank(db, post_id, user_id)
 
 
 # --- pictures ----------------------------------------------------------------------------------

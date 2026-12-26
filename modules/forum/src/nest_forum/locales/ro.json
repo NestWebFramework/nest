@@ -280,5 +280,12 @@
  "Why": "De ce",
  "Cancel": "Renunță",
  "Unknown action.": "Acțiune necunoscută.",
- "A topic whose opening was deleted": "Un subiect al cărui început a fost șters"
+ "A topic whose opening was deleted": "Un subiect al cărui început a fost șters",
+ "Newest activity": "Cele mai noi",
+ "Most supported": "Cele mai susținute",
+ "Supporters": "Susținători",
+ "I support it": "Susțin",
+ "Group": "Grup",
+ "A line above the form for a new topic": "Un rând deasupra formularului de subiect nou",
+ "Its topics gather supporters": "Subiectele ei strâng susținători"
 }

@@ -38,6 +38,12 @@ class Board(Base):
     staff_topics: Mapped[bool] = mapped_column(Boolean, default=False)
     # the states its topics may be given ("Received,In progress,Done,Declined"); empty: none
     statuses: Mapped[str] = mapped_column(String(500), default="")
+    # which of the application's groups it is in (nest_forum.groups); empty: none
+    group_key: Mapped[str] = mapped_column(String(60), default="")
+    # a line shown above the form for a new topic
+    notice: Mapped[str] = mapped_column(String(500), default="")
+    # its topics gather supporters: those who thanked the opening post, one a member
+    support: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class Topic(Base):

@@ -110,6 +110,22 @@ board at the first level or inside any other; from a board's own page they add o
 it (**Add a board here**); the command line takes `--parent`. A board made in another has its scope, so a private board's inner boards
 have the same members, however deep.
 
+### Groups, supporters, a notice
+
+An application may write groups for its boards in its own `module.yml`, each with a colour; the
+index then lists the boards by group, and a board is put in one from its page in **Admin → Forum**:
+
+```yaml
+forum:
+  groups:
+    - {key: club, title: {ro: Clubul, en: The club}, colour: blue}
+```
+
+On the same page a board may be given **statuses** for its topics (seen, fixed), a **line above the
+form** for a new topic, and **supporters**: members support a topic, once each, and the board can be
+ordered by how many do. All are off until set. The [reference](/docs/reference/modules/forum) has the
+calls for an application's own code.
+
 ### Archiving and deleting
 
 In **Admin → Forum** each board can be opened (rename it, describe it, set its order),

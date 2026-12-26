@@ -8,7 +8,9 @@ made when it is first wanted (lookup forum.board: {"scope", "title", "slug"?,
 copy of its topic. Posts are plain text, or the editor's cleaned HTML when the application
 has it. Moderators (the "moderator" role) pin, lock and hide; authors edit their posts for
 edit_minutes. Members see what is new to them (reading), quote a post into their reply, and
-search the public boards (finding: through nest.search when the application has it).
+search the public boards (finding: through nest.search when the application has it). The
+application may put the boards in groups, each with its colour (groups), and small marks
+beside the members' names (its answer to people.marks).
 """
 
 from __future__ import annotations
@@ -50,7 +52,9 @@ def erase(request: Any, user_id: int) -> int:
 def setup(host: ModuleHost) -> None:
     from nest_forum.acts import ACTS, names
     from nest_forum.admin import admin
+    from nest_forum.groups import parse
 
+    host.state["groups"] = parse(host.sections("forum"))
     host.state["url"] = "" if host.route in (None, "/") else host.route
     host.admin(admin)  # an overview in the admin panel
 

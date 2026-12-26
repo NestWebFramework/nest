@@ -8,7 +8,19 @@ from typing import Any
 
 from sqlalchemy import delete, func, select
 
-from nest_forum.models import Board, Moderator, Mute, Post, PostEdit, Read, Report, Topic, utcnow
+from nest_forum.community import opening_id
+from nest_forum.models import (
+    Board,
+    Moderator,
+    Mute,
+    Post,
+    PostEdit,
+    Read,
+    Report,
+    Thanks,
+    Topic,
+    utcnow,
+)
 from nest_forum.service import ForumError
 
 REASON_MAX = 300
@@ -211,16 +223,22 @@ def move(db: Any, topic_id: int, board_id: int) -> Topic | None:
 
 def merge(db: Any, topic_id: int, into_id: int) -> Topic | None:
     """A topic's posts moved into another (in their order by time) and the topic gone; the
-    other's counts, last post and readers' marks made anew."""
+    other's counts, last post and readers' marks made anew. Where topics gather supporters,
+    those of both are the one's, each once."""
     if topic_id == into_id:
         raise ForumError("A topic cannot be merged into itself.")
     with db.session() as s, s.begin():
         t, into = s.get(Topic, topic_id), s.get(Topic, into_id)
         if t is None or into is None:
             return None
+        openings = [opening_id(s, t), opening_id(s, into)]
         for p in s.scalars(select(Post).where(Post.topic_id == t.id)):
             p.topic_id = into.id
         s.flush()
+        if s.get(Board, into.board_id).support and (opening := opening_id(s, into)) is not None:
+            theirs = set(s.scalars(select(Thanks.user_id).where(Thanks.post_id.in_([i for i in openings if i]))))
+            have = set(s.scalars(select(Thanks.user_id).where(Thanks.post_id == opening)))
+            s.add_all(Thanks(post_id=opening, user_id=i) for i in theirs - have - {into.author_id})
         visible = select(Post).where(Post.topic_id == into.id, Post.hidden.is_(False))
         into.posts = s.scalar(select(func.count()).select_from(visible.subquery())) or 0
         last = s.scalar(visible.order_by(Post.created_at.desc(), Post.id.desc()).limit(1))

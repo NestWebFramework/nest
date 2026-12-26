@@ -16,7 +16,7 @@ from nest_db import Database
 
 from nest import admin_url, bound, render, translator
 from nest.host import module_state
-from nest_forum import finding, moderation, service
+from nest_forum import finding, groups, moderation, service
 from nest_forum.acts import opening
 from nest_forum.web import search_index
 
@@ -133,6 +133,7 @@ def board_page(
         archived=service.archived_in(db, b),
         children=service.boards(db, parent_id=b.id),
         topics=open_topics + put_away,
+        groups=[g for k in module_state(request, "forum")["groups"] if (g := groups.shown(request, k))],
         moderators=users_by_ids(db, moderation.board_moderators(db, b.id)),
         base=_base(request),
         here=_here(request),
@@ -149,6 +150,9 @@ def save_board(
     position: str = Form(""),
     staff_topics: str = Form(""),
     statuses: str = Form(""),
+    notice: str = Form(""),
+    support: str = Form(""),
+    group: str | None = Form(None),
     user: CurrentUser = Depends(keeper),
     db: Database = bound(Database),
 ):
@@ -162,10 +166,15 @@ def save_board(
     except ValueError:
         at = None
     new = {"title": title, "description": description.strip()[:2000], "position": b.position if at is None else at,
-           "staff_topics": staff_topics == "1", "statuses": statuses}
+           "staff_topics": staff_topics == "1", "statuses": statuses, "notice": " ".join(notice.split())[:500],
+           "support": support == "1", "group_key": b.group_key}
+    if group == "-":  # none (an empty field would come as one not sent)
+        new["group_key"] = ""
+    elif group in module_state(request, "forum")["groups"] and b.parent_id is None and not b.scope:
+        new["group_key"] = group
     before, after = changed({k: getattr(b, k) for k in new}, new)
     with act(request, user, "forum.board_save", f"forum.board:{b.id}", ask_why=False, before=before, after=after):
-        service.update_board(db, b.id, **{**new, "position": at})
+        service.update_board(db, b.id, **{k: v for k, v in new.items() if k != "group_key"} | {"position": at, "group": new["group_key"]})
     return RedirectResponse(f"{_here(request)}/boards/{b.slug}", status_code=303)
 
 

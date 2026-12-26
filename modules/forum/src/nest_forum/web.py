@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from dataclasses import replace
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
@@ -23,6 +23,7 @@ from nest_auth import (
     find_person,
     find_user,
     known_as,
+    marks_beside,
     name_problem,
     rename_alone,
     require,
@@ -36,7 +37,7 @@ from starlette.concurrency import run_in_threadpool
 
 from nest import admin_url, bound, is_htmx, render, translator
 from nest.host import module_state
-from nest_forum import community, finding, moderation, notify, reading, service
+from nest_forum import community, finding, groups, moderation, notify, reading, service
 from nest_forum.acts import Asking, on_writing, opening
 from nest_forum.service import ForumError
 
@@ -312,6 +313,15 @@ def staff_of(request: Request, b: Any, names: dict[int, Any]) -> set[int]:
     return out
 
 
+def marks_of(request: Request, b: Any, ids: list[int]) -> dict[int, list[dict[str, str]]]:
+    """The marks the application puts beside these members' names (people.marks), in the page's
+    language; none on a scoped board, which never says whose its characters are."""
+    if b is not None and b.scope is not None:
+        return {}
+    found = marks_beside(request.app.state.nest, ids)
+    return {uid: [{"text": groups.words(request, m["text"]), "colour": m["colour"]} for m in marks] for uid, marks in found.items()}
+
+
 def _moderates(request: Request, db: Any, b: Any) -> bool:
     """Whether the visitor moderates this board (the forum's moderators, or the board's own)."""
     return moderation.moderates(db, current_user(request), b)
@@ -470,10 +480,13 @@ def index(request: Request, db: Database = bound(Database)):
     user = current_user(request)
     fresh = reading.boards_with_new(db, user.id) if user else set()
     new_boards = {r.board.id for r in rows if fresh & set(r.ids or [r.board.id])}
+    loose, in_groups = groups.grouped(request, rows)
     return render(
         request,
         "forum/index.html",
         rows=rows,
+        loose=loose,
+        groups=in_groups,
         names=names,
         new_boards=new_boards,
         base=_state(request)["base"],
@@ -491,9 +504,13 @@ def board_page(request: Request, slug: str, db: Database = bound(Database)):
     statuses = moderation.statuses_of(b)
     status = request.query_params.get("status") or None
     status = status if status in statuses else None
+    by_support = b.support and request.query_params.get("sort") == "support"
     rows, total = service.topics(
-        db, b.id, page=page, per_page=per_page, include_hidden=moderating, archived=put_away, status=status
-    )
+        db, b.id, page=page, per_page=per_page, include_hidden=moderating, archived=put_away, status=status,
+        by_support=by_support,
+    )  # fmt: skip
+    here = {"archived": "1" if put_away else "", "status": status or "", "sort": "support" if by_support else ""}
+    trail = service.trail(db, b)
     _rows, archived_topics = service.topics(
         db, b.id, page=1, per_page=1, include_hidden=moderating, archived=True
     )
@@ -521,9 +538,13 @@ def board_page(request: Request, slug: str, db: Database = bound(Database)):
         statuses=statuses,
         status=status,
         following=notify.follows_board(db, user.id, b.id) if user else False,
+        by_support=by_support,
+        supporters=community.supporters(db, [t.id for t in rows])[0] if b.support else {},
+        at=lambda **to: "?" + urlencode({k: v for k, v in {**here, **to}.items() if v}),
         new_boards={r.board.id for r in children if fresh & set(r.ids or [r.board.id])},
         boards=children,
-        trail=service.trail(db, b),
+        trail=trail,
+        group=groups.of(request, b, trail),
         fragment="topics",
         board=b,
         topics=rows,
@@ -580,6 +601,7 @@ def new_topic(
     b = _board_or_404(request, service.board(db, slug), post=True)
     if b.staff_topics and not _moderates(request, db, b):
         raise HTTPException(403, translator(request)("Only its moderators start topics here."))
+    trail = service.trail(db, b)
     return render(
         request,
         "forum/new.html",
@@ -587,7 +609,8 @@ def new_topic(
         values={},
         error=None,
         need_name=needs_name(request, b, user),
-        trail=service.trail(db, b),
+        trail=trail,
+        group=groups.of(request, b, trail),
         pictures=pictures_on(request), limits=limits_of(request),
         base=_state(request)["base"],
     )
@@ -633,6 +656,7 @@ async def create_topic(
         if question:
             await run_in_threadpool(community.open_poll, db, t.id, question, options)
     except ForumError as e:
+        trail = await run_in_threadpool(service.trail, db, b)
         return render(
             request,
             "forum/new.html",
@@ -640,7 +664,8 @@ async def create_topic(
             values=values,
             need_name=need_name,
             pictures=pictures_on(request), limits=limits_of(request),
-            trail=await run_in_threadpool(service.trail, db, b),
+            trail=trail,
+            group=groups.of(request, b, trail),
             base=state["base"],
             error=translator(request)(e.message, **e.params),
             status_code=400,
@@ -688,6 +713,12 @@ def topic_page(request: Request, topic_id: int, slug: str = "", db: Database = b
         reading.see(db, user.id, t.id, max(p.edited_at or p.created_at for p in rows))
         notify.read_post(db, user.id, [p.id for p in rows])
     names = names_for(request, db, b, [p.author_id for p in rows])
+    trail, may_post = service.trail(db, b), _may(request, b)[1] and not t.archived
+    support = None
+    if b.support:  # its supporters stand by its title, on every page of it
+        counts, mine = community.supporters(db, [t.id], user.id if user else None)
+        support = {"n": counts.get(t.id, 0), "mine": t.id in mine,
+                   "may": bool(user and may_post and not t.locked and t.author_id not in (0, user.id))}
     return render(
         request,
         "forum/topic.html",
@@ -715,9 +746,11 @@ def topic_page(request: Request, topic_id: int, slug: str = "", db: Database = b
         edit_minutes=state["edit_minutes"],
         may_edit=lambda p: service.may_edit(p, user, state["edit_minutes"]),
         moderating=moderating,
-        may_post=_may(request, b)[1] and not t.archived,
+        may_post=may_post,
+        support=support,
         admin=_admin(request),
-        trail=service.trail(db, b),
+        trail=trail,
+        group=groups.of(request, b, trail),
         asks_why=moderating and asks_why(request.app.state.nest),
         error=None,
         body="",
@@ -725,11 +758,13 @@ def topic_page(request: Request, topic_id: int, slug: str = "", db: Database = b
 
 
 def _post_extras(request: Request, db: Any, b: Any, rows: list[Any], user: Any) -> dict[str, Any]:
-    """What a page of posts shows beside them: their pictures, their thanks, their authors' profiles."""
+    """What a page of posts shows beside them: their pictures, their thanks (those
+    of an opening that gathers supporters stand by the topic's title), their authors' profiles and marks."""
     ids = [p.id for p in rows]
     counts, mine = community.thanks_of(db, ids, user.id if user else None)
     shown = profiles_shown(request, b)
-    return {"images": community.images_of(db, ids), "thanks": counts, "thanked": mine, "profiles_shown": shown,
+    opening = community.opening_of(db, rows[0].topic_id) if rows and b is not None and b.support else 0
+    return {"opening": opening, "marks": marks_of(request, b, [p.author_id for p in rows]), "images": community.images_of(db, ids), "thanks": counts, "thanked": mine, "profiles_shown": shown,
             "profiles": community.profiles(db, [p.author_id for p in rows]) if shown else {}}
 
 
@@ -1224,6 +1259,21 @@ async def thank_post(request: Request, post_id: int, user: CurrentUser = Depends
     return RedirectResponse(f"{_state(request)['base']}/p/{post_id}", status_code=303)
 
 
+@router.post("/t/{topic_id:int}/support")
+async def support_topic(request: Request, topic_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
+    """A member supports a topic of a board that gathers supporters (on=1), or no longer does (on=0)."""
+    t, b = await run_in_threadpool(_topic_and_board, db, topic_id)
+    await run_in_threadpool(lambda: _board_or_404(request, b, post=True))
+    if not b.support or t.hidden:
+        raise HTTPException(404)
+    form = await request.form()
+    try:
+        await run_in_threadpool(community.support, db, topic_id, user.id, str(form.get("on", "1")) == "1")
+    except ForumError as e:
+        raise HTTPException(400, translator(request)(e.message, **e.params)) from None
+    return RedirectResponse(topic_url(_state(request)["base"], t), status_code=303)
+
+
 @router.post("/t/{topic_id:int}/vote")
 async def poll_vote(request: Request, topic_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
     t, b = await run_in_threadpool(_topic_and_board, db, topic_id)
@@ -1307,7 +1357,7 @@ def member_page(request: Request, user_id: int, db: Database = bound(Database)):
     if user_id not in found:
         raise HTTPException(404)
     topics = [t for t, _b in finding.activity(db, "mine", user_id=user_id, page=1, per_page=10)[0]]
-    return render(request, "forum/profile.html", member=found[user_id], profile=community.profile(db, user_id),
+    return render(request, "forum/profile.html", member=found[user_id], marks=marks_of(request, None, [user_id]), profile=community.profile(db, user_id),
                   stats=community.stats(db, user_id), topics=topics, base=_state(request)["base"], **bar(request, db))
 
 
@@ -1333,15 +1383,17 @@ def api_board(request: Request, slug: str, db: Database = bound(Database)):
     names = names_for(request, db, b, [t.author_id for t in rows] + [t.last_author_id for t in rows if t.last_author_id])
     unread = reading.unread(db, user.id, rows) if user else set()
     label = lambda uid: names[uid].label if uid in names else "?"  # noqa: E731
+    supporters = community.supporters(db, [t.id for t in rows])[0] if b.support else {}
     may_post = _may(request, b)[1]
     return JSONResponse({
-        "board": {"slug": b.slug, "title": b.title, "description": b.description, "archived": service.archived_in(db, b)},
+        "board": {"slug": b.slug, "title": b.title, "description": b.description, "archived": service.archived_in(db, b),
+                  "notice": b.notice, "support": b.support},
         "may_start": bool(user and may_post and not b.locked and (not b.staff_topics or moderating)),
         "may_read_only": bool(user and not may_post),
         "page": page, "pages": max(1, math.ceil(total / per_page)),
         "topics": [{"id": t.id, "title": t.title, "status": t.status, "pinned": t.pinned, "locked": t.locked,
                     "replies": max(0, t.posts - 1), "author": label(t.author_id), "last_at": _iso(t.last_post_at),
-                    "last_author": label(t.last_author_id) if t.last_author_id else "", "unread": t.id in unread}
+                    "last_author": label(t.last_author_id) if t.last_author_id else "", "unread": t.id in unread, "supporters": supporters.get(t.id, 0)}
                    for t in rows],
     }, headers={"cache-control": "no-store"})
 

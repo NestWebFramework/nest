@@ -33,7 +33,8 @@ EXPLAINED = {
     "forum": dict.fromkeys(
         ("web.api_new_topic", "web.api_reply", "web.api_thanks", "web.create_topic", "web.follow_board", "web.follow_topic",
          "web.notices_read", "web.poll_vote", "web.push_device", "web.read_all", "web.read_board", "web.reply",
-         "web.report_post", "web.settings_save", "web.thank_post"), OWN),
+         "web.report_post", "web.settings_save", "web.support_topic", "web.thank_post"), OWN),
+    "hub": {**dict.fromkeys(("web.read", "web.say", "web.unblock"), OWN), "web.act_on": "the chat records it (judge_message, mute_author)"},
     "issues": {"web.add_more": OWN, "web.send": OWN, "web.page_error": "a page tells of its own error"},
     "keys": dict.fromkeys(
         ("web.delete_account", "web.enter_key", "web.invited", "web.key_saved", "web.key_saved_json", "web.my_data",

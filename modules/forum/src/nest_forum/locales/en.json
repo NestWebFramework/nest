@@ -273,5 +273,12 @@
  "Why": "Why",
  "Cancel": "Cancel",
  "Unknown action.": "Unknown action.",
- "A topic whose opening was deleted": "A topic whose opening was deleted"
+ "A topic whose opening was deleted": "A topic whose opening was deleted",
+ "Newest activity": "Newest activity",
+ "Most supported": "Most supported",
+ "Supporters": "Supporters",
+ "I support it": "I support it",
+ "Group": "Group",
+ "A line above the form for a new topic": "A line above the form for a new topic",
+ "Its topics gather supporters": "Its topics gather supporters"
 }

@@ -25,6 +25,9 @@ FIELDS = {
     "position": "Order",
     "staff_topics": "Only its moderators start topics (members reply)",
     "statuses": "Its topics' statuses, separated by commas",
+    "group_key": "Group",
+    "notice": "A line above the form for a new topic",
+    "support": "Its topics gather supporters",
 }
 
 

@@ -14,6 +14,9 @@
   <div class="field"><label for="eb-pos">{{ _("Order") }}</label><input id="eb-pos" name="position" type="number" value="{{ board.position }}"></div>
   <label><input type="checkbox" name="staff_topics" value="1"{% if board.staff_topics %} checked{% endif %}> {{ _("Only its moderators start topics (members reply)") }}</label>
   <div class="field"><label for="eb-st">{{ _("Its topics' statuses, separated by commas") }}</label><input id="eb-st" name="statuses" maxlength="500" value="{{ board.statuses }}" placeholder="{{ _('e.g. Received, In progress, Done, Declined') }}"></div>
+  <div class="field"><label for="eb-no">{{ _("A line above the form for a new topic") }}</label><input id="eb-no" name="notice" maxlength="500" value="{{ board.notice }}"></div>
+  <label><input type="checkbox" name="support" value="1"{% if board.support %} checked{% endif %}> {{ _("Its topics gather supporters") }}</label>
+  {% if groups and not board.parent_id and not board.scope %}<div class="field"><label for="eb-gr">{{ _("Group") }}</label><select id="eb-gr" name="group"><option value="-">—</option>{% for g in groups %}<option value="{{ g.key }}"{% if g.key == board.group_key %} selected{% endif %}>{{ g.title }}</option>{% endfor %}</select></div>{% endif %}
   <button>{{ _("Save") }}</button>
 </form>
 

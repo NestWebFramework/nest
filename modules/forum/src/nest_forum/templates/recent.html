@@ -15,7 +15,7 @@
   <tbody>
   {% for t, b in rows %}
   <tr{% if t.id in unread %} class="unread"{% endif %}>
-    <td>{% if t.id in unread %}<a class="badge new" href="{{ base }}/t/{{ t.id }}/{{ t.slug }}?unread=1" title="{{ _('To the first new post') }}">{{ _("new") }}</a> {% endif %}{% if t.locked %}<span class="badge">{{ _("Closed") }}</span> {% endif %}
+    <td>{% if t.id in unread %}<a class="badge new" href="{{ base }}/t/{{ t.id }}/{{ t.slug }}?unread=1" title="{{ _('To the first new post') }}">{{ _("new") }}</a> {% endif %}{% if t.status %}<span class="badge forum-status">{{ _(t.status) }}</span> {% endif %}{% if t.locked %}<span class="badge">{{ _("Closed") }}</span> {% endif %}
       <a href="{{ base }}/t/{{ t.id }}/{{ t.slug }}"><strong>{{ t.title }}</strong></a><br>
       <span class="muted">{{ names[t.author_id].label if t.author_id in names else "?" }} · {{ t.created_at|local("%d.%m.%Y") }}</span></td>
     <td data-label="{{ _('Board') }}"><a href="{{ base }}/{{ b.slug }}/">{{ b.title }}</a></td>
