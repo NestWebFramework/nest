@@ -1,10 +1,13 @@
 {% extends "layout.html" %}
-{# The name others see: `first` before the first sign-in, else changed. #}
+{# The name others see: `first` before the first sign-in, else changed.
+   `have`: the sites one may have a name here from already (none: not offered); `site`: the one come from;
+   `stranger`: back from one of them without a name here. #}
 {% block title %}{{ _("What shall we call you?") }} · {{ app.title }}{% endblock %}
 {% block content %}
 <section class="narrow stack vouch vouch-name">
   <h1>{{ _("What shall we call you?") }}</h1>
   <p class="muted">{% block about %}{{ _("The name others see. It may be another than the one you use elsewhere.") }}{% endblock %}</p>
+  {% if stranger and first %}<p class="notice" role="status">{{ _("The account you came with has no name here yet, so nothing was linked. Choose a name below.") }}</p>{% endif %}
   {% if error %}<p class="notice danger" role="alert" id="vouch-name-error">{{ error }}</p>{% endif %}
   <form class="stack" method="post" action="{{ base }}/name">
     {{ csrf_field }}
@@ -13,6 +16,9 @@
       <input id="vouch-name" name="name" value="{{ name }}" minlength="3" maxlength="40" autocomplete="nickname" required{% if error %} aria-invalid="true" aria-describedby="vouch-name-error"{% endif %}></div>
     <button type="submit">{{ _("Come in") if first else _("Save") }}</button>
   </form>
+  {% if have %}{% block have %}<h2>{{ _("I already have a name here") }}</h2>
+  <p class="muted">{{ _("Show us with the site you had it from. We then ask you whether to link {site} to that name.", site=site) }}</p>
+  {% with sites = have, next = "/" %}{% include "vouch/_sites.html" %}{% endwith %}{% endblock %}{% endif %}
   {% block after %}{% endblock %}
 </section>
 {% endblock %}

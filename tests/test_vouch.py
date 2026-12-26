@@ -659,3 +659,321 @@ def test_the_tables_are_as_the_models_say(two):
         ours = MigrationContext.configure(conn, opts={
             "include_object": lambda o, name, kind, *_: kind != "table" or name in Base.metadata.tables})
         assert compare_metadata(ours, Base.metadata) == []
+
+
+# --- "I already have a name here" ---------------------------------------------------------------------
+
+
+NEW, OLD = "n" * 43, "o" * 43  # a member as south and as north number them
+
+
+def arrive(club, issuer, sub, how=""):
+    """Back at the club from a site that vouched: the answer. ``how``: "?have=1" from the name's page."""
+    r = club.get(f"/enter/start/{issuer}{how}")
+    assert r.status_code == 303 and "state=" in r.headers["location"], r.headers["location"]
+    state = parse_qs(urlsplit(r.headers["location"]).query)["state"][0]
+    return club.get(f"/enter/back?t={note(state, iss=issuer, sub=sub, key={'north': KEY, 'south': KEY2, 'west': KEY}[issuer])}")
+
+
+@pytest.fixture
+def named(two):
+    """The club, where a member of north is Ilinca (account 1), and a browser of hers signed out."""
+    club = two[1]
+    arrive(club, "north", OLD)
+    assert club.post("/enter/name", name="Ilinca").status_code == 303
+    return club.another_browser()
+
+
+def carry(browser, cookies):
+    """Cookies kept by hand, put in a browser as the site itself would."""
+    for name, value in cookies.items():
+        browser.c.cookies.set(name, value, domain="club.example", path="/")
+
+
+def asked(club, new=NEW, next="/account/account"):
+    """New from south, on to north by the offer: at the question."""
+    _, state = ask(club, "south", next)
+    assert club.get(f"/enter/back?t={note(state, iss='south', sub=new, key=KEY2)}").headers["location"] == "/enter/name"
+    r = arrive(club, "north", OLD, "?have=1")
+    assert r.status_code == 303 and r.headers["location"] == "/enter/have"
+    return club
+
+
+def owner(club, iss="south", sub=NEW):
+    return service.account_of(club.db, iss, sub)
+
+
+def still_naming(club, name="Ileana"):
+    """Nothing was linked, nobody signed in, and the step of the name is as it was."""
+    assert who(club) is None and owner(club) not in (None, 1)
+    assert "What shall we call you?" in club.get("/enter/name").text
+    assert club.post("/enter/name", name=name).status_code == 303 and who(club) == name
+    assert owner(club) != 1
+
+
+def test_two_sites_one_name(named):
+    club = named
+    assert arrive(club, "south", NEW).headers["location"] == "/enter/name" and count(club, User) == 2
+    page = club.get("/enter/name").text
+    assert "I already have a name here" in page and 'href="/enter/start/north?have=1"' in page
+    assert "start/south" not in page and "start/west" not in page  # not the one come from, nor one that is off
+    club = asked(club.another_browser())
+    assert who(club) is None and owner(club) != 1  # nothing by itself
+    question = club.get("/enter/have")
+    assert "Link South to the name Ilinca?" in question.text and "With your account on North you are Ilinca here" in question.text
+    assert question.headers["cache-control"] == "no-store" and question.headers["referrer-policy"] == "no-referrer"
+    assert NEW not in question.text and OLD not in question.text
+    yes = club.post("/enter/have", answer="yes")
+    assert yes.status_code == 303 and yes.headers["location"] == "/account/account" and yes.headers["cache-control"] == "no-store"
+    assert who(club) == "Ilinca" and count(club, User) == 1  # none without a name is left
+    assert {i.iss for i in service.identities(club.db, 1)} == {"north", "south"}
+    assert not {"nest_vouch", "nest_vouch_name"} & set(club.c.cookies)
+    fresh = club.another_browser()
+    assert arrive(fresh, "south", NEW).headers["location"] == "/" and who(fresh) == "Ilinca"
+
+
+def test_the_question_in_romanian(named):
+    page = asked(named).c.get("/enter/have", headers={"accept-language": "ro"}).text
+    assert "Legăm South de numele Ilinca?" in page and "Da, leagă" in page
+    page = named.c.get("/enter/name", headers={"accept-language": "ro"}).text
+    assert "Am deja un nume aici" in page
+
+
+@pytest.mark.parametrize("answer", ["no", "", "maybe"])
+def test_a_no_links_nothing(named, answer):
+    club = asked(named)
+    kept = dict(club.c.cookies)
+    r = club.post("/enter/have", answer=answer)
+    assert r.status_code == 303 and r.headers["location"] == "/enter/name"
+    carry(club, kept)  # the question kept by hand: it was answered
+    assert "already used" in refused(club.post("/enter/have", answer="yes"))
+    still_naming(club)
+
+
+def test_one_unknown_at_the_other_site_too_is_asked_for_a_name(named):
+    club = named
+    arrive(club, "south", NEW)
+    r = arrive(club, "north", "u" * 43, "?have=1")
+    assert r.headers["location"] == "/enter/name?known=no"
+    assert "has no name here yet, so nothing was linked" in club.get("/enter/name?known=no").text
+    assert owner(club, "north", "u" * 43) is None and count(club, User) == 2  # no account for a mere try
+    # one that stopped at the name too has none to give
+    arrive(club.another_browser(), "north", "v" * 43)
+    assert arrive(club, "north", "v" * 43, "?have=1").headers["location"] == "/enter/name?known=no"
+    still_naming(club)
+
+
+def test_back_and_yes_again_at_the_other_site_the_name_still_waits(named):
+    club = named
+    arrive(club, "south", NEW)
+    state = parse_qs(urlsplit(club.get("/enter/start/north?have=1").headers["location"]).query)["state"][0]
+    first = f"/enter/back?t={note(state, sub=OLD)}"
+    assert club.get(first).headers["location"] == "/enter/have"
+    for again in (first, f"/enter/back?t={note(state, sub=OLD)}"):  # refused, with the way to the name and not to the start
+        assert 'href="/enter/name"' in refused(club.get(again))
+    assert 'href="/enter/"' in refused(club.another_browser().get(first))
+    still_naming(club)
+
+
+def test_a_yes_to_the_name_needs_the_forms_token(named):
+    club = asked(named)
+    assert club.c.post("/enter/have", data={"answer": "yes"}).status_code == 403
+    assert club.get("/enter/have?answer=yes").status_code == 200  # (read, it does nothing)
+    still_naming(club)
+
+
+def test_a_quarter_of_an_hour_later_nothing_is_linked(named, monkeypatch):
+    import time
+
+    from nest_vouch import web
+
+    late, now = named, time.time
+    clock = type("Clock", (), {"time": staticmethod(lambda: now() + ahead)})
+    ahead = 0
+    monkeypatch.setattr(web, "time", clock)
+    arrive(late, "south", NEW)
+    ahead = 10 * 60
+    assert arrive(late, "north", OLD, "?have=1").headers["location"] == "/enter/have"
+    begun = late.get("/enter/start/north?have=1").headers["location"]
+    ahead = 16 * 60  # the question would hold; the step of the name, begun before it, does not
+    assert late.get("/enter/have").headers["location"] == "/enter/name"
+    back_ = late.get(f"/enter/back?t={note(parse_qs(urlsplit(begun).query)['state'][0], sub=OLD)}")
+    assert "has ended" in refused(back_)
+    refused(late.post("/enter/have", answer="yes"), 400)
+    assert late.get("/enter/name").headers["location"] == "/enter/"
+    assert late.get("/enter/start/north?have=1").headers["location"] == "/enter/name"  # nor is anything begun
+    assert who(late) is None and owner(late) == 2
+
+
+def test_the_question_is_this_browsers(named):
+    club = asked(named)
+    other = club.another_browser()
+    refused(other.post("/enter/have", answer="yes"), 400)
+    carry(other, {"nest_vouch": club.c.cookies["nest_vouch"]})  # without the step of the name
+    refused(other.post("/enter/have", answer="yes"), 400)
+    arrive(other, "south", "m" * 43)  # ... or with another's
+    carry(other, {"nest_vouch": club.c.cookies["nest_vouch"]})
+    refused(other.post("/enter/have", answer="yes"), 400)
+    assert owner(club) == 2 and owner(club, sub="m" * 43) == 3 and who(other) is None
+
+
+def test_the_yes_is_good_once(named):
+    club = asked(named)
+    kept = dict(club.c.cookies)
+    assert club.post("/enter/have", answer="yes").status_code == 303
+    other = club.another_browser()
+    carry(other, {n: v for n, v in kept.items() if n.startswith("nest_vouch")})
+    refused(other.post("/enter/have", answer="yes"), 400)
+    assert other.post("/enter/name", name="Alta").headers["location"] == "/enter/"
+    assert who(other) is None and count(club, User) == 1
+
+
+def test_named_in_another_tab_the_question_is_over(named):
+    club = asked(named)
+    other = club.another_browser()
+    carry(other, dict(club.c.cookies))
+    assert other.post("/enter/name", name="Ileana").status_code == 303 and who(other) == "Ileana"
+    refused(club.post("/enter/have", answer="yes"), 400)
+    assert owner(club) == 2 and count(club, User) == 2 and who(club) is None
+
+
+def test_named_in_the_same_moment_it_is_not_moved(named, monkeypatch):
+    club = asked(named)
+    real = service.take
+
+    def meanwhile(db, iss, sub, holder, user_id):
+        with db.session() as s, s.begin():
+            s.execute(update(User).where(User.id == holder).values(name="Ileana"))
+        return real(db, iss, sub, holder, user_id)
+
+    monkeypatch.setattr(service, "take", meanwhile)
+    refused(club.post("/enter/have", answer="yes"), 409)
+    assert owner(club) == 2 and count(club, User) == 2
+
+
+@pytest.mark.parametrize("gone", [True, False])  # the account made for them: gone, or about to be
+def test_linked_in_the_same_moment_the_name_is_not_given(named, monkeypatch, gone):
+    club = asked(named)
+    from nest_auth import remove_account
+    from nest_vouch import web
+
+    def meanwhile(*a, **k):
+        assert service.take(club.db, "south", NEW, 2, 1)
+        if gone:
+            remove_account(club.db, 2)
+        return ""
+
+    monkeypatch.setattr(web, "name_problem", meanwhile)
+    assert club.post("/enter/name", name="Ileana").headers["location"] == "/enter/"
+    assert who(club) is None and owner(club) == 1
+
+
+def test_a_closed_account_gains_nothing_by_a_new_site(named):
+    club = named
+    update_account(club.db, 1, roles=None, active=False, by=0)
+    arrive(club, "south", NEW)
+    page = refused(arrive(club, "north", OLD, "?have=1"))
+    assert "This account is closed" in page and 'href="/enter/name"' in page
+    update_account(club.db, 1, roles=None, active=True, by=0)
+    asked(club)
+    update_account(club.db, 1, roles=None, active=False, by=0)  # closed between the question and the yes
+    refused(club.post("/enter/have", answer="yes"), 400)
+    still_naming(club)
+
+
+def test_an_account_with_rights_is_linked_to_no_new_site(named):
+    club = named
+    create_user(club.db, "boss@example.org", PASSWORD, name="Boss", roles=("admin",))  # (one administrator stays)
+    update_account(club.db, 1, roles=["admin"], active=True, by=0)
+    arrive(club, "south", NEW)
+    assert "looks after the site" in refused(arrive(club, "north", OLD, "?have=1"))
+    update_account(club.db, 1, roles=[], active=True, by=0)
+    asked(club)
+    update_account(club.db, 1, roles=["admin"], active=True, by=0)
+    assert "looks after the site" in refused(club.post("/enter/have", answer="yes"))
+    assert who(club) is None and owner(club) == 3
+    assert club.post("/enter/name", name="Ileana").status_code == 303 and who(club) == "Ileana"
+
+
+def test_a_role_that_gives_rights_is_enough(named):
+    club = asked(named)
+    club.nest._lookups["auth.entrusted"].insert(0, ("app", lambda uid: {uid} if uid == 1 else None))
+    assert "looks after the site" in refused(club.post("/enter/have", answer="yes"))
+    assert owner(club) == 2
+
+
+def test_what_the_application_holds_is_not_moved(named):
+    club = asked(named)
+    club.nest._lookups.setdefault("vouch.stays", []).append(("app", lambda uid: uid == 2 or None))
+    refused(club.post("/enter/have", answer="yes"), 409)
+    assert owner(club) == 2 and count(club, User) == 2
+
+
+def test_the_other_sites_member_unlinked_meanwhile(named):
+    club = asked(named)
+    with club.db.session() as s, s.begin():
+        s.execute(update(Identity).where(Identity.sub == OLD).values(sub="z" * 43))
+    refused(club.post("/enter/have", answer="yes"), 400)
+    still_naming(club)
+
+
+def test_signed_in_as_another_meanwhile(named):
+    club = asked(named)
+    club.member("ilie@example.org")
+    club.sign_in("ilie@example.org")
+    refused(club.post("/enter/have", answer="yes"), 400)
+    assert who(club) == "ilie" and owner(club) == 2
+    # and one signed in is offered nothing on the page of the name
+    assert "I already have a name" not in club.get("/enter/name").text
+
+
+def test_signed_in_as_the_same_one_meanwhile(named):
+    club = named
+    arrive(club, "south", NEW)
+    assert arrive(club, "north", OLD).headers["location"] == "/" and who(club) == "Ilinca"  # the ordinary way, in this tab
+    assert "nest_vouch_name" not in club.c.cookies  # that step is over with the sign-in
+    # the site left at the name's page is linked by the ordinary way: its account was never come in to
+    assert arrive(club, "south", NEW).headers["location"] == "/enter/link"
+    assert club.post("/enter/link", answer="yes").status_code == 303
+    assert owner(club) == 1 and count(club, User) == 1
+
+
+def test_no_offer_without_another_open_site(tmp_path, two):
+    club = Site(make(tmp_path, "club", RECEIVER, NEST_CLUB__VOUCH__KEYS=f"north={KEY}, west={KEY}"), CLUB)
+    arrive(club, "north", OLD)
+    page = club.get("/enter/name").text
+    assert "What shall we call you?" in page and "I already have a name" not in page and "have=1" not in page
+    # nor by hand: to the site one came from, or to one that is off or unknown
+    assert club.get("/enter/start/north?have=1").headers["location"] == "/enter/name"
+    assert club.get("/enter/start/west?have=1").status_code == 404
+    assert club.get("/enter/start/nowhere?have=1").status_code == 404
+
+
+def test_an_account_come_in_to_is_not_given_away(named):
+    """Nameless, but used (a key's, say): it has more than the link."""
+    club = named
+    arrive(club, "south", NEW)
+    with club.db.session() as s, s.begin():
+        s.execute(update(User).where(User.id == 2).values(last_login_at=utcnow()))
+    assert "I already have a name" not in club.get("/enter/name").text
+    assert not service.take(club.db, "south", NEW, 2, 1) and owner(club) == 2
+
+
+def test_two_of_one_title_are_told_apart(tmp_path, two):
+    club = Site(make(tmp_path, "club", RECEIVER, NEST_CLUB__VOUCH__KEYS=f"north={KEY}, south={KEY2}",
+                     NEST_CLUB__VOUCH__VOUCH_FROM="north | Game | https://north.example/vouch/ask | on | first world; "
+                                                  "south | Game | https://south.example/vouch/ask | on | second world"), CLUB)
+    arrive(club, "north", OLD)
+    club.post("/enter/name", name="Ilinca")
+    page = asked(club.another_browser()).get("/enter/have").text
+    assert "Link Game (second world) to the name Ilinca?" in page and "account on Game (first world)" in page
+
+
+def test_nothing_of_the_question_is_in_a_log(named, caplog):
+    with caplog.at_level(logging.DEBUG):
+        club = asked(named)
+        waiting_ = club.c.cookies["nest_vouch"], club.c.cookies["nest_vouch_name"]
+        club.post("/enter/have", answer="yes")
+    ours = [r.getMessage() for r in caplog.records if r.name.startswith(("nest", "uvicorn"))]
+    assert any("linked to its account on south" in m for m in ours)
+    assert not any(w in m for m in ours for w in (*waiting_, NEW, OLD))

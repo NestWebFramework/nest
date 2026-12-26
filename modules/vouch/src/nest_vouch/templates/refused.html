@@ -1,5 +1,6 @@
 {% extends "layout.html" %}
-{# `why`: invalid, used, closed, barred, elsewhere, entrusted or wait (`minutes`). #}
+{# `why`: invalid, used, closed, barred, elsewhere, entrusted or wait (`minutes`).
+   `naming`: the choice of a name still waits in this browser. #}
 {% block title %}{{ _("You could not be signed in") }} · {{ app.title }}{% endblock %}
 {% block content %}
 <section class="card narrow stack vouch vouch-refused">
@@ -13,7 +14,8 @@
     {%- elif why == "wait" %}{{ _("Too many tries. Wait {n} minutes.", n=minutes) }}
     {%- else %}{{ _("This sign-in has ended, or was begun in another browser. Begin again.") }}{% endif -%}
   </p>
-  {% if why in ("used", "invalid") %}<p><a class="button" href="{{ base }}/">{{ _("Begin again") }}</a></p>
+  {% if naming %}<p><a class="button" href="{{ base }}/name">{{ _("Choose a name") }}</a></p>
+  {% elif why in ("used", "invalid") %}<p><a class="button" href="{{ base }}/">{{ _("Begin again") }}</a></p>
   {% else %}<p><a href="/">{{ _("To the first page") }}</a></p>{% endif %}
 </section>
 {% endblock %}

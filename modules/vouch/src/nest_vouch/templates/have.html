@@ -1,0 +1,15 @@
+{% extends "layout.html" %}
+{# One who already has the name `name` here, shown by the site `by`: is the new `site` linked to it? #}
+{% block title %}{{ _("Link {site} to the name {name}?", site=site, name=name) }} · {{ app.title }}{% endblock %}
+{% block head %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block content %}
+<section class="card narrow stack vouch vouch-have">
+  <h1 dir="auto">{{ _("Link {site} to the name {name}?", site=site, name=name) }}</h1>
+  <p>{{ _("With your account on {by} you are {name} here. If you link them, you come in under this name from {site} too.", by=by, name=name, site=site) }}</p>
+  <form method="post" action="{{ base }}/have" class="vouch-acts">
+    {{ csrf_field }}
+    <button type="submit" name="answer" value="yes">{{ _("Yes, link it") }}</button>
+    <button type="submit" name="answer" value="no" class="secondary">{{ _("No, I choose another name") }}</button>
+  </form>
+</section>
+{% endblock %}
