@@ -1,3 +1,4 @@
 <nav class="row" aria-label="{{ _('Issues') }}">{% for s, label in [("new", _("New")), ("seen", _("Seen")), ("fixed", _("Fixed")), ("wontfix", _("Will not be changed")), ("duplicate", _("Already reported")), ("all", _("All"))] %}
-  <a href="{{ action }}/?status={{ s }}"{% if s == status and not errors is defined %} aria-current="page"{% endif %}>{{ label }}{% if counts.get(s) %} ({{ counts[s] }}){% endif %}</a>{% endfor %}
+  <a href="{{ action }}/?status={{ s }}"{% if s == status and not errors is defined %} aria-current="page"{% endif %}>{{ label }}{% if counts.get(s) %} ({{ counts[s] }}){% endif %}</a>{% endfor %}{% if to_show or status == "show" %}
+  <a href="{{ action }}/?status=show"{% if status == "show" %} aria-current="page"{% endif %}>{{ _("To be shown") }}{% if to_show %} ({{ to_show }}){% endif %}</a>{% endif %}
   <a href="{{ action }}/errors"{% if errors is defined %} aria-current="page"{% endif %}>{{ _("Errors") }}{% if error_counts.get("open") %} ({{ error_counts["open"] }}){% endif %}</a></nav>

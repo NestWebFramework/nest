@@ -1,6 +1,7 @@
 {% extends "layout.html" %}
 {#- A report: what it is, what happened, a screenshot if wanted; the context the page sent,
     kept in a hidden field and named (what is attached), never shown in full here. -#}
+{% macro where(label) %}<label class="field">{{ label }} <span class="muted">({{ _("optional") }})</span><select name="category"><option value="">{{ _("I do not know") }}</option>{% for key, label in categories %}<option value="{{ key }}"{% if values.get("category") == key %} selected{% endif %}>{{ _(label) }}</option>{% endfor %}</select></label>{% endmacro %}
 {% block title %}{{ _("Report a problem or propose something") }} · {{ app.title }}{% endblock %}
 {% block content %}
 <section class="issues-page stack">
@@ -17,13 +18,21 @@
     <input type="hidden" name="page" value="{{ page }}">
     {% if known %}<input type="hidden" name="anyway" value="1">{% endif %}
     <div class="issues-trap" aria-hidden="true"><label>{{ _("Leave this empty") }}<input name="website" tabindex="-1" autocomplete="off"></label></div>
-    {% if kinds %}<fieldset class="issues-kinds"><legend>{{ _("What is it?") }}</legend>
+    {% if choice and kinds %}<label class="field">{{ _("What is it about") }}<select name="kind">{% for key, label in kinds %}<option value="{{ key }}"{% if key in private_kinds %} data-private{% endif %}{% if values.get("kind") == key %} selected{% endif %}>{{ _(label) }}</option>{% endfor %}</select></label>
+    {% elif kinds %}<fieldset class="issues-kinds"><legend>{{ _("What is it?") }}</legend>
       {% for key, label in kinds %}<label><input type="radio" name="kind" value="{{ key }}"{% if values.get("kind", kinds[0][0]) == key %} checked{% endif %}> {{ _(label) }}</label>{% endfor %}
     </fieldset>{% endif %}
-    {% if categories %}<label class="field">{{ _("About what") }} <span class="muted">({{ _("optional") }})</span><select name="category"><option value="">{{ _("I do not know") }}</option>{% for key, label in categories %}<option value="{{ key }}"{% if values.get("category") == key %} selected{% endif %}>{{ _(label) }}</option>{% endfor %}</select></label>{% endif %}
+    {% if choice %}<label class="field">{{ _("In short") }}<input name="title" value="{{ values.get('title', '') }}" maxlength="120" autocomplete="off"></label>{% endif %}
+    {% if categories and not choice %}{{ where(_("About what")) }}{% endif %}
     <label class="field">{{ _("What happened") }}<textarea name="body" rows="7" required minlength="10" maxlength="{{ max_length }}" placeholder="{{ _('What you did, what you expected, what happened instead.') }}">{{ values.get('body', '') }}</textarea></label>
+    {% if categories and choice %}{{ where(_("Where")) }}{% endif %}
     {% if screenshot %}<label class="field">{{ _("A screenshot") }} <span class="muted">({{ _("optional") }}, {{ _("JPEG, PNG or WebP, at most {mb} MB").format(mb=screenshot_mb) }})</span>
       <input type="file" name="screenshot" accept="image/jpeg,image/png,image/webp"></label>{% endif %}
+    {% if choice %}<fieldset class="issues-who"><legend>{{ _("Who may see it?") }}</legend>
+      <label><input type="radio" name="who" value="team"{% if values.get("who") != "all" %} checked{% endif %}><span>{{ _("The team alone") }}<small>{{ _("Only you see the answer.") }}</small></span></label>
+      <label><input type="radio" name="who" value="all"{% if values.get("who") == "all" %} checked{% endif %}><span>{% if beyond %}{{ _("The other members too, on {site}", site=beyond) }}{% else %}{{ _("The other members too") }}{% endif %}<small>{{ _("The title and the text are shown, once the team has read them. Your name, where you were and the picture are not.") }}</small></span></label>
+    </fieldset>
+    <p class="issues-team-only">{{ _("The team alone sees it.") }}</p>{% endif %}
     {% if context_keys %}<p class="muted issues-attached">{{ _("Attached, to help us find it:") }} {{ context_keys | join(", ") }}</p>{% endif %}
     <p class="row"><button>{{ _("Send") }}</button> <a href="{{ mine }}">{{ _("My reports") }}</a></p>
   </form>

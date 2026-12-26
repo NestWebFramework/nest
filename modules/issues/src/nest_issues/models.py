@@ -52,6 +52,14 @@ class Issue(Base):
     public_title_en: Mapped[str] = mapped_column(String(200), default="")
     published_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     category: Mapped[str] = mapped_column(String(40), default="")  # its place on the board (the categories setting)
+    # its writer's choice (the setting writer_choice): None, never asked; False, the admins alone; True, the other
+    # members too, its title and its text, once an admin has read them (see shown.py)
+    title: Mapped[str] = mapped_column(String(120), default="")  # the writer's, short
+    share: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    held: Mapped[bool] = mapped_column(Boolean, default=False)  # ... and the admins keep it private all the same
+    words: Mapped[bool] = mapped_column(Boolean, default=False)  # on the board with its writer's text
+    steps: Mapped[str] = mapped_column(Text, default="{}")  # JSON: when it came to each status it went through
+    reason: Mapped[str] = mapped_column(String(500), default="")  # why it will not be changed, for everyone
 
 
 class Note(Base):

@@ -11,7 +11,7 @@
     <td class="muted">{{ r.created_at|local("%d.%m.%Y %H:%M") }}</td>
     <td>{{ r.user_name or "—" }}</td>
     <td>{{ _(kinds.get(r.kind, r.kind)) }}{% if r.github %} · <a href="{{ r.github }}" target="_blank" rel="noopener">GitHub</a>{% endif %}</td>
-    <td><a href="{{ action }}/{{ r.id }}">{{ r.body[:140] }}{% if r.body|length > 140 %}…{% endif %}</a></td>
+    <td><a href="{{ action }}/{{ r.id }}">{% if r.title %}<b>{{ r.title }}</b> · {% endif %}{{ r.body[:140] }}{% if r.body|length > 140 %}…{% endif %}</a></td>
     <td class="muted">{{ r.version or "—" }}</td>
   </tr>{% else %}<tr><td colspan="6" class="muted">{{ _("No report.") }}</td></tr>{% endfor %}</tbody>
 </table></div>

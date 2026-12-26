@@ -36,7 +36,7 @@ EXPLAINED = {
          "web.report_post", "web.settings_save", "web.support_topic", "web.thank_post"), OWN),
     "hub": {**dict.fromkeys(("web.read", "web.say", "web.unblock"), OWN), "web.act_on": "the chat records it (judge_message, mute_author)",
             "web.judge_report": "the chat records it (judge_message, lift_mute)"},
-    "issues": {"web.add_more": OWN, "web.send": OWN, "web.page_error": "a page tells of its own error"},
+    "issues": {"web.add_more": OWN, "web.send": OWN, "web.who": OWN, "web.page_error": "a page tells of its own error"},
     "keys": dict.fromkeys(
         ("web.delete_account", "web.enter_key", "web.invited", "web.key_saved", "web.key_saved_json", "web.my_data",
          "web.new_account", "web.new_key_json", "web.passkey_enter", "web.passkey_enter_options", "web.passkey_register",

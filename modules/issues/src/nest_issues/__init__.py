@@ -9,7 +9,7 @@ from typing import Any
 from nest_auth import by_field, current_user, numbered
 
 from nest import ModuleHost, admin_url
-from nest_issues.web import admin, keeper, router
+from nest_issues.web import admin, feed, keeper, router
 
 STATES = {
     "new": "Sent",
@@ -21,12 +21,15 @@ STATES = {
     "open": "Open",
     "ignored": "Ignored",
 }
-FIELDS = {"status": "Status", "fixed_in": "Fixed in (version)", "duplicate_of": "Duplicate of #", "github": "GitHub issue"}
+FIELDS = {"status": "Status", "fixed_in": "Fixed in (version)", "duplicate_of": "Duplicate of #", "github": "GitHub issue",
+          "version": "Found in (version)", "reason": "Why it stays as it is"}
 ACTS: dict[str, Any] = {  # what the administrators (and the keeper) did, in the audit log's words
     "issues.reply": "Report answered",
     "issues.note": "Internal note on a report",
     "issues.answer_all": "Everyone answered, on the board",
     "issues.publish": "Report published on the board",
+    "issues.show": "Report shown to the other members, with its writer's yes",
+    "issues.keep": "Report kept private, though its writer would show it",
     "issues.unpublish": "Report taken off the board",
     "issues.state": ("Report: its state changed", by_field(FIELDS, STATES)),
     "issues.delete": "Report deleted",
@@ -42,7 +45,7 @@ def _opens(request: Any, kind: str, number: str) -> str | None:
 
 
 def setup(host: ModuleHost) -> None:
-    from nest_issues import errors, service  # noqa: PLC0415
+    from nest_issues import errors, service, shown  # noqa: PLC0415
 
     db = host.bound("nest.db")
     app = getattr(
@@ -60,7 +63,7 @@ def setup(host: ModuleHost) -> None:
     )
 
     def waiting_count(_key: object = None) -> dict[str, int] | None:
-        n, _oldest = service.waiting(db)
+        n = service.waiting(db)[0] + shown.how_many(db, seen=True)
         return {"issues": n} if n else None
 
     host.answer("audit.acts", lambda _key=None: ACTS)
@@ -98,6 +101,9 @@ def setup(host: ModuleHost) -> None:
                 "path": f"{root}/issues/",
             }
         ]
+        if to_show := shown.how_many(db, seen=True):
+            out.append({"key": "issues.show", "label": "Reports their writers would show the others", "count": to_show,
+                        "path": f"{root}/issues/?status=show"})
         fresh = service.new_errors(db)
         if fresh:
             out.append(
@@ -117,6 +123,7 @@ def setup(host: ModuleHost) -> None:
         return service.unread(db, int(user_id)) if isinstance(user_id, int) else 0
 
     host.answer("issues.unread", unread)
+    host.answer("account.forget", lambda user_id: shown.forget(db, int(user_id)))
     root = logging.getLogger()
 
     @host.on_startup
@@ -131,5 +138,6 @@ def setup(host: ModuleHost) -> None:
 
     if host.route is not None:
         host.mount(router)
+        host.mount(feed)
         host.mount(keeper, csrf=False)  # a bearer token on every request; no cookie is read
     host.admin(admin)

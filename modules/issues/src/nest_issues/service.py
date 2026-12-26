@@ -118,6 +118,17 @@ def context_of(raw: Any, limit: int) -> dict[str, Any]:
     return out
 
 
+def step(row: Issue, status: str, now: datetime) -> None:
+    """A report brought to a status, and the time kept; what it had come to beyond it is undone."""
+    order = {s: i for i, s in enumerate(STATUSES)}
+    was = loads(row.steps, {})
+    kept = {k: v for k, v in was.items() if order.get(k, 99) < order[status]} if isinstance(was, dict) else {}
+    kept[status] = now.isoformat(timespec="seconds")
+    row.status, row.steps = status, json.dumps(kept)
+    if status != "wontfix":
+        row.reason = ""
+
+
 def loads(text: str, default: Any) -> Any:
     try:
         return json.loads(text or "")
@@ -139,6 +150,18 @@ def check(body: str, *, max_length: int, max_links: int) -> str:
     if len(LINK.findall(body)) > max_links:
         raise IssueError("Too many links in the report.")
     return body
+
+
+def check_title(title: str) -> str:
+    """A title others will see: IssueError when it would be refused."""
+    title = line(title, 400)
+    if len(title) < 5:
+        raise IssueError("Please say it in a few words: the others see them first.")
+    if len(title) > 120:
+        raise IssueError("The short title is too long.")
+    if LINK.search(title):
+        raise IssueError("No links in the short title.")
+    return title
 
 
 def _room(s: Any, user_id: int | None, address: str, per_hour: int) -> None:
@@ -183,10 +206,16 @@ def add(
     per_hour: int,
     category: str = "",
     allowed_categories: list[str] | None = None,
+    title: str = "",
+    share: bool | None = None,
 ) -> int:
     """A report kept; IssueError when it is refused. Its category, as its writer chose it (one
-    of the board's, else none): the admins keep or change it when they publish it."""
+    of the board's, else none): the admins keep or change it when they publish it. ``share``:
+    whether the other members may see it (models.Issue); it needs a ``title`` then."""
     body = check(body, max_length=max_length, max_links=max_links)
+    title = line(title, 200)
+    if share:
+        title = check_title(title)
     if allowed_kinds and kind not in allowed_kinds:
         kind = allowed_kinds[0]
     with db.session() as s, s.begin():
@@ -207,6 +236,8 @@ def add(
             page=page_path(page or context.get("page")),
             version=line(version, 80),
             category=category if allowed_categories and category in allowed_categories else "",
+            title=title[:120],
+            share=share,
             user_id=user_id,
             user_name=line(user_name, 120),
             address=address,
@@ -301,7 +332,7 @@ def add_note(
         if staff and not internal:
             row.answered_at = now
             if row.status == "new":
-                row.status = "seen"
+                step(row, "seen", now)
         if not staff and row.status == "seen":
             row.status = "new"
 
@@ -314,19 +345,25 @@ def change(
     fixed_in: str = "",
     duplicate_of: Any = None,
     github: Any = None,
+    reason: str = "",
+    found_in: Any = None,
 ) -> bool:
-    """A report's status set (with the version it was fixed in, the report it repeats), or
-    its GitHub issue linked. Its writer is told of a status they would care for (fixed,
-    won't fix, a duplicate)."""
+    """A report's status set (with the version it was fixed in, the report it repeats, or why it
+    will not be changed), the version it was found in, or its GitHub issue linked. Its writer is
+    told of a status they would care for (fixed, won't fix, a duplicate)."""
     with db.session() as s, s.begin():
         row = s.get(Issue, issue_id)
         if row is None:
             return False
         now = utcnow()
         if status in STATUSES and status != row.status:
-            row.status = status
+            step(row, status, now)
             if status in ("fixed", "wontfix", "duplicate"):
                 row.answered_at = now
+        if row.status == "wontfix" and clean(reason):
+            row.reason = line(reason, 500)
+        if found_in is not None and line(found_in, 80):
+            row.version = line(found_in, 80)
         if status == "fixed" or fixed_in:
             row.fixed_in = line(fixed_in, 80) or row.fixed_in
         if status == "duplicate" and duplicate_of not in (None, ""):
@@ -553,6 +590,11 @@ def issue_shown(row: Issue, notes_of: list[Note]) -> dict[str, Any]:
         "public_title_en": row.public_title_en,
         "published": _iso(row.published_at),
         "category": row.category,
+        "title": row.title,
+        "share": row.share,
+        "held": bool(row.held),
+        "words": bool(row.words),
+        "reason": row.reason,
         "created": _iso(row.created_at),
         "updated": _iso(row.updated_at),
         "answered": _iso(row.answered_at),

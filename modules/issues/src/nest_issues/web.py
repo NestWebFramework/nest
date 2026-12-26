@@ -6,7 +6,7 @@ import json
 import os
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from nest_auth import CurrentUser, act, changed, require, require_user
 from nest_db import Database
@@ -14,11 +14,12 @@ from starlette.concurrency import run_in_threadpool
 
 from nest import admin_url, bound, render, translator
 from nest.host import module_state
-from nest_issues import board, screenshots, service, tokens
+from nest_issues import board, screenshots, service, shown, tokens
 from nest_issues.models import ERROR_STATUSES, STATUSES
 from nest_issues.service import IssueError
 
 router = APIRouter()
+feed = APIRouter()  # what another site is told of the reports shown, at <route>/_feed/v1, signed by it
 keeper = APIRouter()  # the keeper's API, at <route>/_keeper/v1, to a bearer token
 admin = APIRouter()  # the admin panel mounts it at <admin route>/issues
 reader = require("issues.answer")
@@ -44,6 +45,26 @@ def _shots_on(state: dict[str, Any]) -> bool:
     return bool(state["settings"].get("screenshot", True)) and screenshots.available(
         state.get("storage")
     )
+
+
+def _choice(state: dict[str, Any]) -> bool:
+    """Whether the writers are asked who may see a report."""
+    return bool(state["settings"].get("writer_choice"))
+
+
+def _private(state: dict[str, Any]) -> frozenset[str]:
+    return shown.private_kinds(state["settings"].get("private_kinds"))
+
+
+def _never(state: dict[str, Any]) -> frozenset[str]:
+    """The kinds that never go on the board, on a site that shows its reports by their writers' choice."""
+    return _private(state) if _choice(state) or state["settings"].get("feed_to") else frozenset()
+
+
+def _beyond(request: Request, state: dict[str, Any]) -> str:
+    """The title of the other site told of the reports shown, while it may be: the writers are told so."""
+    to = str(state["settings"].get("feed_to") or "").strip()
+    return (request.app.state.nest.lookup("vouch.to", None) or {}).get(to, "") if to else ""
 
 
 def _running(state: dict[str, Any]) -> dict[str, str]:
@@ -101,6 +122,9 @@ def _form(
         known=known or [],
         lang=_lang(request),
         title_of=board.title_of,
+        choice=_choice(state),
+        private_kinds=_private(state),
+        beyond=_beyond(request, state),
     )
 
 
@@ -118,7 +142,7 @@ async def send(
     settings = state["settings"]
     t = translator(request)
     form = await request.form()
-    values = {k: str(form.get(k, "")) for k in ("kind", "body", "context", "page", "category")}
+    values = {k: str(form.get(k, "")) for k in ("kind", "body", "context", "page", "category", "title", "who")}
     if str(form.get("website", "")):  # the honeypot: people cannot see it, robots fill it
         return RedirectResponse(state["base"] + "/", status_code=303)
     age = service.stamp_age(nest.secret, str(form.get("stamp", "")))
@@ -135,11 +159,17 @@ async def send(
     max_length = _int(settings, "max_length", 4000)
     max_links = _int(settings, "max_links", 5)
     per_hour = _int(settings, "per_hour", 6)
+    allowed = [k for k, _ in service.kinds(settings.get("kinds"))]
+    share: bool | None = None  # (never asked)
+    if _choice(state):  # only for a kind the form offers it with, whatever it sent
+        share = values["who"] == "all" and values["kind"] in allowed and values["kind"] not in _private(state)
     try:
+        if share:
+            service.check_title(values["title"])
         if has_shot and not _shots_on(state):
             raise IssueError("This form takes no screenshot.")
         if str(form.get("anyway", "")) != "1":  # published ones like it: shown first, to vote on
-            alike = await run_in_threadpool(board.similar, db, values["body"])
+            alike = await run_in_threadpool(board.similar, db, f"{values['title']} {values['body']}")
             if alike:
                 return _form(request, values=values, known=alike)
         if has_shot:  # read last: what would refuse the report is looked at first
@@ -166,7 +196,9 @@ async def send(
                 user_id=user.id,
                 user_name=str(context.get("character") or user.label or ""),
                 address=_address(request),
-                allowed_kinds=[k for k, _ in service.kinds(settings.get("kinds"))],
+                allowed_kinds=allowed,
+                title=values["title"] if _choice(state) else "",
+                share=share,
                 category=values["category"],
                 allowed_categories=[k for k, _ in board.categories(settings.get("categories"))],
                 max_length=max_length,
@@ -288,6 +320,7 @@ def published(
         subject=board.subject(row.id),
         answers=board.answers(db, issue_id),
         proposal=board.is_proposal(row.kind),
+        text=row.body if board.shows_text(row) else "",
         lang=_lang(request),
         title=board.title_of(row, _lang(request)),
         kinds=dict(service.kinds(state["settings"].get("kinds"))),
@@ -315,6 +348,9 @@ def _report_page(request: Request, row: Any, db: Any, *, error: str = "", status
         error=error,
         base=state["base"],
         max_length=_int(state["settings"], "max_length", 4000),
+        choice=_choice(state),
+        beyond=_beyond(request, state),
+        may_show=_choice(state) and row.kind not in _private(state) and not row.held,
     )
 
 
@@ -353,6 +389,27 @@ async def add_more(
     except IssueError as e:
         return _report_page(request, row, db, error=_said(translator(request), e), status_code=400)
     return RedirectResponse(f"{_state(request)['base']}/{issue_id}", status_code=303)
+
+
+@router.post("/{issue_id:int}/who")
+async def who(
+    request: Request, issue_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)
+):
+    """Its writer lets the others see it, or makes it private again. The second is possible even where the
+    choice is offered no more."""
+    row = _own(db, issue_id, user)
+    form = await request.form()
+    share = str(form.get("who", "")) == "all"
+    state = _state(request)
+    if share and not _choice(state):
+        raise HTTPException(404)
+    try:
+        await run_in_threadpool(
+            lambda: shown.choose(db, issue_id, user.id, share=share, title=str(form.get("title", "")), private=_private(state))
+        )
+    except IssueError as e:
+        return _report_page(request, row, db, error=_said(translator(request), e), status_code=400)
+    return RedirectResponse(f"{state['base']}/{issue_id}", status_code=303)
 
 
 @router.get("/v1/unread")
@@ -424,11 +481,12 @@ def inbox(
     user: CurrentUser = Depends(reader),
     db: Database = bound(Database),
 ):
-    status = status if status in STATUSES or status == "all" else "new"
+    status = status if status in STATUSES or status in ("all", "show") else "new"
     return render(
         request,
         "issues/admin.html",
-        issues=service.listing(db, status),
+        issues=shown.waiting(db) if status == "show" else service.listing(db, status),
+        to_show=shown.how_many(db),
         counts=service.counts(db),
         error_counts=service.error_counts(db),
         status=status,
@@ -448,6 +506,8 @@ def _admin_page(request: Request, row: Any, db: Any, *, error: str = "", status_
         kinds=dict(service.kinds(_state(request)["settings"].get("kinds"))),
         statuses=STATUSES,
         categories=board.categories(_state(request)["settings"].get("categories")),
+        waits=shown.waits(row),
+        shows_text=board.shows_text(row),
         error=error,
         action=admin_url(request, "issues"),
     )
@@ -480,10 +540,15 @@ def _on(request: Request, user: Any, row: Any, code: str, *, ask_why: bool | Non
 
 def _state_changed(row: Any, sent: Any, statuses: tuple[str, ...]) -> tuple[str, str]:
     """What a form (or the keeper) changes of a report's or an error's state, as before and after."""
+    of_report = hasattr(row, "duplicate_of")
     now = {"status": str(sent.get("status") or ""), "fixed_in": service.line(sent.get("fixed_in") or "", 80)}
     now = {k: v for k, v in now.items() if v and (k != "status" or v in statuses)}
-    if now.get("status") == "duplicate" and hasattr(row, "duplicate_of"):
+    if now.get("status") == "duplicate" and of_report:
         now["duplicate_of"] = service.line(sent.get("duplicate_of") or "", 12)
+    if of_report and service.line(sent.get("found_in") or "", 80):
+        now["version"] = service.line(sent["found_in"], 80)
+    if of_report and (now.get("status") or row.status) == "wontfix" and service.line(sent.get("reason") or "", 500):
+        now["reason"] = service.line(sent["reason"], 500)
     if sent.get("github") is not None:
         now["github"] = service.line(sent.get("github"), 300)
     return changed({k: str(getattr(row, k) or "") for k in now}, now)
@@ -506,11 +571,31 @@ async def admin_act(
         async with _on(request, user, r, "delete", ask_why=None, level="danger", before=r.kind, words=(r.body, "")):
             await run_in_threadpool(service.remove, db, issue_id, _state(request).get("storage"))
         return RedirectResponse(admin_url(request, "issues") + "/", status_code=303)
+    never = _never(_state(request))
+    if do in ("show", "keep"):  # its writer would let the others see it
+        try:
+            if do == "show":
+                title = service.line(str(form.get("public_title", "")), 200)
+                # (the title begins as its writer's: member's words in the log, erased with theirs)
+                async with _on(request, user, r, "show", words=(r.title, title)):
+                    await run_in_threadpool(
+                        lambda: board.publish(db, issue_id, title, str(form.get("public_title_en", "")),
+                                              str(form.get("category", "")), never=never, words=True)
+                    )
+            else:
+                async with _on(request, user, r, "keep"):
+                    await run_in_threadpool(lambda: shown.hold(db, issue_id, str(form.get("body", "")), user.label))
+        except IssueError as e:
+            row = service.one(db, issue_id)
+            if row is None:
+                raise HTTPException(404) from None
+            return _admin_page(request, row, db, error=_said(translator(request), e), status_code=400)
+        return back
     if do in ("publish", "unpublish", "answer_all"):
         try:
             if do == "publish":
                 title = service.line(str(form.get("public_title", "")), 200)
-                shows = board.is_proposal(r.kind) and not r.public  # its writer's text, to everyone
+                shows = board.is_proposal(r.kind) and r.share is None and not r.public  # its writer's text, to everyone
                 async with _on(request, user, r, "publish", ask_why=None if shows else False, before=r.public_title, after=title):
                     await run_in_threadpool(
                         lambda: board.publish(
@@ -519,6 +604,7 @@ async def admin_act(
                             title,
                             str(form.get("public_title_en", "")),
                             str(form.get("category", "")),
+                            never=never,
                         )
                     )
             elif do == "unpublish":
@@ -568,6 +654,8 @@ async def admin_act(
                 fixed_in=str(form.get("fixed_in", "")),
                 duplicate_of=str(form.get("duplicate_of", "")),
                 github=str(form.get("github", "")),
+                reason=str(form.get("reason", "")),
+                found_in=str(form.get("found_in", "")),
             )
         )
     return back
@@ -613,6 +701,7 @@ def admin_errors(
     return render(
         request,
         "issues/admin_errors.html",
+        to_show=shown.how_many(db),
         errors=service.errors(db, status),
         error_counts=service.error_counts(db),
         counts=service.counts(db),
@@ -702,8 +791,10 @@ async def keeper_issue_act(
     request: Request, issue_id: int, _ok: None = Depends(_keeper_ok), db: Database = bound(Database)
 ):
     """{answer?, note?, answer_all?, name?, status?, fixed_in?, duplicate_of?, github?,
-    publish?: {title, title_en} | false}: an answer the writer sees, an internal note, an answer
-    to everyone on the board, a status, a GitHub issue linked, published or taken off the board.
+    publish?: {title, title_en, category?, words?} | false, keep?, reason?, found_in?}: an answer the writer
+    sees, an internal note, an answer to everyone on the board, a status, a GitHub issue linked, published
+    (``words``: with its writer's text, whose yes it needs) or taken off the board, kept private though its
+    writer would show it (the word they read), why it will not be changed, the version it was found in.
     The report as it is now."""
     sent = await _sent(request)
     name = service.line(sent.get("name") or "", 120)
@@ -722,8 +813,13 @@ async def keeper_issue_act(
                         title,
                         str(p.get("title_en") or ""),
                         str(p["category"]) if "category" in p else None,
+                        never=_never(_state(request)),
+                        words=p.get("words") is True,
                     )
                 )
+        elif str(sent.get("keep") or "").strip():
+            async with _on(request, KEEPER, r, "keep"):
+                await run_in_threadpool(lambda: shown.hold(db, issue_id, str(sent["keep"]), name))
         elif sent.get("publish") is False:
             async with _on(request, KEEPER, r, "unpublish", before=r.public_title):
                 await run_in_threadpool(board.unpublish, db, issue_id)
@@ -752,6 +848,8 @@ async def keeper_issue_act(
             fixed_in=str(sent.get("fixed_in") or ""),
             duplicate_of=sent.get("duplicate_of"),
             github=sent.get("github"),
+            reason=str(sent.get("reason") or ""),
+            found_in=sent.get("found_in"),
         )
 
     if before or after:
@@ -786,6 +884,25 @@ async def keeper_error_act(
             )
         )
     return _reply(service.error_shown(service.error(db, error_id)))
+
+
+# --- another site's reading -----------------------------------------------------------------
+
+
+@feed.get("/_feed/v1")
+def feed_page(request: Request, after: int = Query(0, ge=0, lt=2**31), db: Database = bound(Database)):
+    """The reports shown to everyone, told to one other site alone (``feed_to``), whose server signs its
+    asking (vouch); for anybody else there is nothing here."""
+    state = _state(request)
+    to = str(state["settings"].get("feed_to") or "").strip()
+    nest = request.app.state.nest
+    if not to or nest.lookup("vouch.caller", request) != to:
+        raise HTTPException(404)
+    items, following = shown.page(db, after=after, language=nest.catalogs.default, private=_private(state))
+    labels = {}
+    for key, label in board.categories(state["settings"].get("categories")):
+        labels[key] = {code: nest.catalogs.translator(code).scoped("issues")[0](label) for code in nest.site_languages}
+    return _reply({"format": shown.FORMAT, "categories": labels, "issues": items, "next": following})
 
 
 def _with_votes(request: Request, shown: list[dict[str, Any]]) -> list[dict[str, Any]]:
