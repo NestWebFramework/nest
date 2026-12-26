@@ -1,0 +1,112 @@
+#
+# releases — what is new in a product, told once and shown everywhere by itself.
+#
+# Both ends are this module. An application keeps its releases in a file of its own (releases.yml,
+# with their pictures beside it) and serves them at /releases.json: the news is out when the update
+# is. A site names the addresses it follows (sources): one worker asks each every few minutes, and
+# the site shows its own copies, pictures too, so a source that is slow, wrong or gone changes
+# nothing that is shown. A site may do both: what it serves is then the whole, its own and the others'.
+#
+module:
+  name: releases
+  id: nest.module.releases
+  type: module
+  title: What's new
+  version: 0.1.0
+  description: "A product's releases as a feed: told by the application itself, read by every site that shows them, with their pictures."
+  license: MIT
+  created: "2026-12-26"
+  category: content
+  fits: [any]
+
+nest: ">=0.5,<1"
+
+main: nest_releases
+styles: [releases.css]
+pages: false  # without a route: no page of its own, the feed, the pictures and the partial all the same
+
+provides:
+  import: nest_releases
+  exports: [Picture, Release, Releases, of]
+
+requires:
+  host: [workspace]
+
+deps:
+  auth: ">=0.12.4,<1"
+
+settings:
+  name:
+    label: The product's name
+    type: str
+    default: ""
+    description: "Whose releases these are, as people read it; empty: the application's title. Two sources of one name tell of one product: of two tellings of a version the first is shown."
+  file:
+    type: str
+    default: releases.yml
+    editable: false
+    description: "The application's own releases: a YAML file in its folder."
+  pictures:
+    type: str
+    default: releases
+    editable: false
+    description: "Where that file's pictures are: a folder of the application, or \"module:folder\" for one in a module's static files."
+  own:
+    label: This site's own file
+    type: str
+    default: first
+    choices: [first, last]
+    description: "Of a version told both here and by a source, which is shown: this site's own (first) or the source's (last)."
+  publish:
+    type: bool
+    default: true
+    restart: true
+    description: Whether /releases.json is served.
+  address:
+    label: This site's address
+    type: str
+    default: ""
+    description: "https://example.org, for the full addresses in /releases.json. Empty: the address it is asked at."
+  sources:
+    label: The feeds followed
+    type: str
+    default: ""
+    description: "Separated by semicolons (or, in module.yml, one a line): the address, and if need be | a name instead of the one it gives itself. \"https://game.example/releases.json; https://other.example | Other\". Without a path, /releases.json is asked."
+  every_minutes:
+    label: Minutes between two readings
+    type: int
+    default: 10
+    min: 1
+    max: 1440
+  picture_origins:
+    type: str
+    default: ""
+    editable: false
+    description: "Other origins the sources' pictures may come from (https://cdn.example), separated by semicolons. A picture from the source's own is always taken."
+  private_networks:
+    type: bool
+    default: false
+    editable: false
+    description: "Whether a source may be on this machine or a private network."
+
+offers:
+  menu: {title: "What's new", path: "/"}
+  shortcodes:
+    - {code: "[releases count=\"3\"]", description: "The latest releases; name=\"…\" for one product's."}
+  blocks:
+    - {name: latest, title: "What's new", template: releases/block_latest.html, description: "The latest releases.", settings: {count: "How many (3 by default)", name: "Of one product"}}
+
+admin:
+  group: content
+  title: What's new
+  order: 45
+  role: admin
+  description: The feeds followed, when each was last read, and the application's own releases.
+
+locales:
+  - {locale: ro, file: locales/ro.json}
+  - {locale: en, file: locales/en.json}
+
+docs:
+  title: What's new
+  section: modules

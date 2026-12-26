@@ -1,0 +1,9 @@
+{#- The block for a theme's region: the latest releases. -#}
+{% set count = block.get("count") or "3" %}
+{% set shown = releases.latest(count | int(3), block.get("name") or "") %}
+{% if shown %}
+<h2>{{ _("What's new") }}</h2>
+{% set level = 3 %}
+{% include "releases/_list.html" %}
+{% if releases.page %}<p><a class="release-more" href="{{ releases.page }}">{{ _("All that is new") }}</a></p>{% endif %}
+{% endif %}

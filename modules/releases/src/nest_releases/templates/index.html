@@ -1,0 +1,14 @@
+{% extends "layout.html" %}
+{% block title %}{{ _("What's new") }} · {{ app.title }}{% endblock %}
+{% block content %}
+<h1>{{ _("What's new") }}</h1>
+{% if names | length > 1 %}<nav class="releases-names" aria-label="{{ _("Products") }}">
+  <a href="{{ base }}/"{% if not name %} aria-current="page"{% endif %}>{{ _("All") }}</a>
+  {% for key, title in names.items() %}<a href="{{ base }}/?name={{ key | urlencode }}"{% if key == name %} aria-current="page"{% endif %}>{{ title }}</a>{% endfor %}
+</nav>{% endif %}
+{% include "releases/_list.html" %}
+{% if page > 1 or more %}{% set of = "&name=" ~ (name | urlencode) if name else "" %}<nav class="releases-names" aria-label="{{ _("Pages") }}">
+  {% if page > 1 %}<a href="{{ base }}/?page={{ page - 1 }}{{ of }}" rel="prev">{{ _("Newer") }}</a>{% endif %}
+  {% if more %}<a href="{{ base }}/?page={{ page + 1 }}{{ of }}" rel="next">{{ _("Older") }}</a>{% endif %}
+</nav>{% endif %}
+{% endblock %}

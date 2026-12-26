@@ -126,6 +126,7 @@ refreshing its addresses and search index. Nobody has to know who listens.
 | `chat.blocked` | the same | chat (gather) | `{user_id, speaker, on}`: a member blocked a speaker, or took it back |
 | `hub.latest` | hub | an application's home page (lookup) | a request → the last line of each room its reader may read |
 | `hub.card` | an application | hub (lookup) | a web address in a message → `{title, note, colour}` to show under it, or `None` |
+| `releases.of` | releases | any module that shows what is new (lookup) | a language, or none for the site's own → its `Releases`: `latest(n, name)`, `all(name)`, `names()` |
 | `admin.waiting` | comments | admin (gather) | a request → `{module: count}` of what waits for the one who asks (a count for everyone may ignore it) |
 | `admin.trail` | any module with pages in the panel | admin | a request → `[(words, address or None), ...]`, the breadcrumb below the menu's link |
 | `admin.bottom` | any module | admin | a request → up to four `{href, title, here, count, icon, trouble}`, the phone's bottom bar |

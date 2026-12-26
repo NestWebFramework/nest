@@ -244,3 +244,19 @@ if nest.answered("maps.element"):
 
 Without the maps module, the lookup has no answer and the page simply shows no map.
 See [Lookups](../develop/lookups.md).
+
+## What's new
+
+`releases` shows what is new in a product, and nobody has to write it twice. The product's own application keeps a `releases.yml`
+with the pictures beside it and serves it at `/releases.json`; any site that names that address follows it by itself:
+
+```yaml
+modules:
+  - name: releases
+    route: /news
+    config: {sources: "https://game.example"}
+```
+
+In a template, `releases.latest(3)`; in a page's text, `[releases count="3"]`. The site keeps its own copies of the texts and the
+pictures, so a source that is down changes nothing on it. **Admin → What's new** says when each source was last read well. The
+file's shape and every setting are in the module's README.

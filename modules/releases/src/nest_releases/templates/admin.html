@@ -1,0 +1,27 @@
+{% extends "admin/layout.html" %}
+{% import "admin/ui.html" as ui with context %}
+{% block title %}{{ _("What's new") }} · {{ app.title }}{% endblock %}
+{% block admin_content %}
+{% call ui.head(_("What's new")) %}{% if rows %}<form method="post" action="{{ base }}/read">{{ csrf_field }}<button{% if asked %} disabled{% endif %}>{{ _("Read now") }}</button></form>{% endif %}{% endcall %}
+{% for words, params in wrong %}{{ ui.notice(_(words, **params), "warn") }}{% endfor %}
+{% if asked %}{{ ui.notice(_("The sources are being read.")) }}{% endif %}
+
+<h2>{{ _("Sources") }}</h2>
+<div class="table-wrap cards-on-phone"><table>
+  <thead><tr><th scope="col" class="cell-title">{{ _("Source") }}</th><th scope="col">{{ _("Read well") }}</th><th scope="col">{{ _("State") }}</th><th scope="col" class="num">{{ _("Releases") }}</th></tr></thead>
+  <tbody>{% for r in rows %}<tr>
+    <td class="cell-title" data-label="{{ _("Source") }}"><strong>{{ r.name or "—" }}</strong><br><span class="muted">{{ r.source.address }}</span></td>
+    <td data-label="{{ _("Read well") }}">{% if r.well %}{{ r.well | local("%d.%m.%Y %H:%M") }}{% else %}{{ _("never") }}{% endif %}</td>
+    <td data-label="{{ _("State") }}">{% if not r.tried %}{{ ui.state("unknown", _("not asked yet")) }}{% elif r.held.problem %}{{ ui.state("down", _(r.held.problem[0], **r.held.problem[1])) }}<br><span class="muted">{{ r.tried | local("%d.%m.%Y %H:%M") }}</span>{% else %}{{ ui.state("ok") }}{% endif %}
+      {% if r.missing %}<br><span class="muted">{{ _("Pictures not here yet: {n}", n=r.missing) }}</span>{% endif %}
+      {% for words, params in r.held.notes %}<br><span class="muted">{{ _(words, **params) }}</span>{% endfor %}</td>
+    <td class="num" data-label="{{ _("Releases") }}">{{ r.held.releases | length }}</td>
+  </tr>{% else %}<tr><td colspan="4" class="muted">{{ _("No source is followed (Settings).") }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% if rows %}<p class="muted">{{ _("Minutes between two readings: {n}.", n=every) }}</p>{% endif %}
+
+<h2>{{ _("This site's own") }}</h2>
+{% if own.problem %}{{ ui.notice(_(own.problem[0], **own.problem[1]) ~ " (" ~ file ~ ")", "warn") }}{% endif %}
+<p>{{ _("Releases") }}: {{ own.told.releases | length }}{% if feed %} · <a href="{{ feed }}">{{ feed }}</a>{% endif %}</p>
+{% if own.told.notes %}<ul>{% for words, params in own.told.notes %}<li>{{ _(words, **params) }}</li>{% endfor %}</ul>{% endif %}
+{% endblock %}
