@@ -3,7 +3,7 @@
 
 One site vouches for its signed-in member to another, which signs them in without an email, a password or a name from the first.
 
-**Version 0.1.0** · module · works with Nest `>=0.5.2,<1` · licence MIT
+**Version 0.2.0** · module · works with Nest `>=0.5.2,<1` · licence MIT
 
 | | |
 |---|---|
@@ -37,7 +37,7 @@ modules:
 | `roles_to` | str |  |
 | `roles_from` | str |  |
 | `role_ask_minutes` | int | `5` |
-| `role_idle_hours` | int | `24` |
+| `role_idle_minutes` | int | `30` |
 | `role_hold_minutes` | int | `60` |
 | `role_enrol_hours` | int | `24` |
 | `role_answer_seconds` | int | `5` |
@@ -75,8 +75,9 @@ sites, each to unlink, except the last way in.
 `<route>/linked`). They are signed in as the one that stays; a form of this page, never a link, sends them to the site that opens the
 other, which vouches for it as usual; back here a page names both accounts, says what happens and asks once more, with a box to tick
 (`<route>/join/sure`). At the yes everything of the other is the first's, and the other is gone (the accounts module's `join_accounts`). The way there and
-the question belong to this browser and this sign-in, end in a quarter of an hour and are answered once. Not for an account with a role, one closed or
-suspended, or the very same one. A mute does not stop it: it goes on with the account that stays. Where a module could not move its part, the page is not there.
+the question belong to this browser and this sign-in, end in a quarter of an hour and are answered once. Not for an account with a role given here, one closed or
+suspended, or the very same one. Where one of the two has a role by another site's word, more is asked than a sign-in that opens none of it: the panel open
+here for the account that stays, a note that tells the role for the other. A mute does not stop it: it goes on with the account that stays. Where a module could not move its part, the page is not there.
 
 ## Setting it up
 
@@ -146,15 +147,17 @@ The receiver says in which part of it a site's words are roles, and which words 
   opened by the account's key alone tells nothing, nor one whose panel is not open where that asks a step of its own.
 - **What the receiver makes of it.** A word that is not in its list is dropped. The role is held in that part of the site alone, never
   everywhere, and is never the administrator's; an administrator who comes in so gets no other. It is kept apart from a role given by hand
-  (auth's `Grant.source`), and gives nothing until the panel is opened on that device. Who has neither passkey nor password sets the first
+  (auth's `Grant.source`), and gives nothing until the panel is opened on that device. On an account that has anything else (a role by hand, an
+  email, another site's word) a site's first word is taken only with the panel open on that device; else they are told to open it and come in again. Who has neither passkey nor password sets the first
   one from the sign-in that told the role, within `role_enrol_hours`; not when somebody at the receiver gave them a role by hand.
 - **It follows the issuer.** The receiver's server asks the issuer's (`<route>/role`), with a question signed for that member and that
-  address: as the panel is opened, every `role_ask_minutes` while it is open somewhere, once in `role_idle_hours` otherwise. Another word
-  changes the role and shuts the panel; `none` takes it away, with its ways into the panel. An answer never begins a role: only a note does.
+  address: as the panel is opened, every `role_ask_minutes` while it is open somewhere, every `role_idle_minutes` otherwise. Another word
+  changes the role and shuts the panel; `none` takes it away, with its ways into the panel. An answer never begins a role: only a note does. So one
+  who is signed in here already when they are made a helper there comes in once more: `vouch.ways` leads them by that way, and `<route>/linked` offers it.
 - **When the issuer is silent**, or answers with anything but a word, the role holds `role_hold_minutes` from the last answer, then rests: it
-  gives nothing, and wakes at the next answer. The panel's page says so.
+  gives nothing, shields nobody from being judged, and wakes at the next answer. The panel's page says so.
 - **The address `<route>/role`** answers the server of a site in `roles_to` alone, about a number of that site's members, with one word or
-  `none`; `none` too for a number that is nobody's, 404 to anybody else, 429 past `role_asks_per_minute`. No names, no list. The logs keep
+  `none`; `none` too for a number that is nobody's and for one the application bars (`vouch.refused`), 404 to anybody else, 429 past `role_asks_per_minute`. No names, no list. The logs keep
   neither the numbers nor the keys.
 - **It ends** with the link between the two accounts, with the account (deleted, suspended, joined to another), and when the setting no longer
   names the site. All of it is in the audit log, the site's title as who did it (`auth.role_given`, `role_changed`, `role_ended`, `role_left`).
@@ -163,7 +166,8 @@ The receiver says in which part of it a site's words are roles, and which words 
 
 An application restyles a page with its own `templates/vouch/ask.html`, `name.html`, `have.html`, `enter.html`, `link.html`,
 `linked.html`, `join.html`, `sure.html` or `refused.html`, and rewords any of them in its catalog (`"vouch::Yes, go": "…"`). `ask.html` has the blocks `learns` and
-`learns_not` (list items) and gets `role` (`word`, `name`; none for who has no role that is told), `name.html` the blocks `about`, `have` and `after`. Two sites with one title are
+`learns_not` (list items) and gets `role` (`word`, `name`; none for who has no role that is told) and `kept` (why a helper's role is not told from this
+session: `key`, `asleep`; else empty), `name.html` the blocks `about`, `have` and `after`. Two sites with one title are
 told apart by their notes where a page asks about one. The titles and notes of the sites go through the catalog
 too. Keep the forms of `ask.html` (`to`, `state`, `answer`, and `role` with the word when there is one: without it no role is told) and `sure.html` (`word`, `both`, `answer`) as they are, with the token.
 
@@ -175,12 +179,13 @@ they were sent to sign in (`title`, `url`, else none), for a way on where signin
 
 | lookup | |
 |---|---|
-| `vouch.refused` | **answered by the application**: an account's id → `True` when it is barred in the application's own way and must not be vouched for, else `None`. Asked at the *yes*, in the engine process where there is one |
+| `vouch.refused` | **answered by the application**: an account's id → `True` when it is barred in the application's own way and must not be vouched for, else `None`. Asked at the *yes*, in the engine process where there is one, and when another site's server asks for their role, in any process: do not need there what only the engine knows |
 | `vouch.stays` | **answered by the application**: an account's id → `True` while its links may not be taken off (nor moved, see above), else `None`: one kept from writing would come back by the site taken off, as a new account |
 | `vouch.sites` | the sites one may sign in from, as `vouch.sites()` |
 | `vouch.identities` | an account's id → its linked sites (`id`, `iss`, `created_at`) |
 | `vouch.to` | the open sites this one vouches to, by short name: their titles |
 | `vouch.roles` | an account's id, or none for all → who has a role on another site's word: `user`, `site`, `title`, `roles`, `since`, `asked_at`, `silent_since`, `rests`, `until` |
+| `vouch.ways` | a request → `[{title, url}]`, where the member goes from here: a site's first page; for one whose role is told there, the way in that tells it (known where the address in `vouch_to` ends in `/back`) |
 | `vouch.call` | for this site's server to ask one of those sites (`vouch_from`) for something it tells it alone: `{"site": "north", "path": "/a/path?x=1"}` → `url`, `headers`, `title`; none when that site is off |
 | `vouch.caller` | at the other end, a request → the short name of the site (`vouch_to`) whose server asks it, else none: signed with the pair's key, for this very address, within a minute and a half. Only for an address that tells and changes nothing: it could be asked again within that time |
 

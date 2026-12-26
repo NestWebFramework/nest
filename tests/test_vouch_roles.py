@@ -155,6 +155,14 @@ def pair(tmp_path, monkeypatch):
     return Pair(tmp_path, monkeypatch)
 
 
+@pytest.fixture
+def toasts(monkeypatch):
+    """What the club's vouch pages told in passing."""
+    said = []
+    monkeypatch.setattr("nest_vouch.web.toast", lambda _request, text, **_more: said.append(text))
+    return said
+
+
 def body(address):
     raw = parse_qs(urlsplit(address).query)["t"][0].split(".")[0]
     from base64 import urlsafe_b64decode  # noqa: PLC0415
@@ -208,6 +216,7 @@ def test_off_nothing_is_told_nor_asked_nor_taken(tmp_path, monkeypatch):
     ("club", "ROLES_FROM", f"north | {SCOPE} | keeper, keeper", "twice"),
     ("club", "ROLES_FROM", f"east | {SCOPE} | keeper", "not in vouch_from"),
     ("club", "ROLE_HOLD_MINUTES", "4", "holds longer"),
+    ("club", "ROLE_IDLE_MINUTES", "60", "holds longer"),
 ])  # fmt: skip
 def test_what_does_not_hold_stops_the_start(tmp_path, which, name, value, words):
     with pytest.raises(HostError, match=re.escape(words)):
@@ -408,14 +417,19 @@ def test_the_first_way_in_is_set_only_from_a_note_that_told_the_role(pair):
     assert late.post("/account/panel", password=PASSWORD).status_code == 303
 
 
-def test_what_somebody_here_gave_is_not_opened_by_a_note(pair):
+def test_what_somebody_here_gave_is_not_opened_by_a_note(pair, toasts):
     pair.helper("")
     pair.go()
     entrust(pair.club.nest, pair.club.db, pair.uid(), {("keeper", "")})
     pair.there(SimpleNamespace(id=1), "moderator")
     again = pair.club.another_browser()
     pair.go(pair.north, again)
-    assert pair.held() == {("keeper", ""), ("moderator", SCOPE)}
+    assert pair.held() == {("keeper", "")}  # not even taken: whose the way into that panel is was not shown here
+    assert "Open the panel, or sign in with your password, then come in from North once more" in toasts.pop() and not toasts
+    assert again.post("/account/panel/password", new=PASSWORD, again=PASSWORD).status_code == 403
+    opened(pair, again)
+    pair.go(pair.north, again)
+    assert pair.held() == {("keeper", ""), ("moderator", SCOPE)} and not toasts
     assert again.post("/account/panel/password", new=PASSWORD, again=PASSWORD).status_code == 403
 
 
@@ -473,17 +487,16 @@ def test_it_is_asked_as_the_panel_is_opened(pair):
     assert r.status_code == 404 and pair.held() == set()
 
 
-def test_those_not_at_the_panel_are_asked_about_once_a_day(pair):
+def test_those_not_at_the_panel_are_asked_about_too_and_never_rest_meanwhile(pair):
     user = pair.helper("moderator")
     pair.go()
+    n = len(pair.asked)
+    pair.later(20), pair.helpers.round()
+    assert len(pair.asked) == n
+    pair.later(20), pair.helpers.round()
+    assert len(pair.asked) == n + 1 and pair.held()
     pair.there(user)
-    pair.later(60)
-    pair.helpers.round()
-    assert pair.held()  # nobody has the panel open; and it rests, so it gives nothing
-    assert not session_rights(pair.club.app, token_id(pair.club.c.cookies[sessions_cookie()])).scoped
-    assert pair.club.nest.lookup("vouch.roles", None)[0]["rests"] is False  # (not asked: not silent)
-    pair.later(24 * 60)
-    pair.helpers.round()
+    pair.later(31), pair.helpers.round()  # within the time it holds: so long at most is one taken away there seen here
     assert not pair.held()
 
 
@@ -573,8 +586,10 @@ def test_two_accounts_made_one_lose_it_until_the_next_note(pair):
     pair.go()
     uid = pair.uid()
     assert pair.club.get("/enter/join").status_code == 200
+    assert "Open the panel on this device first" in pair.club.get("/enter/join").text
+    pair.open()
     page = pair.club.get("/enter/join").text
-    assert "only the team can make them one" not in page
+    assert "only the team can make them one" not in page and "Open the panel" not in page
     # one with a role given here still asks the team
     entrust(pair.club.nest, pair.club.db, uid, {("keeper", "")})
     assert "only the team can make them one" in pair.club.get("/enter/join").text
@@ -606,6 +621,208 @@ def test_a_name_that_looks_after_the_site_is_told_where_to_link(pair):
     page = new.get(pair.north.post("/vouch/ask", answer="yes", **form).headers["location"])
     assert page.status_code == 403 and "South is linked to it from within" in page.text
     assert "email" not in page.text and "password" not in page.text
+
+
+# --- what is tied to an account opens nothing of another's ----------------------------------------------------------
+
+
+@pytest.fixture
+def south(pair):
+    """South's server answers too: what it says of its members now."""
+    said, before = {"word": b"none"}, net.get
+
+    def get(address, **k):
+        return SimpleNamespace(body=said["word"]) if "south.example" in address else before(address, **k)
+
+    net.get = get  # (the fixture of the pair takes it back)
+    return said
+
+
+def opened(pair, club):
+    """The panel open in this browser, whatever was shown for it."""
+    with pair.club.db.session() as s, s.begin():
+        s.execute(update(Session).where(Session.id == token_id(club.c.cookies[sessions_cookie()])).values(opened_at=utcnow()))
+
+
+def by_key(pair, user):
+    """A browser at north with a session the account's key alone opened: as a stolen key gives."""
+    b = pair.north.another_browser()
+    b.c.cookies.set(sessions_cookie(), open_session(pair.north.db, user, days=1, via="key"), domain="north.example")
+    return b
+
+
+def from_south(club, role="", name="Mallory", sub="b"):
+    _w, state = ask(club, "south")
+    r = club.get(f"/enter/back?t={notes.make(KEY2, iss='south', aud='club', sub=sub * 43, state=state, role=role)}")
+    if r.headers.get("location") == "/enter/name":
+        r = club.post("/enter/name", name=name)
+    assert r.status_code == 303, r.text
+    return club
+
+
+def yes_at(north, where):
+    form = dict(re.findall(r'<input type="hidden" name="(to|state|role)" value="([^"]*)"', north.get(where).text))
+    return north.post("/vouch/ask", answer="yes", **form).headers["location"]
+
+
+def rights(club):
+    return session_rights(club.app, token_id(club.c.cookies[sessions_cookie()]))
+
+
+def test_a_way_set_for_one_member_s_role_opens_no_other_s(pair, south, toasts):
+    """A helper of south ties north's keeper to their account with a stolen key: the keeper's own coming in gives that
+    account nothing, for the password into its panel is not theirs."""
+    ana, evil = pair.helper("keeper"), pair.club.another_browser()
+    south["word"] = b"editor"
+    from_south(evil, "editor")
+    pair.open(evil)
+    assert evil.get(yes_at(by_key(pair, ana), ask(evil)[0])).headers["location"] == "/enter/link"
+    assert evil.post("/enter/link", answer="yes").status_code == 303
+    here = pair.club.another_browser()
+    pair.go(pair.north, here)
+    assert rights(here).id == rights(evil).id and pair.held("Mallory") == {("editor", "game:south")}
+    assert "come in from North once more" in toasts[-1]
+    assert evil.post("/account/panel", password=PASSWORD).status_code == 303
+    assert rights(evil).scoped == (("game:south", frozenset({"editor"})),)
+    assert here.post("/account/panel/password", new=PASSWORD + "2", again=PASSWORD + "2").status_code == 403
+
+
+def test_one_who_helps_on_two_sites_adds_the_second_with_the_panel_open(pair, south):
+    pair.helper("moderator")
+    south["word"] = b"editor"
+    from_south(pair.club, "editor", name="Ilinca")
+    pair.open()
+    pair.club.get(yes_at(pair.north, ask(pair.club)[0]))
+    assert pair.club.post("/enter/link", answer="yes").status_code == 303
+    assert pair.held() == {("editor", "game:south"), ("moderator", SCOPE)}
+    assert pair.panel() == 303 and pair.club.post("/account/panel", password=PASSWORD).status_code == 303  # their way stays
+    assert {sc for sc, _r in rights(pair.club).scoped} == {"game:south", SCOPE}
+    pair.go(pair.north, late := pair.club.another_browser())  # from then on either site's word is known here
+    assert late.post("/account/panel", password=PASSWORD).status_code == 303
+
+
+def test_an_account_s_own_password_is_no_step_for_a_role_it_did_not_open(pair):
+    """An email account with a helper's member tied to it by a stolen key: signing in with its password opens nothing."""
+    ana = pair.helper("keeper")
+    mal = pair.club.member("mal@example.org")
+    evil = pair.club.another_browser().sign_in("mal@example.org")
+    evil.get(yes_at(by_key(pair, ana), ask(evil)[0])), evil.post("/enter/link", answer="yes")
+    pair.go(pair.north, pair.club.another_browser())
+    assert held_by(pair.club.db, mal.id) == set()
+    assert pair.panel(pair.club.another_browser().sign_in("mal@example.org")) == 404
+
+
+def joined(pair, club, other_role="", sub="b"):
+    """South's member's account made one with the one signed in at ``club``, as far as it goes."""
+    r = club.post("/enter/join", site="south")
+    if r.status_code != 303:
+        return r
+    state = parse_qs(urlsplit(r.headers["location"]).query)["state"][0]
+    r = club.get(f"/enter/back?t={notes.make(KEY2, iss='south', aud='club', sub=sub * 43, state=state, role=other_role)}")
+    if r.status_code != 303:
+        return r
+    word = re.search(r'name="word" value="([^"]*)"', club.get("/enter/join/sure").text)[1]
+    return club.post("/enter/join/sure", answer="yes", both="yes", word=word)
+
+
+def test_a_helper_s_account_is_joined_only_with_its_panel_open(pair):
+    ana = pair.helper("moderator")
+    pair.go(), pair.open()
+    from_south(pair.club.another_browser())
+    evil = pair.club.another_browser()
+    pair.go(by_key(pair, ana), evil)
+    assert rights(evil).id == pair.uid() and rights(evil).asleep
+    r = joined(pair, evil)
+    assert r.status_code == 403 and "Open the panel on this device first" in r.text
+    assert pair.held() == {("moderator", SCOPE)} and pair.panel() == 200
+    assert joined(pair, pair.club).headers["location"] == "/enter/linked"  # her own browser, its panel open
+    assert pair.held() == set() and pair.panel() == 404
+
+
+def test_the_other_account_s_role_is_shown_before_it_is_joined(pair, south):
+    from_south(helper := pair.club.another_browser(), "editor", name="Radu")
+    south["word"] = b"editor"
+    pair.open(helper)
+    evil = pair.club.another_browser()
+    pair.helper("")
+    pair.go(pair.north, evil)
+    r = joined(pair, evil)  # south's session told no role: too weak for its panel
+    assert r.status_code == 403 and "South did not tell its role now" in r.text and pair.panel(helper) == 200
+    assert joined(pair, evil, "editor").status_code == 303 and pair.uid("Radu") is None
+
+
+def test_a_role_is_as_old_as_the_note_not_as_its_reading(pair):
+    """One kept back in a browser until the role was taken away gives it back to nobody, the other site silent or not."""
+    ana = pair.helper("moderator")
+    pair.go(), pair.open()
+    late = pair.club.another_browser()
+    kept = yes_at(pair.north, ask(late)[0])
+    pair.there(ana)
+    pair.helpers.opened({"user": pair.uid(), "now": True})
+    assert pair.held() == set()
+    pair.down = True
+    assert late.get(kept).status_code == 303 and pair.held() == set()
+    assert late.post("/account/panel/password", new=PASSWORD, again=PASSWORD).status_code == 404
+    assert [r[1] for r in pair.log()] == ["auth.role_given", "auth.role_ended"]
+
+
+def test_the_time_a_note_tells_is_never_later_than_now():
+    body = notes.read(KEY, notes.make(KEY, iss="a", aud="b", sub="s" * 32, state="t" * 32, role="editor", now=1000.5), iss="a", aud="b", now=1000.6)
+    assert notes.role_at(body, now=1000.6) == 1000.5 and notes.role_at(body, now=990) == 990
+    assert notes.role_at({**body, "rt": "x"}, now=2000) == 1000
+
+
+def test_one_the_application_barred_has_no_role_told(pair):
+    ana = pair.helper("moderator")
+    pair.go(), pair.open()
+    pair.north.nest._lookups.setdefault("vouch.refused", []).append(("north", lambda uid: True if uid == ana.id else None))
+    assert pair.north.another_browser().c.get("/vouch/role", headers=signed(notes.subject(SECRET, "club", ana.id))).text == "none"
+    pair.later(6), pair.helpers.round()
+    assert not pair.held() and pair.panel() == 404
+
+
+def test_a_sign_in_that_is_the_step_asks_the_other_site_first(pair):
+    ana = pair.helper("moderator")
+    pair.club.member("own@example.org"), pair.club.sign_in("own@example.org")
+    pair.club.get(yes_at(pair.north, ask(pair.club)[0])), pair.club.post("/enter/link", answer="yes")
+    assert held_by(pair.club.db, rights(pair.club).id) == {("moderator", SCOPE)}
+    assert pair.panel(pair.club.another_browser().sign_in("own@example.org")) == 200
+    pair.there(ana)
+    n = len(pair.asked)
+    assert pair.panel(pair.club.another_browser().sign_in("own@example.org")) == 404 and len(pair.asked) == n + 1
+
+
+# --- what those concerned are told ----------------------------------------------------------------------------------
+
+
+def test_one_in_by_the_key_alone_reads_why_the_role_is_not_told(pair):
+    ana = pair.helper("moderator")
+    where = f"/vouch/ask?to=club&state={'s' * 32}"
+    assert "you came in with a key alone" in by_key(pair, ana).get(where).text
+    assert "is not told now" not in pair.north.get(where).text
+    pair.there(ana)
+    assert "is not told now" not in by_key(pair, ana).get(where).text  # who has none is told of none
+
+
+def test_a_member_given_a_role_later_has_it_by_the_way_that_tells_it(pair):
+    ana = pair.helper("")
+    pair.go()
+    assert 'href="/enter/start/north?next=/enter/linked"' in pair.club.get("/enter/linked").text
+    ways = lambda user: pair.north.nest.lookup("vouch.ways", request_of(pair.north, user))  # noqa: E731
+    assert ways(ana) == [{"title": "The Club", "url": "https://club.example/"}]
+    pair.there(ana, "moderator")
+    ((way,),) = [[w["url"] for w in ways(ana)]]
+    assert way == "https://club.example/enter/start/north"
+    pair.club.get(yes_at(pair.north, pair.club.get(urlsplit(way).path).headers["location"]))  # signed in there already
+    assert pair.held() == {("moderator", SCOPE)}
+    assert "/enter/start/north?next=/enter/linked" not in pair.club.get("/enter/linked").text
+
+
+def request_of(site, user):
+    """A request of this member's, as a page's context has it."""
+    from nest_auth import active_user  # noqa: PLC0415
+
+    return SimpleNamespace(app=site.app, state=SimpleNamespace(user=active_user(site.db, user.id)), cookies={}, headers={})
 
 
 def test_no_log_says_whose_it_is_nor_the_keys(pair, caplog):

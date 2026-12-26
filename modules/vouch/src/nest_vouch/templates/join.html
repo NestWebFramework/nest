@@ -1,6 +1,6 @@
 {% extends "layout.html" %}
 {# One signed in as `me` who has another account here too: the `sites` that may open it, each a button of the form.
-   `allowed`: no when this account looks after the site. #}
+   `allowed`: no when this account looks after the site; `shut`: yes once its panel is open on this device. #}
 {% block title %}{{ _("I have another account here") }} · {{ app.title }}{% endblock %}
 {% block head %}<meta name="robots" content="noindex, nofollow">{% endblock %}
 {% block content %}
@@ -17,6 +17,8 @@
     </ul>
   </form>
   <p class="muted">{{ _("Would you rather keep the other name? Sign out, come in with that account, and begin from there.") }}</p>
+  {% elif shut %}<p role="alert">{{ _("This account looks after a part of the site. Open the panel on this device first, then make the two one.") }}</p>
+  <p><a class="button" href="{{ auth.panel }}?next={{ base }}/join">{{ _("Open the panel") }}</a></p>
   {% else %}<p role="alert">{{ _("One of the two accounts looks after the site, so only the team can make them one. Write to them.") }}</p>{% endif %}
 </section>
 {% endblock %}

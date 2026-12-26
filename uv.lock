@@ -738,7 +738,7 @@ source = { editable = "interfaces/ai" }
 
 [[package]]
 name = "nest-auth"
-version = "0.13.0"
+version = "0.14.0"
 source = { editable = "modules/auth" }
 dependencies = [
     { name = "nest-core" },
@@ -1508,7 +1508,7 @@ requires-dist = [
 
 [[package]]
 name = "nest-vouch"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "modules/vouch" }
 dependencies = [
     { name = "nest-auth" },

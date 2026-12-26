@@ -2,7 +2,9 @@
 
 An application restyles the pages by its own ``templates/vouch/*.html`` and rewords them in its
 catalogs (``"vouch::Yes, go": "…"``). It may refuse to vouch for a member it has barred in its own
-way: answer ``vouch.refused`` (an account's id) with True, else None. ``vouch.stays``
+way: answer ``vouch.refused`` (an account's id) with True, else None; no role of theirs is told either. (Where the application
+runs in several processes, a member's yes is asked in the engine's; what role they have now, which another site's server asks,
+in any: an answer about one who has such a role must not need what only the engine knows.) ``vouch.stays``
 (an account's id) True: its links are not taken off now (it is kept from writing, say, and the
 site taken off would open a new account that is not); it may still be made one with another account of the
 same person, for what holds it goes with it (nest_auth.joining).
@@ -56,7 +58,7 @@ def setup(host: ModuleHost) -> None:
             wrong.append(f"subject_secret: fewer than {sites.KEY_MIN} characters")
         return [*wrong, *sites.keys_of(str(values.get("keys") or ""))[1], *roles.problems(values, to, of)]
 
-    names = ("slug", "vouch_to", "vouch_from", "keys", "subject_secret", "roles_to", "roles_from", "role_ask_minutes", "role_hold_minutes")
+    names = ("slug", "vouch_to", "vouch_from", "keys", "subject_secret", "roles_to", "roles_from", "role_ask_minutes", "role_idle_minutes", "role_hold_minutes")
     if wrong := problems({n: host.settings.get(n) for n in names}):
         raise HostError("vouch: " + "; ".join(wrong))
     host.check_settings(problems)
@@ -140,6 +142,7 @@ def setup(host: ModuleHost) -> None:
         return {s.slug: s.title for s in receivers().values() if s.usable}
 
     host.answer("vouch.to", titles)
+    host.answer("vouch.ways", web.ways_to)
     host.answer("vouch.call", call)
     host.answer("vouch.caller", lambda request: caller(request))
     host.answer("vouch.roles", helpers.state)

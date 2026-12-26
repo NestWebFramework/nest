@@ -7,9 +7,12 @@ server answers it alone (``<route>/role``) what the word is now.
 
 The site that asked (``roles_from``) says in which part of it that site's words are roles, and which. A role begins with
 a note, never with an answer: the member came themselves, said yes to its being told, and nobody guesses. From then on
-this site asks: as the panel is opened, every ``role_ask_minutes`` while it is open on some device of theirs, and once in
-``role_idle_hours`` otherwise. Each answer is all there is to it (nest_auth.sourced): the same, another role, or none.
+this site asks: as the panel is opened, every ``role_ask_minutes`` while it is open on some device of theirs, and every
+``role_idle_minutes`` otherwise. Each answer is all there is to it (nest_auth.sourced): the same, another role, or none.
 Without an answer the role holds ``role_hold_minutes`` from the last, then rests.
+
+An account that has something else already (a role given here, another site's word, an email) takes a site's first word
+only from a browser with its panel open: whose it is was shown there (nest_auth.sourced).
 """
 
 from __future__ import annotations
@@ -29,10 +32,12 @@ from nest_auth import (
     entrust_from,
     held_by,
     let_enrol,
+    opened_here,
     panel_asks,
     panel_opened,
     told_accounts,
     told_by,
+    waits_for_panel,
 )
 from nest_auth.models import Grant
 from sqlalchemy import select, update
@@ -124,7 +129,7 @@ def problems(values: dict[str, Any], to: dict[str, Any], of: dict[str, sites.Sit
     wrong += [f"roles_from: '{s}' is not in vouch_from" for s in taken if s not in of]
     wrong += [f"roles_from: the address of '{s}' does not end in /ask, so where to ask is not known"
               for s in taken if s in of and not urlsplit(of[s].address).path.endswith("/ask")]
-    if taken and int(values.get("role_hold_minutes") or 0) <= int(values.get("role_ask_minutes") or 0):
+    if taken and int(values.get("role_hold_minutes") or 0) <= max(int(values.get(n) or 0) for n in ("role_ask_minutes", "role_idle_minutes")):
         wrong.append("role_hold_minutes: a role holds longer than the time between two askings")
     if taken:
         try:
@@ -184,7 +189,7 @@ class Roles:
             return {}
         return parse_from(str(self._host.settings.get("roles_from") or ""))[0]
 
-    def _tell(self, identity: Identity, user_id: int, site: sites.Site, word: str, at: Any, *, note: bool) -> bool:
+    def _tell(self, identity: Identity, user_id: int, site: sites.Site, word: str, at: Any, *, note: bool, opened: bool = False) -> bool:
         """The word as told at ``at`` made what the account has here; whether it was written. An answer only changes what
         a note began, and neither one older than what was told since."""
         name = source(identity)
@@ -201,28 +206,46 @@ class Roles:
         taken = self.taken().get(site.slug)
         held = taken.of(word) if taken else set()
         until = at + timedelta(minutes=self._set("role_hold_minutes"))
-        done = entrust_from(self._nest, self._db, user_id, name, held, until, name=site.title, still=still)
+        done = entrust_from(self._nest, self._db, user_id, name, held, until, name=site.title, still=still, opened=opened)
         if done:
             log.info("the role of account %s on the word of %s: %s", user_id, site.slug, "changed" if held else "gone")
         return done is not None
 
-    def noted(self, iss: str, sub: str, user_id: int, word: str, at: Any, token: str) -> None:
+    def noted(self, iss: str, sub: str, user_id: int, word: str, at: Any, token: str) -> bool:
         """A member came in by a note that told ``word`` ("": none was told, which says nothing: a session there may be
         too weak to tell it). ``token``: this browser's session, which may set the account's first way into the
-        panel, unless somebody here entrusted it with something too: that is theirs to open."""
+        panel, unless somebody here entrusted it with something too: that is theirs to open. False when the role was
+        not taken because the panel is not open here (see above): they are to open it and come in again."""
         site = self._issuers().get(iss)
-        if not word or site is None or iss not in self.taken():
-            return
+        taken = self.taken().get(iss)
+        if not word or site is None or taken is None or not taken.of(word):
+            return True
         with self._db.session() as s:
             identity = s.scalar(select(Identity).where(Identity.iss == iss, Identity.sub == sub, Identity.user_id == user_id))
             if identity is not None:
                 s.expunge(identity)
-        if identity is None or not self._tell(identity, user_id, site, word, at, note=True):
-            return
-        name = source(identity)
+        if identity is None:
+            return True
+        name, opened = source(identity), opened_here(self._nest, self._db, token)
+        if not opened and waits_for_panel(self._db, user_id, name):
+            return False
+        if not self._tell(identity, user_id, site, word, at, note=True, opened=opened):
+            return True
         hours = self._set("role_enrol_hours")
         if hours > 0 and any(t.source == name for t in told_by(self._db, user_id)) and not held_by(self._db, user_id, by_hand=True):
             let_enrol(self._db, token, days=hours / 24)
+        return True
+
+    def shown_by(self, iss: str, sub: str, user_id: int, word: str) -> bool:
+        """Whether whoever came by this member's note may act for the account with its roles from other sites: it has none,
+        or all are this member's and the note told one (a session there that is too weak tells none)."""
+        told = {t.source for t in told_by(self._db, user_id)}
+        if not told:
+            return True
+        with self._db.session() as s:
+            identity = s.scalar(select(Identity).where(Identity.iss == iss, Identity.sub == sub, Identity.user_id == user_id))
+            taken = self.taken().get(iss)
+            return identity is not None and told == {source(identity)} and taken is not None and bool(taken.of(word))
 
     def ask(self, identity: Identity, site: sites.Site) -> str | None:
         """What ``site`` answers now of its member: a word, "" for none; None when it does not answer, or with
@@ -295,7 +318,7 @@ class Roles:
         found, taken, now = self._issuers(), self.taken(), utcnow()
         told, tick = self._told(), time.monotonic()
         busy = panel_opened(self._nest, self._db, {uid for uid, _n, _i in told}) if told else set()
-        soon, late = timedelta(minutes=self._set("role_ask_minutes")), timedelta(hours=self._set("role_idle_hours"))
+        soon, late = (timedelta(minutes=self._set(n)) for n in ("role_ask_minutes", "role_idle_minutes"))
         for user_id, name, identity in told:
             slug = name.rpartition(":")[0]
             site = found.get(slug)

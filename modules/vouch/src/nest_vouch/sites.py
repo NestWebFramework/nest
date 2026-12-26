@@ -28,6 +28,12 @@ class Site:
         return self.open and bool(self.key)
 
     @property
+    def begins(self) -> str:
+        """Where a member's way in from this site begins at the one that asks (vouch_to: its answer's address ends in
+        /back); "" when that is not known."""
+        return f"{self.address.removesuffix('/back')}/start" if self.address.endswith("/back") else ""
+
+    @property
     def origin(self) -> str:
         parts = urlsplit(self.address)
         return f"{parts.scheme}://{parts.netloc}"

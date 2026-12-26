@@ -14,7 +14,7 @@ module:
   id: nest.module.vouch
   type: module
   title: Signing in from another site
-  version: 0.1.0
+  version: 0.2.0
   description: One site vouches for its signed-in member to another, which signs them in without an email, a password or a name from the first.
   license: MIT
   created: "2026-12-26"
@@ -30,7 +30,7 @@ requires:
   interfaces: [nest.db]
 
 deps:
-  auth: ">=0.12.6,<1"
+  auth: ">=0.14,<1"
   db: ">=0.2,<1"
 
 db:
@@ -100,13 +100,13 @@ settings:
     min: 1
     max: 120
     description: "While somebody with a role from another site has the panel open here, that site is asked again so often whether they still have it. It is also asked each time the panel is opened."
-  role_idle_hours:
-    label: Hours between two askings about the others
+  role_idle_minutes:
+    label: Minutes between two askings about the others
     type: int
-    default: 24
+    default: 30
     min: 1
-    max: 168
-    description: "The same for those with such a role who have not the panel open."
+    max: 1439
+    description: "The same for those with such a role who have not the panel open: how long one taken away there is still seen here (beside the name, or as a role above another's). Fewer than role_hold_minutes."
   role_hold_minutes:
     label: Minutes a role holds without an answer
     type: int

@@ -11,17 +11,20 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
-- **A helper on one site is a helper on the other (vouch, auth).** Two sites that know each other's members may now agree on their helpers too, off until
+- **A helper on one site is a helper on the other (vouch 0.2.0, auth 0.14.0).** Two sites that know each other's members may now agree on their helpers too, off until
   both say so. The one asked says which of its roles it tells, to whom and by which word (`roles_to`); the one that asked says in which part of it such a
   word is a role, and which it takes (`roles_from`): never the administrator's, never one everywhere, and only where the panel asks a step of its own.
   The member reads it before they go; it is told only from a session that could open the panel there. From then on the role follows the other site, asked
   server to server as the panel is opened and every few minutes: taken away there, it is gone here at the next asking and the open panel shuts. When
-  that site does not answer, the role holds an hour, then rests until it does. All of it is in the audit log.
+  that site does not answer, the role holds an hour, then rests until it does. All of it is in the audit log. An account that has anything else here (a role
+  given by hand, an email, another site's word) takes a site's first word only with the panel open on that device, so that a way into the panel set for one
+  role never opens another's; and an account with such a role is made one with another only with the panel open.
 - **A role knows who gave it (auth).** `Grant.source`, `source_name` and `until` (migration `auth_0013`); `entrust_from` and `told_by` beside `entrust` and `held_by`,
-  which changes only what was given by hand; `CurrentUser.resting`; the lookup `auth.roles_asked`. `part_roles: false` takes the form for a role
-  in a part of the site off the account's page.
+  which changes only what was given by hand; `CurrentUser.resting`; the lookup `auth.roles_asked`. `roles_by_hand` names the only
+  roles the accounts' pages give, for a site whose others come another way. A sign-in that is the panel's step already asks the other site first.
 - **Going to another site (vouch).** `GET <route>/role` is the address the other site's server asks (404 until `roles_to` names a site); the lookup `vouch.roles`
-  tells who has a role by another site's word, and since when that site is silent. An own `ask.html` keeps working: without the new hidden field
+  tells who has a role by another site's word, and since when that site is silent; `vouch.ways` where a member goes from here (a helper by the way that tells
+  their role). `vouch.refused` is asked for `/role` too, in any process. An own `ask.html` keeps working: without the new hidden field
   `role` no role is told.
 
 ## 0.5.5

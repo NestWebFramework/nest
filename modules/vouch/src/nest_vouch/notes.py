@@ -3,7 +3,8 @@
 A note is ``<body>.<signature>``: the body says who vouches (``iss``), to whom (``aud``), for whom
 (``sub``), for which browser (``state``), until when (``x``) and carries a nonce (``j``); the
 signature is HMAC-SHA256 with the key the two sites share. Nothing else of the member is in it, but where both sites were
-set so (nest_vouch.roles) the word for what a helper is trusted with there (``r``): a member with no role has none.
+set so (nest_vouch.roles) the word for what a helper is trusted with there (``r``) and when it was so (``rt``, in
+thousandths of a second): a member with no role has neither.
 
 Besides, one site's server may ask the other's for something (``call``): a header that says who asks,
 whom, for which address and when, signed with the same key. It is no note; one about a member says their number in a header of its own
@@ -57,6 +58,13 @@ def role(body: dict[str, Any]) -> str:
     return said if is_role(said) else ""
 
 
+def role_at(body: dict[str, Any], now: float | None = None) -> float:
+    """When what a note tells of a role was so: as the other site signed it, not when the note was brought here (one
+    kept back a while is older than what was answered since). Never later than now, whatever that site's clock says."""
+    said, t = body.get("rt"), time.time() if now is None else now
+    return min(t, said / 1000 if isinstance(said, int) and not isinstance(said, bool) else float(body["x"] - LASTS))
+
+
 def same(a: str, b: str) -> bool:
     """Compared in constant time, whatever characters they hold."""
     return hmac.compare_digest(a.encode(), b.encode())
@@ -71,7 +79,7 @@ def make(key: str, *, iss: str, aud: str, sub: str, state: str, role: str = "", 
     body = {"v": VERSION, "iss": iss, "aud": aud, "sub": sub, "state": state,
             "x": int((time.time() if now is None else now) + LASTS), "j": secrets.token_urlsafe(16)}
     if role:
-        body["r"] = role
+        body["r"], body["rt"] = role, int((time.time() if now is None else now) * 1000)
     raw = _b64(json.dumps(body, separators=(",", ":")).encode())
     return f"{raw}.{_sign(key, raw)}"
 

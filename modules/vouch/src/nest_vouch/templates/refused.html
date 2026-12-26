@@ -1,8 +1,8 @@
 {% extends "layout.html" %}
 {# `why`: invalid, used, closed, barred, elsewhere, entrusted, from-inside (its panel opens apart: linked there), asleep (its panel is shut here) or wait (`minutes`); of two accounts to be made one:
-   same, join-closed, join-entrusted, join-failed.
+   same, join-closed, join-entrusted, join-asleep (its panel is shut here), join-weak (the other has a role that `site` did not tell now), join-failed.
    `naming`: the choice of a name still waits in this browser. #}
-{% set joining = why in ("same", "join-closed", "join-entrusted", "join-failed") %}
+{% set joining = why in ("same", "join-closed", "join-entrusted", "join-asleep", "join-weak", "join-failed") %}
 {% block title %}{{ _("Nothing was changed") if joining else _("You could not be signed in") }} · {{ app.title }}{% endblock %}
 {% block content %}
 <section class="card narrow stack vouch vouch-refused">
@@ -15,6 +15,8 @@
     {%- elif why == "same" %}{{ _("{site} opened the very account you are in. Sign in there with the other one, then try again.", site=_(site.title)) }}
     {%- elif why == "join-closed" %}{{ _("One of the two accounts is closed or suspended, so they cannot be made one.") }}
     {%- elif why == "join-entrusted" %}{{ _("One of the two accounts looks after the site, so only the team can make them one. Write to them.") }}
+    {%- elif why == "join-asleep" %}{{ _("This account looks after a part of the site. Open the panel on this device first, then make the two one.") }}
+    {%- elif why == "join-weak" %}{{ _("The other account looks after a part of the site, and {site} did not tell its role now. Sign in there as you do for its panel, not with a key alone, then try again.", site=_(site.title)) }}
     {%- elif why == "join-failed" %}{{ _("Something went wrong and both accounts are as they were. Try again in a moment.") }}
     {%- elif why == "entrusted" %}{{ _("This account looks after the site: it signs in only with its own email and password.") }}
     {%- elif why == "from-inside" %}{{ _("The name you have here looks after the site, so {site} is linked to it from within: come in as you did until now, open the panel, then link it from your account.", site=_(site.title)) }}
@@ -24,7 +26,8 @@
   </p>
   {% if naming %}<p><a class="button" href="{{ base }}/name">{{ _("Choose a name") }}</a></p>
   {% elif why == "elsewhere" and vouch.join %}<p><a class="button" href="{{ vouch.join }}">{{ _("Both are mine: make them one") }}</a></p>
-  {% elif why in ("same", "join-failed") and vouch.join %}<p><a class="button" href="{{ vouch.join }}">{{ _("Try again") }}</a></p>
+  {% elif why == "join-asleep" %}<p><a class="button" href="{{ auth.panel }}?next={{ base }}/join">{{ _("Open the panel") }}</a></p>
+  {% elif why in ("same", "join-weak", "join-failed") and vouch.join %}<p><a class="button" href="{{ vouch.join }}">{{ _("Try again") }}</a></p>
   {% elif why == "asleep" %}<p><a class="button" href="{{ auth.panel }}?next={{ base }}/linked">{{ _("Open the panel") }}</a></p>
   {% elif why in ("used", "invalid") %}<p><a class="button" href="{{ base }}/">{{ _("Begin again") }}</a></p>
   {% else %}<p><a href="/">{{ _("To the first page") }}</a></p>{% endif %}

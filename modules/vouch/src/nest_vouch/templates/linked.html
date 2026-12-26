@@ -11,6 +11,8 @@
         <button type="submit" class="secondary" aria-label="{{ _('Unlink {site}', site=_(r.title)) }}">{{ _("Unlink") }}</button></form></li>
     {% endfor %}
   </ul>{% else %}<p class="muted">{{ _("No other site is linked to this account.") }}</p>{% endif %}
+  {% if again %}<p class="muted">{{ _("Were you given a role on one of these sites lately? Come in from there once more, and you have it here too:") }}
+    {% for s in again %}<a href="{{ s.start }}?next={{ base }}/linked">{{ _(s.title) }}</a>{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
   {% if more %}<h2>{{ _("Link another") }}</h2>
   {% with sites = more, next = base ~ "/linked" %}{% include "vouch/_sites.html" %}{% endwith %}{% endif %}
   {% if shut %}<p class="muted">{{ _("This account looks after the site: to link another site, open the panel on this device first.") }}</p>

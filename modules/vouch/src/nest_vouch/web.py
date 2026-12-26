@@ -190,12 +190,36 @@ def waiting(request: Request) -> dict[str, str] | None:
     return {"title": site.title, "url": _ask_address(request, site.slug, kept["state"])} if site and site.usable else None
 
 
+def _too_weak(request: Request, user: CurrentUser) -> str:
+    """Why this session tells no role: "key" (the account's key alone opened it), "asleep" (the panel is not open on
+    this device, where it asks a step of its own); "" when it may."""
+    return "key" if user.via == "key" or key_refused(request.app.state.nest, user) else "asleep" if user.asleep else ""
+
+
+def _role_kept(request: Request, db: Any, user: CurrentUser, site: Site) -> str:
+    """The same, for one who has a role ``site`` would be told of; "" for everyone else."""
+    pairs, why = _st(request)["roles_to"]().get(site.slug), _too_weak(request, user)
+    return why if why and pairs and roles.word_for(db, pairs, user.id) else ""
+
+
+def ways_to(request: Request) -> list[dict[str, str]]:
+    """vouch.ways: the sites a member may go to with this account. Whoever has a role that is told there goes by the way
+    that asks and tells it, also when they are signed in there already; the others to the site's first page."""
+    st, user = _st(request), current_user(request)
+    db, told, out = request.app.state.nest.bindings.get("nest.db"), st["roles_to"](), []
+    for s in st["receivers"]().values():
+        if s.usable:
+            by_role = user is not None and s.begins and s.slug in told and roles.word_for(db, told[s.slug], user.id)
+            out.append({"title": s.title, "url": f"{s.begins}/{st['slug']}" if by_role else f"{s.origin}/"})
+    return out
+
+
 def _role_told(request: Request, db: Any, user: CurrentUser, site: Site) -> tuple[str, str]:
     """The word ``site`` is told of what this member is trusted with here, and the role as people here call it; ("", "")
     for none. Only from a session that could open the panel on this device: neither one opened by the account's key
     alone, nor one that has not taken the panel's own step."""
     pairs = _st(request)["roles_to"]().get(site.slug)
-    if not pairs or user.via == "key" or user.asleep or key_refused(request.app.state.nest, user):
+    if not pairs or _too_weak(request, user):
         return "", ""
     word = roles.word_for(db, pairs, user.id)
     # (the role they know themselves by, not one it includes)
@@ -222,7 +246,7 @@ def role_now(request: Request, db: Database = bound(Database)):
     secret = str(st["host"].settings.get("subject_secret"))
     whose = next((uid for uid in request.app.state.nest.lookup("auth.entrusted", None) or ()
                   if notes.same(notes.subject(secret, site.slug, uid), member)), None)
-    word = roles.word_for(db, told[site.slug], whose) if whose is not None else ""
+    word = roles.word_for(db, told[site.slug], whose) if whose is not None and not _barred(request, db, whose) else ""
     return _quiet(Response(word or roles.NONE, media_type="text/plain"))
 
 
@@ -234,7 +258,8 @@ def ask_page(request: Request, to: str = "", state: str = "", db: Database = bou
     if active_user(db, user.id) is None:
         return _refused(request, "barred")
     word, name = _role_told(request, db, user, site)
-    page = _page(request, "ask", site=site, state=state, role={"word": word, "name": name} if word else None)
+    page = _page(request, "ask", site=site, state=state, role={"word": word, "name": name} if word else None,
+                 kept=_role_kept(request, db, user, site))
     # a browser holds a form's answer to the page's policy too: its yes may lead to that site alone
     csp = request.app.state.nest.csp
     page.headers["Content-Security-Policy"] = csp.replace("form-action 'self'", f"form-action 'self' {site.origin}")
@@ -347,8 +372,14 @@ def _why_not_given(request: Request, user: CurrentUser) -> str:
 
 def _may_join(request: Request, db: Any, user: CurrentUser) -> bool:
     """Whether this account may be made one with another of theirs: not one entrusted with something here. What another
-    site told of it does not keep it from that: it goes, and is told again as they come in from there."""
-    return not user.staff and (_may_link(request, user) or not held_by(db, user.id, by_hand=True))
+    site told of it does not keep it from that, with the panel open here: it goes, and is told again as they come in from
+    there."""
+    return not user.staff and _may_link(request, user, here=True) and not held_by(db, user.id, by_hand=True)
+
+
+def _why_not_joined(request: Request, db: Any, user: CurrentUser) -> str:
+    """refused.html's word for an account ``_may_join`` said no to."""
+    return "join-asleep" if user.asleep and not user.staff and not held_by(db, user.id, by_hand=True) else "join-entrusted"
 
 
 def _enters(request: Request, user: CurrentUser) -> bool:
@@ -377,7 +408,7 @@ def back(request: Request, t: str = "", db: Database = bound(Database)):
         st["refusals"].fail(counted)
         return _refused(request, "used", naming=_unnamed(request, db) is not None)
 
-    role = {"r": notes.role(note), "rt": time.time()}  # (kept through the steps below, signed as they are)
+    role = {"r": notes.role(note), "rt": notes.role_at(note)}  # (kept through the steps below, signed as they are)
     iss, sub, target, user = site.slug, note["sub"], local_path(began["next"]), current_user(request)
     known = service.account_of(db, iss, sub)
     if began.get("have") and (user is None or user.id == known):
@@ -388,7 +419,7 @@ def back(request: Request, t: str = "", db: Database = bound(Database)):
         if known == user.id:
             return _drop(_refused(request, "same", 409, site=site))
         if known is not None and not _free(request, db, known):
-            return _other_account(request, db, user, known, iss, sub, target)
+            return _other_account(request, db, user, known, iss, sub, target, role["r"])
         # (no account there to be joined: the site alone is linked, after the usual question)
     if user is not None:
         if known == user.id:
@@ -422,7 +453,11 @@ def _noted(request: Request, kept: dict[str, Any], user_id: int, token: str) -> 
     account it is of now. Nothing of it keeps a member from coming in."""
     at = utcnow() - timedelta(seconds=max(0, time.time() - float(kept.get("rt") or 0)))
     try:
-        _st(request)["helpers"].noted(kept["iss"], kept["sub"], user_id, str(kept.get("r") or ""), at, token)
+        st = _st(request)
+        if not st["helpers"].noted(kept["iss"], kept["sub"], user_id, str(kept.get("r") or ""), at, token):
+            t = translator(request).scoped("vouch")[0]
+            toast(request, t("Your role from {site} is not here yet. Open the panel, or sign in with your password, then come in from {site} once more.",
+                             site=_called(request, st["issuers"]()[kept["iss"]])), level="warning")
     except Exception:  # noqa: BLE001 - they come in as any member, with nothing opened
         log.exception("the role account %s came with was not written", user_id)
 
@@ -668,7 +703,11 @@ def _linked(request: Request, db: Any, user: CurrentUser, status: int = 200, err
     rows = [{"id": i.id, "title": issuers[i.iss].title if i.iss in issuers else i.iss, "since": i.created_at} for i in mine]
     held = {i.iss for i in mine}
     more = [s for s in shown(request) if s["open"] and s["slug"] not in held] if _may_link(request, user, here=True) else []
-    return _page(request, "linked", status, me=user, rows=rows, more=more, error=error, shut=_why_not_linked(request, user) == "asleep")
+    # (a role begins with a note alone: those linked, whose words are roles here, and who have none from there yet)
+    st, told = _st(request), {t.source for t in told_by(db, user.id)}
+    lacking = {i.iss for i in mine if roles.source(i) not in told} & set(st["helpers"].taken())
+    again = [s for s in shown(request) if s["open"] and s["slug"] in lacking and "admin" not in user.roles]
+    return _page(request, "linked", status, me=user, rows=rows, more=more, again=again, error=error, shut=_why_not_linked(request, user) == "asleep")
 
 
 @router.get("/linked", dependencies=RECEIVES)
@@ -725,8 +764,15 @@ def _of_this_session(request: Request, user: CurrentUser, said: Any) -> bool:
     return bool(session_token(request)) and isinstance(said, str) and notes.same(said, _bound(request, user))
 
 
-def _why_not(request: Request, db: Any, old: int, new: int) -> str:
-    """refused.html's word for why the two are not made one, "" when they may be."""
+def _why_not(request: Request, db: Any, user: CurrentUser, old: int, iss: str, sub: str, word: str) -> str:
+    """refused.html's word for why ``old``, shown by the member ``sub`` of ``iss`` with ``word`` for a role, is not made one with
+    the account signed in; "" when it may be. Whichever has a role by another site's word was opened by more than
+    a sign-in that opens none of it: the panel here, or a note that told the role."""
+    if not _may_join(request, db, user):
+        return _why_not_joined(request, db, user)
+    if not _st(request)["helpers"].shown_by(iss, sub, old, word):
+        return "join-weak"
+    new = user.id
     nest = request.app.state.nest
     barred = any(nest.lookup("vouch.refused", uid) for uid in (old, new))
     return _said("closed" if barred else join_problem(nest, db, old, new))
@@ -744,7 +790,7 @@ def _named(user: CurrentUser) -> str:
 def join_page(request: Request, next: str = "", user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
     found = {slug: s for slug, s in _st(request)["issuers"]().items() if s.usable}
     page = _page(request, "join", me=_named(user), sites=listed(_st(request)["base"], found), next=local_path(next, ""),
-                 allowed=_may_join(request, db, user))
+                 allowed=(may := _may_join(request, db, user)), shut=not may and _why_not_joined(request, db, user) == "join-asleep")
     # a browser holds a form's answer to the page's policy too: it leads to one of those sites
     away = " ".join(["form-action 'self'", *dict.fromkeys(s.origin for s in found.values())])
     page.headers["Content-Security-Policy"] = request.app.state.nest.csp.replace("form-action 'self'", away)
@@ -761,16 +807,16 @@ def join_begun(
     if asked is None or not asked.usable:
         raise HTTPException(404)
     if not _may_join(request, db, user):
-        return _refused(request, "join-entrusted")
+        return _refused(request, _why_not_joined(request, db, user))
     return _ask_there(request, asked, local_path(next, "") or f"{_st(request)['base']}/linked", join=_bound(request, user))
 
 
-def _other_account(request: Request, db: Any, user: CurrentUser, other: int, iss: str, sub: str, target: str) -> Response:
+def _other_account(request: Request, db: Any, user: CurrentUser, other: int, iss: str, sub: str, target: str, told: str) -> Response:
     """Back from the site that opens the other account: on to the question, when the two may be made one."""
-    if why := _why_not(request, db, other, user.id):
-        return _drop(_refused(request, why))
+    if why := _why_not(request, db, user, other, iss, sub, told):
+        return _drop(_refused(request, why, site=_st(request)["issuers"]().get(iss)))
     return _keep(request, _to(f"{_st(request)['base']}/join/sure"), "join", by=_bound(request, user), other=other,
-                 iss=iss, sub=sub, next=target, j=secrets.token_urlsafe(16))
+                 iss=iss, sub=sub, r=told, next=target, j=secrets.token_urlsafe(16))
 
 
 def _joining(request: Request, db: Any, user: CurrentUser) -> tuple[dict[str, Any], CurrentUser, Site] | None:
@@ -820,8 +866,8 @@ def sure(
         return _drop(_refused(request, "used"))
     if answer != "yes":
         return _drop(_to(target))
-    if why := _why_not(request, db, other.id, user.id):  # (since the question was asked)
-        return _drop(_refused(request, why))
+    if why := _why_not(request, db, user, other.id, site.slug, kept["sub"], str(kept.get("r") or "")):  # (since the question was asked)
+        return _drop(_refused(request, why, site=site))
     try:
         join_accounts(nest, db, other.id, user.id, still=lambda s: service.held_by(s, site.slug, kept["sub"], other.id))
     except JoinRefused as e:

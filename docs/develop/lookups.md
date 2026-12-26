@@ -208,6 +208,7 @@ host.answer("account.join", join)
 | `auth.rights` | auth | a module outside a request (lookup) | a `CurrentUser` → the same with the rights of its roles |
 | `auth.roles_asked` | vouch | auth (gather), as the panel is opened by one with a role another site told of | `{user, now}` → nothing: that site is asked, and `nest_auth.entrust_from` told what it says |
 | `vouch.roles` | vouch | an application's page of its team (lookup) | an account's id, or none for all → `[{user, site, title, roles, since, asked_at, silent_since, rests, until}]`: who has a role on another site's word |
+| `vouch.ways` | vouch | an application's links to the sites it vouches to (lookup) | a request → `[{title, url}]`: a site's first page; for one whose role is told there, the way in that tells it |
 | `hub.card` | an application | hub (lookup) | `{url, room}`, a web address in a message → `{title, note, colour}` to show under it, or `None` |
 | `releases.of` | releases | any module that shows what is new (lookup) | a language, or none for the site's own → its `Releases`: `latest(n, name)`, `all(name)`, `names()` |
 | `reports.waiting` | chat, forum, messages | the application (gather) | an account id → when each report of what they wrote was made, of those not judged yet: an application may keep the account from being deleted until then |
