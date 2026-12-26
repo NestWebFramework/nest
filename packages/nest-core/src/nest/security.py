@@ -218,7 +218,9 @@ class SecurityMiddleware:
                     headers["cache-control"] = "no-store"
                 # A page that holds no form (it never wrote the token) gives no cookie: a
                 # reader's page is the same for every reader, and a cache may keep it.
-                quiet = reading and page and not state.get("csrf_used")
+                # So does whatever says any cache may keep it (a feed, a picture).
+                shared = "public" in headers.get("cache-control", "")
+                quiet = reading and (page or shared) and not state.get("csrf_used")
                 if fresh and not quiet:
                     cookie = f"{CSRF_COOKIE}={fresh}; Path=/; Max-Age={CSRF_COOKIE_AGE}; HttpOnly; SameSite=Lax"
                     headers.append("set-cookie", cookie + ("; Secure" if self.secure else ""))

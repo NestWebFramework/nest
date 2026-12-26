@@ -39,6 +39,8 @@ KEEP = (
     "/sw.js",
     "/offline",
     "/.well-known/",
+    "/_releases/",  # the pictures of what is new (the releases module)
+    "/releases.json",
 )
 _ATTR = re.compile(
     rb'(\s(?:href|action|src|hx-get|hx-post|hx-put|hx-patch|hx-delete|hx-push-url|data-href)=")(/[^"]*)"'
