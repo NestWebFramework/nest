@@ -32,7 +32,9 @@ bind:
 
 
 @pytest.fixture
-def app(tmp_path):
+def app(tmp_path, monkeypatch):
+    # who spoke when is kept in the process, by the member's number: each site here begins with nothing said
+    monkeypatch.setattr(service, "_sent", type(service._sent)(service._sent.default_factory))
     root = tmp_path / "sat"
     root.mkdir()
     (root / "module.yml").write_text(textwrap.dedent(APP), encoding="utf-8")

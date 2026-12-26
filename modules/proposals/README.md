@@ -77,7 +77,10 @@ before the file's own (`files.QUIET`), and so are frames inside it. The file is 
 those who thanked the first post support them, and their old addresses lead to the new ones. Nothing is lost.
 
 From other modules: `nest_proposals.erase(request, user_id)` after `nest_forum.erase`; `of_release(request, shelf, version)`, the proposals a
-version brought, for its news; `readable(request, shelf)`, for a menu. Lookups: `proposals.take` (an idea sent from another site, by its `key`
+version brought, for its news (`by`: the account that proposed it, 0 for none here); `readable(request, shelf)`, for a menu. Lookups: `proposals.take` (an idea sent from another site, by its `key`
 there; the same key again brings it up to date; one a moderator hid here stays hidden, even withdrawn and sent again; `same_as`, another's key, joins the two) and `proposals.withdraw` (`{prefix, keep}`: those no
 longer told there are hidden, their words deleted; `keep_under`, prefixes left alone). Where a release is told of, when `news` is not
 one page: answer `proposals.news` (`{request, shelf, version}` → a path). How a day is written: your own `templates/proposals/_say.html`.
+
+**Two accounts made one** (`account.join`): the ideas and reviews of both are the one's that stays. Of two reviews of the same document its own
+stays, and the other goes with its words; a support or a review of what is now one's own idea goes too.

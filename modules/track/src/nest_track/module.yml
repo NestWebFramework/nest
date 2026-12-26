@@ -34,6 +34,7 @@ requires:
 
 deps:
   db: ">=0.2,<1"
+  auth: ">=0.12.6,<1"
 
 db:
   migrations: migrations

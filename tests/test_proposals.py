@@ -249,6 +249,39 @@ def test_versions_and_reviews(app):
     assert send(ion, f"{AT}{propose(ana, 'A windmill')}/review", {"stars": "5", "body": "x"}).status_code == 404
 
 
+def test_an_icon_beside_a_members_own_name_and_none_beside_what_was_sent(app):
+    asked = []
+
+    def icons(ids):
+        asked.append(set(ids))
+        return {i: {"box": "0 0 9 9", "colour": "#112233", "path": f"M{i} {i}h1"} for i in ids}
+
+    app.state.nest._lookups["people.icons"] = [("test", icons)]
+    ana, ion, eva, boss = member(app, "Ana"), member(app, "Ion"), member(app, "Eva"), member(app, "Boss", "admin")
+
+    def has(page, who):
+        return f'd="M{who.uid} {who.uid}h1"' in page
+
+    n = propose(ana, "A mill by the river")
+    topic = service.get(db_of(app), n).topic_id
+    assert send(ion, f"/forum/t/{topic}/reply", {"body": "Good."}).status_code == 303
+    asked.clear()
+    page = eva.get(f"{AT}{n}/").text
+    assert has(page.split("Idea from Ana")[0], ana) and has(page, ion) and not has(page, boss)
+    assert len(asked) == 1  # for all the members of the page at once
+    n = document(boss, who="all")
+    assert send(ana, f"{AT}{n}/review", {"stars": "5", "body": "By the piece."}).status_code == 303
+    asked.clear()
+    page = eva.get(f"{AT}{n}/").text
+    assert has(page, ana) and len(asked) == 1
+    assert "member-icon" not in TestClient(app).get(f"{AT}{n}/").text  # those without an account read the document alone
+    # sent from another site: nobody here wrote it, nor what its team answered
+    sent = app.state.nest.lookup("proposals.take", {"key": "a:1", "place": "chess", "title": "From the game", "text": "Sent",
+                                                    "answers": [{"day": "2026-12-20", "text": "Thank you."}]})  # fmt: skip
+    page = eva.get(f"{AT}{sent}/").text
+    assert "Thank you." in page and "Sent from another site" in page and "member-icon" not in page
+
+
 def test_a_document_for_anyone_shows_nothing_members_wrote(app):
     ana, boss, guest = member(app, "Ana"), member(app, "Boss", "admin"), TestClient(app)
     n = document(boss, who="all")

@@ -11,6 +11,14 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **Two accounts made one, with track, proposals and the reports shown.** `account.join` is answered by track and proposals too: one support and one
+  review a member (the kept account's stays), none of one's own idea, the ideas and the steps under the account that stays; and in issues the
+  member's own notes take its name. `move_rows` takes several columns as `beside`, for a row there is one of for each pair. The icon stands beside
+  a member's name in proposals too, never beside a name another site sent.
+- **Three faults of the forum's addresses (forum 0.12.0).** An ordinary form sent to an address that takes data (`/api/…`, `/push`; issues and
+  keys had the same) is refused, 400, where it failed with a 500. The moderators' addresses (merge, move, hide, status, a post's history) answer
+  who is no moderator the same for a topic hidden or in a board they do not read as for one that is not there. `posts_per_minute` is counted as the
+  post is written, so many sent at once do not pass it together, on another module's pages too.
 - **Steps and support: the new module track (0.1.0), and discussions on another module's pages (forum 0.12.0).** track keeps, for the modules that
   show proposals or problems, the dated steps of each, one support a member, tags, and duplicates joined, whose supporters count once. A
   module may own a board of the forum (`nest_forum.talk`): its topics are the discussions under that module's things, shown on its pages, with the
@@ -53,7 +61,7 @@ This documentation is for **Nest %NEST_VERSION%**.
   followed and read, its reports, votes and sites go on with the one that stays; a mute or a block of either holds; its sessions end. One
   vote a member, no thanks to oneself. The name left is held 180 days for its owner (migration `auth_0011`), and `name_taken` counts it. An account
   with a role or suspended is refused. Each module moves its own rows by answering `account.join`, all in one transaction: the chat, the hub, the forum, the keys,
-  the messages, the comments (0.2.4) and the issues (0.4.4) do. nest-core: `gather(..., strict=True)` raises what an answer raises, and `answering(name)` names the modules that answer.
+  the messages, the comments (0.2.4), the issues, the icons, track and proposals do. nest-core: `gather(..., strict=True)` raises what an answer raises, and `answering(name)` names the modules that answer.
 - **A migration on SQLite no longer deletes what hangs from the table it changes (the db interface).** SQLite changes a table by making it
   anew, and dropping the old one with the foreign keys on deleted every row that pointed at it: `forum_0010` would have emptied a forum
   of its topics. The foreign keys are off while a module's migrations run, and on again after.

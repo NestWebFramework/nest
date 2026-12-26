@@ -18,7 +18,7 @@ Who reads, writes and judges there is the board's rule (``place.access``, ``foru
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from typing import Any
 
@@ -32,7 +32,7 @@ from nest_forum.models import Board, Post, Topic
 from nest_forum.service import ForumError
 
 __all__ = ["OPENING", "ForumError", "May", "Talk", "ask", "begin", "board", "drop", "edit", "held", "hide", "is_hidden", "lock", "locked", "may", "names", "open_one", "open_to_all", "opening_of", "post_of", "post_shown", "posts", "posts_shown", "ready",
-           "replies", "retitle", "say", "show", "shown_topics", "stepped", "titles", "told_of_step", "topics_of"]
+           "replies", "retitle", "say", "show", "shown_topics", "stepped", "take_away", "titles", "told_of_step", "topics_of"]
 
 OPENING = "opening"
 
@@ -53,6 +53,7 @@ class Talk:
     n: int  # the replies this reader sees
     html: Markup  # the poll, the replies, the form to write one
     opening: Markup  # the thing's own words with what may be done with them; empty when hidden from this reader
+    icons: dict[int, dict[str, str]]  # the members' (nest_auth.icons_of), of those who wrote here and of ``also``
     following: bool
     may_write: bool
     moderating: bool
@@ -86,17 +87,17 @@ def may(request: Any, b: Board | None) -> May:
 # --- begun, answered -----------------------------------------------------------------------------
 
 
-def open_one(nest: Any, b: Board, title: str, body: str, *, author_id: int = 0) -> Topic:
+def open_one(nest: Any, b: Board, title: str, body: str, *, author_id: int = 0, per_minute: int | None = None) -> Topic:
     """A topic opened by no request (what another site told of); ``author_id`` 0: nobody here wrote it."""
     db = nest.bindings.get("nest.db")
-    t, p = service.start_topic(db, b, author_id, title, body, part=OPENING)
+    t, p = service.start_topic(db, b, author_id, title, body, part=OPENING, per_minute=per_minute)
     finding.index_posts(_index(nest), db, nest.module_state["forum"]["base"], [p.id])
     return t
 
 
 def begin(request: Any, b: Board, title: str, body: str, *, author_id: int = 0) -> Topic:
     """A topic opened with these words; those who follow the board are told. Whether its author may is asked before (``ready``)."""
-    t = open_one(request.app.state.nest, b, title, body, author_id=author_id)
+    t = open_one(request.app.state.nest, b, title, body, author_id=author_id, per_minute=web._state(request)["posts_per_minute"] if author_id else None)
     if author_id:
         p = service.post(_db(request), web.community.opening_of(_db(request), t.id))
         web.tell(request, _db(request), p, t, b, new_topic=True)
@@ -108,8 +109,7 @@ def ready(request: Any, b: Board, user: Any) -> None:
     db, state = _db(request), web._state(request)
     if web.needs_name(request, b, user):
         raise ForumError("Choose the name you post under first.")
-    if service.recent_posts(db, user.id) >= state["posts_per_minute"]:
-        raise ForumError("Slow down a little; try again in a minute.")
+    service.not_too_many(db, user.id, state["posts_per_minute"])
     web._not_muted(request, db, user, b)
 
 
@@ -123,7 +123,7 @@ def say(request: Any, topic_id: int, user: Any, body: str, *, part: str = "") ->
     db, state = _db(request), web._state(request)
     t, b = web._topic_and_board(db, topic_id)
     ready(request, b, user)
-    p = service.reply(db, topic_id, user.id, web._body(request, body), part=part)
+    p = service.reply(db, topic_id, user.id, web._body(request, body), part=part, per_minute=state["posts_per_minute"])
     finding.index_posts(web.search_index(request), db, state["base"], [p.id])
     web.tell(request, db, p, t, b, new_topic=False)
     return p
@@ -231,6 +231,16 @@ def drop(nest: Any, topic_id: int) -> None:
     finding.forget_posts(_index(nest), ids)
 
 
+def take_away(nest: Any, s: Any, post_ids: Collection[int]) -> Callable[[], None] | None:
+    """These posts deleted in the session given, with what hangs from them (account.join, where a member had said the same
+    thing twice); what is returned is to be done once that is kept: the search forgets them."""
+    ids = list(post_ids)
+    if not ids:
+        return None
+    service.take_away(s, ids)
+    return lambda: finding.forget_posts(_index(nest), ids)
+
+
 def hide(nest: Any, topic_id: int, hidden: bool = True) -> None:
     """The topic, and so the thing, seen by its moderators alone (it was withdrawn where it came from), or by all again."""
     db = nest.bindings.get("nest.db")
@@ -256,26 +266,27 @@ def _page(request: Any, ctx: dict[str, Any], block: str) -> Markup:
     return Markup(nest.render_block("forum/topic.html", block, **{**nest.template_context(request), **ctx, "_": _, "ngettext": ngettext}))
 
 
-def show(request: Any, topic_id: int) -> Talk | None:
+def show(request: Any, topic_id: int, also: Collection[int] = ()) -> Talk | None:
     """The discussion for the module's page (which loads forum/forum.js, and htmx's sse where the layout has htmx); its pages
-    are ``?page=`` of that page. None when this reader may not read it."""
+    are ``?page=`` of that page. ``also``: other members named on that page, whose icons are asked for with these. None when this
+    reader may not read it."""
     db, user = _db(request), current_user(request)
     t = service.topic(db, topic_id)
     b = service.board_by_id(db, t.board_id) if t is not None else None
     can = may(request, b)
     if not can.read or (t.hidden and not can.judge):
         return None
-    ctx = web.shown_topic(request, db, t, b, part="") | {"elsewhere": True}
+    with db.session() as s:
+        first = s.execute(select(Post.id, Post.author_id).where(Post.topic_id == t.id, Post.part == OPENING).limit(1)).first()
+    ctx = web.shown_topic(request, db, t, b, part="", also={*also, first.author_id if first else 0}) | {"elsewhere": True}
     if user is not None:  # all of it is on this page
         with db.session() as s:
             rows = s.execute(select(Post.id, func.coalesce(Post.edited_at, Post.created_at)).where(Post.topic_id == t.id, Post.part != "")).all()
         if rows:
             reading.see(db, user.id, t.id, max(at for _id, at in rows))
             notify.read_post(db, user.id, [i for i, _at in rows])
-    with db.session() as s:
-        first = s.scalar(select(Post.id).where(Post.topic_id == t.id, Post.part == OPENING).limit(1))
-    opening = post_shown(request, first) if first else Markup("")
-    return Talk(t, ctx["total"], _page(request, ctx, "talk"), opening, ctx["following"], ctx["may_post"] and not t.locked, can.judge, ctx["poll"] is not None)
+    opening = post_shown(request, first.id) if first else Markup("")
+    return Talk(t, ctx["total"], _page(request, ctx, "talk"), opening, ctx["icons"], ctx["following"], ctx["may_post"] and not t.locked, can.judge, ctx["poll"] is not None)
 
 
 def post_shown(request: Any, post_id: int) -> Markup:

@@ -29,7 +29,7 @@ from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import delete, func, literal, select, update
+from sqlalchemy import delete, func, literal, select, tuple_, update
 
 from nest_auth import sessions
 from nest_auth.audit import keep
@@ -79,12 +79,14 @@ def join_problem(nest: Any, db: Any, old: int, new: int) -> str:
 
 def move_rows(s: Any, owner: Any, old: int, new: int, beside: Any = None, later: Any = None) -> None:
     """The rows whose ``owner`` (a mapped column: ``Vote.user_id``) is ``old`` made ``new``'s. ``beside``: the
-    column an account has one row for (``Vote.poll_id``; ONE: one row in all): where both have it, ``new``'s
-    stays, or with ``later`` (a column: a time, a number) the one whose value is greater."""
+    column an account has one row for (``Vote.poll_id``; ONE: one row in all; several columns in a tuple): where
+    both have it, ``new``'s stays, or with ``later`` (a column: a time, a number) the one whose value is greater."""
     model = owner.class_
     if beside is not None:
-        columns = [beside, later if later is not None else ONE]
-        theirs, mine = (dict(s.execute(select(*columns).where(owner == who)).all()) for who in (old, new))
+        several = isinstance(beside, tuple)
+        columns = [*(beside if several else (beside,)), later if later is not None else ONE]
+        theirs, mine = ({tuple(r)[:-1] if several else r[0]: r[-1] for r in s.execute(select(*columns).where(owner == who))} for who in (old, new))
+        beside = tuple_(*beside) if several else beside
         both = theirs.keys() & mine.keys()
         ahead = {k for k in both if later is not None and theirs[k] > mine[k]}
         for who, going in ((new, list(ahead)), (old, list(both - ahead))):

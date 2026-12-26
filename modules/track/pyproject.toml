@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "The life of what people propose or report: dated steps, one support a member, tags, duplicates joined."
 requires-python = ">=3.12"
 license = "MIT"
-dependencies = ["nest-core", "nest-db"]
+dependencies = ["nest-core", "nest-db", "nest-auth"]
 
 [project.entry-points."nest.modules"]
 track = "nest_track"

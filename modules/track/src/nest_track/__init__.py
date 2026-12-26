@@ -19,3 +19,4 @@ def setup(host: ModuleHost) -> None:
         return True
 
     host.answer("account.forget", forget)
+    host.answer("account.join", lambda ask: service.join_members(ask["s"], ask["old"], ask["new"]))

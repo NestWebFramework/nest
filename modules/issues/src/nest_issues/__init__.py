@@ -67,12 +67,14 @@ def setup(host: ModuleHost) -> None:
         return {"issues": n} if n else None
 
     def join(ask: dict) -> None:
-        """account.join: the reports of an account made one with another are the other's, under its name."""
-        from sqlalchemy import update  # noqa: PLC0415
+        """account.join: the reports of an account made one with another are the other's, and what it added to them, under its name."""
+        from sqlalchemy import select, update  # noqa: PLC0415
 
-        from nest_issues.models import Issue  # noqa: PLC0415
+        from nest_issues.models import Issue, Note  # noqa: PLC0415
 
-        ask["s"].execute(update(Issue).where(Issue.user_id == ask["old"]).values(user_id=ask["new"], user_name=ask["name"][:120]))
+        s, name, its = ask["s"], ask["name"][:120], select(Issue.id).where(Issue.user_id == ask["old"])
+        s.execute(update(Note).where(Note.staff.is_(False), Note.issue_id.in_(its)).values(name=name).execution_options(synchronize_session=False))
+        s.execute(update(Issue).where(Issue.user_id == ask["old"]).values(user_id=ask["new"], user_name=name))
 
     host.answer("account.join", join)
     host.answer("audit.acts", lambda _key=None: ACTS)

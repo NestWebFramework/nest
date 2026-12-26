@@ -1477,12 +1477,14 @@ name = "nest-track"
 version = "0.1.0"
 source = { editable = "modules/track" }
 dependencies = [
+    { name = "nest-auth" },
     { name = "nest-core" },
     { name = "nest-db" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "nest-auth", editable = "modules/auth" },
     { name = "nest-core", editable = "packages/nest-core" },
     { name = "nest-db", editable = "interfaces/db" },
 ]

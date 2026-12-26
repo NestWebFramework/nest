@@ -460,7 +460,7 @@ def _party(request: Request) -> tuple[str, str]:
 async def _json(request: Request) -> dict:
     try:
         body = await request.json()
-    except ValueError:
+    except (ValueError, RuntimeError):  # (a form, read already for its token)
         raise HTTPException(400) from None
     if not isinstance(body, dict):
         raise HTTPException(400)

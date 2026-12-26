@@ -430,7 +430,7 @@ async def page_error(request: Request, db: Database = bound(Database)):
         return Response(status_code=429)
     try:
         sent = await request.json()
-    except ValueError:
+    except (ValueError, RuntimeError):  # (a form, read already for its token)
         sent = None
     if not isinstance(sent, dict):
         return Response(status_code=400)
@@ -779,7 +779,7 @@ def keeper_shot(
 async def _sent(request: Request) -> dict[str, Any]:
     try:
         sent = await request.json()
-    except ValueError:
+    except (ValueError, RuntimeError):  # (a form, read already for its token)
         sent = None
     if not isinstance(sent, dict):
         raise HTTPException(400, "a JSON object")

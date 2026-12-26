@@ -31,8 +31,8 @@ def readable(request: Any, shelf: str) -> bool:
 
 
 def of_release(request: Any, shelf: str, version: str) -> list[dict[str, Any]]:
-    """The proposals a version brought, those this reader may open: {"title", "href", "name"} (who proposed it; "" for the
-    team's, or for one without a name here)."""
+    """The proposals a version brought, those this reader may open: {"title", "href", "name", "by"} (who proposed it and
+    their account's number, for their icon; "" and 0 for the team's, or for one without a name here)."""
     from nest_forum import talk  # noqa: PLC0415
 
     from nest_proposals import service  # noqa: PLC0415
@@ -43,7 +43,7 @@ def of_release(request: Any, shelf: str, version: str) -> list[dict[str, Any]]:
         return []
     rows = service.released_in(request.app.state.nest.bindings.get("nest.db"), a.shelf, version, everybody=a.everybody)
     names = talk.names(request, a.board, [p.author_id for p in rows]) if a.may.read else {}
-    return [{"title": p.title, "href": state["url"](p.shelf, p.id), "name": names.get(p.author_id, "")} for p in rows]
+    return [{"title": p.title, "href": state["url"](p.shelf, p.id), "name": names.get(p.author_id, ""), "by": p.author_id if p.author_id in names else 0} for p in rows]
 
 
 def setup(host: ModuleHost) -> None:
@@ -97,6 +97,7 @@ def setup(host: ModuleHost) -> None:
     host.answer("proposals.take", lambda told: service.take(host, told))
     host.answer("proposals.withdraw", lambda told: service.withdraw(host, told))
     host.answer("account.forget", lambda uid: service.forget(host, int(uid)))
+    host.answer("account.join", lambda ask: service.join_members(host, ask["s"], ask["old"], ask["new"]))
     host.answer("account.export", lambda uid: service.export(db, int(uid)))
 
     @host.background(single=True)

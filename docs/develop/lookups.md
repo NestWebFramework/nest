@@ -141,6 +141,7 @@ def join(ask):
     s, old, new = ask["s"], ask["old"], ask["new"]    # the transaction's session; two account numbers
     move_rows(s, Letter.author_id, old, new)
     move_rows(s, Vote.user_id, old, new, Vote.poll_id)                       # one a poll: the kept account's stays
+    move_rows(s, Support.user_id, old, new, (Support.kind, Support.item))    # one for each pair of these
     move_rows(s, Mute.user_id, old, new, ONE, later=Mute.until)              # one an account: the later end stays
     return lambda: tell_open_pages(new)               # or None: done once all of it is kept
 

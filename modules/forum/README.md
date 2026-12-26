@@ -113,6 +113,9 @@ discussions under what that module shows (proposals, problems reported), on that
 notices and search. The index does not list such a board and nobody begins, moves or merges topics there from the forum; the links to
 them lead to the module's page, by its answer to `forum.home`. How: the docstring of `nest_forum.talk`.
 
+**The limit of a minute** (`posts_per_minute`) is counted as the post is written, with the member's row held: many sent at once do not pass it
+together, whatever they are sent through.
+
 **The audit log.** What the moderators and the keepers of the boards do is in auth's audit log: posts hidden, shown again,
 kept, or edited by another than their writer, topics, polls, mutes, boards and their moderators. The text of what is hidden,
 changed or merged away stays beside the row, under its writer's account, and goes with it; of a deleted topic, its

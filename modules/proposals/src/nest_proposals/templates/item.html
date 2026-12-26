@@ -1,5 +1,6 @@
 {% extends "layout.html" %}
 {% from "auth/place.html" import readers %}
+{% from "auth/icon.html" import icon %}
 {% from "proposals/_say.html" import day, since with context %}
 {% block title %}{{ p.title }} · {{ shelf_title }}{% endblock %}
 {% block head %}{% if doc and doc.form == "html" %}<meta http-equiv="Content-Security-Policy" content="frame-src 'self'">{% endif %}{% if may.read %}{% include "htmx/sse.html" %}{% endif %}{% if p.open and p.published_at %}{% set seo_title = p.title %}{% set seo_description = p.question or about %}{% set seo_path = base ~ p.id ~ "/" %}{% include "content/seo.html" ignore missing %}{% endif %}{% endblock %}
@@ -9,7 +10,7 @@
 {% set at = base ~ p.id ~ "/" %}
 <p class="track-head">{% for t in tags %}<span class="track-tag" dir="auto">{{ tag_name(t) }}</span>{% endfor %}{% if not p.published_at %}<span class="track-tag proposal-doc">{{ _("Draft: only the team sees it") }}</span>{% elif p.open %}<span class="muted">{{ _("Anyone may read the document") }}</span>{% elif place %}{{ readers(place) }}{% endif %} <span class="muted">{{ _("Proposal {n}", n=p.id) }}</span></p>
 <h1 dir="auto">{{ p.title }}</h1>
-<p class="muted">{% if p.form == "document" %}{{ _("Document from the {shelf} team", shelf=team) }} · {{ _("version {n}", n=p.version) }}, {{ day(versions[0][1]) }}{% elif author %}{{ _("Idea from {name}", name=author) }}, {{ day(p.created_at) }}{% elif p.source %}{{ _("Sent from another site") }}, {{ day(p.created_at) }}{% else %}{{ _("Idea") }}, {{ day(p.created_at) }}{% endif %}</p>
+<p class="muted proposal-by">{% if p.form == "document" %}{{ _("Document from the {shelf} team", shelf=team) }} · {{ _("version {n}", n=p.version) }}, {{ day(versions[0][1]) }}{% elif author %}{% if author_icon %}{{ icon(author_icon) }} {% endif %}{{ _("Idea from {name}", name=author) }}, {{ day(p.created_at) }}{% elif p.source %}{{ _("Sent from another site") }}, {{ day(p.created_at) }}{% else %}{{ _("Idea") }}, {{ day(p.created_at) }}{% endif %}</p>
 {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
 {% if talk and talk.topic.hidden %}<p class="notice">{{ _("Hidden: only its moderators see it.") }}</p>{% endif %}
 {% if p.published_at %}{% set labels = say_labels %}{% include "track/_life.html" %}{% endif %}

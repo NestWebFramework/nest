@@ -8,10 +8,11 @@ import hashlib
 import json
 import re
 import unicodedata
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
+from nest_auth import move_rows
 from nest_forum import talk
 from nest_forum.models import Post, Thanks
 from nest_track import service as track
@@ -523,6 +524,21 @@ def forget(host: Any, user_id: int) -> bool:
         s.execute(delete(Review).where(Review.user_id == user_id))
         s.execute(update(Proposal).where(Proposal.author_id == user_id).values(author_id=0))
     return True
+
+
+def join_members(host: Any, s: Any, old: int, new: int) -> Callable[[], None] | None:
+    """account.join, in its session: the ideas and the reviews of ``old`` are ``new``'s. One review each: where both wrote one,
+    ``new``'s stays and the other goes with its words. Nobody supports or reviews an idea of their own, now that they are one."""
+    s.execute(update(Proposal).where(Proposal.author_id == old).values(author_id=new))
+    both = [old, new]
+    own = select(Proposal.id).where(Proposal.author_id == new)
+    track.withdrawn_support(s, KIND, both, own)
+    written = s.scalars(select(Review.proposal_id).where(Review.user_id == new))
+    going = (Review.user_id == old) & Review.proposal_id.in_(list(written)) | Review.user_id.in_(both) & Review.proposal_id.in_(own)
+    posts = list(s.scalars(select(Review.post_id).where(going)))
+    s.execute(delete(Review).where(going))
+    move_rows(s, Review.user_id, old, new)
+    return talk.take_away(host._nest, s, posts)
 
 
 def export(db: Any, user_id: int) -> dict[str, Any]:

@@ -147,3 +147,49 @@ def test_nobody_mutes_an_account_with_a_role_they_do_not_hold(app):  # noqa: F81
         p = forum.reply(db, t.id, ana.uid, "more")  # a member's: a board's own moderator still may
         vlad.post(f"/forum/u/{ana.uid}/mute", data={"hours": "24", "post": p.id}, headers=csrf(vlad))
         assert moderation.muted_until(db, ana.uid) is not None
+
+
+def test_a_form_at_an_address_of_data_is_refused(app):  # noqa: F811
+    """The form's token was read out of its body: what is left is no data, and that is said (400), not a fault."""
+    db = _db(app)
+    with TestClient(app):
+        b = forum.ensure_board(db, "General")
+        ana = signed_in(app, "ana@example.org", name="Ana")
+        t, _p = forum.start_topic(db, b, ana.uid, "Hello", "words")
+        token = {"csrf_token": ana.cookies["nest_csrf"]}
+        for road in (f"/forum/api/t/{t.id}/reply", f"/forum/api/b/{b.slug}/new", "/forum/push"):
+            assert ana.post(road, data={**token, "title": "New", "body": "by a form"}).status_code == 400, road
+            for sent in (b"", b"{", b"[1]", b"\xff"):
+                assert ana.post(road, content=sent, headers=csrf(ana)).status_code == 400, (road, sent)
+        assert forum.topic(db, t.id).posts == 1
+        assert ana.post(f"/forum/api/t/{t.id}/reply", json={"body": "as data"}, headers=csrf(ana)).status_code == 200
+
+
+def test_the_moderators_addresses_tell_nobody_else_what_is_there(app):  # noqa: F811
+    db = _db(app)
+    with TestClient(app):
+        b = forum.ensure_board(db, "General")
+        ana = signed_in(app, "ana@example.org", name="Ana")
+        mod = signed_in(app, "mod@example.org", roles=("moderator",), name="Mod")
+        open_, _ = forum.start_topic(db, b, ana.uid, "Hello", "words")
+        other, _ = forum.start_topic(db, b, ana.uid, "Other", "words")
+        hidden, post = forum.start_topic(db, b, ana.uid, "Hidden", "words")
+        made = app.state.nest.lookup("forum.board", {"scope": "w/settlement:12", "title": "Sfat"})
+        theirs, _ = forum.start_topic(db, forum.board(db, made["slug"]) if "slug" in made else forum.board(db, made["url"].strip("/").split("/")[-1]), mod.uid, "Theirs", "words")
+        assert mod.post(f"/forum/t/{hidden.id}/moderate", data={"action": "hide"}, headers=csrf(mod), follow_redirects=False).status_code == 303
+
+        def answer(c, n, what="merge", **data):
+            r = c.post(f"/forum/t/{n}/{what}", data=data, headers=csrf(c), follow_redirects=False)
+            return r.status_code, "" if r.status_code == 303 else r.text.replace(str(n), "N")
+
+        for data in ({}, {"into": "x"}, {"into": str(open_.id)}, {"into": "99999"}):
+            missing = answer(ana, 99999, **data)
+            assert missing[0] == 404
+            assert [answer(ana, n, **data)[0] for n in (hidden.id, theirs.id)] == [404, 404], data
+            assert answer(ana, other.id, **data)[0] == 403, data  # a topic one reads: not theirs to judge, whatever was sent
+        for what, data in (("moderate", {"action": "lock"}), ("status", {"status": "done"}), ("move", {"board": b.slug})):
+            assert [answer(ana, n, what, **data)[0] for n in (99999, hidden.id, theirs.id, other.id)] == [404, 404, 404, 403], what
+        assert ana.get(f"/forum/p/{post.id}/history").status_code == 404 == ana.get("/forum/p/99999/history").status_code
+        # a moderator is told what is wrong, and merges
+        assert answer(mod, other.id)[0] == 400 and answer(mod, 99999)[0] == 404
+        assert answer(mod, other.id, into=str(open_.id))[0] == 303 and forum.topic(db, open_.id).posts == 2

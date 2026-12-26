@@ -380,7 +380,7 @@ def icons_for(request: Request, b: Any, ids: list[int]) -> dict[int, dict[str, s
     if (b is not None and b.scope is not None) or _state(request).get("public_names") != "account":
         return {}
     user = current_user(request)
-    found = icons_of(request, {*ids, *([user.id] if user else [])})
+    found = icons_of(request, {*(i for i in ids if i), *([user.id] if user else [])})  # (0: nobody here wrote it)
     return {uid: icon for uid, icon in found.items() if uid in ids}
 
 
@@ -393,10 +393,18 @@ def _moderates(request: Request, db: Any, b: Any) -> bool:
     return moderation.moderates(db, user, b)
 
 
-def _judged(request: Request, db: Any, b: Any) -> None:
-    """For its moderators alone: 403 to who reads the board; to the others it is not there."""
+def _judged(request: Request, db: Any, b: Any, *hidden: bool) -> None:
+    """For its moderators alone: 403 to who reads the board; to the others it is not there, nor (``hidden``: whether the
+    topic or the post is) what a moderator hid there."""
     if not _moderates(request, db, b):
-        raise HTTPException(403 if _may(request, b)[0] else 404)
+        raise HTTPException(403 if _may(request, b)[0] and not any(hidden) else 404)
+
+
+def _judged_topic(request: Request, db: Any, topic_id: int) -> tuple[Any, Any]:
+    """A topic and its board, for its moderators (_judged)."""
+    t, b = _topic_and_board(db, topic_id)
+    _judged(request, db, b, t.hidden)
+    return t, b
 
 
 def _number(text: Any) -> int:
@@ -773,8 +781,7 @@ async def create_topic(
     state = _state(request)
     need_name = needs_name(request, b, user)
     try:
-        if await run_in_threadpool(service.recent_posts, db, user.id) >= state["posts_per_minute"]:
-            raise ForumError("Slow down a little; try again in a minute.")
+        await run_in_threadpool(service.not_too_many, db, user.id, state["posts_per_minute"])
         await run_in_threadpool(_not_muted, request, db, user, b)
         pictures = await _pictures(request, form, allowed=pictures_on(request))
         question = str(form.get("poll_question", "")).strip()
@@ -789,7 +796,7 @@ async def create_topic(
                                                       nest=request.app.state.nest, marked=_marked(request, user)))
             need_name = False
         t, p = await run_in_threadpool(
-            service.start_topic, db, b, user.id, values["title"], values["body"]
+            service.start_topic, db, b, user.id, values["title"], values["body"], per_minute=state["posts_per_minute"]
         )
         if pictures:
             await run_in_threadpool(community.add_images, db, storage_of(request), p.id, pictures, limits_of(request))
@@ -872,8 +879,9 @@ def topic_page(request: Request, topic_id: int, slug: str = "", db: Database = b
     return render(request, "forum/topic.html", **shown_topic(request, db, t, b))
 
 
-def shown_topic(request: Request, db: Any, t: Any, b: Any, part: str | None = None) -> dict[str, Any]:
-    """What a page of a topic shows, for who asks for it (they may read it: asked before). ``part``: its posts of one part."""
+def shown_topic(request: Request, db: Any, t: Any, b: Any, part: str | None = None, also: Any = ()) -> dict[str, Any]:
+    """What a page of a topic shows, for who asks for it (they may read it: asked before). ``part``: its posts of one part;
+    ``also``: others whose icons the page shows, asked for with the authors'."""
     state, user, moderating = _state(request), current_user(request), _moderates(request, db, b)
     per_page = state["posts_per_page"]
     rows, total = service.posts(db, t.id, page=1, per_page=1, include_hidden=moderating, part=part)
@@ -908,7 +916,7 @@ def shown_topic(request: Request, db: Any, t: Any, b: Any, part: str | None = No
         mute_hours=moderation.hour_choices(state.get("mute_hours", "")),
         may_report=user is not None,
         following=notify.follows_topic(db, user.id, t.id) if user else False,
-        **_post_extras(request, db, b, rows, user),
+        **_post_extras(request, db, b, rows, user, also=also),
         poll=community.poll(db, t.id, user.id if user else None),
         pictures=pictures_on(request), limits=limits_of(request),
         may_close_poll=bool(user and ((user.id == t.author_id and not b.owner) or moderating)),  # (there the module opens it)
@@ -935,14 +943,14 @@ def shown_topic(request: Request, db: Any, t: Any, b: Any, part: str | None = No
     )
 
 
-def _post_extras(request: Request, db: Any, b: Any, rows: list[Any], user: Any, *, plain: bool = False) -> dict[str, Any]:
+def _post_extras(request: Request, db: Any, b: Any, rows: list[Any], user: Any, *, plain: bool = False, also: Any = ()) -> dict[str, Any]:
     """What a page of posts shows beside them: their pictures, their thanks (those
     of an opening that gathers supporters stand by the topic's title), their authors' profiles and marks (``plain``: not these two)."""
     ids = [p.id for p in rows]
     counts, mine = community.thanks_of(db, ids, user.id if user else None)
     shown = profiles_shown(request, b) and not plain
     opening = community.opening_of(db, rows[0].topic_id) if rows and b is not None and b.support else 0
-    return {"opening": opening, "icons": icons_for(request, b, [p.author_id for p in rows]), "marks": {} if plain else marks_of(request, b, [p.author_id for p in rows]), "images": community.images_of(db, ids), "thanks": counts, "thanked": mine, "profiles_shown": shown,
+    return {"opening": opening, "icons": icons_for(request, b, [*(p.author_id for p in rows), *also]), "marks": {} if plain else marks_of(request, b, [p.author_id for p in rows]), "images": community.images_of(db, ids), "thanks": counts, "thanked": mine, "profiles_shown": shown,
             "profiles": community.profiles(db, [p.author_id for p in rows]) if shown else {}}
 
 
@@ -984,15 +992,14 @@ async def reply(
     b = await run_in_threadpool(lambda: _board_or_404(request, b, post=True))
     need_name = needs_name(request, b, user)
     try:
-        if await run_in_threadpool(service.recent_posts, db, user.id) >= state["posts_per_minute"]:
-            raise ForumError("Slow down a little; try again in a minute.")
+        await run_in_threadpool(service.not_too_many, db, user.id, state["posts_per_minute"])
         await run_in_threadpool(_not_muted, request, db, user, b)
         pictures = await _pictures(request, form, allowed=pictures_on(request))
         if need_name:
             await run_in_threadpool(lambda: take_name(db, user, str(form.get("forum_name", "")),
                                                       nest=request.app.state.nest, marked=_marked(request, user)))
             need_name = False
-        p = await run_in_threadpool(service.reply, db, topic_id, user.id, body)
+        p = await run_in_threadpool(service.reply, db, topic_id, user.id, body, per_minute=state["posts_per_minute"])
         if pictures:
             await run_in_threadpool(community.add_images, db, storage_of(request), p.id, pictures, limits_of(request))
     except ForumError as e:
@@ -1114,8 +1121,7 @@ async def moderate(
     user: CurrentUser = Depends(require_user),
     db: Database = bound(Database),
 ):
-    was, b = await run_in_threadpool(_topic_and_board, db, topic_id)
-    await run_in_threadpool(_judged, request, db, b)
+    was, _b = await run_in_threadpool(_judged_topic, request, db, topic_id)
     form = await request.form()
     action = str(form.get("action", ""))
     if action not in service.TOPIC_ACTIONS:
@@ -1144,8 +1150,8 @@ async def hide(
     q = await run_in_threadpool(service.post, db, post_id)
     if q is None:
         raise HTTPException(404)
-    _t, b = await run_in_threadpool(_topic_and_board, db, q.topic_id)
-    await run_in_threadpool(_judged, request, db, b)
+    t, b = await run_in_threadpool(_topic_and_board, db, q.topic_id)
+    await run_in_threadpool(_judged, request, db, b, t.hidden, q.hidden)
     form = await request.form()
     down = str(form.get("hidden", "1")) == "1"
     async with on_writing(request, user, "forum.post_hide" if down else "forum.post_show", f"forum.post:{q.id}", q.author_id,
@@ -1210,8 +1216,8 @@ async def report_keep(
     p = await run_in_threadpool(service.post, db, post_id)
     if p is None:
         raise HTTPException(404)
-    _t, b = await run_in_threadpool(_topic_and_board, db, p.topic_id)
-    await run_in_threadpool(_judged, request, db, b)
+    t, b = await run_in_threadpool(_topic_and_board, db, p.topic_id)
+    await run_in_threadpool(_judged, request, db, b, t.hidden, p.hidden)
     form = await request.form()
     async with on_writing(request, user, "forum.post_keep", f"forum.post:{p.id}", p.author_id, form):
         await run_in_threadpool(moderation.resolve, db, post_id)
@@ -1222,8 +1228,7 @@ async def report_keep(
 async def topic_status(
     request: Request, topic_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)
 ):
-    was, b = await run_in_threadpool(_topic_and_board, db, topic_id)
-    await run_in_threadpool(_judged, request, db, b)
+    was, _b = await run_in_threadpool(_judged_topic, request, db, topic_id)
     form = await request.form()
     status = str(form.get("status", ""))
     try:
@@ -1240,10 +1245,9 @@ async def topic_move(
     request: Request, topic_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)
 ):
     """A topic moved to another board of the same kind (the moderator moderating both)."""
-    was, b = await run_in_threadpool(_topic_and_board, db, topic_id)
+    was, b = await run_in_threadpool(_judged_topic, request, db, topic_id)
     form = await request.form()
     to = await run_in_threadpool(service.board, db, str(form.get("to", "")))
-    await run_in_threadpool(_judged, request, db, b)
     _not_owned(b, to)
     if to is None or to.scope != b.scope or not (await run_in_threadpool(_may, request, to))[0]:
         raise HTTPException(400, translator(request)("Choose a board to move it to."))
@@ -1261,17 +1265,17 @@ async def topic_move(
 async def topic_merge(
     request: Request, topic_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)
 ):
-    """A topic's posts moved into another (given by its number or its address) and the topic gone."""
+    """A topic's posts moved into another (given by its number or its address) and the topic gone. Of either, one that this
+    member may not know of answers as one that is not there, whatever else is wrong."""
     import re  # noqa: PLC0415
 
-    was, b = await run_in_threadpool(_topic_and_board, db, topic_id)
+    was, b = await run_in_threadpool(_judged_topic, request, db, topic_id)
     form = await request.form()
     m = re.search(r"(?:/t/)?(\d+)", str(form.get("into", "")))
     if m is None:
         raise HTTPException(400, translator(request)("Give the topic to merge it into (its address or number)."))
-    await run_in_threadpool(_judged, request, db, b)
     into, to = await run_in_threadpool(_topic_and_board, db, _number(m.group(1)))
-    if not (await run_in_threadpool(_may, request, to))[0]:
+    if not (await run_in_threadpool(_may, request, to))[0] or (into.hidden and not await run_in_threadpool(_moderates, request, db, to)):
         raise HTTPException(404)
     _not_owned(b, to)
     if to.scope != b.scope:
@@ -1360,7 +1364,7 @@ def post_history(request: Request, post_id: int, user: CurrentUser = Depends(req
     if p is None:
         raise HTTPException(404)
     t, b = _topic_and_board(db, p.topic_id)
-    _judged(request, db, b)
+    _judged(request, db, b, t.hidden, p.hidden)
     return render(request, "forum/history.html", p=p, topic=t, board=b, edits=moderation.history(db, post_id),
                   base=_state(request)["base"])
 
@@ -1446,9 +1450,9 @@ async def settings_save(request: Request, user: CurrentUser = Depends(require_us
 async def push_device(request: Request, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
     """This browser told of the member's notices (its push address, subscribed with the push
     module first), or no more."""
-    data = await request.json()
-    endpoint = str((data or {}).get("endpoint") or "")
-    if (data or {}).get("off"):
+    data = await _api_json(request)
+    endpoint = str(data.get("endpoint") or "")
+    if data.get("off"):
         await run_in_threadpool(notify.remove_endpoint, db, user.id, endpoint)
     else:
         await run_in_threadpool(notify.add_endpoint, db, user.id, endpoint)
@@ -1695,9 +1699,10 @@ def api_topic(request: Request, topic_id: int, db: Database = bound(Database)):
 
 
 async def _api_json(request: Request) -> dict[str, Any]:
+    """What was sent, as data; 400 for anything else, an ordinary form too (read already, for its token: RuntimeError)."""
     try:
         data = await request.json()
-    except ValueError:
+    except (ValueError, RuntimeError):
         data = None
     if not isinstance(data, dict):
         raise HTTPException(400)
@@ -1722,10 +1727,10 @@ async def api_reply(request: Request, topic_id: int, user: CurrentUser = Depends
     try:
         if needs_name(request, b, user):
             raise ForumError("Choose the name you post under first.")
-        if await run_in_threadpool(service.recent_posts, db, user.id) >= state["posts_per_minute"]:
-            raise ForumError("Slow down a little; try again in a minute.")
+        await run_in_threadpool(service.not_too_many, db, user.id, state["posts_per_minute"])
         await run_in_threadpool(_not_muted, request, db, user, b)
-        p = await run_in_threadpool(service.reply, db, topic_id, user.id, _body(request, str(data.get("body", ""))))
+        p = await run_in_threadpool(service.reply, db, topic_id, user.id, _body(request, str(data.get("body", ""))),
+                                    per_minute=state["posts_per_minute"])
     except ForumError as e:
         return _api_error(request, e)
     html = await run_in_threadpool(lambda: post_html(request, p, controls=False, board=b, n=t.posts + 1))
@@ -1751,11 +1756,10 @@ async def api_new_topic(request: Request, slug: str, user: CurrentUser = Depends
             raise ForumError("Only its moderators start topics here.")
         if needs_name(request, b, user):
             raise ForumError("Choose the name you post under first.")
-        if await run_in_threadpool(service.recent_posts, db, user.id) >= state["posts_per_minute"]:
-            raise ForumError("Slow down a little; try again in a minute.")
+        await run_in_threadpool(service.not_too_many, db, user.id, state["posts_per_minute"])
         await run_in_threadpool(_not_muted, request, db, user, b)
         t, p = await run_in_threadpool(service.start_topic, db, b, user.id, str(data.get("title", "")),
-                                       _body(request, str(data.get("body", ""))))
+                                       _body(request, str(data.get("body", ""))), per_minute=state["posts_per_minute"])
     except ForumError as e:
         return _api_error(request, e)
     await run_in_threadpool(finding.index_posts, search_index(request), db, state["base"], [p.id])

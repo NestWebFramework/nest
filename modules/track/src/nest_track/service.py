@@ -15,6 +15,7 @@ from collections.abc import Collection, Iterable
 from datetime import datetime
 from typing import Any
 
+from nest_auth import move_rows
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
@@ -278,3 +279,14 @@ def forget_member(db: Any, user_id: int) -> None:
     with db.session() as s, s.begin():
         s.execute(delete(Support).where(Support.user_id == user_id))
         s.execute(update(Step).where(Step.by_id == user_id).values(by_id=None))
+
+
+def withdrawn_support(s: Any, kind: str, user_ids: Collection[int], items: Any) -> None:
+    """In the session given: these members support none of these things any more (``items``: numbers, or a question for them)."""
+    s.execute(delete(Support).where(Support.kind == kind, Support.user_id.in_(list(user_ids)), Support.item.in_(items)).execution_options(synchronize_session=False))
+
+
+def join_members(s: Any, old: int, new: int) -> None:
+    """account.join, in its session: what either supported is supported by the one that stays, once; the steps ``old`` moved are theirs."""
+    move_rows(s, Support.user_id, old, new, (Support.kind, Support.item))
+    s.execute(update(Step).where(Step.by_id == old).values(by_id=new))

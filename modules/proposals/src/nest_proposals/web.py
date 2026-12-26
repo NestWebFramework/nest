@@ -259,11 +259,11 @@ def _item(request: Request, a: At, p: Proposal, *, status: int = 200, error: str
     past = track.history(db, KIND, p.id)
     into = track.joined(db, KIND, [p.id]).get(p.id)
     target = next(iter(service.seen_among(db, a.shelf, [into], everybody=a.everybody)), None) if into else None
-    t = talk.show(request, p.topic_id) if p.topic_id and a.may.read else None
+    seen, stars = service.reviews(db, p.id) if a.may.read else ([], {})
+    t = talk.show(request, p.topic_id, also=[p.author_id, *(r.user_id for r in seen[:50])]) if p.topic_id and a.may.read else None
     if p.published_at is not None and a.may.read and t is None:
         raise HTTPException(404)
     counts, mine = track.supporters(db, KIND, [into or p.id], user.id if user else None)
-    seen, stars = service.reviews(db, p.id) if a.may.read else ([], {})
     posts = talk.posts_shown(request, [r.post_id for r in seen[:50]]) if seen else {}
     my = service.review_of(db, p.id, user.id) if user is not None and p.reviews else None
     v = _number(request.query_params.get("v"), _least(a, p), p.version) or p.version
@@ -275,7 +275,7 @@ def _item(request: Request, a: At, p: Proposal, *, status: int = 200, error: str
         into=target, say_labels={k: translator(request).scoped("proposals")[0](w) for k, w in LABELS.items()}, tag_name=lambda t: track.title(t, language),
         forum_url=(request.app.state.nest.module_url("forum") or "").rstrip("/"), joined=len(track.duplicates(db, KIND, p.id)) if a.may.read else 0, tags=tags, all_tags=_tags(request, a) if a.manage else [],
         linked=service.seen_among(db, a.shelf, track.linked(db, KIND, p.id), everybody=a.everybody), link_numbers=track.linked(db, KIND, p.id) if a.manage else [],
-        talk=t, author=names.get(p.author_id, ""), team=said(a.shelf.title, language), text=talk.opening_of(db, p.topic_id) if p.topic_id and p.form == "idea" else "",
+        talk=t, author=names.get(p.author_id, ""), author_icon=t.icons.get(p.author_id) if t else None, team=said(a.shelf.title, language), text=talk.opening_of(db, p.topic_id) if p.topic_id and p.form == "idea" else "",
         answers=service.answers_of(p) if a.may.read else [], doc=service.version(db, p.id, v) if p.form == "document" else None, versions=[x for x in service.versions(db, p.id) if x[0] >= _least(a, p)] if p.form == "document" else [],
         reviews=[(r, posts[r.post_id]) for r in seen if r.post_id in posts], stars=stars, reviewed=sum(stars.values()),
         average=sum(k * n for k, n in stars.items()) / max(1, sum(stars.values())),

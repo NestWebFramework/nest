@@ -18,6 +18,7 @@
 .proposal-card:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .proposal-card > span { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: .92em; }
 /* one of them */
+.proposal-by .member-icon { width: 26px; height: 26px; margin-right: 4px; border-radius: 5px; vertical-align: -7px; }
 .proposal-note { margin: 0 0 16px; }
 .proposal-main > section:not(.proposal-paper), .proposal-opening, .proposal-asks, .proposal-side .card { box-sizing: border-box; margin: 0; padding: 16px 18px; border: 0; border-radius: 12px; background: var(--surface); }
 .proposal-main h2 { margin-top: 0; }

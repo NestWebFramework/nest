@@ -7,7 +7,8 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import delete, func, select
+from nest_auth.models import User
+from sqlalchemy import delete, func, select, update
 
 from nest.text import slugify
 from nest_forum.models import (
@@ -251,22 +252,28 @@ def _check_body(body: str) -> str:
     return body
 
 
-def recent_posts(db: Any, author_id: int, minutes: int = 1) -> int:
+def _too_many(s: Any, author_id: int, most: int) -> None:
+    since = utcnow() - timedelta(minutes=1)
+    if (s.scalar(select(func.count()).select_from(Post).where(Post.author_id == author_id, Post.created_at > since)) or 0) >= most:
+        raise ForumError("Slow down a little; try again in a minute.")
+
+
+def not_too_many(db: Any, author_id: int, most: int) -> None:
+    """ForumError when a member has already written so many posts in the last minute. (Asked before the rest is looked at;
+    the count that holds is the one made as the post is written: ``per_minute``.)"""
     with db.session() as s:
-        return (
-            s.scalar(
-                select(func.count())
-                .select_from(Post)
-                .where(
-                    Post.author_id == author_id,
-                    Post.created_at > utcnow() - timedelta(minutes=minutes),
-                )
-            )
-            or 0
-        )
+        _too_many(s, author_id, most)
 
 
-def start_topic(db: Any, b: Board, author_id: int, title: str, body: str, *, part: str = "") -> tuple[Topic, Post]:
+def _in_turn(s: Any, author_id: int, most: int) -> None:
+    """The same, counted in the step the post is written in, so that several sent at once do not pass it together: the member's
+    row is written as it is, and so it is locked (on SQLite one writes at a time)."""
+    s.execute(update(User).where(User.id == author_id).values(name=User.name).execution_options(synchronize_session=False))
+    _too_many(s, author_id, most)
+
+
+def start_topic(db: Any, b: Board, author_id: int, title: str, body: str, *, part: str = "", per_minute: int | None = None) -> tuple[Topic, Post]:
+    """``per_minute``: so many posts a member may write in a minute, this one among them (None: no limit)."""
     title = (title or "").strip()
     if not title:
         raise ForumError("A topic needs a title.")
@@ -275,8 +282,10 @@ def start_topic(db: Any, b: Board, author_id: int, title: str, body: str, *, par
     if b.locked or archived_in(db, b):
         raise ForumError("This board is closed.")
     body = _check_body(body)
-    now = utcnow()
     with db.session() as s, s.begin():
+        if per_minute is not None:
+            _in_turn(s, author_id, per_minute)
+        now = utcnow()
         t = Topic(
             board_id=b.id,
             slug=slugify(title, max_length=180),
@@ -295,10 +304,13 @@ def start_topic(db: Any, b: Board, author_id: int, title: str, body: str, *, par
         return t, p
 
 
-def reply(db: Any, topic_id: int, author_id: int, body: str, *, part: str = "") -> Post:
+def reply(db: Any, topic_id: int, author_id: int, body: str, *, part: str = "", per_minute: int | None = None) -> Post:
+    """``per_minute``: as in start_topic."""
     body = _check_body(body)
-    now = utcnow()
     with db.session() as s, s.begin():
+        if per_minute is not None:
+            _in_turn(s, author_id, per_minute)
+        now = utcnow()
         t = s.get(Topic, topic_id)
         if t is None or t.hidden:
             raise ForumError("This topic no longer exists.")
@@ -482,6 +494,29 @@ def delete_topic(db: Any, topic_id: int) -> Topic | None:
         return t
 
 
+def _delete_posts(s: Any, ids: list[int]) -> None:
+    for table in (PostImage, PostEdit, Report, Notice, Thanks):
+        s.execute(delete(table).where(table.post_id.in_(ids)))
+    s.execute(delete(Post).where(Post.id.in_(ids)))
+
+
+def _counted_again(s: Any, t: Topic) -> Post | None:
+    """How many posts a topic has and which is its last, after some were deleted; None: there is none left."""
+    last = s.scalar(select(Post).where(Post.topic_id == t.id).order_by(Post.hidden, Post.created_at.desc()).limit(1))
+    if last is not None:
+        t.posts = s.scalar(select(func.count()).select_from(Post).where(Post.topic_id == t.id, Post.hidden.is_(False)))
+        t.last_post_at, t.last_author_id = last.edited_at or last.created_at, last.author_id
+    return last
+
+
+def take_away(s: Any, ids: list[int]) -> None:
+    """These posts deleted, in the session given (they have no pictures, and each topic keeps others)."""
+    topics = list(s.scalars(select(Topic).where(Topic.id.in_(select(Post.topic_id).where(Post.id.in_(ids))))))
+    _delete_posts(s, ids)
+    for t in topics:
+        _counted_again(s, t)
+
+
 def erase(db: Any, user_id: int, title: str) -> tuple[list[int], list[str]]:
     """All a member wrote, on every board: their posts, those posts' earlier versions and pictures. A
     topic of theirs nobody else wrote in goes whole; one with others' replies keeps those under ``title``,
@@ -494,16 +529,12 @@ def erase(db: Any, user_id: int, title: str) -> tuple[list[int], list[str]]:
         for at in range(0, len(ids), 500):  # (a database takes so many values in one question)
             some = ids[at : at + 500]
             keys += s.scalars(select(PostImage.key).where(PostImage.post_id.in_(some)))
-            for table in (PostImage, PostEdit, Report, Notice, Thanks):
-                s.execute(delete(table).where(table.post_id.in_(some)))
-            s.execute(delete(Post).where(Post.id.in_(some)))
+            _delete_posts(s, some)
         for topic_id in started | set(mine.values()):
             t = s.get(Topic, topic_id)
             if t is None:
                 continue
-            last = s.scalar(
-                select(Post).where(Post.topic_id == topic_id).order_by(Post.hidden, Post.created_at.desc()).limit(1)
-            )
+            last = _counted_again(s, t)
             if topic_id in started:
                 options = select(Poll.topic_id).where(Poll.topic_id == topic_id)
                 s.execute(delete(PollVote).where(PollVote.topic_id.in_(options)))
@@ -514,10 +545,6 @@ def erase(db: Any, user_id: int, title: str) -> tuple[list[int], list[str]]:
                 continue
             if topic_id in started:
                 t.title, t.slug, t.author_id = title[:200], slugify(title, max_length=180), 0
-            t.posts = s.scalar(
-                select(func.count()).select_from(Post).where(Post.topic_id == topic_id, Post.hidden.is_(False))
-            )
-            t.last_post_at, t.last_author_id = last.edited_at or last.created_at, last.author_id
         keys = [k for k in dict.fromkeys(keys) if not s.scalar(select(PostImage.id).where(PostImage.key == k).limit(1))]
     return ids, keys
 

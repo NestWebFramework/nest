@@ -751,3 +751,59 @@ def test_a_blocked_speaker_is_not_heard_live_nor_in_the_list_of_talks(plain):
     assert f"chat.inbox.{a}" in heard and chat.blocked_by(plain.db, i, [ana.uid]) == []
     (t,) = chat.talks(plain.db, [a], user_id=ana.uid)
     assert not t["blocked"] and t["last"]["body"] == "Iertare."
+
+
+@pytest.mark.parametrize("road", ["page", "data", "topics", "talk"])
+def test_posts_sent_at_once_do_not_pass_the_limit_of_a_minute(plain, monkeypatch, road):
+    """All eight have been told that they may before any is written: the count that holds is the one made as it is written."""
+    from nest_forum import service, talk  # noqa: PLC0415
+    from nest_forum.models import Post, Topic  # noqa: PLC0415
+
+    ana, mod = member(plain, "Ana"), member(plain, "Mara", roles=("moderator",))
+    board = service.ensure_board(plain.db, "Piața")
+    topic, _p = service.start_topic(plain.db, board, mod.uid, "Târgul", "Vorbe.")
+    together, asked, said = threading.Barrier(8), service.not_too_many, []
+
+    def not_too_many(*a, **k):
+        asked(*a, **k)
+        together.wait(timeout=20)
+
+    monkeypatch.setattr(service, "not_too_many", not_too_many)
+
+    def send(i):
+        c = TestClient(plain.app, cookies=dict(ana.cookies))
+        words, token = f"Cuvântul {i}.", {"X-CSRF-Token": ana.cookies["nest_csrf"]}
+        if road == "page":
+            r = c.post(f"/forum/t/{topic.id}/reply", data={"body": words}, headers=token, follow_redirects=False)
+            said.append(r.status_code == 303)
+        elif road == "data":
+            said.append(c.post(f"/forum/api/t/{topic.id}/reply", json={"body": words}, headers=token).status_code == 200)
+        elif road == "topics":
+            said.append(c.post(f"/forum/{board.slug}/new", data={"title": words, "body": words}, headers=token, follow_redirects=False).status_code == 303)
+        else:
+            said.append(talked(words))
+
+    def talked(words):
+        request = SimpleNamespace(app=plain.app, state=SimpleNamespace(), headers={}, url=SimpleNamespace(path="/"))
+        user = SimpleNamespace(id=ana.uid, name="Ana", roles=())
+        monkeypatch.setattr(talk.web, "needs_name", lambda *a: False)
+        monkeypatch.setattr(talk.web, "_not_muted", lambda *a: None)
+        monkeypatch.setattr(talk.web, "tell", lambda *a, **k: None)
+        monkeypatch.setattr(talk.web, "_body", lambda _r, body: body)
+        try:
+            talk.say(request, topic.id, user, words)
+        except ForumError as e:
+            assert e.message.startswith("Slow down")
+            return False
+        return True
+
+    threads = [threading.Thread(target=send, args=(i,)) for i in range(8)]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join()
+    assert sorted(said) == [False] * 3 + [True] * 5
+    with plain.db.session() as s:
+        assert s.scalar(select(func.count(Post.id)).where(Post.author_id == ana.uid)) == 5
+        assert s.scalar(select(func.count(Topic.id))) == (6 if road == "topics" else 1)
+        assert s.scalar(select(Topic.posts).where(Topic.id == topic.id)) == (1 if road == "topics" else 6)

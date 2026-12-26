@@ -96,7 +96,7 @@ def test_a_member_reports_with_the_context_and_sees_the_answer(site):
         and row.user_name == "Ana a lui Petru"
         and row.kind == "bug"
     )
-    assert json.loads(row.context)["scene"] == "targ" and row.address and "127" not in row.address
+    assert json.loads(row.context)["scene"] == "targ" and re.fullmatch(r"[0-9a-f]{64}", row.address)  # (its keyed hash alone)
     assert "Mulțumim" in site.get(r.headers["location"]).text
     told = [
         x

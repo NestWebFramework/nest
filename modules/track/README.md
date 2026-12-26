@@ -39,3 +39,7 @@ track.save_tags(db, "requests", "club:chess", [(None, {"en": "Rules", "ro": "Reg
 A step outside the list given to `life` ("not now") stands at the end, after those reached. `track/_life.html` draws them (a line of days, a
 column on a phone) and `track/_support.html` is the button. Who may move, tag or join, and the audit log, are the other module's;
 a discussion under it is the forum's (`nest_forum.talk`).
+
+The module answers `account.forget` (a member's support goes, the steps stay without a name) and `account.join`: of two accounts made one, what
+either supported is supported once. `withdrawn_support(s, kind, user_ids, items)` takes back, in a session of yours, the support of
+one's own things.

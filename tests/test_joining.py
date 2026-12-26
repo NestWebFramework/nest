@@ -27,7 +27,7 @@ from nest_auth.sessions import create_keyless, open_session, update_account
 from nest_chat import service as chat
 from nest_chat.models import ChatBlock, ChatMember, ChatMessage, ChatReport
 from nest_comments.models import Comment
-from nest_forum import community, moderation, notify, reading
+from nest_forum import community, finding, moderation, notify, reading, talk
 from nest_forum import service as forum
 from nest_forum.models import (
     Notice,
@@ -42,10 +42,14 @@ from nest_forum.models import (
     Topic,
 )
 from nest_hub.models import HubRead
-from nest_issues.models import Issue
+from nest_issues.models import Issue, Note
 from nest_keys.models import Invite, Passkey
 from nest_messages import pairs
 from nest_messages.models import Dispatch, Group, Shown
+from nest_proposals import service as proposals
+from nest_proposals.models import Proposal, Review
+from nest_track import service as track
+from nest_track.models import Step, Support
 from nest_vouch import service
 from nest_vouch.models import Identity
 from sqlalchemy import func, inspect, select
@@ -66,6 +70,9 @@ modules:
   - {name: messages, route: /letters, config: {pairs: true}}
   - {name: comments, route: /comments}
   - {name: issues, route: /issues}
+  - {name: track}
+  - {name: proposals, route: /ideas}
+  - {name: avatars}
   - name: vouch
     route: /enter
     config:
@@ -78,6 +85,8 @@ hub:
   spaces:
     - title: The Club
       rooms: [{slug: lounge, title: Lounge}, {slug: garden, title: Garden}]
+proposals:
+  shelves: [{key: chess, title: Chess, board: chess-ideas}]
 bind:
   nest.db: {providers: [db-sqlite]}
 """
@@ -586,10 +595,54 @@ def test_comments_reports_and_keys(club, three):
                    Issue(user_id=old, user_name="Ileana", body="Broken"),
                    Passkey(id="p", user_id=old, public_key=b"k"),
                    Invite(id="i", role="tester", expires_at=utcnow(), used_by=old)])  # fmt: skip
+        s.flush()
+        its = s.scalar(select(Issue.id))
+        s.add_all([Note(issue_id=its, name="Ileana", body="Still"), Note(issue_id=its, staff=True, name="Tudor", body="Seen")])
     joined(club, new, old)
     assert rows(club, Comment.user_id, Comment.author_name, Comment.author_email) == [(new, "Ilinca", "")]
-    assert rows(club, Issue.user_id, Issue.user_name) == [(new, "Ilinca")]
+    assert rows(club, Issue.user_id, Issue.user_name) == [(new, "Ilinca")] and rows(club, Note.name) == [("Ilinca",), ("Tudor",)]
     assert count(club, Passkey) == 0 and rows(club, Invite.used_by) == [(new,)]
+
+
+@pytest.mark.parametrize("turned", [False, True], ids=["in order", "the other way round"])
+def test_the_ideas_their_support_and_reviews(club, three, turned, monkeypatch):
+    """One support and one review a person, the kept account's; none for an idea of their own; whichever module answers first."""
+    new, old, third = three
+    db, state = club.db, club.nest.module_state["proposals"]
+    if turned:
+        club.nest._lookups["account.join"].reverse()
+    shelf = state["shelves"]["chess"]
+    board = proposals.board(state["host"], shelf)
+
+    def idea(who, title):
+        return proposals.add_idea(db, shelf, title, talk.open_one(club.nest, board, title, "We could try it.", author_id=who).id, author_id=who)
+
+    def review(p, who, stars, words):
+        proposals.reviewed(db, p.id, who, stars, 0, (post := forum.reply(db, p.topic_id, who, words, part="review")).id)
+        return post
+
+    hers, mine, theirs, twin, other = idea(old, "Hers"), idea(new, "Mine"), idea(third, "Theirs"), idea(third, "The same"), idea(third, "Another")
+    track.join(db, "proposals", twin.id, theirs.id)
+    for p, uid in ((theirs, new), (theirs, old), (theirs, third), (other, old), (hers, new), (hers, third), (mine, old)):
+        track.support(db, "proposals", p.id, uid)
+    with db.session() as s, s.begin():  # each account had supported one of two that were joined since; and a thing of another module's
+        s.add_all([Support(kind="proposals", item=twin.id, user_id=old), Support(kind="x", item=theirs.id, user_id=old)])
+    track.move(db, "proposals", other.id, "seen", by=old)
+    kept, gone = review(theirs, new, 4, "The first word"), review(theirs, old, 1, "The second word")
+    alone, own = review(other, old, 5, "The only word"), review(mine, old, 5, "Of my own")
+    community.thank(db, gone.id, third), moderation.report(db, gone.id, third), forum.edit(db, gone.id, "The second word, better", by=old)
+    forgotten = []
+    monkeypatch.setattr(finding, "forget_posts", lambda _index, ids: forgotten.extend(ids))
+    joined(club, new, old)
+    assert rows(club, Proposal.title, Proposal.author_id) == sorted(
+        [("Hers", new), ("Mine", new), ("Theirs", third), ("The same", third), ("Another", third)])
+    assert track.supporters(db, "proposals", [hers.id, mine.id, theirs.id, other.id], new) == ({hers.id: 1, theirs.id: 2, other.id: 1}, {theirs.id, other.id})
+    assert rows(club, Support.item, where=(Support.user_id == new) & (Support.kind == "x")) == [(theirs.id,)] and sorted(forgotten) == [gone.id, own.id]
+    assert rows(club, Review.proposal_id, Review.user_id, Review.stars, Review.post_id) == sorted([(theirs.id, new, 4, kept.id), (other.id, new, 5, alone.id)])
+    assert set(talk.posts(db, [kept.id, gone.id, alone.id, own.id])) == {kept.id, alone.id}
+    assert forum.topic(db, theirs.topic_id).posts == 2 and forum.topic(db, theirs.topic_id).last_author_id == new
+    assert old not in {x for (x,) in rows(club, Step.by_id, where=Step.by_id.is_not(None))}
+    assert proposals.export(db, new)["proposals"] and proposals.today_of(db, new) == 2
 
 
 def test_the_sessions_end_and_the_logs_words_go_on(club, three):
@@ -618,6 +671,9 @@ def test_no_row_of_the_account_is_left_anywhere(club, three):
         s.add_all([sent, group, kept])
         s.flush()
         values |= {"dispatch_id": sent.id, "group_id": group.id, "shown_id": kept.id, "conversation_id": written.conversation_id}
+    board = proposals.board(club.nest.module_state["proposals"]["host"], club.nest.module_state["proposals"]["shelves"]["chess"])
+    about, _p = forum.start_topic(db, board, third, "Theirs", "Opening", part="opening")
+    values |= {"proposal_id": proposals.add_idea(db, club.nest.module_state["proposals"]["shelves"]["chess"], "Theirs", about.id, author_id=third).id}
     assert written.id == values["message_id"]  # (one number for both tables, the chat's and the messages')
     owners = re.compile(r"(user|author|reporter|editor|actor|by_user|by|blocked|sender|head|starter)_id|account|used_by|last_author_id|reply_to|not_for")
     looked = {}
@@ -646,7 +702,8 @@ def test_no_row_of_the_account_is_left_anywhere(club, three):
             conn.execute(table.insert().prefix_with("OR IGNORE").values(**row))
             looked[table.name] = [c.name for c in mine]
     assert {"forum_post", "chat_message", "hub_read", "vouch_identity", "keys_passkey", "comments_comment", "issues_issue",
-            "messages_message", "messages_participant", "messages_shown_line", "messages_dispatch", "messages_group_member"} <= set(looked)  # fmt: skip
+            "messages_message", "messages_participant", "messages_shown_line", "messages_dispatch", "messages_group_member",
+            "track_support", "track_step", "proposals_proposal", "proposals_review", "avatars_motif"} <= set(looked)  # fmt: skip
     joined(club, new, old)
     left = []
     with engine.connect() as conn:
