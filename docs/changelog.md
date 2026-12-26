@@ -18,7 +18,8 @@ This documentation is for **Nest %NEST_VERSION%**.
 - **A topic's status is a right of its own (forum 0.13.0): `forum.status`**, the moderators' by default as before, so a site may leave it to others
   than those who judge what is written. The words of a thing no member wrote (another module's) are not reported: that module's page hides it.
 - **Private messages reported, by rank (messages 0.10.0).** Where auth's `judge_by_rank` is on, what is about somebody above a moderator is neither
-  shown to them nor counted, and the administrators read all of it, theirs too: no report is without a reader.
+  shown to them nor counted, and the administrators read all of it, theirs too: no report is without a reader. Each report is a card of its own, which holds on a
+  tablet and with large letters.
 - **Two accounts made one, with contact (0.5.0).** The letters signed with either go on with the account that stays. The longest a moderator may
   stop somebody (`stop_most_days`) is counted over both numbers (`accounts_behind`), so joining begins no new row.
 - **Two accounts made one, with track, proposals and the reports shown.** `account.join` is answered by track and proposals too: one support and one
