@@ -56,6 +56,7 @@ def mark(db: Any, user_id: int) -> None:
         if user is None:
             raise AccountError("no such account")
         user.staff = True
+        s.execute(delete(PasswordLink).where(PasswordLink.user_id == user_id))  # (one made for a member: not for this)
         s.execute(delete(Session).where(Session.user_id == user_id))
     sessions._forget()
 
@@ -74,8 +75,6 @@ def _hash(secret: str) -> str:
 
 def new_link(db: Any, user_id: int, days: int, by: int | None = None) -> tuple[str, datetime]:
     """A link's code for a staff account, to show once, and when it ends; the one before stops working."""
-    public, secret, now = secrets.token_hex(8), secrets.token_urlsafe(32), utcnow()
-    ends = now + timedelta(days=max(1, int(days)))
     with db.session() as s, s.begin():
         user = s.get(User, user_id)
         if user is None or not user.staff:
@@ -84,9 +83,25 @@ def new_link(db: Any, user_id: int, days: int, by: int | None = None) -> tuple[s
             raise AccountError("The account is suspended: let it in again first.")
         if not user.email:
             raise AccountError("This account has no email to sign in with.")
-        s.execute(delete(PasswordLink).where((PasswordLink.user_id == user_id) | (PasswordLink.expires_at < now)))
-        s.add(PasswordLink(id=public, user_id=user_id, secret_hash=_hash(secret), created_at=now, expires_at=ends, by=by))
+        return keep_link(s, user_id, days, by)
+
+
+def keep_link(s: Any, user_id: int, days: int, by: int | None = None) -> tuple[str, datetime]:
+    """An account's link written, in place of the one it had: its code, and when it ends."""
+    public, secret, now = secrets.token_hex(8), secrets.token_urlsafe(32), utcnow()
+    ends = now + timedelta(days=max(1, int(days)))
+    s.execute(delete(PasswordLink).where((PasswordLink.user_id == user_id) | (PasswordLink.expires_at < now)))
+    s.add(PasswordLink(id=public, user_id=user_id, secret_hash=_hash(secret), created_at=now, expires_at=ends, by=by))
     return f"{public}.{secret}", ends
+
+
+def link_of(s: Any, code: str) -> PasswordLink | None:
+    """The link a code is of, if it still works. Compared in the same time whether the link is known or not, and
+    wherever they differ."""
+    public, _, secret = code_in(code).partition(".")
+    link = s.get(PasswordLink, public) if public else None
+    right = hmac.compare_digest(link.secret_hash if link is not None else _hash(""), _hash(secret))
+    return link if right and link is not None and link.expires_at > utcnow() else None
 
 
 def code_in(text: str) -> str:
@@ -98,18 +113,14 @@ def set_password(db: Any, code: str, new: str, *, min_length: int = 10) -> Curre
     """The password a link's holder chose for its account; the link is used up by that alone (opened,
     or a password refused, it still works), and every session of the account ends. AccountError(LINK_GONE)
     whatever is wrong with the link."""
-    public, _, secret = code_in(code).partition(".")
-    now = utcnow()
     with db.session() as s, s.begin():
-        link = s.get(PasswordLink, public) if public else None
-        # compared in the same time whether the link is known or not, and wherever they differ
-        right = hmac.compare_digest(link.secret_hash if link is not None else _hash(""), _hash(secret))
+        link = link_of(s, code)
         user = s.get(User, link.user_id) if link is not None else None
-        if not right or link is None or link.expires_at <= now or user is None or not user.active or not user.staff:
+        if link is None or user is None or not user.active or not user.staff:
             raise AccountError(LINK_GONE)
         sessions._refuse_password(new, user.email or "", min_length)
         # taken by whoever deletes it: two at once never both set a password
-        if s.execute(delete(PasswordLink).where(PasswordLink.id == public)).rowcount != 1:
+        if s.execute(delete(PasswordLink).where(PasswordLink.id == link.id)).rowcount != 1:
             raise AccountError(LINK_GONE)
         user.password_hash = hash_password(new)
         s.execute(delete(Session).where(Session.user_id == user.id))

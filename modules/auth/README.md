@@ -3,7 +3,7 @@
 
 Accounts with roles, sign-in and sign-out, server-side sessions on the bound database, and the dependencies other modules protect routes with.
 
-**Version 0.14.0** · module · works with Nest `>=0.5,<1` · licence MIT
+**Version 0.15.0** · module · works with Nest `>=0.5,<1` · licence MIT
 
 | | |
 |---|---|
@@ -51,6 +51,8 @@ modules:
 | `panel_step` | bool | `False` |
 | `roles_by_hand` | str |  |
 | `panel_hours` | int | `12` |
+| `panel_first_days` | int | `0` |
+| `panel_leads` | bool | `False` |
 | `judge_by_rank` | bool | `False` |
 | `stop_most_days` | int | `0` |
 | `audit_reasons` | bool | `False` |
@@ -146,6 +148,30 @@ One who has neither passkey nor password sets the first way in only in the sessi
 (`let_enrol(db, token)`, seven days), and only while the account has none; more are added from an open panel. The
 password set there opens the panel alone: the account has no email, so nobody signs in with it, nor is it changed on
 the account's own page, only from an open panel. Three wrong tries stop it for a quarter of an hour.
+
+**Turned on over a team already there.** Whoever signs in with an email and a password gives it once more on a device they were in on; an
+account of the keeper's comes from there again. A helper with nothing but a key would be left outside: with
+`panel_first_days` (0, off) they may set the first way in so many days, from the devices they were signed in on when the
+step was first seen on, and from no other. The log says when it began and for how many accounts.
+
+**The administrator's link.** On a member's page in *Accounts*, *The way into the panel* makes a link (`<auth>/panel/way#…`) for one
+with no email and no way in yet: a role given later, the first days over. It signs nobody in: opened where that
+account is signed in already, it lets that session set the first way, within the hour. It works once, for
+`password_link_days`, ends when the account's role changes, and only its hash is kept. *They lost their device* first signs the
+account out everywhere and ends its passkeys and the panel's password; the role stays. Both ask why and are in the log. *The team* marks who has no way in yet.
+
+**Outside the panel.** With `panel_leads` (off by default) `user.sleeps("forum.moderate")` says that a right is only waiting for the step: `require`,
+`require_in`, `require_somewhere` and `require_role` then lead to it and back, instead of refusing. What was pressed is not done by itself
+afterwards, and the step's page says so; a script reads a 403, htmx is told where to go. A route with rules of its own raises the same:
+
+```python
+from nest_auth import refusal, to_the_step
+
+if not user.can("club.judge"):
+    raise refusal(request, user, "club.judge")   # to the step, or 403 for who has no such right at all
+```
+
+A page says it with `{% with needs = ["club.judge"] %}{% include "auth/asleep.html" ignore missing %}{% endwith %}`: nothing for anybody else.
 
 For an application's own page of the team:
 

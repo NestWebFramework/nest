@@ -1,5 +1,6 @@
-/* link.js: the link that sets a password. On its page the code after # (sent to no server by the
-   browser itself) fills the form's field and leaves the address bar; in the panel, the link shown is copied. */
+/* link.js: the link that sets a password, or lets a member set the first way into the panel. On its page the code
+   after # (sent to no server by the browser itself) fills the form's field and leaves the address bar; the second is
+   kept in this tab alone while they sign in, then sent; in the panel, the link shown is copied. */
 (function () {
   var form = document.querySelector("[data-password-link]");
   function fromHash() {
@@ -13,6 +14,30 @@
   if (form) {
     fromHash();
     window.addEventListener("hashchange", fromHash); // another link opened in the same tab
+  }
+
+  var way = document.querySelector("[data-way-link]"), KEPT = "nest-way-link";
+  function kept(code) { // (none where the browser keeps nothing: the link is opened once more)
+    try {
+      if (code) sessionStorage.setItem(KEPT, code);
+      var had = sessionStorage.getItem(KEPT) || "";
+      if (code === "") sessionStorage.removeItem(KEPT);
+      return had;
+    } catch (e) { return code || ""; }
+  }
+  function onTheWay() {
+    var code = location.hash.slice(1);
+    if (code) history.replaceState(null, "", location.pathname + location.search);
+    if (way.tagName !== "FORM") { if (code) kept(code); return; }
+    code = code || kept("");
+    kept("");
+    if (!code) return;
+    way.querySelector("input[name=code]").value = code;
+    way.submit();
+  }
+  if (way) {
+    onTheWay();
+    window.addEventListener("hashchange", onTheWay);
   }
 
   var link = document.querySelector("[data-link]"), button = document.querySelector("[data-link-copy]");

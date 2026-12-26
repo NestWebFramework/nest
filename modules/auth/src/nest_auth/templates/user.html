@@ -1,6 +1,6 @@
 {% extends "admin/layout.html" %}
 {% import "admin/ui.html" as ui with context %}
-{% block title %}{{ acct.email }} · {{ _("Accounts") }}{% endblock %}
+{% block title %}{{ acct.name or acct.email or ("#" ~ acct.id) }} · {{ _("Accounts") }}{% endblock %}
 {% block admin_content %}
 <p><a href="{{ base }}/">← {{ _("Accounts") }}</a></p>
 <h1>{{ acct.name or acct.email or ("#" ~ acct.id) }}{% if acct.name and acct.email %} <span class="muted">· {{ acct.email }}</span>{% endif %}{% if acct.staff %} <span class="badge">{{ _("staff account") }}</span>{% endif %}</h1>
@@ -32,6 +32,23 @@
   <p>{{ _("This account has a role, but it is a member's: it may be made one for the site's work alone.") }}</p>
   {% call ui.confirm(base ~ "/" ~ acct.id ~ "/staff", _("Make it a staff account"), title=_("Make {name} a staff account?", name=acct.name or ("#" ~ acct.id)), danger=False,
       facts=[_("It is signed out everywhere and signs in anew."), _("It gets no key, its sessions are short, and it does the site's work only."), _("It cannot be made a member's again.")]) %}<label>{{ _("Why") }} <input name="why" required maxlength="500" autocomplete="off"></label>{% endcall %}
+</section>{% endif %}
+{% if panel %}<section class="card" id="way">
+  <h2>{{ _("The way into the panel") }}</h2>
+  <p>{% if panel.none and panel.handed %}{{ _("From the keeper: coming in from there opens the panel.") }}
+    {%- elif panel.none and panel.member %}{{ _("None yet: signed in with their key alone, this account opens nothing of what its role gives.") }}
+    {%- elif panel.passkey and panel.password %}{{ _("A fingerprint, face or PIN, or a password.") }}
+    {%- elif panel.passkey %}{{ _("A fingerprint, face or PIN.") }}
+    {%- elif panel.password %}{{ _("A password for the panel.") if panel.member else _("The account's password.") }}
+    {%- else %}{{ _("None yet.") }}{% endif %}</p>
+  {% if panel.member and waiting and waiting > now %}<p>{{ _("A link to set it waits until {when}.", when=waiting|local("%d.%m.%Y, %H:%M")) }}</p>{% endif %}
+  {% if acct.id == user.id %}<p><a href="{{ auth.panel }}?next={{ base }}/{{ acct.id }}">{{ _("Your own ways into the panel") }}</a></p>
+  {% else %}
+  {% if panel.none and panel.member %}{% call ui.confirm(base ~ "/" ~ acct.id ~ "/way", _("Make a link to set it"), title=_("Make the link?"), danger=False,
+      facts=[_("With it they set the first way, once, on the device they are signed in on."), _("The link made before stops working.")], button=_("Make the link")) %}<label>{{ _("Why") }} <input name="why" required maxlength="500" autocomplete="off"></label>{% endcall %}{% endif %}
+  {% call ui.confirm(base ~ "/" ~ acct.id ~ "/way", _("They lost their device"), title=_("Has {name} lost a device?", name=acct.name or acct.email or ("#" ~ acct.id)), danger=True,
+      facts=[_("They are signed out everywhere, at once."), _("The fingerprints, faces and PINs of this account stop working, for signing in too.")] + ([_("The panel's password stops working."), _("You get a link to send them, to set a way again.")] if panel.member else [_("They come in as before: with their email and password, or from the keeper.")]) + [_("Their role stays.")], button=_("Yes, end them")) %}<input type="hidden" name="lost" value="1"><label>{{ _("Why") }} <input name="why" required maxlength="500" autocomplete="off"></label>{% endcall %}
+  {% endif %}
 </section>{% endif %}
 {% set parts = known | reject("equalto", "admin") | list %}{% if parts or grants %}<section class="card">
   <h2>{{ _("Roles in a part only") }}</h2>

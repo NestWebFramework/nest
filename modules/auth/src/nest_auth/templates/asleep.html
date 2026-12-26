@@ -1,0 +1,7 @@
+{# A member whose role lets them do here what this session may not until the panel's own step is taken on this device: told so,
+   with the way to it and back. `needs`: the rights the page would use; nothing for anybody else. A page includes it:
+   {% with needs = ["forum.moderate"] %}{% include "auth/asleep.html" ignore missing %}{% endwith %} #}
+{% if user is defined and user and user.asleep and user.sleeps(*needs, scopes=scopes|default(none)) %}
+<p class="notice auth-asleep" role="status">{{ _("What your role lets you do here rests on this device until you open it.") }}
+  <a href="{{ auth.panel }}?next={{ ((lang_prefix or "") ~ request.url.path ~ ("?" ~ request.url.query if request.url.query else "")) | urlencode }}" target="_top">{{ _("Open it") }}</a></p>
+{% endif %}

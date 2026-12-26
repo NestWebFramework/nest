@@ -1,0 +1,17 @@
+{% extends "admin/layout.html" %}
+{% import "admin/ui.html" as ui with context %}
+{% set admin_trail = [(_("The link for the way into the panel"), None)] %}
+{% block title %}{{ _("The link for the way into the panel") }} · {{ app.title }}{% endblock %}
+{% block head %}<script src="{{ asset('auth', 'link.js') }}" defer></script>{% endblock %}
+{% block admin_content %}
+{% set name = acct.name or ("#" ~ acct.id) %}
+{% call ui.head(_("The link for the way into the panel")) %}<a class="button secondary" href="{{ base }}/{{ acct.id }}">{{ _("Back to the account") }}</a>{% endcall %}
+<section class="card staff-link">
+  {% if lost %}<p class="notice ok" role="status">{{ _("{name} is signed out everywhere, and the ways into the panel they had no longer work. The role stays.", name=name) }}</p>{% endif %}
+  <p>{{ _("Send {name} this link. They sign in as they always do, open it on the same device, and set there how they come into the panel. It works once, until {when}, and is not shown again.", name=name, when=ends|local("%d.%m.%Y, %H:%M")) }}</p>
+  <input class="link-once" value="{{ link }}" readonly data-link aria-label="{{ _('The link for the way into the panel') }}">
+  <p class="row"><button type="button" class="secondary" data-link-copy hidden data-done="{{ _('Copied') }}">{{ _("Copy the link") }}</button></p>
+  <p class="muted">{{ _("The link signs nobody in: it serves only whoever is signed in as {name}. Still, send it in a private message.", name=name) }}</p>
+  {% if keys_page %}<p class="muted">{{ _("If they have no key to sign in with, make them a new one first:") }} <a href="{{ keys_page }}">{{ _("Keys") }}</a></p>{% endif %}
+</section>
+{% endblock %}

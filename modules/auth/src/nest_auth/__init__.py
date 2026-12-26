@@ -120,11 +120,13 @@ from nest_auth.throttle import make_throttle
 from nest_auth.users import admin
 from nest_auth.web import (
     AuthMiddleware,
+    by_browser,
     current_user,
     guard_page,
     key_only,
     key_refused,
     not_theirs,
+    refusal,
     require,
     require_in,
     require_role,
@@ -133,6 +135,7 @@ from nest_auth.web import (
     router,
     session_token,
     sign_in,
+    to_the_step,
     with_permissions,
     with_rights,
 )
@@ -158,6 +161,7 @@ __all__ = [
     "asks_why",
     "audit_page",
     "by_field",
+    "by_browser",
     "by_rank",
     "cell",
     "changed",
@@ -214,6 +218,7 @@ __all__ = [
     "place_wider",
     "place_words",
     "record",
+    "refusal",
     "remove_account",
     "rename",
     "rename_alone",
@@ -230,6 +235,7 @@ __all__ = [
     "tidy_name",
     "told",
     "told_accounts",
+    "to_the_step",
     "told_by",
     "waits_for_panel",
     "token_id",
@@ -265,6 +271,8 @@ def setup(host: ModuleHost) -> None:
         panel_step=host.live("panel_step", bool),
         roles_by_hand=host.live("roles_by_hand", str),
         panel_hours=host.live("panel_hours", int),
+        panel_first_days=host.live("panel_first_days", int),
+        panel_leads=host.live("panel_leads", bool),
         judge_by_rank=host.live("judge_by_rank", bool),
         stop_most_days=host.live("stop_most_days", int),
         # counted where every worker sees it: a shared cache, else the database
@@ -382,6 +390,14 @@ def setup(host: ModuleHost) -> None:
             except Exception:  # noqa: BLE001 - tried again later
                 host.log.exception("auth: the ended sessions were not deleted")
             await asyncio.sleep(24 * 3600)
+
+    @host.background(single=True)
+    async def _begun() -> None:
+        """The step turned on over a team that is there already (step.begin); its page looks too, should it be asked first."""
+        try:
+            await run_in_threadpool(step.begin, host._nest, db)
+        except Exception:  # noqa: BLE001 - tried again as the step's page is asked for
+            host.log.exception("auth: the first days of the panel's step did not begin")
 
     @host.on_startup
     def _guard() -> None:  # the audit log only grows: looked at each start, after the migrations

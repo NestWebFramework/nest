@@ -12,7 +12,7 @@ from fastapi.responses import RedirectResponse, Response
 from nest_db import Database
 
 from nest import admin_url, bound, render, toast, translator
-from nest_auth import audit_page, staff
+from nest_auth import audit_page, staff, step
 from nest_auth.audit import act
 from nest_auth.export import copy_of
 from nest_auth.models import utcnow
@@ -129,7 +129,23 @@ def _account_page(request: Request, db: Database, user_id: int, status: int = 20
                   known=given, only=only, elsewhere=[r for r in acct.roles if only is not None and r not in only],
                   grants=grants_of(db, user_id), scopes=scope_options(request),
                   on_team=on_team, may_mark=on_team and not acct.staff and not staff_refused(request, db, acct),
-                  waiting=staff.links(db).get(user_id), now=utcnow())
+                  waiting=staff.links(db).get(user_id), now=utcnow(), panel=_way_in(request, db, acct) if on_team and acct.active else None,
+                  keys_page=_keys_page(request, user_id))
+
+
+def _way_in(request: Request, db: Database, acct: Any) -> dict[str, Any] | None:
+    """How a member of the team comes into the panel, where it asks a step of its own (nest_auth.step)."""
+    nest = request.app.state.nest
+    if not step.on(nest):
+        return None
+    ways = step.ways(nest, db, acct.id)
+    return {**ways, "member": not acct.email, "handed": step._handed(nest, db, acct.id), "none": not any(ways.values())}
+
+
+def _keys_page(request: Request, user_id: int) -> str:
+    """Where a new key is made for a member who has none to come in with; "" where there are no keys."""
+    nest = request.app.state.nest
+    return admin_url(request, "keys", f"?q={user_id}") if nest.lookup("keys.sign_in", None) is not None else ""
 
 
 @admin.post("/{user_id:int}")
@@ -256,6 +272,7 @@ def team_page(request: Request, user: CurrentUser = Depends(administrator), db: 
             "waits" if (ends := links.get(a.id)) and ends > now else "ended")
         rows.append({"account": a, "roles": roles, "state": state, "admin": "admin" in a.roles,
                      "passkey": any(nest.gather("auth.way_in", a.id)),
+                     "no_way": step.on(nest) and a.active and not a.staff and not a.email and not any(step.ways(nest, db, a.id).values()),
                      "may_mark": not a.staff and a.active and not staff_refused(request, db, a)})
     rows.sort(key=lambda r: (r["state"] == "suspended", not r["admin"], (r["account"].name or "").casefold(), r["account"].id))
     return render(request, "auth/team.html", rows=rows, makes=by_hand(request) is None or bool(may_give(request, user)), passkeys=nest.answered("auth.way_in"), base=admin_url(request, "auth"))
@@ -333,6 +350,47 @@ def new_password_link(
             return _link_page(request, db, user, user_id, new=False)
     except AccountError as e:
         return _account_page(request, db, user_id, 400, translator(request)(e.message, **e.params))
+
+
+@admin.post("/{user_id:int}/way")
+def let_set_a_way(
+    request: Request,
+    user_id: int,
+    why: str = Form(""),
+    lost: str = Form(""),
+    user: CurrentUser = Depends(administrator),
+    db: Database = bound(Database),
+):
+    """A link with which a member of the team sets the first way into the panel, on the device they are signed in on; with
+    ``lost``: a device of theirs is lost, so they are signed out everywhere and the ways they had end first. Not for oneself:
+    one's own are changed from the panel open."""
+    if not step.on(request.app.state.nest):
+        raise HTTPException(404)
+    may_act(db, user, user_id)
+    acct = account(db, user_id)
+    if acct is None or not entrusted_accounts(_matrix(request), db, user_id):
+        raise HTTPException(404)
+    if user_id == user.id:
+        raise HTTPException(403, "Your own ways into the panel are changed from the panel.")
+    nest = request.app.state.nest
+    try:
+        said = staff.reason(why)
+        if lost:
+            with act(request, user, "auth.lost_device", f"account:{user_id}", level="danger", reason=said):
+                step.end_ways(nest, db, user_id)
+            if acct.email:  # it comes in by its password, its link or the keeper, as before
+                toast(request, translator(request)("Signed out everywhere; the ways into the panel set on its devices no longer work."))
+                return RedirectResponse(admin_url(request, "auth", f"{user_id}?saved=1"), status_code=303)
+        elif any(step.ways(nest, db, user_id).values()):  # (the link sets the first one only)
+            raise AccountError("This account has a way into the panel already. If its device is lost, say so first.")
+        with act(request, user, "auth.way_link", f"account:{user_id}", level="danger", reason=said):
+            code, ends = step.new_way_link(db, user_id, int(_state(request)["password_link_days"] or 2), user.id)
+    except AccountError as e:
+        return _account_page(request, db, user_id, 400, translator(request)(e.message, **e.params))
+    page = render(request, "auth/way_link.html", acct=account(db, user_id), link=step.way_link(request, code), ends=ends, lost=bool(lost),
+                  base=admin_url(request, "auth"), keys_page=_keys_page(request, user_id))
+    page.headers["Cache-Control"] = "no-store"
+    return page
 
 
 @admin.post("/{user_id:int}/staff")

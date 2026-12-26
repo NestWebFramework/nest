@@ -425,6 +425,11 @@ def _staff_words(s: Say, before: str, after: str) -> tuple[str, str]:
     return before, f"{s._(kind)}: {s._(role)}" if _sep else s._(after)
 
 
+def _numbers(s: Say, before: str, after: str) -> tuple[str, str]:
+    """"days: 14, accounts: 2" in words."""
+    return before, ", ".join(f"{s._(k)}: {v}" for k, _sep, v in (part.partition(": ") for part in after.split(", ") if part))
+
+
 ACTS: dict[str, Any] = {
     "auth.accounts": ("Role changed", _role_words),
     "auth.suspend": ("Account suspended", _in_words),
@@ -442,6 +447,9 @@ ACTS: dict[str, Any] = {
     "auth.password": ("Password set", _in_words),
     "auth.matrix": ("Right changed", _right_words),
     "auth.panel_way": ("A way into the panel set", _in_words),
+    "auth.panel_step": ("The panel asks a step of its own from now on", _numbers),
+    "auth.way_link": "Link for the way into the panel",
+    "auth.lost_device": "A device lost: signed out, its ways into the panel ended",
     "auth.removed": "Account deleted",
     "auth.join": ("Two accounts of one person made one", lambda _s, before, after: (before, after)),
     "auth.audit_export": "Log downloaded",

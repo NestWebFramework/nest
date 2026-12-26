@@ -8,7 +8,7 @@ import time
 from dataclasses import replace
 from http.cookies import SimpleCookie
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
@@ -62,7 +62,7 @@ class AuthMiddleware:
                 nest = scope["app"].state.nest
                 inside = _in_panel(nest, scope["path"])
                 asks = step.on(nest)
-                if asks and (inside or user.opened is not None):
+                if asks and (inside or (user.opened is not None and with_permissions(scope["app"], user).entrusted)):
                     step.forget(nest, user.id)  # what it may do is asked of the database at each step it takes
                 user = with_permissions(scope["app"], user)
                 if renew:
@@ -89,11 +89,11 @@ class AuthMiddleware:
         known = sessions.known(token)
         # (one with a role that gives rights is asked of the database each time: suspended, or its role
         # taken away, it is so at once in every process)
-        # (and one that opened the panel, whatever its roles: they may be held in a scope)
+        # (and one that opened the panel: its roles may be held in a scope alone. A member with none who came in by a
+        # passkey, which is that step, is remembered as the others)
         fresh = known is not None and (
-            (known.opened is not None and step.on(scope["app"].state.nest))
-            or (bool(known.roles) and with_permissions(scope["app"], known).entrusted)
-        )
+            bool(known.roles) or (known.opened is not None and step.on(scope["app"].state.nest))
+        ) and with_permissions(scope["app"], known).entrusted
         if known is not None and not fresh:
             return known, 0
         db = scope["app"].state.nest.bindings.get("nest.db")
@@ -143,7 +143,7 @@ def _not_open(scope: Scope) -> Response:
         return Response(status_code=401, headers={"HX-Redirect": target})
     if request.method == "GET" and "application/json" not in request.headers.get("accept", ""):
         return RedirectResponse(target, status_code=303)
-    return Response("The panel is not open on this device.", status_code=401)
+    return Response(step.SHUT, status_code=401)
 
 
 def key_only(nest: Any, user: CurrentUser) -> bool:
@@ -159,8 +159,9 @@ def _no_other_way(nest: Any, user: CurrentUser) -> bool:
 
 def key_refused(nest: Any, user: CurrentUser) -> bool:
     """Whether this session may not do what an account with such a role is trusted with (the panel,
-    a new way in): its key alone opened it, and the account has a better way."""
-    return user.via == "key" and user.entrusted and not _no_other_way(nest, user)
+    a new way in): its key alone opened it, and the account has a better way. Never so where the panel has a
+    step of its own: that is asked, however one signed in."""
+    return user.via == "key" and not step.on(nest) and user.entrusted and not _no_other_way(nest, user)
 
 
 def _shareable(headers: Headers) -> bool:
@@ -233,6 +234,36 @@ def not_theirs(request: Request) -> HTTPException:
     return HTTPException(403, "not allowed")
 
 
+def by_browser(request: Request) -> bool:
+    """Whether a page is asked for, or a form sent, by the browser itself: not data, nor a script's own request."""
+    return (request.headers.get("sec-fetch-mode", "navigate") == "navigate"
+            and "application/json" not in f"{request.headers.get('accept', '')} {request.headers.get('content-type', '')}")
+
+
+def to_the_step(request: Request) -> HTTPException:
+    """What is raised, outside the panel, to a member whose right is only waiting for the panel's step on this device
+    (``CurrentUser.sleeps``): sent to take it, then back to the page. A form sent is not done by itself afterwards: the
+    step's page says to press again. A script reads why (403)."""
+    asked = request.method in ("GET", "HEAD")
+    if asked and not is_htmx(request):
+        back = str(request.scope.get("state", {}).get("url_prefix", "")) + request.url.path + (f"?{request.url.query}" if request.url.query else "")
+    else:  # the page the button stood on
+        came = urlsplit(request.headers.get("hx-current-url") or request.headers.get("referer") or "")
+        back = came.path + (f"?{came.query}" if came.query else "") if came.netloc == request.headers.get("host") else "/"
+    target = step.address(request, back) + ("" if asked else "&undone=1")
+    if is_htmx(request):
+        return HTTPException(401, step.SHUT, headers={"HX-Redirect": target})
+    if by_browser(request):
+        return HTTPException(303, step.SHUT, headers={"Location": target})
+    return HTTPException(403, step.SHUT)
+
+
+def refusal(request: Request, user: CurrentUser, *permissions: str, scopes: Any = None) -> HTTPException:
+    """What is raised to one without any of ``permissions`` (in ``scopes``): the way to the step where that is all that is
+    missing, else ``not_theirs``."""
+    return to_the_step(request) if user.sleeps(*permissions, scopes=scopes) else not_theirs(request)
+
+
 def with_permissions(app: Any, user: CurrentUser) -> CurrentUser:
     """The user with the permissions its roles hold (the app's matrix, read again when old)."""
     nest = getattr(getattr(app, "state", None), "nest", None)
@@ -257,7 +288,7 @@ def require(*permissions: str) -> Any:
 
     def check(request: Request, user: CurrentUser = Depends(require_user)) -> CurrentUser:
         if not user.can(*permissions):
-            raise not_theirs(request)
+            raise refusal(request, user, *permissions, scopes=())
         return user
 
     return check
@@ -273,7 +304,7 @@ def require_in(permission: str, scopes_of: Any) -> Any:
         scopes = scopes_of(request)
         if scopes and user.can_in(scopes, permission):
             return user
-        raise not_theirs(request)
+        raise refusal(request, user, permission, scopes=scopes or ())
 
     return check
 
@@ -284,7 +315,7 @@ def require_somewhere(*permissions: str) -> Any:
 
     def check(request: Request, user: CurrentUser = Depends(require_user)) -> CurrentUser:
         if not user.can_anywhere(*permissions):
-            raise not_theirs(request)
+            raise refusal(request, user, *permissions)
         return user
 
     return check
@@ -315,7 +346,7 @@ def require_role(*roles: str) -> Any:
 
     def check(request: Request, user: CurrentUser = Depends(require_user)) -> CurrentUser:
         if not user.has(*roles):
-            raise not_theirs(request)
+            raise to_the_step(request) if user.awake is not None and user.awake.has(*roles) else not_theirs(request)
         return user
 
     return check
@@ -412,6 +443,8 @@ def login_page(request: Request, next: str = "/", db: Database = bound(Database)
         # sent here from the panel with a session its key opened: told why, and the way by a passkey
         by_key=user is not None and key_refused(nest, user),
         keys_pages=(nest.lookup("keys.pages", None) or "").rstrip("/") if nest.answered("keys.pages") else None,
+        # to the panel, where a helper may be a member with no email: they come in as they always do, then take its step
+        members=nest.lookup("keys.sign_in", None) if step.on(nest) and step.leads(nest, safe_next(next)) else None,
     )
 
 

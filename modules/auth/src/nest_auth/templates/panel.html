@@ -18,10 +18,18 @@
   <p>{{ _("Being signed in on the site is not enough for the panel: confirm on this device that it is you.") }}</p>
   {% elif may_add %}
   <p>{{ _("Choose how you will come into the panel from now on. Being signed in on the site is not enough for it.") }}</p>
+  {% elif handed %}
+  <p>{{ _("This account comes in from the keeper, and that is its way into the panel too: open this site from there again.") }}</p>
   {% elif told %}
   <p>{{ _("This account has no way into the panel yet. It is set as you come in from {site}: go out here, then come in from there again.", site=told | join(", ")) }}</p>
   {% else %}
-  <p>{{ _("This account has no way into the panel on this device. Ask whoever gave you the role to let you set it again.") }}</p>
+  <p>{{ _("This account has no way into the panel on this device. Ask whoever gave you the role to let you set it again.") }}
+    {{ _("They make you a link; open it here, signed in as now.") }}</p>
+  <p><a href="{{ '/' if not elsewhere else next }}">{{ _("Back to the site") }}</a></p>
+  {% endif %}
+  {% if asleep and not rests and (ways.passkey or ways.password or may_add) %}
+  {% if undone %}<p class="notice" role="status">{{ _("What you pressed was not done: after this step, press it again.") }}</p>
+  {% elif elsewhere %}<p>{{ _("The same step opens what your role lets you do on the site's own pages. Then you go back where you were.") }}</p>{% endif %}
   {% endif %}
 
   {% if passkeys and not rests %}{% include "keys/_panel.html" ignore missing %}{% endif %}
@@ -53,6 +61,8 @@
   {% endif %}
   {% if asleep and not rests and not may_add and not own_password and (ways.passkey or ways.password) %}
   <p class="muted">{{ _("If you lost that device or forgot the password, ask whoever gave you the role to let you set it again.") }}</p>
+  {% elif asleep and handed and ways.passkey %}
+  <p class="muted">{{ _("Or open this site from the keeper again.") }}</p>
   {% endif %}
 </section>
 {% endblock %}

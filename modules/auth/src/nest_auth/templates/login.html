@@ -6,6 +6,8 @@
   {% if by_key|default(false) %}<p class="notice" role="status">{{ _("You came in with your account's key. It opens the site, but not its administration: for that, sign in with your email and password, or with this device's fingerprint, face or PIN.") }}
     {% if keys_pages is not none %}<a href="{{ keys_pages }}/?acces=1">{{ _("Fingerprint, face or PIN") }} →</a>{% endif %}</p>{% endif %}
   {% if password_set|default(false) %}<p class="notice ok" role="status">{{ _("Your password is set. Sign in with your email and the password you chose.") }}</p>{% endif %}
+  {% if members|default(none) is not none %}<p class="notice" role="status">{{ _("Are you a member who helps here, with no email in your account? Come in as you always do, then open the panel.") }}
+    <a href="{{ members }}/?next={{ next | urlencode }}">{{ _("Come in as a member") }} →</a></p>{% endif %}
   {% block form %}
   <form id="auth-form" class="stack" method="post" action="{{ auth.login }}"
         hx-post="{{ auth.login }}" hx-target="#auth-form" hx-swap="outerHTML">

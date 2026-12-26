@@ -12,33 +12,38 @@ opens nothing here; and where that site does not answer for long, it rests, and 
 
 An account sets its first way from the one session that was let to (``let_enrol``: that which accepted the role), any
 other from a session already open: a game account's session alone never makes itself one. An account with an email
-steps in with its own password.
+steps in with its own password. An administrator lets a member's session by a link, once (``new_way_link``): it signs
+nobody in, so it is worth something only to who is signed in as that member. Where the step is turned on over a team
+that is there already, those of them with nothing but their key set theirs in the first ``panel_first_days``, from the
+devices they were signed in on then (``begin``).
 """
 
 from __future__ import annotations
 
 import logging
 import secrets
+import threading
 from dataclasses import replace
 from datetime import timedelta
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 from nest_db import Database
-from sqlalchemy import insert, select
+from sqlalchemy import delete, insert, select, update
 
 from nest import bound, local_path, render, toast, translator
-from nest_auth import sessions
+from nest_auth import sessions, staff
 from nest_auth.audit import keep, record
-from nest_auth.models import Session, User, utcnow
+from nest_auth.models import AuditEntry, PasswordLink, Session, User, utcnow
 from nest_auth.passwords import hash_password, verify_password
 from nest_auth.sessions import AccountError, CurrentUser
 from nest_auth.sourced import ask_again, told_by
 
 log = logging.getLogger("nest.auth")
 router = APIRouter()
+SHUT = "The panel is not open on this device."
 
 
 def on(nest: Any) -> bool:
@@ -57,7 +62,8 @@ def settle(nest: Any, user: CurrentUser) -> CurrentUser:
     hours = max(1, int(nest.module_state["auth"].get("panel_hours") or 12))
     if not user.rests and user.opened is not None and user.opened > utcnow() - timedelta(hours=hours):
         return user
-    return replace(user, asleep=True, perms=frozenset(), scoped_perms=())
+    leads_on = nest.module_state["auth"].get("panel_leads")  # (else a page refuses as it does to any member)
+    return replace(user, asleep=True, perms=frozenset(), scoped_perms=(), awake=user if leads_on else None)
 
 
 def session_rights(app: Any, session_id: str) -> CurrentUser | None:
@@ -123,6 +129,86 @@ def let_enrol(db: Any, token: str, days: int = 7) -> None:
     sessions._forget()
 
 
+BEGUN = "auth.panel_step"  # the log's row of the day the step began here
+_beginning = threading.Lock()
+
+
+def begin(nest: Any, db: Any) -> None:
+    """Once, as the step is first seen on (``panel_first_days``, 0: nothing of this): the team's members with no email and
+    no way into the panel, whose key alone opened it until now, may set one from the devices they are signed in on at
+    this moment. Not from one signed in later, by a key somebody else may have."""
+    state = nest.module_state["auth"]
+    days = int(state.get("panel_first_days") or 0)
+    if days <= 0 or not on(nest) or state.get("panel_begun"):
+        return
+    with _beginning:  # (the site's start and a first page at once: written once)
+        _begin(nest, db, days)
+        state["panel_begun"] = True
+
+
+def _begin(nest: Any, db: Any, days: int) -> None:
+    from nest_auth.permissions import entrusted_accounts  # noqa: PLC0415
+
+    with db.session() as s:
+        begun = s.scalar(select(AuditEntry.id).where(AuditEntry.action == BEGUN).limit(1)) is not None
+    if not begun:
+        with db.session() as s:
+            keyed = set(s.scalars(select(User.id).where(User.id.in_(entrusted_accounts(nest.module_state["auth"]["matrix"], db)), User.email.is_(None), User.active)))
+        without, now = [uid for uid in keyed if not any(ways(nest, db, uid).values())], utcnow()
+        with db.session() as s, s.begin():
+            keep(s, None, BEGUN, "panel", after=f"days: {days}, accounts: {len(without)}")
+            s.execute(update(Session).where(Session.user_id.in_(without), Session.expires_at > now).values(enrol_until=now + timedelta(days=days)))
+        sessions._forget()
+
+
+# --- the link that lets a member set the first way ---------------------------------------------------------
+
+LINK_OTHER = "This link is for another account than the one signed in on this device."
+
+
+def new_way_link(db: Any, user_id: int, days: int, by: int | None = None) -> tuple[str, Any]:
+    """A link's code for a member of the team with no email, to show once, and when it ends; the one before stops
+    working. Kept as the staff accounts' password links are (one an account, its secret's hash alone), and ends as they
+    do when the account's role changes; neither kind does the other's work."""
+    with db.session() as s, s.begin():
+        user = s.get(User, user_id)
+        if user is None or user.staff or user.email is not None:
+            raise AccountError("Such a link is for a member with no email.")
+        if not user.active:
+            raise AccountError("The account is suspended: let it in again first.")
+        return staff.keep_link(s, user_id, days, by)
+
+
+def take_way_link(db: Any, code: str, user: CurrentUser, token: str) -> None:
+    """The link used, by the account it was made for, signed in here: this session may set the first way, within the hour."""
+    with db.session() as s, s.begin():
+        link = staff.link_of(s, code)
+        account = s.get(User, link.user_id) if link is not None else None
+        if link is None or account is None or not account.active or account.staff:
+            raise AccountError(staff.LINK_GONE)
+        if link.user_id != user.id:
+            raise AccountError(LINK_OTHER)
+        if s.execute(delete(PasswordLink).where(PasswordLink.id == link.id)).rowcount != 1:
+            raise AccountError(staff.LINK_GONE)
+    let_enrol(db, token, days=1 / 24)
+
+
+def end_ways(nest: Any, db: Any, user_id: int) -> None:
+    """A device lost: the account is signed out everywhere, and its ways into the panel end (its passkeys, which signed it
+    in too; the password of one with no email). Its roles stay, and so does its key, which opens nothing of them."""
+    with db.session() as s, s.begin():
+        user = s.scalar(select(User).where(User.id == user_id).with_for_update())
+        if user is None:
+            raise AccountError("no such account")
+        s.execute(delete(Session).where(Session.user_id == user_id))
+        if user.email is None:
+            s.execute(delete(PasswordLink).where(PasswordLink.user_id == user_id))
+            user.password_hash = None
+    sessions._forget()
+    nest.lookup("auth.ways_in_end", user_id)
+    nest.gather("place.changed", user_id)
+
+
 def may_add(request: Request, user: CurrentUser) -> bool:
     """Whether this session may give the account a way: it is open already, or it was let to set the first."""
     nest, db = request.app.state.nest, request.app.state.nest.bindings.get("nest.db")
@@ -159,7 +245,8 @@ def open_panel(request: Request, response: Response, user: CurrentUser) -> None:
         kept = {c.name: getattr(was, c.name) for c in Session.__table__.columns}
         s.delete(was)
         s.flush()
-        s.execute(insert(Session).values(**{**kept, "id": sessions.token_id(token), "opened_at": now, "enrol_until": None}))
+        # (``via``: whatever signed it in, it has now shown more than the account's key)
+        s.execute(insert(Session).values(**{**kept, "id": sessions.token_id(token), "opened_at": now, "enrol_until": None, "via": ""}))
         account = s.get(User, user.id)
         if account is not None:
             account.panel_at = now
@@ -180,6 +267,7 @@ def _here(request: Request) -> CurrentUser:
     if not on(nest):
         raise HTTPException(404)
     asking = current_user(request) or require_user(request)
+    begin(nest, nest.bindings.get("nest.db"))
     ask_again(nest, nest.bindings.get("nest.db"), asking.id)
     user = session_rights(request.app, sessions.token_id(session_token(request)))
     if user is None or not user.entrusted:
@@ -193,11 +281,24 @@ def _page(request: Request, user: CurrentUser, next_: str, *, status: int = 200,
     page = render(
         request, "auth/panel.html", status_code=503 if user.rests else status, next=next_, error=error, asleep=user.asleep, rests=user.rests,
         silent=[t.name for t in told if t.rests], told=[t.name for t in told if not t.rests],
-        ways=ways(nest, db, user.id), may_add=may_add(request, user), own_password=bool(user.email),
+        ways=ways(nest, db, user.id), may_add=may_add(request, user), own_password=bool(user.email), handed=_handed(nest, db, user.id),
+        undone=request.query_params.get("undone") == "1", elsewhere=not leads(nest, next_),
         passkeys=nest.answered("keys.panel"), keys_base=nest.lookup("keys.panel", None) or "", shortest=nest.module_state["auth"]["min_password_length"],
     )  # fmt: skip
     page.headers["Cache-Control"] = "no-store"
     return page
+
+
+def _handed(nest: Any, db: Any, user_id: int) -> bool:
+    """Whether the account comes in by a keeper's hand-off, which is the step too."""
+    with db.session() as s:
+        return bool(nest.settings.get("auth.handoff_key")) and bool(s.scalar(select(User.via_handoff).where(User.id == user_id)))
+
+
+def leads(nest: Any, path: str) -> bool:
+    """Whether a path of the site is the panel's, or of the step before it."""
+    path, root, urls = urlsplit(path).path, nest.admin_root, nest.module_state["auth"]["urls"]
+    return bool(root) and "/../" not in f"{path}/" and any(path == at or path.startswith(f"{at}/") for at in (root, urls["panel"]))
 
 
 def _next(request: Request, given: str) -> str:
@@ -238,6 +339,56 @@ def panel_by_password(request: Request, password: str = Form(""), next: str = Fo
     response = RedirectResponse(go, status_code=303)
     open_panel(request, response, user)
     return response
+
+
+# (its code after #, as the password link's: sent to no server by the browser itself)
+def way_link(request: Request, code: str) -> str:
+    return f"{str(request.base_url).rstrip('/')}{request.app.state.nest.module_state['auth']['urls']['panel']}/way#{code}"
+
+
+def _way_page(request: Request, *, status: int = 200, error: str = "") -> Response:
+    from nest_auth.web import current_user  # noqa: PLC0415
+
+    nest = request.app.state.nest
+    page = render(request, "auth/way.html", status_code=status, error=error, here=current_user(request) is not None,
+                  members=nest.lookup("keys.sign_in", None))
+    page.headers["Cache-Control"] = "no-store"
+    return page
+
+
+@router.get("/panel/way")
+def way_page(request: Request):
+    """Where the link leads: to set the first way into the panel, signed in as the member it was made for."""
+    if not on(request.app.state.nest):
+        raise HTTPException(404)
+    return _way_page(request)
+
+
+@router.post("/panel/way")
+def way_taken(request: Request, code: str = Form(""), db: Database = bound(Database)):
+    from nest_auth.web import _failed, _paused, current_user, session_token  # noqa: PLC0415
+
+    nest, t = request.app.state.nest, translator(request).scoped("auth")[0]
+    if not on(nest):
+        raise HTTPException(404)
+    client = request.client.host if request.client else "-"
+    counted = [(nest.module_state["auth"]["address_throttle"], f"way-link|{client}")]
+    if paused := _paused(counted):
+        page = _way_page(request, status=429, error=t("Too many attempts. Try again in {minutes} minutes.", minutes=max(1, paused // 60)))
+        page.headers["Retry-After"] = str(paused)
+        return page
+    user = current_user(request)
+    if user is None:  # (the link is as good as before: nothing was tried)
+        return _way_page(request, status=401)
+    try:
+        if not user.entrusted:  # (its role was taken away meanwhile)
+            raise AccountError(staff.LINK_GONE)
+        take_way_link(db, code, user, session_token(request))
+    except AccountError as e:
+        if e.message == staff.LINK_GONE:
+            _failed(counted)
+        return _way_page(request, status=400, error=t(e.message))
+    return RedirectResponse(address(request, _next(request, "")), status_code=303)
 
 
 @router.post("/panel/password")

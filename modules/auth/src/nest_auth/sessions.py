@@ -14,7 +14,7 @@ import secrets
 import time
 import unicodedata
 from collections.abc import Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from functools import lru_cache
 from typing import Any
@@ -71,6 +71,8 @@ class CurrentUser:
     # the panel asks that step and this session has not taken it: its roles are still told (``roles``, ``scoped``,
     # ``entrusted``), and none of them gives a right
     asleep: bool = False
+    # asleep: what it would be once the step is taken. To tell so, never to let: ``sleeps`` alone reads it
+    awake: CurrentUser | None = field(default=None, repr=False, compare=False)
 
     @property
     def label(self) -> str:
@@ -126,6 +128,14 @@ class CurrentUser:
         if self.asleep:
             return False
         return self.can(*permissions) or any(any(p in held for p in permissions) for _sc, held in self.scoped_perms)
+
+    def sleeps(self, *permissions: str, scopes: Any = None) -> bool:
+        """Whether one of ``permissions`` is only waiting for the panel's own step on this device (in ``scopes``; None:
+        everywhere or in any part). It lets nobody do anything: a page says by it why its buttons are not there, and a
+        refusal leads to the step."""
+        if not self.asleep or self.awake is None:
+            return False
+        return self.awake.can_anywhere(*permissions) if scopes is None else self.awake.can_in(scopes, *permissions)
 
     def scopes_with(self, permission: str) -> set[str]:
         """The scopes where it holds ``permission`` (none when it holds it everywhere: ask ``can``)."""
@@ -922,6 +932,8 @@ def update_account(db: Any, user_id: int, *, roles: list[str] | None, active: bo
                 raise AccountError("this is the last administrator")
         if set(roles) - set((u.roles or "").split(",")):  # a link made while it could do less opens nothing more
             s.execute(delete(PasswordLink).where(PasswordLink.user_id == user_id))
+        if set((u.roles or "").split(",")) - {"", *roles}:  # nor is a way into the panel set later for one taken away
+            s.execute(update(Session).where(Session.user_id == user_id).values(enrol_until=None))
         u.roles = ",".join(roles)
         _forget()  # who it is changed: asked again of the database
         u.active = bool(active)

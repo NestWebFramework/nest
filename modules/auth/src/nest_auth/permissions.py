@@ -263,6 +263,7 @@ def ungrant(db: Any, grant_id: int) -> Grant | None:
         row = s.get(Grant, grant_id)
         if row is None or row.source:
             return None
+        s.execute(update(Session).where(Session.user_id == row.user_id).values(enrol_until=None))
         s.delete(row)
         s.commit()
         s.expunge(row)

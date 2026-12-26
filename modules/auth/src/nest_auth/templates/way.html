@@ -1,0 +1,24 @@
+{% extends "layout.html" %}
+{% block title %}{{ _("Into the panel") }} · {{ app.title }}{% endblock %}
+{% block head %}<meta name="robots" content="noindex, nofollow"><script src="{{ asset('auth', 'link.js') }}" defer></script>{% endblock %}
+{% block content %}
+{# Where an administrator's link leads (nest_auth.step.way_page): the first way into the panel, for the member it was made
+   for, signed in here. The code is after #; link.js puts it in the form, and keeps it in this tab while they sign in. #}
+<section class="card narrow stack panel-step">
+  <h1>{{ _("Set your way into the panel") }}</h1>
+  {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
+  {% if here %}
+  <p>{{ _("You are signed in as {name}. From this device you choose how you come into the panel: its fingerprint, face or PIN, or a password for the panel alone.", name=user.label or ("#" ~ user.id)) }}</p>
+  <form class="stack" method="post" action="{{ auth.panel }}/way" data-way-link>
+    {{ csrf_field }}
+    <div><label for="way-code">{{ _("The link you were given (paste it whole)") }}</label>
+      <input id="way-code" name="code" autocomplete="off" autocapitalize="none" spellcheck="false" required></div>
+    <button type="submit">{{ _("Go on") }}</button>
+  </form>
+  {% else %}
+  <p>{{ _("First come in with your own account on this device, then go on with the link.") }}</p>
+  <p data-way-link><a class="btn button" href="{% if members is not none %}{{ members }}/{% else %}{{ auth.login }}{% endif %}?next={{ auth.panel }}/way">{{ _("Come in") }}</a></p>
+  <p class="muted">{{ _("If this page asks for the link again afterwards, open it once more.") }}</p>
+  {% endif %}
+</section>
+{% endblock %}
