@@ -197,7 +197,12 @@ def with_permissions(app: Any, user: CurrentUser) -> CurrentUser:
     matrix = auth.get("matrix") if auth else None
     if matrix is None:
         return user
-    db = nest.bindings.get("nest.db")
+    return with_rights(matrix, nest.bindings.get("nest.db"), user)
+
+
+def with_rights(matrix: Any, db: Any, user: CurrentUser) -> CurrentUser:
+    """The user with the rights of its roles, everywhere and in scopes (outside a request: the lookup
+    ``auth.rights``, a CurrentUser)."""
     matrix.fresh(db)
     scoped = matrix.scoped_of(db, user.id) if db is not None and user.id else ()
     return replace(user, perms=matrix.holds(user.roles), scoped=scoped, giving=matrix.giving(),

@@ -994,6 +994,10 @@ class ModuleHost:
         self._nest._lookups.setdefault(name, []).append((self.name, fn))
         return fn
 
+    def answered(self, name: str) -> bool:
+        """Whether any module answers ``name`` (see Nest.answered)."""
+        return self._nest.answered(name)
+
     def packages(self, type_: str | None = None) -> list[Any]:
         """The manifests of the application's packages (of one type), read-only.
 

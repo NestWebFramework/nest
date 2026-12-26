@@ -439,5 +439,6 @@ def unlink(
         return _linked(request, db, user, 409, "last")
     if gone:
         log.info("account %s unlinked one of its sites", user.id)
+        nest.gather("place.changed", user.id)  # what was open to them through that site closes at once
         toast(request, translator(request).scoped("vouch")[0]("The link is gone."))
     return _to(f"{_st(request)['base']}/linked")

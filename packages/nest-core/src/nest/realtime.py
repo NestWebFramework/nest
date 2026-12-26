@@ -32,7 +32,8 @@ from fastapi import Request
 Event = tuple[str, str]
 Snapshot = Callable[[], Event | Iterable[Event] | None | Awaitable[Any]]
 Authorize = Callable[[Request], bool | Awaitable[bool]]
-Send = Callable[[str, str], bool]  # (event, data) to one connection; False when it is gone or too slow
+Send = Callable[[str, str], bool]  # (event, data) to one connection; False when it is gone or too slow.
+# send.close() ends it (from the loop): one who may follow no more. The page asks again, and is refused
 Connect = Callable[..., Any]  # (request, name, send) -> a handle, or None (nothing to remember)
 Disconnect = Callable[[Any], Any]
 
@@ -249,6 +250,14 @@ class Broker:
                 return False
             return True
 
+        def close() -> None:
+            for name in names:
+                self._subscribers[name].discard(sub)
+            if not sub.dropped:
+                send("closed", "")
+            sub.dropped = True
+
+        send.close = close  # type: ignore[attr-defined]
         try:
             yield "retry: 3000\n\n"
             for name in names:

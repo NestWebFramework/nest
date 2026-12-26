@@ -1,0 +1,3 @@
+{#- Who reads a place (nest_auth.place_shown), beside its name and at its writing box: a small sign, an open
+    eye or a lock, and a word or two. {% from "auth/place.html" import readers %}{{ readers(place) }} -#}
+{% macro readers(p) %}{% if p %}<span class="place{% if p.kind %} place-{{ p.kind }}{% endif %}"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">{% if p.open %}<path d="M1 8c2-3.6 4.500-5 7-5s5 1.400 7 5c-2 3.600-4.500 5-7 5s-5-1.400-7-5z"/><circle cx="8" cy="8" r="2.200"/>{% else %}<rect x="3" y="7" width="10" height="7" rx="1.500"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/>{% endif %}</svg> {{ p.label }}</span>{% endif %}{% endmacro %}
