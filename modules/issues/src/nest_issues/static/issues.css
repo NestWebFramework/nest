@@ -12,7 +12,8 @@
 .issues-shot { max-width: 100%; height: auto; border: 1px solid var(--line, #ccc); }
 .issues-error summary { cursor: pointer; overflow-wrap: anywhere; }
 .issues-tabs { gap: 0.25rem 1rem; flex-wrap: wrap; border-bottom: 1px solid var(--line, #ccc); padding-bottom: 0.4rem; }
-.issues-tabs a[aria-current="page"] { font-weight: 700; text-decoration: none; }
+.issues-tabs.issues-tabs.issues-tabs a { color: inherit; }
+.issues-tabs.issues-tabs.issues-tabs a[aria-current="page"] { font-weight: 700; text-decoration: none; }
 .issues-known ul { margin: 0.25rem 0 0.5rem 1.2rem; }
 .issues-vote { margin: 0.5rem 0; }
 .issues-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; flex-wrap: wrap; }
@@ -24,12 +25,16 @@
 .issues-kind { font-size: 0.8em; border: 1px solid currentColor; border-radius: 3px; padding: 0 0.3em; opacity: 0.75; }
 .issues-who { border: 0; padding: 0; margin: 0; display: grid; gap: .5rem; }
 .issues-who legend { font-weight: 700; margin-bottom: .5rem; padding: 0; }
-.issues-who label { display: grid; grid-template-columns: 1.4rem 1fr; gap: .6rem; align-items: start; min-height: 46px; margin: 0; padding: .7rem .8rem; border: 1.5px solid var(--border, var(--line, #ccc)); border-radius: 8px; background: var(--surface, transparent); cursor: pointer; }
-.issues-who label:has(:checked) { border-color: var(--accent, currentColor); box-shadow: inset 0 0 0 1px var(--accent, currentColor); }
-.issues-who input[type="radio"] { width: 1.25rem; height: 1.25rem; margin: .15rem 0 0; accent-color: var(--accent, currentColor); }
-.issues-who small { display: block; font-size: .92em; font-weight: 400; color: var(--muted, inherit); }
+.issues-form .issues-who label { display: grid; grid-template-columns: 1.4rem 1fr; gap: .6rem; align-items: start; min-height: 46px; margin: 0; padding: .7rem .8rem; border: 1.5px solid var(--border, var(--line, #ccc)); border-radius: 8px; background: var(--surface, transparent); cursor: pointer; }
+.issues-form .issues-who label:has(:checked) { border-color: var(--accent, currentColor); box-shadow: inset 0 0 0 1px var(--accent, currentColor); }
+.issues-form .issues-who input[type="radio"] { width: 1.25rem; height: 1.25rem; margin: .15rem 0 0; accent-color: var(--accent, currentColor); }
+.issues-form .issues-who small { display: block; font-family: var(--font, var(--book, inherit)); font-size: .92em; font-weight: 400; color: var(--muted, inherit); }
 .issues-team-only { display: none; }
 .issues-form:has(option[data-private]:checked) .issues-who { display: none; }
 .issues-form:has(option[data-private]:checked) .issues-team-only { display: block; }
 .issues-seen { border-left: 3px solid var(--accent, currentColor); padding-left: .8rem; }
-.issues-form :is(select, input:not([type="radio"], [type="checkbox"], [type="hidden"])), .issues-form button { min-height: 46px; }
+/* the class is named four times to win over an application that shows this form inside windows of its own */
+.issues-form.issues-form.issues-form.issues-form :is(select, textarea, input:not([type="radio"], [type="checkbox"], [type="hidden"])) {
+  min-height: 46px; font-family: var(--font, var(--book, inherit)); font-weight: 400; /* in the text's letters, not the labels', which may be small capitals */
+}
+.issues-form button { min-height: 46px; }

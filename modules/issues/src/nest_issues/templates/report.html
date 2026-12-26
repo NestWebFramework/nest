@@ -20,13 +20,13 @@
     {% if not r.held %}<p><button class="secondary" name="who" value="team">{{ _("Make it private again") }}</button></p>{% endif %}
   </form>
   {% elif may_show %}<details class="card"{% if error %} open{% endif %}><summary>{{ _("Only the team sees it. Let the other members see it too?") }}</summary>
-    <form method="post" action="{{ base }}/{{ r.id }}/who" class="stack">{{ csrf_field }}
+    <form method="post" action="{{ base }}/{{ r.id }}/who" class="stack issues-form">{{ csrf_field }}
       <p>{% if beyond %}{{ _("The other members too, on {site}", site=beyond) }}. {% endif %}{{ _("The title and the text are shown, once the team has read them. Your name, where you were and the picture are not.") }}</p>
       <label class="field">{{ _("In short") }}<input name="title" value="{{ r.title }}" maxlength="120" required autocomplete="off"></label>
       <p><button name="who" value="all">{{ _("Let them see it") }}</button></p>
     </form></details>{% endif %}
   {% if r.status not in ("wontfix", "duplicate") %}
-  <form method="post" action="{{ base }}/{{ r.id }}" class="stack">{{ csrf_field }}
+  <form method="post" action="{{ base }}/{{ r.id }}" class="stack issues-form">{{ csrf_field }}
     <label class="field">{{ _("Add something") }}<textarea name="body" rows="3" maxlength="{{ max_length }}"></textarea></label>
     <p><button>{{ _("Add") }}</button></p>
   </form>{% endif %}

@@ -33,7 +33,9 @@
       <label><input type="radio" name="who" value="all"{% if values.get("who") == "all" %} checked{% endif %}><span>{% if beyond %}{{ _("The other members too, on {site}", site=beyond) }}{% else %}{{ _("The other members too") }}{% endif %}<small>{{ _("The title and the text are shown, once the team has read them. Your name, where you were and the picture are not.") }}</small></span></label>
     </fieldset>
     <p class="issues-team-only">{{ _("The team alone sees it.") }}</p>{% endif %}
-    {% if context_keys %}<p class="muted issues-attached">{{ _("Attached, to help us find it:") }} {{ context_keys | join(", ") }}</p>{% endif %}
+    {#- what goes with it, in words: a site gives its own keys a name in its catalogue (issues::<key>); a key's number (..._id) goes with the key -#}
+    {% set said = {"page": _("the page"), "lang": _("the language"), "screen": _("the screen's size"), "errors": _("the last errors")} %}
+    {% if context_keys %}<p class="muted issues-attached">{{ _("Attached, to help us find it:") }} {% for k in context_keys if k[:-3] not in context_keys or not k.endswith("_id") %}{{ said.get(k) or _(k) }}{{ "" if loop.last else ", " }}{% endfor %}</p>{% endif %}
     <p class="row"><button>{{ _("Send") }}</button> <a href="{{ mine }}">{{ _("My reports") }}</a></p>
   </form>
 </section>
