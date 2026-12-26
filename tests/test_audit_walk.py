@@ -26,6 +26,7 @@ EXPLAINED = {
     "agent": {"__init__.action_run": "the keeper's, by its token: noted in the agent's events and in the keeper's own table"},
     "auth": dict.fromkeys(("web.account_name", "web.account_password", "web.account_sessions", "web.login", "web.logout",
                            "web.password_set", "web.register"), OWN),
+    "avatars": {"web.another": OWN},
     "chat": dict.fromkeys(("web.block", "web.post", "web.report"), OWN),
     "comments": {"web.post": OWN},
     "consent": {"__init__.choose": "a visitor's own choice"},
@@ -43,11 +44,13 @@ EXPLAINED = {
          "web.passkey_register_options", "web.sign_out_others"), OWN),
     "messages": dict.fromkeys(
         ("web.archive", "web.block", "web.bulk", "web.create", "web.delete", "web.dispatch_archive", "web.dispatch_delete",
-         "web.dispatch_report", "web.reply", "web.report"), OWN),
+         "web.dispatch_report", "web.reply", "web.report", "pairs_web.begin", "pairs_web.block", "pairs_web.delete", "pairs_web.left_delete",
+         "pairs_web.read", "pairs_web.report_send", "pairs_web.settings_save", "pairs_web.write"), OWN),
     "proposals": dict.fromkeys(("web.create", "web.review", "web.support"), OWN),
     "push": dict.fromkeys(("web.cancel", "web.subscribe", "web.unsubscribe", "web.waiting"), OWN),
     "rating": {"web.vote": OWN},
-    "vouch": dict.fromkeys(("web.answered", "web.have", "web.link", "web.name_chosen", "web.unlink"), OWN),
+    "vouch": dict.fromkeys(("web.answered", "web.have", "web.link", "web.name_chosen", "web.unlink", "web.join_begun"), OWN)
+    | {"web.sure": "the accounts module records it (join_accounts)"},
     "seo": dict.fromkeys(("web.suggest", "web.batch_preview"), "it only shows what would be written"),
 }  # fmt: skip
 

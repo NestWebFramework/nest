@@ -1,0 +1,14 @@
+{#- One's own icon and the button for another; ``back``: the page to come back to. {% with back = "/me" %}{% include
+    "avatars/_mine.html" %}{% endwith %} -#}
+{% from "auth/icon.html" import icon %}
+{% set own = avatars.mine() %}{% if own and own.icon %}
+<div class="avatar-mine" id="icon">
+  {{ icon(own.icon) }}
+  <div>
+    <p>{{ _("This icon stands beside your name. It was drawn at random: it says nothing about you, and nobody else has the same one.") }}</p>
+    {% if own.why == "often" %}<p class="muted">{{ _("You have changed your icon enough for today. You can take another one tomorrow.") }}</p>
+    {% elif own.why == "stays" %}<p class="muted">{{ _("You cannot change your icon while you are kept from writing.") }}</p>
+    {% elif not own.why and own.another %}<form method="post" action="{{ own.another }}">{{ csrf_field }}<input type="hidden" name="next" value="{{ back | default('') }}">
+      <button class="secondary">{{ _("Another icon") }}</button></form>{% endif %}
+  </div>
+</div>{% endif %}

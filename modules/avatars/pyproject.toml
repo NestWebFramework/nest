@@ -1,0 +1,14 @@
+[project]
+name = "nest-avatars"
+version = "0.1.0"
+description = "An icon for each member, by itself: a stitched motif in a colour, never the same for two, that says nothing of them."
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = ["nest-core", "nest-db", "nest-auth"]
+
+[project.entry-points."nest.modules"]
+avatars = "nest_avatars"
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"

@@ -1,0 +1,3 @@
+{#- A member's icon (nest_auth.icons_of), beside their name, which says who it is: {% from "auth/icon.html" import icon %}
+    {% if icons.get(id) %}{{ icon(icons[id]) }}{% endif %} -#}
+{% macro icon(i) %}{% set b = i.box.split(" ") %}<svg class="member-icon" width="32" height="32" viewBox="{{ i.box }}" aria-hidden="true"><rect x="{{ b[0] }}" y="{{ b[1] }}" width="{{ b[2] }}" height="{{ b[3] }}" fill="{{ i.colour }}"/><path stroke="#fff" d="{{ i.path }}"/></svg>{% endmacro %}

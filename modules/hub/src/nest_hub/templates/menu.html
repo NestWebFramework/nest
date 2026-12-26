@@ -14,6 +14,7 @@
     {%- else %}{{ _("{name} can no longer write until the time you chose has passed.", name=line.name) }}{% endif %}</p>
   {% else %}
   {% if not mine %}
+  {% if write_to %}<p><a class="button" href="{{ write_to }}">{{ _("Write to {name}", name=line.name) }}</a></p>{% endif %}
   <form method="post" action="{{ action }}">{{ csrf_field }}
     <label>{{ _("What is wrong with it (optional)") }} <input name="why" maxlength="200" autocomplete="off"></label>
     <button name="do" value="report">{{ _("Report to the moderators") }}</button></form>

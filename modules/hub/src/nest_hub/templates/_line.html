@@ -1,10 +1,11 @@
 {#- One message. hub.js fills the same markup, from the page's <template>, for those that come live. -#}
+{% from "auth/icon.html" import icon %}
 {% macro line(m, menu="") %}
 <li class="hub-line{% if m.mine %} hub-mine{% if not m.id %} hub-sending{% endif %}{% endif %}"{% if m.id %} id="m-{{ m.id }}" data-id="{{ m.id }}"{% endif %}>
-  <span class="hub-face hub-tone-{{ m.tone }}" aria-hidden="true">{{ m.letter }}</span>
+  {{ picture(m) }}
   <div class="hub-said">
-    <p class="hub-who"><b class="hub-name" dir="auto">{{ m.name }}</b><span class="hub-marks">{% for k in m.marks %}{{ mark(k.colour, say(k.text)) }}{% endfor %}</span> <span class="hub-team"{% if not m.staff %} hidden{% endif %}>{{ _("team") }}</span> <time class="hub-time" datetime="{{ m.at }}">{{ m.time }}</time>
-      {% if menu %}<a class="hub-more" rel="nofollow" href="{{ menu }}/{{ m.id }}" title="{{ _('Report, block…') }}" aria-label="{{ _('Report, block…') }}">⋯</a>{% endif %}</p>
+    <p class="hub-who">{% if menu and writes %}<a class="hub-name" dir="auto" rel="nofollow"{% if m.id %} href="{{ menu }}/{{ m.id }}"{% endif %}>{{ m.name }}</a>{% else %}<b class="hub-name" dir="auto">{{ m.name }}</b>{% endif %}<span class="hub-marks">{% for k in m.marks %}{{ mark(k.colour, say(k.text)) }}{% endfor %}</span> <span class="hub-team"{% if not m.staff %} hidden{% endif %}>{{ _("team") }}</span> <time class="hub-time" datetime="{{ m.at }}">{{ m.time }}</time>
+      {% if menu %}<a class="hub-more" rel="nofollow" href="{{ menu }}/{{ m.id }}" title="{{ _('Write, report, block…') if writes else _('Report, block…') }}" aria-label="{{ _('Write, report, block…') if writes else _('Report, block…') }}">⋯</a>{% endif %}</p>
     <p class="hub-body" dir="auto">{% for p in m.parts %}{% if p.href is defined %}<a href="{{ p.href }}" rel="nofollow ugc noopener" target="_blank">{{ p.text }}</a>{% else %}{{ p.text }}{% endif %}{% endfor %}</p>
     {% for c in m.cards %}{{ card(c) }}{% endfor %}
   </div>
@@ -12,5 +13,7 @@
 {% endmacro %}
 {% macro mark(colour, text) %}<span class="hub-mark hub-c-{{ colour }}" role="img" aria-label="{{ text }}" title="{{ text }}"></span>{% endmacro %}
 {% macro card(c) %}<a class="hub-card hub-c-{{ c.colour }}" href="{{ c.href }}" rel="nofollow ugc noopener" target="_blank"><b>{{ c.title }}</b><small>{{ c.note }}</small></a>{% endmacro %}
-{% macro face(p) %}<li><span class="hub-face hub-tone-{{ p.tone }}" aria-hidden="true">{{ p.letter }}</span><span class="hub-name" dir="auto">{{ p.name }}</span></li>{% endmacro %}
+{#- a member's icon; their letter where there are none -#}
+{% macro picture(p) %}<span class="hub-face{% if not p.get("icon") %} hub-tone-{{ p.tone }}{% endif %}" aria-hidden="true">{% if p.get("icon") %}{{ icon(p.icon) }}{% else %}{{ p.letter }}{% endif %}</span>{% endmacro %}
+{% macro face(p) %}<li>{{ picture(p) }}<span class="hub-name" dir="auto">{{ p.name }}</span></li>{% endmacro %}
 {% macro new() %}<li class="hub-new"><span>{{ _("new messages") }}</span></li>{% endmacro %}

@@ -21,6 +21,8 @@ from typing import Any
 from nest_auth import (
     active_user,
     current_user,
+    icons_beside,
+    icons_of,
     known_as,
     marks_beside,
     session_token,
@@ -44,6 +46,11 @@ __all__ = ["erase", "latest"]
 
 EVERY = 5  # seconds between two looks at who is here and two writings of the marks
 STAFF_FOR = 60.0  # seconds the list of the team is believed
+
+
+def _reader(request: Any) -> list[int]:
+    user = current_user(request)
+    return [user.id] if user else []
 
 
 def setup(host: ModuleHost) -> None:
@@ -82,6 +89,12 @@ def setup(host: ModuleHost) -> None:
         found = marks_beside(host, {int(m["speaker"][1:]) for m in said if m["speaker"][1:].isdigit()})
         return [{**m, "marks": found.get(int(m["speaker"][1:]), [])} if m["speaker"][1:].isdigit() else m for m in said]
 
+    def pictured(said: list[dict[str, Any]], request: Any = None) -> list[dict[str, Any]]:
+        """These messages with their writers' icons, asked for all at once (``request``: once for its page too)."""
+        ids = {int(m["speaker"][1:]) for m in said if m["speaker"][1:].isdigit()}
+        found = icons_beside(host, ids) if request is None else icons_of(request, {*ids, *_reader(request)})
+        return [{**m, "icon": found.get(int(m["speaker"][1:]))} if m["speaker"][1:].isdigit() else m for m in said]
+
     # --- what happens in the chat, told to the open pages ---------------------------------
 
     def slug_of(key: str) -> str | None:
@@ -90,7 +103,7 @@ def setup(host: ModuleHost) -> None:
 
     def said(m: Any) -> None:
         if slug := slug_of(m["room"]):
-            live.tell({"kind": "said", "room": slug, "speaker": m["speaker"], "line": show(marked([m])[0])})
+            live.tell({"kind": "said", "room": slug, "speaker": m["speaker"], "line": show(pictured(marked([m]))[0])})
 
     def judged(what: Any) -> None:
         if what["hidden"] and (slug := slug_of(what["room"])):
@@ -121,6 +134,7 @@ def setup(host: ModuleHost) -> None:
         return True
 
     host.answer("account.forget", forget)
+    host.answer("account.join", lambda ask: marks.join(ask["s"], ask["old"], ask["new"]))  # (what was said: the chat)
     host.answer("hub.latest", lambda request: latest(request))
 
     # --- the pages' live connection -------------------------------------------------------
@@ -142,7 +156,7 @@ def setup(host: ModuleHost) -> None:
             await run_in_threadpool(readable, user),
             send,
         )
-        called = ""
+        called, icon = "", None
         if user is not None:
             if live.full(user.id):
                 return None
@@ -150,7 +164,8 @@ def setup(host: ModuleHost) -> None:
             page.session = token_id(token) if token else ""
             page.blocked = await run_in_threadpool(chat.blocked, db, user.id)
             called = (await run_in_threadpool(names, request, [user.id])).get(user.id, "")
-        live.join(page, called)
+            icon = (await run_in_threadpool(icons_of, request, [user.id])).get(user.id)
+        live.join(page, called, icon)
         return page
 
     host.realtime.topic(
@@ -223,6 +238,7 @@ def setup(host: ModuleHost) -> None:
         limits=limits,
         show=show,
         marked=marked,
+        pictured=pictured,
         erase=wipe,
         held=held,
     )

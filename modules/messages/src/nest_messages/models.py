@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from nest_db import model_base
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 Base = model_base("messages")
@@ -22,6 +22,10 @@ class Conversation(Base):
     subject: Mapped[str] = mapped_column(String(200), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     last_message_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+    # with the setting pairs (pairs.py): the two it is between ("3:17"), one conversation for each two;
+    # "gone:<id>" once one of them has no account any more. None: a conversation of the other kind
+    pair: Mapped[str | None] = mapped_column(String(50), nullable=True, unique=True)
+    starter_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class Participant(Base):
@@ -37,6 +41,9 @@ class Participant(Base):
     # the name they bore when they joined (as the application labels them): kept, so the
     # conversation shows who they were even when their account goes by another name later
     name: Mapped[str] = mapped_column(String(120), default="")
+    # with pairs: the last message read, and the last one deleted from one's own copy
+    read_id: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    cleared_id: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
 class Message(Base):
@@ -54,6 +61,9 @@ class Message(Base):
     # when it reaches the others (a game's courier: "messages.delay"); none: at once. Its writer sees
     # it at once, the others from then on
     arrives_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
+    # with pairs: the one of the two who has it no more though it is after their cleared_id (they had deleted
+    # it from one of two conversations, since made one: joining.py)
+    not_for: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class Block(Base):
@@ -81,6 +91,43 @@ class Report(Base):
     reason: Mapped[str] = mapped_column(String(300), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     resolved: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+
+
+class Choice(Base):
+    """Whom a member lets write to them first (with pairs): anyone, circle, nobody."""
+
+    __tablename__ = "messages_choice"
+
+    user_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    who: Mapped[str] = mapped_column(String(10))
+
+
+class Shown(Base):
+    """A message one of the two showed the moderators (with pairs), with those around it they chose to
+    add: copies (ShownLine), all that the moderators ever see of the conversation."""
+
+    __tablename__ = "messages_shown"
+    __table_args__ = (UniqueConstraint("message_id", "sent_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    message_id: Mapped[int] = mapped_column(Integer)  # which may be gone since
+    sent_at: Mapped[datetime] = mapped_column(DateTime)
+    sender_id: Mapped[int] = mapped_column(Integer, index=True)
+    reporter_id: Mapped[int] = mapped_column(Integer, index=True)
+    reason: Mapped[str] = mapped_column(String(300), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    judged_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
+    hidden: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class ShownLine(Base):
+    __tablename__ = "messages_shown_line"
+
+    shown_id: Mapped[int] = mapped_column(ForeignKey("messages_shown.id", ondelete="CASCADE"), primary_key=True)
+    message_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    sender_id: Mapped[int] = mapped_column(Integer)
+    body: Mapped[str] = mapped_column(Text)
+    sent_at: Mapped[datetime] = mapped_column(DateTime)
 
 
 class Dispatch(Base):

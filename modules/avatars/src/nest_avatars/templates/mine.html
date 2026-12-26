@@ -1,0 +1,9 @@
+{% extends "layout.html" %}
+{% block title %}{{ _("Your icon") }} · {{ app.title }}{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<section class="avatar-page">
+  <h1>{{ _("Your icon") }}</h1>
+  {% include "avatars/_mine.html" %}
+</section>
+{% endblock %}

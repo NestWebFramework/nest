@@ -1,0 +1,17 @@
+{% extends "layout.html" %}
+{% block title %}{{ _("New message") }} · {{ app.title }}{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<section class="talk-one">
+  <p class="talk-back"><a class="talk-link" href="{{ base }}/">‹ {{ _("Messages") }}</a></p>
+  <h1>{{ _("New message") }}</h1>
+  {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
+  <form class="stack" method="post" action="{{ base }}/new">{{ csrf_field }}
+    <div class="field"><label for="to">{{ _("To") }}</label>
+      <input id="to" name="to" required maxlength="120" autocomplete="off" value="{{ to }}" aria-describedby="to-hint">
+      <small class="hint" id="to-hint">{{ _("Their name, whole, as it is shown here.") }}</small></div>
+    <div class="field"><label for="body">{{ _("Message") }}</label><textarea id="body" name="body" rows="5" maxlength="10000" required>{{ typed }}</textarea></div>
+    <button type="submit">{{ _("Send") }}</button>
+  </form>
+</section>
+{% endblock %}

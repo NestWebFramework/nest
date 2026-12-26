@@ -112,6 +112,16 @@ asks why. Its rows stand in the groups of the panel's menu, or as `matrix_groups
 (`"people: auth. players.view; site: panel.settings"`; a name ending in a dot takes all that begin so). An
 application words a role with `auth::<role>` and what it does with `auth::role:<role>` in its catalogues.
 
+## Two accounts of one person made one
+
+`join_accounts(nest, db, old, new)` gives `new` all that `old` has and removes `old`, in one transaction. The caller has
+made sure both are the same person's: the vouch module does, on its page *I have another account here*. Each module moves its own rows
+by answering `account.join` (see [lookups](../../docs/develop/lookups.md#two-accounts-made-one)); while one that answers `account.forget`
+does not, no accounts are joined (`unjoined(nest)` names it). Refused (`JoinRefused`, its `code`): an account with any role, everywhere or in a part, a
+staff one, a suspended one, the same one twice. The sessions of `old` end, with its password. Its name is held for `new` 180 days
+(`auth_held_name`, migration `auth_0011`): `name_taken` counts it, so nobody else takes it or one that reads the same; it goes sooner with the
+account. The log keeps both numbers and no name.
+
 ## The audit log
 
 `<admin>/auth/audit` (permission `audit.view`) shows what the team did, and why. It is only added to: the

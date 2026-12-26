@@ -1,6 +1,7 @@
 {% extends "layout.html" %}
 {% import "hub/_line.html" as x with context %}
 {% from "auth/place.html" import readers %}
+{% from "auth/icon.html" import icon %}
 {#- The rooms on the left, a room's messages in the middle (the last ones of each, on the list's own
     page), who is here on the right. On a phone the list and the room are pages of their own. -#}
 {% block title %}{{ room.title if room else _("Discussions") }} · {{ app.title }}{% endblock %}
@@ -66,8 +67,9 @@
   {% endif %}
   {#- what hub.js fills for a live message, a card and a member who came -#}
   <template data-of="line">{{ x.line({"id": 0, "mine": false, "tone": 0, "letter": "", "name": "", "staff": false, "marks": [], "at": "", "time": "", "parts": [], "cards": []}, at ~ "/m" if user else "") }}</template>
-  {% if user %}<template data-of="mine">{{ x.line({"id": 0, "mine": true, "staff": me.staff, "marks": [], "at": "", "time": "", "parts": [], "cards": [], "name": me.name, "letter": me.letter, "tone": me.tone}, "") }}</template>
+  {% if user %}<template data-of="mine">{{ x.line({"id": 0, "mine": true, "staff": me.staff, "marks": [], "at": "", "time": "", "parts": [], "cards": [], "name": me.name, "letter": me.letter, "tone": me.tone, "icon": me.icon}, "") }}</template>
   <template data-of="failed"><p class="hub-failed" role="alert">{{ _("Not sent.") }} <button type="button" class="link">{{ _("Try again") }}</button></p></template>{% endif %}
+  <template data-of="icon">{{ icon({"box": "0 0 1 1", "colour": "", "path": ""}) }}</template>
   <template data-of="mark">{{ x.mark("slate", "") }}</template>
   <template data-of="card">{{ x.card({"colour": "slate", "href": "", "title": "", "note": ""}) }}</template>
   <template data-of="face">{{ x.face({"tone": 0, "letter": "", "name": ""}) }}</template>

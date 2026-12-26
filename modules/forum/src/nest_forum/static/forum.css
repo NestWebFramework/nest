@@ -36,6 +36,7 @@ tr.unread strong { font-weight: 800; }
 /* the community side: pictures of members and with posts, thanks, polls, profiles */
 .forum-avatar { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; vertical-align: middle; }
 .forum-avatar.big { width: 96px; height: 96px; }
+.post-meta > .member-icon { flex: none; align-self: center; border-radius: 6px; } .forum-profile > .member-icon { flex: none; width: 96px; height: 96px; border-radius: 14px; }
 .forum-images { display: flex; flex-wrap: wrap; gap: .5rem; margin: .5rem 0; }
 .forum-images img { max-width: min(320px, 100%); height: auto; border: 1px solid var(--border); border-radius: var(--radius, 3px); }
 .forum-signature { font-size: .9em; border-top: 1px dashed var(--border); margin-top: .5rem; padding-top: .25rem; }

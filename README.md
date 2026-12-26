@@ -102,7 +102,7 @@ uv run nest new module notes --into modules
 
 ```
 packages/nest-core/   the host: manifests, contracts, catalog, resolution, bindings, security, SSE, CLI
-modules/              reusable modules (htmx, auth, keys, vouch, forms, content, media, gallery, maps, geo, comments, rating, redirects, forum, chat, hub, messages, docs, seo, translations, notifications, push, pwa, consent, releases, track, proposals, admin, agent, scheduler, keeper, registry)
+modules/              reusable modules (htmx, auth, avatars, keys, vouch, forms, content, media, gallery, maps, geo, comments, rating, redirects, forum, chat, hub, messages, docs, seo, translations, notifications, push, pwa, consent, releases, track, proposals, admin, agent, scheduler, keeper, registry)
 interfaces/           interfaces (cache, db, pubsub, search, storage)
 providers/            providers (cache-memory, redis, db-sqlite, db-postgres, db-mariadb, search-sqlite, storage-local)
 themes/               themes (base, paper, slate)
@@ -466,6 +466,8 @@ Two core registries let modules cooperate without importing each other:
 * **Live delivery:** each member has a channel, `messages.user.<id>`, that only they may follow. A
   new message appears in their open conversation, rendered for them, and their inbox refreshes.
   `{% include "messages/badge.html" %}` shows the unread count.
+* **Conversations of two** (`pairs`, off by default): one for each two members, a copy each, whom one lets
+  write, and moderators who see only what one of the two shows them.
 
 ```sh
 uv run nest forum add-board applications/hello "Discuții generale" --description "Orice despre Nest."

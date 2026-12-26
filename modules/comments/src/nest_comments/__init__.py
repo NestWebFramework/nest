@@ -59,6 +59,16 @@ def setup(host: ModuleHost) -> None:
             )
         return {"comments": n} if n else None
 
+    def join(ask: dict) -> None:
+        """account.join: the comments of an account made one with another are the other's, under its name."""
+        from sqlalchemy import update
+
+        from nest_comments.models import Comment
+
+        ask["s"].execute(update(Comment).where(Comment.user_id == ask["old"])
+                         .values(user_id=ask["new"], author_name=ask["name"][:120], author_email=""))
+
+    host.answer("account.join", join)
     host.answer("audit.acts", lambda _key=None: ACTS)
     host.answer("audit.names", numbered("comments", {"comments.comment": "Comment {n}"}))
     host.answer("admin.waiting", waiting)  # the panel shows how many wait for a moderator

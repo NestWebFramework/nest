@@ -15,10 +15,19 @@
 
   function face(el, who) {
     const f = el.querySelector(".hub-face");
-    f.className = `hub-face hub-tone-${who.tone}`;
-    f.textContent = who.letter;
+    f.className = who.icon ? "hub-face" : `hub-face hub-tone-${who.tone}`;
+    f.replaceChildren(who.icon ? icon(who.icon) : who.letter);
     el.querySelector(".hub-name").textContent = who.name;
     return el;
+  }
+
+  function icon(i) {
+    const svg = made("icon"), ground = svg.firstElementChild, box = i.box.split(" ");
+    svg.setAttribute("viewBox", i.box);
+    ["x", "y", "width", "height"].forEach((side, n) => ground.setAttribute(side, box[n]));
+    ground.setAttribute("fill", i.colour);
+    svg.lastElementChild.setAttribute("d", i.path);
+    return svg;
   }
 
   // a mark's text: one string, or one for each language
@@ -41,6 +50,8 @@
     time.textContent = m.time;
     if (menu && m.mine) menu.remove();
     else if (menu) menu.href = `${at}/m/${m.id}`;
+    const name = li.querySelector("a.hub-name"); // where members may write to each other
+    if (name && !m.mine) name.href = `${at}/m/${m.id}`;
     const body = li.querySelector(".hub-body");
     for (const p of m.parts) {
       if (!p.href) { body.append(p.text); continue; }
@@ -260,7 +271,7 @@
     dialog.querySelector("[autofocus]")?.focus(); // not its first box: a phone's keyboard would cover it
   }
   hub.addEventListener("click", async (e) => {
-    const more = e.target.closest(".hub-more");
+    const more = e.target.closest(".hub-more, a.hub-name[href]");
     if (e.target === dialog || e.target.closest(".hub-dialog .hub-close")) { e.preventDefault(); dialog.close(); }
     if (!more || e.ctrlKey || e.metaKey || e.shiftKey) return;
     e.preventDefault();

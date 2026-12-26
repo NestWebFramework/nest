@@ -319,7 +319,8 @@ def test_a_note_that_is_not_for_this_sign_in_is_refused(two, how):
         "junk": lambda: "%C3%A9.%C3%A9",
     }[how]()
     assert "has ended, or was begun in another browser" in refused(club.get(f"/enter/back?t={t}"))
-    assert count(club, User) == 0 and count(club, Used) == 0
+    # (one of the site's own, come to a browser it is not for, is good for nobody any more)
+    assert count(club, User) == 0 and count(club, Used) == (how == "another state")
     # the sign-in this browser began still stands
     assert club.get(f"/enter/back?t={note(state)}").headers["location"] == "/enter/name"
 

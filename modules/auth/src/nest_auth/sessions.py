@@ -16,11 +16,12 @@ import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
+from functools import lru_cache
 from typing import Any
 
 from sqlalchemy import delete, func, select
 
-from nest_auth.models import PasswordLink, Session, User, utcnow
+from nest_auth.models import HeldName, PasswordLink, Session, User, utcnow
 from nest_auth.passwords import (
     MAX_PASSWORD,
     dummy_hash,
@@ -462,6 +463,7 @@ def remove_account(db: Any, user_id: int) -> None:
     with db.session() as s, s.begin():
         account_gone(s, user_id, s.scalar(select(User.name).where(User.id == user_id)) or "")
         s.execute(delete(Session).where(Session.user_id == user_id))
+        s.execute(delete(HeldName).where(HeldName.user_id == user_id))
         s.execute(delete(User).where(User.id == user_id))
 
 
@@ -472,7 +474,13 @@ def rename(db: Any, user_id: int, name: str) -> None:
         if user is None:
             raise AccountError("That account no longer exists.")
         user.name = name.strip()[:120]
+        no_longer_held(s)
         _forget()  # who it is changed: asked again of the database
+
+
+def no_longer_held(s: Any) -> None:
+    """The names held long enough (HeldName) forgotten: at each start, and whenever someone's name changes."""
+    s.execute(delete(HeldName).where(HeldName.until <= utcnow()))
 
 
 def rename_alone(db: Any, user_id: int, name: str, *, nest: Any = None) -> bool:
@@ -512,7 +520,10 @@ _LOOKS = {
     **{c: n[-1].lower() for c in (*range(0x0250, 0x02B0), *range(0x1D00, 0x1D30), 0xA730, 0xA731)
        if re.fullmatch(r"LATIN LETTER SMALL CAPITAL [A-Z]", n := unicodedata.name(chr(c), ""))},
 }
-_LOOKS |= {c: "l" for c, b in _LOOKS.items() if b == "I"} | dict.fromkeys(map(ord, "I1|"), "l") | {ord("0"): "o"}
+_LOOKS |= {c: "l" for c, b in _LOOKS.items() if b == "I"} | dict.fromkeys(map(ord, "I1|¦∣│┃❘⎮ǀ׀।"), "l") | {ord("0"): "o"}
+# what is written over, under or through a letter ("ǎ", "ã" and "ă" are one to the eye), and the marks that stand for an apostrophe
+_OVER = re.compile("[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f\u02b0-\u02ff]")
+_BESIDE = ("CJK", "HIRAGANA", "KATAKANA", "HANGUL", "BOPOMOFO")  # no letter of theirs passes for a Latin one
 # what a kept word is also written with, to be read as it and not found
 _WRITTEN = str.maketrans("i!34@5$7đłøħ", "lleaasstdloh")
 
@@ -538,28 +549,47 @@ def _same(name: str) -> str:
     return tidy_name(name).casefold()
 
 
+@lru_cache(maxsize=4096)
+def _bare(c: str) -> str:
+    """A Latin letter without the stroke or the hook that is part of it: "ł" → "l", "ƒ" → "f"."""
+    found = re.match(r"LATIN (SMALL|CAPITAL) LETTER ([A-Z]) WITH ", unicodedata.name(c, ""))
+    return c if found is None else found[2].lower() if found[1] == "SMALL" else found[2]
+
+
 def _looks(name: str) -> str:
-    """A name as the eye takes it: letters that pass for one another ("I" and "l", "о" of Cyrillic) are one."""
-    return tidy_name(name).translate(_LOOKS).casefold()
+    """A name as the eye takes it, and as it is said: its letters and digits alone ("Ana-Maria", "Ana Maria." and
+    "AnaMaria" are one), bare of accents ("Ștefan" and "Stefan"), those that pass for one another ("I" and "l", "о" of
+    Cyrillic, "rn" and "m") one. A name of signs alone is as it is."""
+    name = tidy_name(name)
+    if not name.isascii():
+        name = "".join(map(_bare, _OVER.sub("", unicodedata.normalize("NFKD", name))))
+    seen = name.translate(_LOOKS).casefold()
+    said = "".join(c for c in seen if unicodedata.category(c)[0] in "LNM")
+    return said.replace("rn", "m").replace("vv", "w") or seen
 
 
 def _mixed(name: str) -> bool:
-    """Whether a name's letters are of two alphabets that look alike: no one writes so but to
-    pass for another."""
-    return len({unicodedata.name(c, "").split(" ")[0] for c in name if c.isalpha()} & _ALIKE) > 1
+    """Whether a name's letters are of two alphabets that look alike, or a letter or digit of any other stands among
+    them ("Moldo٧a"): no one writes so but to pass for another."""
+    of = {re.split("[ -]", unicodedata.name(c, ""))[0] for c in name if not c.isascii() and unicodedata.category(c) in ("Lu", "Ll", "Lt", "Lo", "Nd")}
+    if any(c.isascii() and c.isalpha() for c in name):
+        of.add("LATIN")
+    return bool(of & _ALIKE) and len(of.difference(_BESIDE)) > 1
 
 
 def name_taken(db: Any, name: str, *, but: int | None = None, nest: Any = None) -> bool:
     """Whether someone else (not the account ``but``) already goes by this name, as both read
-    (tidy_name), whatever their case, or by one that looks the same: another account, or with ``nest`` a person the
-    application knows by it (its people.find: a game's character)."""
+    (tidy_name), whatever their case, or by one that looks the same: another account, one held for the member who had
+    it (HeldName), or with ``nest`` a person the application knows by it (its people.find: a game's character)."""
     wanted, looks = _same(name), _looks(name)
     if not wanted:
         return False
     with db.session() as s:  # (every name read: the database cannot tell how one reads; names change rarely)
-        rows = s.execute(select(User.id, User.name).where(User.name != ""))
-        if any(uid != but and (_same(theirs) == wanted or _looks(theirs) == looks) for uid, theirs in rows):
-            return True
+        # (the accounts first: a name goes from an account to those held at once, so one of the two still shows it)
+        for q in (select(User.id, User.name).where(User.name != ""),
+                  select(HeldName.user_id, HeldName.name).where(HeldName.until > utcnow())):  # fmt: skip
+            if any(uid != but and (_same(theirs) == wanted or _looks(theirs) == looks) for uid, theirs in s.execute(q)):
+                return True
     if nest is None or not nest.answered("people.find"):
         return False
     name = tidy_name(name)
@@ -815,7 +845,7 @@ def update_account(db: Any, user_id: int, *, roles: list[str] | None, active: bo
 # characters. It answers two lookups, "people.label" (account id -> the name shown) and
 # "people.find" (a name -> account id); then the modules use those, and never show or match an
 # email. Without answers, members are shown and found by their account. A third, "people.marks",
-# puts small marks beside the names (marks_beside).
+# puts small marks beside the names (marks_beside); a fourth, "people.icons", an icon (icons_beside).
 
 
 def known_as(nest: Any, db: Any, ids: list[int]) -> dict[int, CurrentUser]:
@@ -859,12 +889,61 @@ def _mark(said: Any) -> dict[str, Any] | None:
     return {"text": text, "colour": colour if re.fullmatch(r"[a-z0-9-]{1,60}", colour) else "slate"} if text else None
 
 
-def find_person(nest: Any, db: Any, who: str) -> CurrentUser | None:
-    """A member by the name the application knows them by (people.find), else by account."""
+def icons_beside(nest: Any, ids: Iterable[int]) -> dict[int, dict[str, str]]:
+    """These members' icons, those with none left out. Who has them answers people.icons, asked once for all
+    the ids of a page, with {id: {"box": an svg's viewBox, "colour": "#rrggbb", its ground, "path": what is drawn on
+    it in white, by a pen one unit wide}}; without an answer (or with one that fails) nobody has any, and a page shows
+    what it showed before. Drawn by auth/icon.html; for a page, ask icons_of."""
+    ids = set(ids)
+    if not ids or not nest.answered("people.icons"):
+        return {}
+    try:
+        said = nest.lookup("people.icons", sorted(ids)) or {}
+        return {uid: icon for uid in ids if (icon := _icon(said.get(uid)))}
+    except Exception:  # noqa: BLE001 - the names are shown without them
+        log.exception("people.icons failed")
+        return {}
+
+
+def icons_of(request: Any, ids: Iterable[int]) -> dict[int, dict[str, str]]:
+    """icons_beside for a page: whoever was asked about once (the reader, whose own stands in the menu too) is not
+    asked about again in the same request."""
+    known = getattr(request.state, "people_icons", None)
+    if known is None:
+        known = request.state.people_icons = {}
+    ids = set(ids)
+    if new := ids - set(known):
+        known.update(dict.fromkeys(new) | icons_beside(request.app.state.nest, new))
+    return {uid: icon for uid in ids if (icon := known[uid])}
+
+
+_ICON = {"box": r"-?[0-9.]{1,8}( -?[0-9.]{1,8}){3}", "colour": r"#[0-9a-f]{6}", "path": r"[MmHhVvLlZz0-9 .,-]{1,4000}"}
+
+
+def _icon(said: Any) -> dict[str, str] | None:
+    """An answer's icon, if it is one: nothing else reaches a page, or a script."""
+    icon = {k: str(said.get(k) or "") for k in _ICON} if isinstance(said, dict) else {}
+    return icon if icon and all(re.fullmatch(_ICON[k], v) for k, v in icon.items()) else None
+
+
+def find_person(nest: Any, db: Any, who: str, *, email: bool = True) -> CurrentUser | None:
+    """A member by the name the application knows them by (people.find), else by account; ``email`` False:
+    by the name alone, so that no page tells whose an address is."""
     if nest.answered("people.find"):
         uid = nest.lookup("people.find", (who or "").strip())
         return known_as(nest, db, [uid]).get(uid) if uid is not None else None
-    return find_user(db, who)
+    return find_user(db, who) if email else find_named(db, who)
+
+
+def find_named(db: Any, name: str) -> CurrentUser | None:
+    """The one active member who goes by this name, as both read (tidy_name), whatever their case."""
+    wanted = _same(name)
+    if not wanted:
+        return None
+    with db.session() as s:  # (every name read, as in name_taken)
+        rows = s.execute(select(User.id, User.name).where(User.name != "", User.active))
+        ids = [uid for uid, theirs in rows if _same(theirs) == wanted]
+        return _current(s.get(User, ids[0])) if len(ids) == 1 else None
 
 
 class HandoffRefused(AccountError):

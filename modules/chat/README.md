@@ -75,6 +75,8 @@ pages of its own. A policy may also say how many days its rooms keep their messa
 sees a room's reported messages (`judges(request, room)`; not said, everyone who holds `chat.moderate`).
 Whoever shows the rooms answers `chat.said` (a message, just written), `chat.judged` (`{id, room, hidden}`) and
 `chat.blocked` (`{user_id, speaker, on}`), and after its own `service.say` or `service.block` gathers the same.
+The chat answers `account.join`: of two accounts made one, what was said, the blocks by and of either, the reports and the longer
+of two mutes go on with the one that stays, and what was said is shown under its name.
 The service gives them `message`, `unread`, `tidy`, `erase` and `forget`; `judge_message` and `mute_author` are the
 moderators' acts, with the audit log.
 

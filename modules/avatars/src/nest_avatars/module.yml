@@ -1,0 +1,70 @@
+#
+# avatars — an icon for each member, by itself: a stitched motif, white on a colour.
+#
+# It is drawn at random the first time it is needed and kept; nothing of the member is in it, not the name,
+# not the account's number. No two members have the same motif, nor, in one colour, two that are alike. The
+# other modules show it beside the names (people.icons, asked once for all the members of a page); without
+# this module they show what they showed before.
+#
+module:
+  name: avatars
+  id: nest.module.avatars
+  type: module
+  title: Icons
+  version: 0.1.0
+  description: "An icon for each member, by itself: a stitched motif in a colour, never the same for two, that says nothing of them."
+  license: MIT
+  created: "2026-12-26"
+  category: community
+  fits: [any]
+
+nest: ">=0.5,<1"
+
+main: nest_avatars
+styles: [avatars.css]
+
+requires:
+  interfaces: [nest.db]
+
+deps:
+  auth: ">=0.12.6,<1"
+  db: ">=0.2,<1"
+
+db:
+  migrations: migrations
+  metadata: "nest_avatars.models:Base"
+
+settings:
+  changes_a_day:
+    label: Another icon, times a day
+    type: int
+    default: 3
+    min: 0
+    max: 20
+    description: "How many times a day a member may take another icon. 0: the one they were given stays (the team may still give them another)."
+  hold_days:
+    label: Days an icon given up is held
+    type: int
+    default: 180
+    min: 1
+    max: 3650
+    description: "How long the icon of a member who changed it, or whose account was deleted, is given to nobody, so that no one passes for them."
+
+locales:
+  - {locale: ro, file: locales/ro.json}
+  - {locale: en, file: locales/en.json}
+
+docs:
+  title: Icons
+  section: modules
+
+admin:
+  group: community
+  title: Icons
+  order: 28
+  role: moderator
+  description: Another icon given to a member, if ever needed.
+
+# what may be done here (the matrix, Accounts → Permissions, says which role holds it)
+permissions:
+  avatars.change: {label: "Give a member another icon", level: write, roles: [moderator]}

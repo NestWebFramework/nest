@@ -1,0 +1,22 @@
+{% extends "layout.html" %}
+{# One signed in as `me` who has another account here too: the `sites` that may open it, each a button of the form.
+   `allowed`: no when this account looks after the site. #}
+{% block title %}{{ _("I have another account here") }} · {{ app.title }}{% endblock %}
+{% block head %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block content %}
+<section class="narrow stack vouch vouch-join">
+  <h1>{{ _("I have another account here") }}</h1>
+  {% if allowed %}
+  <p dir="auto">{{ _("You are signed in as {name}. This is the account that stays.", name=me) }}</p>
+  <p class="muted">{{ _("Show us the other one: choose the site you come into it from, and be signed in there with the account that opens it. We then ask you once more.") }}</p>
+  <form method="post" action="{{ base }}/join">
+    {{ csrf_field }}<input type="hidden" name="next" value="{{ next }}">
+    <ul class="vouch-sites">
+      {% for s in sites %}<li><button type="submit" class="vouch-site" name="site" value="{{ s.slug }}"><b>{{ _(s.title) }}</b> <span class="muted">{{ _(s.note) if s.note }} ›</span></button></li>
+      {% endfor %}
+    </ul>
+  </form>
+  <p class="muted">{{ _("Would you rather keep the other name? Sign out, come in with that account, and begin from there.") }}</p>
+  {% else %}<p role="alert">{{ _("One of the two accounts looks after the site, so only the team can make them one. Write to them.") }}</p>{% endif %}
+</section>
+{% endblock %}
