@@ -6,7 +6,7 @@
   if (!hub) return;
   const at = hub.dataset.hub, csrf = hub.dataset.csrf, most = Number(hub.dataset.most);
   const $ = (q) => hub.querySelector(q);
-  const list = $(".hub-lines"), scroll = $(".hub-scroll"), form = $(".hub-say"), dialog = $(".hub-dialog");
+  const list = $(".hub-lines"), scroll = $(".hub-scroll"), form = $(".hub-say"), dialog = $(".hub-dialog"), below = $(".hub-down");
   const live = !("older" in hub.dataset); // a page of older messages stays as it is
 
   const made = (what) => $(`template[data-of="${what}"]`).content.firstElementChild.cloneNode(true);
@@ -53,6 +53,8 @@
   const last = () => Number(lines().at(-1)?.dataset.id || 0);
   const low = () => scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 80;
   const down = () => { scroll.scrollTop = scroll.scrollHeight; };
+  // a message came: the end stays in sight; one who reads further up is told of it instead
+  const came = (stay, m) => { if (stay) down(); else if (!m || !m.mine) below.hidden = false; };
   const empty = () => { $(".hub-empty").hidden = !!$(".hub-line"); };
 
   // a message in its place, by its number, once
@@ -80,6 +82,7 @@
     post(`${at}/read`, data, { keepalive: leaving }).catch(() => {});
   }
   function looked() { // the end of the room is on the screen
+    if (list && low()) below.hidden = true;
     if (list && !document.hidden && low()) timer ||= setTimeout(tellRead, 8000);
   }
 
@@ -87,13 +90,32 @@
   async function again() {
     const r = await fetch(`${at}/lines`, { headers: { Accept: "application/json" } });
     if (!r.ok) return;
-    const now = (await r.json()).lines, stay = low(), ids = new Set(now.map((m) => m.id));
-    const first = now.length ? now[0].id : 0;
+    const got = await r.json(), now = got.lines, stay = low(), ids = new Set(now.map((m) => m.id));
+    const first = now.length ? now[0].id : 0, was = last(), older = $(".hub-older");
+    if (got.older && first > was) { // away so long that there are others between: begun again from here
+      for (const li of lines()) li.remove();
+      list.querySelector(".hub-new")?.remove();
+      older.href = `${at}?before=${first}`;
+      older.hidden = false;
+    }
     for (const li of lines()) if (Number(li.dataset.id) >= first && !ids.has(Number(li.dataset.id))) li.remove();
     now.forEach(put);
     empty();
-    if (stay) down();
+    if (stay || last() > was) came(stay);
     looked();
+  }
+
+  // the rooms' own page: the last word in each, as it is now
+  let asked = 0;
+  function lately() {
+    const ul = $(".hub-latest ul");
+    if (!ul?.offsetParent) return; // (a phone shows the rooms alone)
+    asked ||= setTimeout(async () => {
+      asked = 0;
+      const r = await fetch(location.href, { headers: { Accept: "text/html" } }).catch(() => null);
+      const now = r?.ok && new DOMParser().parseFromString(await r.text(), "text/html").querySelector(".hub-latest ul");
+      if (now) ul.replaceWith(now);
+    }, 1500);
   }
 
   // --- the live connection ---
@@ -111,17 +133,26 @@
       const m = JSON.parse(data), stay = low();
       if (m.mine && sending) { held.push(m); return; } // its own answer is on the way
       put(m);
-      if (stay) down();
+      came(stay, m);
       looked();
     });
     on("gone", (data) => { for (const id of JSON.parse(data)) document.getElementById(`m-${id}`)?.remove(); empty(); });
     on("new", (room) => {
+      lately();
       const a = hub.querySelector(`a[data-room="${CSS.escape(room)}"]`), n = a?.querySelector(".hub-count");
       if (!n) return;
       const count = n.textContent.endsWith("+") ? most + 1 : (n.hidden ? 0 : Number(n.textContent)) + 1;
       n.textContent = count > most ? `${most}+` : count;
       n.hidden = false;
       a.classList.add("hub-unread");
+    });
+    // a phone woken, or on another network: the connection may be dead without knowing it
+    let slept = 0;
+    const woken = () => { if (list) again().catch(() => {}); else lately(); };
+    addEventListener("online", woken);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) slept = Date.now();
+      else if (Date.now() - slept > 30000) woken();
     });
     on("here", (data) => {
       const { people, more } = JSON.parse(data), aside = $(".hub-here");
@@ -143,7 +174,9 @@
     document.addEventListener("visibilitychange", () => (document.hidden ? tellRead(true) : looked()));
     addEventListener("pagehide", () => tellRead(true));
 
-    $(".hub-older")?.addEventListener("click", async (e) => {
+    below.addEventListener("click", () => { down(); looked(); });
+
+    $(".hub-older").addEventListener("click", async (e) => {
       e.preventDefault();
       const link = e.currentTarget, top = lines()[0], from = scroll.scrollHeight - scroll.scrollTop;
       if (link.dataset.busy || !top) return;
@@ -214,6 +247,7 @@
     if (!r.headers.get("content-type")?.startsWith("text/html")) throw new Error(r.status);
     dialog.innerHTML = await r.text(); // the server's own page, escaped there
     if (!dialog.open) dialog.showModal();
+    dialog.querySelector("[autofocus]")?.focus(); // not its first box: a phone's keyboard would cover it
   }
   hub.addEventListener("click", async (e) => {
     const more = e.target.closest(".hub-more");

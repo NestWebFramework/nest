@@ -1,7 +1,7 @@
 {
  "@description": "Un site răspunde pentru membrul lui în fața altuia, care îl primește fără e-mail, fără parolă și fără nume de la primul.",
  "@title": "Intrarea de pe alt site",
- "A name has {a} to {b} characters.": "Numele are între {a} și {b} caractere.",
+ "A name has {a} to {b} characters.": "Numele are între {a} și {b} de caractere.",
  "A name is neither an email nor an address.": "Numele nu poate fi o adresă de e-mail sau de site.",
  "A name is written with the letters of one alphabet.": "Numele se scrie cu literele unui singur alfabet.",
  "Another account already has this name: choose another.": "Alt cont poartă deja acest nume: alege altul.",

@@ -53,8 +53,8 @@ def _json(data: Any, status: int = 200) -> JSONResponse:
 def _sign_in(request: Request) -> str:
     """Where a visitor signs in: the application's page, or the accounts' (and back here after)."""
     own = local_path(_state(request)["sign_in"], "")
-    if own:
-        return own
+    if own:  # with what follows of its own (/enter?next=/), it is left as written
+        return own if "?" in own else f"{own}?next={quote(request.url.path)}"
     nest = request.app.state.nest
     return f"{nest.module_url('auth', 'login') or '/login'}?next={quote(request.url.path)}"
 
@@ -174,6 +174,7 @@ def _room_page(request: Request, db: Any, room: Room, *, before: int = 0, status
             state["marks"].write({(user.id, room.slug): shown[-1]["id"]})
     return _page(
         request, db, room, status=status, marks=marks, lines=shown, older=older, before=before, new=new,
+        staff_only=room.write != "everyone",
         write=user is not None and (room.write == "everyone" or user.can("hub.announce")),
         muted=_muted(request, db, user) if user else "",
         max_length=state["limits"]().max_length,

@@ -133,6 +133,7 @@ def test_a_visitor_reads_the_public_rooms_alone(app, people):
     assert "Sunt aici" not in front.text  # nor who is here
     room = guest.get("/discutii/news")
     assert "Am deschis." in room.text and "<textarea" not in room.text and "/m/" not in room.text
+    assert "Aici scrie numai echipa." in room.text and "ca să scrii și tu" not in room.text  # signing in would not do
     r = guest.get("/discutii/lounge", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/cont/login?next=/discutii/lounge"
     assert guest.get("/discutii/lounge/lines").status_code == 404
@@ -494,5 +495,5 @@ def test_the_chat_needs_no_address_of_its_own_and_a_site_says_where_one_signs_in
     app = create_app(root, environ={"NEST_APP_WORKSPACE": str(tmp_path / "ws")})
     with TestClient(app) as c:  # its background work starts and stops
         assert c.get("/chat/hub.news").status_code == 404
-        assert c.get("/discutii/lounge", follow_redirects=False).headers["location"] == "/intra"
-        assert 'href="/intra"' in c.get("/discutii/news").text
+        assert c.get("/discutii/lounge", follow_redirects=False).headers["location"] == "/intra?next=/discutii/lounge"
+        assert 'href="/intra?next=/discutii/news"' in c.get("/discutii/news").text

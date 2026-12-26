@@ -1,6 +1,6 @@
 /* hub.css — the rooms' structure and a plain look, on the theme's tokens; an application restyles it.
    --hub-around: what the page has above and below the hub (header, footer). A room's colour is --hub-c. */
-.hub { --hub-c: var(--muted); display: grid; grid-template-columns: 15rem minmax(0, 1fr) 13rem; height: calc(100dvh - var(--hub-around, 13rem)); min-height: 24rem; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.hub { --hub-c: var(--muted); position: relative; display: grid; grid-template-columns: 15rem minmax(0, 1fr) 13rem; height: calc(100dvh - var(--hub-around, 13rem)); min-height: 24rem; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
 .hub:not(:has(.hub-here)) { grid-template-columns: 15rem minmax(0, 1fr); }
 .hub ul, .hub ol { list-style: none; margin: 0; padding: 0; }
 .hub h2 { font-size: .95rem; color: var(--muted); margin: 0 0 .4rem; }
@@ -27,6 +27,7 @@
 .hub-back { display: none; margin-right: .6rem; padding: 0 .4rem; color: var(--muted); text-decoration: none; }
 .hub-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 1rem 1.5rem; display: flex; flex-direction: column; }
 .hub-scroll::before { content: ""; margin-top: auto; } /* few messages sit at the bottom */
+.hub-down { align-self: center; z-index: 1; height: 2.9rem; margin: -3.4rem 0 .5rem; box-shadow: 0 2px 10px rgb(0 0 0 / .25); }
 .hub-older { align-self: center; margin-bottom: 1rem; }
 .hub-lines { display: grid; gap: 1rem; }
 .hub-line { display: flex; gap: .75rem; }
@@ -68,12 +69,14 @@
 
 .hub-dialog { width: min(32rem, calc(100vw - 2rem)); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); }
 .hub-dialog::backdrop { background: rgb(0 0 0 / .45); }
+.hub-menu [autofocus]:focus { outline: 0; } /* (it takes the focus only so that nothing else does) */
 .hub-menu { display: grid; gap: 1rem; max-width: 36rem; }
 .hub-menu blockquote { margin: 0; padding-left: .8rem; border-left: 3px solid var(--border); max-height: 12rem; overflow-y: auto; }
+.hub-menu label:has(> input), .hub-menu label > input { width: 100%; }
 .hub-menu form { display: grid; gap: .5rem; justify-items: start; }
 .hub-menu .row { align-items: end; }
 .hub-menu label { display: grid; gap: .25rem; }
-.hub-offline { position: fixed; inset: auto 1rem 5rem; margin: auto; width: fit-content; padding: .5rem 1rem; border-radius: var(--radius); background: var(--text); color: var(--bg); }
+.hub-offline { position: absolute; z-index: 1; inset: 4.8rem 1rem auto; pointer-events: none; margin: auto; width: fit-content; padding: .5rem 1rem; border-radius: var(--radius); background: var(--text); color: var(--bg); }
 
 @media (max-width: 60rem) { .hub, .hub:not(:has(.hub-here)) { grid-template-columns: 14rem minmax(0, 1fr); } .hub-here { display: none; } }
 /* a phone: the list is one page, a room another */

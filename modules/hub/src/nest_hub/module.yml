@@ -45,7 +45,7 @@ settings:
   sign_in:
     type: str
     default: ""
-    description: "Where a visitor is sent to sign in, a path of this site (/enter). Empty: the accounts' sign-in page."
+    description: "Where a visitor is sent to sign in, a path of this site (/enter); the page they asked for is told to it (?next=). Empty: the accounts' sign-in page."
 
 locales:
   - {locale: ro, file: locales/ro.json}

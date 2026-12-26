@@ -24,7 +24,7 @@
       {% if room.about %}<p>{{ room.about }}</p>{% endif %}
     </header>
     <div class="hub-scroll" tabindex="0" role="region" aria-label="{{ _('Messages') }}">
-      {% if older %}<a class="hub-older" href="{{ at }}?before={{ lines[0].id }}">{{ _("Older messages") }}</a>{% endif %}
+      <a class="hub-older" href="{{ at }}?before={{ lines[0].id if older }}"{% if not older %} hidden{% endif %}>{{ _("Older messages") }}</a>
       <ol class="hub-lines" role="log">
         {% for m in lines %}{% if m.id == new %}{{ x.new() }}{% endif %}{{ x.line(m, at ~ "/m" if user and (not m.mine or user.can("chat.moderate")) else "") }}{% endfor %}
       </ol>
@@ -32,14 +32,15 @@
       {% if before %}<p><a href="{{ at }}">{{ _("To the latest messages") }}</a></p>{% endif %}
       <span id="last"></span>
     </div>
+    <button type="button" class="hub-down" hidden>{{ _("New messages") }} ↓</button>
     <p class="hub-error" role="alert"{% if not error %} hidden{% endif %}>{{ error }}</p>
     {% if muted and not error %}<p class="hub-note">{{ _("A moderator has kept you from writing in the chat until {until}.", until=muted) }}</p>
     {% elif write %}
     <form class="hub-say" method="post" action="{{ at }}">{{ csrf_field }}
-      <textarea name="body" rows="1" maxlength="{{ max_length }}" required autocomplete="off" enterkeyhint="send" aria-label="{{ _('Your message') }}" placeholder="{{ _('Write in {room}…', room=room.title) }}">{{ typed }}</textarea>
+      <textarea name="body" rows="1" maxlength="{{ max_length }}" required autocomplete="off" enterkeyhint="enter" aria-label="{{ _('Your message') }}" placeholder="{{ _('Write in {room}…', room=room.title) }}">{{ typed }}</textarea>
       <button>{{ _("Send") }}</button>
     </form>
-    {% elif user %}<p class="hub-note">{{ _("Only the team writes here.") }}</p>
+    {% elif user or staff_only %}<p class="hub-note">{{ _("Only the team writes here.") }}</p>
     {% else %}<p class="hub-note"><a href="{{ sign_in }}">{{ _("Sign in") }}</a> {{ _("to write with the others.") }}</p>{% endif %}
   </section>
   {% else %}

@@ -4,7 +4,7 @@
 {% block title %}{{ _("Message") }} · {{ app.title }}{% endblock %}
 {% block content %}
 <section class="hub-menu">
-  <blockquote><b dir="auto">{{ line.name }}</b> <time class="hub-time" datetime="{{ line.at }}">{{ line.time }}</time>
+  <blockquote tabindex="-1" autofocus><b dir="auto">{{ line.name }}</b> <time class="hub-time" datetime="{{ line.at }}">{{ line.time }}</time>
     <p class="hub-body" dir="auto">{% for p in line.parts %}{{ p.text }}{% endfor %}</p></blockquote>
   {% if error %}<p class="hub-error" role="alert">{{ error }}</p>{% endif %}
   {% if done %}<p class="hub-done" role="status">
