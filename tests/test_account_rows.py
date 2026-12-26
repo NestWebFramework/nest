@@ -98,7 +98,7 @@ ACCOUNTS = {
 NUMBERS = {
     "auth_audit": {"of_id"}, "auth_audit_words": {"audit_id"}, "auth_session": {"slide_days"},
     "avatars_motif": {"changes", "colour", "motif"}, "avatars_turn": {"n"},
-    "chat_member": {"last_read"}, "comments_comment": {"legacy_id"}, "contact_photo": {"height", "size", "width"},
+    "chat_member": {"last_read"}, "comments_comment": {"legacy_id"}, "contact_mail_place": {"place"}, "contact_photo": {"height", "size", "width"},
     "content_entry": {"legacy_id", "position"}, "content_entry_term": {"position"}, "content_media": {"legacy_id", "size"},
     "content_menu_item": {"position"}, "content_term": {"legacy_id"},
     "forum_board": {"position"}, "forum_mark": {"board_id"}, "forum_poll_option": {"position"},
