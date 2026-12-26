@@ -24,7 +24,7 @@
     </fieldset>{% endif %}
     {% if choice %}<label class="field">{{ _("In short") }}<input name="title" value="{{ values.get('title', '') }}" maxlength="120" autocomplete="off"></label>{% endif %}
     {% if categories and not choice %}{{ where(_("About what")) }}{% endif %}
-    <label class="field">{{ _("What happened") }}<textarea name="body" rows="7" required minlength="10" maxlength="{{ max_length }}" placeholder="{{ _('What you did, what you expected, what happened instead.') }}">{{ values.get('body', '') }}</textarea></label>
+    <label class="field">{{ _("What happened") }}<textarea name="body" rows="{{ 4 if choice else 7 }}" required minlength="10" maxlength="{{ max_length }}" placeholder="{{ _('What you did, what you expected, what happened instead.') }}">{{ values.get('body', '') }}</textarea></label>
     {% if categories and choice %}{{ where(_("Where")) }}{% endif %}
     {% if screenshot %}<label class="field">{{ _("A screenshot") }} <span class="muted">({{ _("optional") }}, {{ _("JPEG, PNG or WebP, at most {mb} MB").format(mb=screenshot_mb) }})</span>
       <input type="file" name="screenshot" accept="image/jpeg,image/png,image/webp"></label>{% endif %}
