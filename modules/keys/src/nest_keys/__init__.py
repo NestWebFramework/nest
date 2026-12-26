@@ -39,6 +39,7 @@ def setup(host: ModuleHost) -> None:
             host.bound("nest.db"), cache, max(1, int(settings.get("new_accounts_per_day") or 0)), 86400
         ),
         accounts_open=host.live("new_accounts", bool),
+        panel_only=bool(settings.get("panel_only")),
         per_day=host.live("new_accounts_per_day", int),
         # one's data downloaded, one's account deleted (or a wrong word typed): so many an hour
         account_actions=make_throttle(
@@ -58,7 +59,10 @@ def setup(host: ModuleHost) -> None:
     host.by_engine("/cont/date", "/cont/sterge")
     from nest_keys.admin import admin  # noqa: PLC0415
 
-    host.admin(admin)  # a new key for a player who lost theirs (the administrator's)
+    if not host.state["panel_only"]:  # (else no account here has a key)
+        host.admin(admin)  # a new key for a player who lost theirs (the administrator's)
+    # the panel's own step by a passkey (nest_auth.step): the part of its page this module gives
+    host.answer("keys.panel", lambda _key=None: host.state["base"])
 
     def db():
         return host.bound("nest.db")

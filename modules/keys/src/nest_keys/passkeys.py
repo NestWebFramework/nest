@@ -129,17 +129,26 @@ def register(
     return key
 
 
-def enter_options(db: Any, rp_id: str) -> dict:
-    """For signing in: no credentials named (the device offers its own for this site)."""
+def enter_options(db: Any, rp_id: str, user_id: int | None = None) -> dict:
+    """For signing in: no credentials named (the device offers its own for this site). ``user_id``: for the
+    panel's step, only those of the account signed in already."""
+    named = None
+    if user_id is not None:
+        from webauthn.helpers import base64url_to_bytes
+
+        named = [PublicKeyCredentialDescriptor(id=base64url_to_bytes(k.id)) for k in of(db, user_id)]
     options = webauthn.generate_authentication_options(
-        rp_id=rp_id, user_verification=UserVerificationRequirement.REQUIRED
+        rp_id=rp_id, user_verification=UserVerificationRequirement.REQUIRED, allow_credentials=named
     )
-    ticket = _keep(db, options.challenge, "enter", None)
+    ticket = _keep(db, options.challenge, "enter" if user_id is None else "panel", user_id)
     return {"ticket": ticket, "options": json.loads(webauthn.options_to_json(options))}
 
 
-def enter(db: Any, ticket: str, credential: Any, rp_id: str, origin: str) -> CurrentUser:
-    row = _take(db, ticket, "enter")
+def enter(db: Any, ticket: str, credential: Any, rp_id: str, origin: str, user_id: int | None = None) -> CurrentUser:
+    """The account of the passkey shown; with ``user_id`` (the panel's step) it must be that one's."""
+    row = _take(db, ticket, "enter" if user_id is None else "panel")
+    if row.user_id != user_id:
+        raise PasskeyError("expired")
     try:
         parsed = parse_authentication_credential_json(
             json.dumps(credential) if isinstance(credential, dict) else credential
@@ -148,7 +157,7 @@ def enter(db: Any, ticket: str, credential: Any, rp_id: str, origin: str) -> Cur
         raise PasskeyError("refused") from e
     with db.session() as s:
         key = s.get(Passkey, parsed.id)
-        if key is None:
+        if key is None or (user_id is not None and key.user_id != user_id):
             raise PasskeyError("unknown")
         s.expunge(key)
     try:

@@ -3,7 +3,7 @@
 
 Live chat rooms and talks between two, with their history and moderation.
 
-**Version 0.4.0** · module · works with Nest `>=0.2,<1` · licence MIT
+**Version 0.5.0** · module · works with Nest `>=0.2,<1` · licence MIT
 
 | | |
 |---|---|
@@ -77,6 +77,9 @@ Whoever shows the rooms answers `chat.said` (a message, just written), `chat.jud
 `chat.blocked` (`{user_id, speaker, on}`), and after its own `service.say` or `service.block` gathers the same.
 The service gives them `message`, `unread`, `tidy`, `erase` and `forget`; `judge_message` and `mute_author` are the
 moderators' acts, with the audit log.
+
+`service.around(db, message, each)` gives what was said just before and after a message, for the one who judges it. An application that
+answers `reports.open` has a page of its own for the reports; the panel's *Chat* page then counts nothing twice.
 
 **The audit log.** What the moderators do is in auth's audit log: a message hidden or kept, a writer muted or let
 write again, with the account it concerns. On a site that asks reasons (`audit_reasons`) the JSON routes want one too:

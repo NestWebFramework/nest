@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import replace
+from functools import partial
 from typing import Any
 from urllib.parse import quote, urlencode
 
@@ -18,7 +19,6 @@ from nest_auth import (
     act,
     active_user,
     asks_why,
-    covers_account,
     current_user,
     find_person,
     find_user,
@@ -27,6 +27,7 @@ from nest_auth import (
     name_problem,
     place_memo,
     place_shown,
+    place_team,
     place_wider,
     rename_alone,
     require,
@@ -40,8 +41,19 @@ from starlette.concurrency import run_in_threadpool
 
 from nest import admin_url, bound, is_htmx, local_path, render, translator
 from nest.host import module_state
-from nest_forum import community, finding, groups, moderation, notify, places, reading, service
+from nest_forum import (
+    community,
+    finding,
+    groups,
+    judging,
+    moderation,
+    notify,
+    places,
+    reading,
+    service,
+)
 from nest_forum.acts import Asking, on_writing, opening
+from nest_forum.finding import search_index  # noqa: F401 (also asked of here)
 from nest_forum.service import ForumError
 
 MOST = 2**31 - 1  # a number of a row, as the databases keep it
@@ -224,20 +236,14 @@ def take_name(db: Any, user: Any, given: str, *, reserved: str | None = None, ne
     return name
 
 
-def search_index(request: Request) -> Any:
-    """The application's search index, if it has one."""
-    try:
-        return request.app.state.nest.bindings.get("nest.search")
-    except LookupError:
-        return None
-
-
 def bar(request: Request, db: Any) -> dict[str, Any]:
     """What the forum's bar shows on its public pages: how many topics are new to this member,
     and to a moderator how many posts wait for a look."""
     user = current_user(request)
     reports = None
-    if user is not None:
+    if user is not None and request.app.state.nest.answered("reports.open"):  # one page for all the site's reports
+        reports = (request.app.state.nest.lookup("reports.open", request) or {}).get("count")
+    elif user is not None:
         mine = _looked_after(request, db, user)
         if mine is None or mine:
             reports = moderation.count_open(db, mine)
@@ -351,6 +357,8 @@ def staff_of(request: Request, b: Any, names: dict[int, Any]) -> set[int]:
         return set()
     nest = request.app.state.nest
     db = nest.bindings.get("nest.db")
+    if b is not None and (told := place_team(nest, places.name_of(db, b))) is not None:  # the application's word
+        return {uid for uid in names if uid in told}
     out = set()
     entrusted: Any = ()
     if names and nest.answered("place.access"):  # a part of the site has its own: theirs is a role in it alone
@@ -864,7 +872,7 @@ def topic_page(request: Request, topic_id: int, slug: str = "", db: Database = b
         statuses=moderation.statuses_of(b),
         move_to=_sibling_boards(request, db, b) if moderating else [],
         place=place_shown(request, place_of(request, b)),
-        mute_hours=moderation.hour_choices(state.get("mute_hours", "")),
+        mute_hours=judging.choices(request, user, _scope(request, b)) if user else [],
         may_report=user is not None,
         following=notify.follows_topic(db, user.id, t.id) if user else False,
         **_post_extras(request, db, b, rows, user),
@@ -1081,7 +1089,8 @@ async def moderate(
         raise HTTPException(400, translator(request)("Unknown action."))
     words = (await run_in_threadpool(opening, db, was), "") if action == "hide" else None
     async with on_writing(request, user, f"forum.topic_{action}", f"forum.topic:{topic_id}", was.author_id, form,
-                          asks=action in ("hide", "show"), words=words):
+                          asks=action in ("hide", "show"), words=words,
+                          scope=await run_in_threadpool(_scope, request, b)):
         t = await run_in_threadpool(service.moderate_topic, db, topic_id, action)
         if t is None:
             raise HTTPException(404)
@@ -1107,16 +1116,8 @@ async def hide(
     await run_in_threadpool(_judged, request, db, b)
     form = await request.form()
     down = str(form.get("hidden", "1")) == "1"
-    async with on_writing(request, user, "forum.post_hide" if down else "forum.post_show", f"forum.post:{q.id}", q.author_id,
-                          form, before="hidden" if q.hidden else "shown", after="hidden" if down else "shown",
-                          words=(finding.plain(q.body), "") if down else None):
-        p = await run_in_threadpool(service.hide_post, db, post_id, down)
-        if p is None:
-            raise HTTPException(404)
-    await run_in_threadpool(
-        finding.index_posts, search_index(request), db, _state(request)["base"], [p.id]
-    )
-    await run_in_threadpool(moderation.resolve, db, p.id)  # its reports seen to
+    scope = await run_in_threadpool(_scope, request, b)
+    p = await run_in_threadpool(partial(judging.judge_post, request, db, q, user, down, form, scope=scope))
     if form.get("back") == "reports":
         return RedirectResponse(f"{_state(request)['base']}/reports", status_code=303)
     return RedirectResponse(f"{_state(request)['base']}/p/{p.id}", status_code=303)
@@ -1147,7 +1148,10 @@ async def report_post(
 
 @router.get("/reports")
 def reports_page(request: Request, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
-    """The posts reported, for the moderators (a board's own see their boards')."""
+    """The posts reported, for the moderators (a board's own see their boards'); where the application has one
+    page for all its reports (``reports.open``: {"href", "count"}, None for who sees to none), that one."""
+    if theirs := request.app.state.nest.lookup("reports.open", request):
+        return RedirectResponse(theirs["href"], status_code=303)
     mine = _looked_after(request, db, user)
     if mine is not None and not mine:
         raise HTTPException(403)
@@ -1172,8 +1176,8 @@ async def report_keep(
     _t, b = await run_in_threadpool(_topic_and_board, db, p.topic_id)
     await run_in_threadpool(_judged, request, db, b)
     form = await request.form()
-    async with on_writing(request, user, "forum.post_keep", f"forum.post:{p.id}", p.author_id, form):
-        await run_in_threadpool(moderation.resolve, db, post_id)
+    scope = await run_in_threadpool(_scope, request, b)
+    await run_in_threadpool(partial(judging.judge_post, request, db, p, user, None, form, scope=scope))
     return RedirectResponse(f"{_state(request)['base']}/reports", status_code=303)
 
 
@@ -1187,7 +1191,8 @@ async def topic_status(
     status = str(form.get("status", ""))
     try:
         async with on_writing(request, user, "forum.topic_status", f"forum.topic:{topic_id}", was.author_id, form,
-                              asks=False, before=was.status or "", after=status):
+                              asks=False, before=was.status or "", after=status,
+                              scope=await run_in_threadpool(_scope, request, b)):
             t = await run_in_threadpool(moderation.set_status, db, topic_id, status)
     except ForumError as e:
         raise HTTPException(400, translator(request)(e.message, **e.params)) from None
@@ -1208,7 +1213,8 @@ async def topic_move(
     await run_in_threadpool(_judged, request, db, to)
     await run_in_threadpool(_not_wider, request, db, b, to)
     async with on_writing(request, user, "forum.topic_move", f"forum.topic:{topic_id}", was.author_id, form,
-                          asks=False, before=b.title, after=to.title):
+                          asks=False, before=b.title, after=to.title,
+                          scope=await run_in_threadpool(_scope, request, b)):
         t = await run_in_threadpool(moderation.move, db, topic_id, to.id)
     await run_in_threadpool(finding.index_topic, search_index(request), db, _state(request)["base"], topic_id)
     await run_in_threadpool(_looked_at, request)
@@ -1237,21 +1243,13 @@ async def topic_merge(
     await run_in_threadpool(_not_wider, request, db, b, to)
     try:
         async with on_writing(request, user, "forum.topic_merge", f"forum.topic:{topic_id}", was.author_id, form,
-                              before=was.posts, after=into.id, words=(was.title, "")):
+                              before=was.posts, after=into.id, words=(was.title, ""),
+                              scope=await run_in_threadpool(_scope, request, b)):
             t = await run_in_threadpool(moderation.merge, db, topic_id, into.id)
     except ForumError as e:
         raise HTTPException(400, translator(request)(e.message, **e.params)) from None
     await run_in_threadpool(finding.index_topic, search_index(request), db, _state(request)["base"], into.id)
     return RedirectResponse(topic_url(_state(request)["base"], t), status_code=303)
-
-
-def _may_act_on(request: Request, db: Any, who: int, by: CurrentUser) -> None:
-    """403, said plainly, when the account holds a role, everywhere or in a scope, the moderator does
-    not (an administrator's, say): none mutes it, nor lifts its mute. An account gone has none."""
-    if not covers_account(db, by, who):
-        raise HTTPException(
-            403, translator(request)("This account holds a role you do not have: only an administrator may act on it.")
-        )
 
 
 def _mute_scopes(request: Request, db: Any, user: CurrentUser) -> set[str]:
@@ -1275,20 +1273,11 @@ async def mute_member(
     b = (await run_in_threadpool(_topic_and_board, db, p.topic_id))[1] if p is not None and p.author_id == user_id else None
     if not (user.can("forum.mute") or (b is not None and await run_in_threadpool(_moderates, request, db, b))):
         raise HTTPException(403)
-    if user_id == user.id:
-        raise HTTPException(400, translator(request)("Not oneself."))
-    await run_in_threadpool(_may_act_on, request, db, user_id, user)
-    try:
-        hours = int(str(form.get("hours", "0")) or 0)
-    except ValueError:
-        hours = 0
-    if hours not in moderation.hour_choices(_state(request).get("mute_hours", "")):
-        raise HTTPException(400, translator(request)("Choose how long."))
     reason = str(form.get("why") or form.get("reason") or "")  # told to them, and kept in the log
     scope = await run_in_threadpool(_scope, request, b)
-    async with act(request, user, "forum.member_mute", f"account:{user_id}", judges=True, reason=reason, judged=str(form.get("judged") or ""),
-                   after=hours, scope=scope):
-        await run_in_threadpool(moderation.mute, db, user_id, hours, user.id, reason, scope)
+    await run_in_threadpool(partial(
+        judging.stop_member, request, db, user, user_id, _number(form.get("hours")), reason, scope=scope,
+        written=p.created_at if p is not None else None, judged=str(form.get("judged") or "")))
     back = f"{_state(request)['base']}/p/{p.id}" if p is not None else f"{_state(request)['base']}/reports"
     return RedirectResponse(back, status_code=303)
 
@@ -1303,10 +1292,7 @@ async def unmute_member(
     scopes = await run_in_threadpool(_mute_scopes, request, db, user)
     if scope not in scopes and "" not in scopes:
         raise HTTPException(403)
-    await run_in_threadpool(_may_act_on, request, db, user_id, user)
-    async with act(request, user, "forum.member_unmute", f"account:{user_id}", judges=True, judged=str(form.get("judged") or ""),
-                   scope=scope):
-        await run_in_threadpool(moderation.unmute, db, user_id, scope)
+    await run_in_threadpool(partial(judging.lift_stop, request, db, user, user_id, scope=scope, judged=str(form.get("judged") or "")))
     return RedirectResponse(f"{_state(request)['base']}/reports", status_code=303)
 
 

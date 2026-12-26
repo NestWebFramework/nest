@@ -85,6 +85,8 @@ def setup(host: ModuleHost) -> None:
     )
 
     def waiting(request: Any) -> dict[str, int] | None:  # reported messages, for this moderator
+        if host.answered("reports.open"):  # the application counts all its reports itself
+            return None
         n = service.waiting(db, lambda room: judges(request, room))
         return {"chat": n} if n else None
 

@@ -13,7 +13,8 @@
 /invitatie       a one-time invitation's link lands here (its code after #, as the key's):
                  a new account with the invitation's role
 /acces           a passkey offered as an account comes in by its password (?next=)
-/acces/...       passkeys (JSON, for the page's script)
+/acces/...       passkeys (JSON, for the page's script); /acces/panou: the panel's own step
+                 (nest_auth.step), by a passkey of the account signed in already
 """
 
 from __future__ import annotations
@@ -21,16 +22,18 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from fastapi import APIRouter, Form, HTTPException, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from nest_auth import (
     act,
     current_user,
     key_refused,
+    may_add,
     name_for_new,
     other_way_in,
     session_token,
     sign_in,
+    way_added,
 )
 from nest_db import Database
 
@@ -38,7 +41,16 @@ from nest import bound, local_path, render, toast, translator
 from nest.host import module_state
 from nest_keys import service
 
-router = APIRouter()
+FOR_PANEL = ("/acces/inregistrare/optiuni", "/acces/inregistrare", "/acces/panou/optiuni", "/acces/panou")
+
+
+def _for_panel(request: Request) -> None:
+    """Where passkeys only open the panel (``panel_only``), nothing else of this module is there."""
+    if _st(request)["panel_only"] and not request.url.path.endswith(FOR_PANEL):
+        raise HTTPException(404)
+
+
+router = APIRouter(dependencies=[Depends(_for_panel)])
 log = logging.getLogger("nest.keys")
 
 
@@ -59,10 +71,10 @@ def key_link(request: Request, code: str) -> str:
     return f"{str(request.base_url).rstrip('/')}{_base(request)}/cheie#{code}"
 
 
-def _device(request: Request, response: Response, user: Any, via: str = "") -> None:
+def _device(request: Request, response: Response, user: Any, via: str = "", opened: bool = False) -> None:
     """Sign this browser in as ``user`` (a device's session, sliding for a year); ``via``: "key"
-    when the key alone did it."""
-    sign_in(request, response, user, days=int(_st(request)["device_days"] or 365), via=via)
+    when the key alone did it; ``opened``: a passkey did, which is also the panel's step."""
+    sign_in(request, response, user, days=int(_st(request)["device_days"] or 365), via=via, opened=opened)
 
 
 def _tried(request: Request) -> int:
@@ -146,7 +158,7 @@ class Closed(TooMany):
 def opens_accounts(request: Request) -> bool:
     """Whether this module makes new accounts: ``new_accounts`` on and some allowed a day."""
     st = _st(request)
-    return bool(st["accounts_open"]) and int(st["per_day"] or 0) > 0
+    return not st["panel_only"] and bool(st["accounts_open"]) and int(st["per_day"] or 0) > 0
 
 
 def start_account(request: Request, db: Any, name: str = "") -> tuple[Response, str, Any]:
@@ -473,7 +485,12 @@ def _fail(e: Exception) -> JSONResponse:
 
 def _may_register(request: Request, user: Any) -> None:
     """No passkey added by a session the key alone opened, where the key is not enough: it would
-    make itself the better way in."""
+    make itself the better way in. Nor, where the panel asks a step of its own, by one that has not taken it
+    (but for the first: nest_auth.may_add)."""
+    if _st(request)["panel_only"] and not user.entrusted:
+        raise HTTPException(404)  # (a member's own passkey would open nothing here)
+    if user.asleep and not may_add(request, user):
+        raise HTTPException(403, "The panel is not open on this device.")
     if key_refused(request.app.state.nest, user):
         raise HTTPException(403, "Sign in with your email and password, or with a passkey you have, first.")
 
@@ -518,7 +535,14 @@ async def passkey_register(request: Request, db: Database = bound(Database)):
         )
     except passkeys.PasskeyError as e:
         return _fail(e)
-    return {"ok": True}
+    response = JSONResponse({"ok": True})
+    if user.entrusted and _panel_step(request):  # the device has just asked its owner: that is the step
+        await run_in_threadpool(way_added, request, response, user, "passkey")
+    return response
+
+
+def _panel_step(request: Request) -> bool:
+    return bool(module_state(request, "auth")["panel_step"])
 
 
 @router.get("/acces")
@@ -558,5 +582,48 @@ async def passkey_enter(request: Request, db: Database = bound(Database)):
         _failed(request)
         return _fail(e)
     response = JSONResponse({"ok": True, "go": _after(request)})
-    _device(request, response, user)
+    _device(request, response, user, opened=True)
+    return response
+
+
+# --- the panel's step (nest_auth.step) by a passkey -----------------------------------------------------
+
+
+def _stepping(request: Request) -> Any:
+    user = current_user(request)
+    if user is None or not user.entrusted or not _panel_step(request):
+        raise HTTPException(404)
+    return user
+
+
+@router.post("/acces/panou/optiuni")
+def panel_options(request: Request, db: Database = bound(Database)):
+    from nest_keys import passkeys
+
+    user = _stepping(request)
+    rp_id, _ = _party(request)
+    return passkeys.enter_options(db, rp_id, user.id)
+
+
+@router.post("/acces/panou")
+async def panel_enter(request: Request, db: Database = bound(Database)):
+    """The step taken: the passkey must be of the account signed in, and the session goes on open."""
+    from nest_auth import open_panel
+    from starlette.concurrency import run_in_threadpool
+
+    from nest_keys import passkeys
+
+    user = _stepping(request)
+    if wait := _tried(request):
+        return JSONResponse({"ok": False, "why": "wait", "minutes": wait // 60 or 1}, status_code=429)
+    rp_id, origin = _party(request)
+    body = await _json(request)
+    try:
+        await run_in_threadpool(
+            passkeys.enter, db, str(body.get("ticket") or ""), body.get("credential"), rp_id, origin, user.id)
+    except passkeys.PasskeyError as e:
+        _failed(request)
+        return _fail(e)
+    response = JSONResponse({"ok": True})
+    await run_in_threadpool(open_panel, request, response, user)
     return response

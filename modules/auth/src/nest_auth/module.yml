@@ -15,7 +15,7 @@ module:
   id: nest.module.auth
   type: module
   title: Accounts
-  version: 0.12.6
+  version: 0.13.0
   description: >
     Accounts with roles, sign-in and sign-out, server-side sessions on the
     bound database, and the dependencies other modules protect routes with.
@@ -32,7 +32,7 @@ admin_styles: [team.css]  # the team, a new staff account, the roles and rights
 
 provides:
   import: nest_auth
-  exports: [handoff, CurrentUser, current_user, covers_account, key_only, key_refused, other_way_in, require_user, require_role, require, require_in, require_somewhere, record, hash_password, verify_password, find_user, find_person, known_as, marks_beside, Place, place_access, place_memo, place_shown, place_wider, place_words, users_by_ids, active_user, create_keyless, sign_in, session_token, token_id, close_session, close_all_sessions, close_session_id, close_other_sessions, sessions_of, SessionInfo, act, Act, ActRefused, AccountError, AuditEntry, JUDGED, why, asks_why, changed, by_field, in_words, numbered, cell, audit_page, copy_in, erase_words, keyless_accounts, hold_account, never_used, remove_account, make_throttle, name_taken, name_problem, name_for_new, tidy_name, rename, rename_alone, NAME_MIN, NAME_MAX, with_permissions]
+  exports: [handoff, CurrentUser, current_user, covers_account, key_only, key_refused, other_way_in, require_user, require_role, require, require_in, require_somewhere, record, hash_password, verify_password, find_user, find_person, known_as, marks_beside, Place, place_access, place_memo, place_shown, place_team, place_wider, place_words, users_by_ids, active_user, create_keyless, sign_in, session_token, token_id, close_session, close_all_sessions, close_session_id, close_other_sessions, sessions_of, SessionInfo, act, Act, ActRefused, AccountError, AuditEntry, JUDGED, why, asks_why, changed, by_field, in_words, numbered, cell, audit_page, copy_in, erase_words, keyless_accounts, hold_account, never_used, remove_account, make_throttle, name_taken, name_problem, name_for_new, tidy_name, rename, rename_alone, NAME_MIN, NAME_MAX, with_permissions, entrust, held_by, told, let_enrol, may_add, way_added, open_panel, session_rights, may_act_on, may_judge, stop_choices, check_stop, check_anothers]
 
 requires:
   interfaces: [nest.db]
@@ -162,6 +162,30 @@ settings:
     type: str
     default: ""
     description: "Permissions no role but the administrator's may hold, separated by spaces: the matrix refuses to give them, and one given before counts no more (\"auth.accounts auth.matrix\": with either, a role could make itself administrator). Empty: the matrix may give any."
+  panel_step:
+    label: The panel asks a step of its own
+    type: bool
+    default: false
+    description: "Where members come in by another way than a password (a game's account, a key): what a role gives opens only after one step more on each device, a passkey (the keys module) or a password kept for the panel alone. A sign-in with a password, a passkey or a hand-off is that step already. To a member with no role the panel's address is not found. Off: being signed in is enough."
+  panel_hours:
+    label: Hours the panel stays open
+    type: int
+    default: 12
+    min: 1
+    max: 168
+    description: "With panel_step: the step is asked again on a device so many hours after it was taken."
+  judge_by_rank:
+    label: Nobody judges above their role
+    type: bool
+    default: false
+    description: "Whether a moderator is kept from deciding about a report on themselves, and from hiding, stopping or letting write again an account whose role is above theirs. Off: only the modules' own rules (nobody mutes an account with a role they do not hold)."
+  stop_most_days:
+    label: Days a moderator may stop somebody
+    type: int
+    default: 0
+    min: 0
+    max: 365
+    description: "The longest a moderator without the right auth.stop_longer keeps somebody from writing, counted from the first stop of a row: another one after it, or for something written before it, does not make it longer. 0: as long as the choices offered."
   audit_reasons:
     label: A reason for every act
     type: bool
@@ -210,4 +234,5 @@ admin:
 permissions:
   auth.accounts: {label: "Accounts: their roles, active or not, signed out", level: danger, roles: []}
   auth.matrix: {label: "The permission matrix: which role holds what", level: danger, roles: []}
+  auth.stop_longer: {label: "Keeping somebody from writing longer than stop_most_days", level: write, roles: []}
   audit.view: {label: "The audit log: who changed what", level: read, roles: []}

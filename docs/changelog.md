@@ -11,6 +11,13 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **The panel opened apart, and whom one may judge (auth 0.13.0, keys 0.8.0, hub 0.2.0, chat 0.5.0, forum 0.12.0).** With `panel_step` an account's
+  roles give their rights on a device only after a passkey or the password there (`<auth>/panel`), for `panel_hours`; until then no road takes
+  them: pages, JSON, live pages, the moderation in rooms and forum (migration `auth_0011`). `judge_by_rank` keeps a moderator from judging one of a
+  higher role, or themselves; `stop_most_days` limits how long one without `auth.stop_longer` keeps somebody from writing, repeats counted.
+  `entrust` gives an account its roles and takes them, with everything they opened. The keys module can be for the panel alone (`panel_only`). An
+  application may have one page for all reports (`reports.open`) and say whose names carry the team's mark (`place.team`). All off by default.
+
 - **A contact form for several teams (contact 0.5.0).** Each subject may have its own address (`topic_addresses`; the others go to
   `forward_to`), may belong to a part of the site (`topic_scopes`: read by who holds `contact.manage` there) or be private
   (`private_topics`: read only with the new right `contact.private`). With `member_name` a signed-in member is asked whether to sign

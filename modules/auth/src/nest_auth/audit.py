@@ -314,7 +314,8 @@ def act(
 
     ``judges``: it decides about the account it concerns (what it wrote, whether it may write): the application
     may say that this one is not to, their own or one that looks theirs, by answering ``auth.may_not_judge``
-    ((request, user, account)) with the reason; then ActRefused (403), and the log says so. A number: the
+    ((request, user, account)) with the reason; then ActRefused (403), and the log says so (with ``judge_by_rank``,
+    auth says it itself of their own, and of one whose role is above theirs). A number: the
     account judged, where the row concerns another (a report's, under the one who wrote it).
 
     ``reason``: None takes the form's field ``why``. ``judged``: a key of JUDGED chosen instead of it, or
@@ -339,8 +340,14 @@ def act(
     whose = None
     if judges is not False and isinstance(getattr(user, "id", None), int):
         whose = row["account"] if judges is True else int(judges)
-    barred = None if whose is None else lambda: nest.lookup("auth.may_not_judge", (request, user, whose))
-    return Act(nest.bindings.get("nest.db"), row, words, barred)
+
+    def barred() -> Any:
+        from nest_auth import judging  # noqa: PLC0415
+
+        said = judging.barred(nest, nest.bindings.get("nest.db"), user, whose, scope)
+        return said or nest.lookup("auth.may_not_judge", (request, user, whose))
+
+    return Act(nest.bindings.get("nest.db"), row, words, None if whose is None else barred)
 
 
 # --- other rows, and the words erased ---------------------------------------------------------------------

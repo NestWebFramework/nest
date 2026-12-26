@@ -3,7 +3,7 @@
 
 Accounts with roles, sign-in and sign-out, server-side sessions on the bound database, and the dependencies other modules protect routes with.
 
-**Version 0.12.6** · module · works with Nest `>=0.5,<1` · licence MIT
+**Version 0.13.0** · module · works with Nest `>=0.5,<1` · licence MIT
 
 | | |
 |---|---|
@@ -36,6 +36,7 @@ modules:
 | `staff_session_days` | int | `3` |
 | `staff_session_most_days` | int | `14` |
 | `password_link_days` | int | `2` |
+| `matrix_groups` | str |  |
 | `min_password_length` | int | `10` |
 | `login_attempts` | int | `5` |
 | `lockout_minutes` | int | `15` |
@@ -46,7 +47,10 @@ modules:
 | `grants` | str |  |
 | `revokes` | str |  |
 | `admin_only_permissions` | str |  |
-| `matrix_groups` | str |  |
+| `panel_step` | bool | `False` |
+| `panel_hours` | int | `12` |
+| `judge_by_rank` | bool | `False` |
+| `stop_most_days` | int | `0` |
 | `audit_reasons` | bool | `False` |
 | `audit_export_most` | int | `10000` |
 | `handoff_key` | str | *(secret)* |
@@ -111,6 +115,45 @@ What modules may answer or ask:
 asks why. Its rows stand in the groups of the panel's menu, or as `matrix_groups` says
 (`"people: auth. players.view; site: panel.settings"`; a name ending in a dot takes all that begin so). An
 application words a role with `auth::<role>` and what it does with `auth::role:<role>` in its catalogues.
+
+## The panel opened apart
+
+`panel_step` (off by default) asks one thing more before the admin panel: after signing in, the account opens the
+panel on that device, at `<auth>/panel`, with a passkey (the keys module) or its password. It stays open there for
+`panel_hours` (12), then asks again. Signing in with a password, the hand-off and the setting of a password open it by
+themselves: they are the step. An account that comes in by another site's word (vouch) or by its key does not.
+
+While the panel is not open, a session gives none of the rights of the account's roles, on any road: pages, JSON, live
+pages, the moderation in the rooms and the forum. `CurrentUser.asleep` says so (`roles` still tells what is held). An
+account with no role finds no panel at all: its addresses answer as pages that are not there.
+
+One who has neither passkey nor password sets the first way in only in the session that took up the role
+(`let_enrol(db, token)`, seven days), and only while the account has none; more are added from an open panel. The
+password set there opens the panel alone: the account has no email, so nobody signs in with it. Three wrong tries stop it
+for a quarter of an hour.
+
+For an application's own page of the team:
+
+```python
+from nest_auth import entrust, held_by, let_enrol
+
+held_by(db, uid)                                            # {("moderator", "club:chess"), ...}
+entrust(nest, db, uid, {("editor", "club:chess")}, by=me)   # these roles and no others, at once
+entrust(nest, db, uid, set(), by=me)                        # none: the panel shut everywhere, its ways in deleted
+```
+
+`entrust` refuses staff accounts and the administrator's role, and tells the open pages (`place.changed`).
+
+## Whom one may judge
+
+`judge_by_rank` (off by default): no moderator hides, keeps, or stops a member of a higher role than theirs, nor judges
+what concerns themselves; a role held in a part of the site counts there. `stop_most_days` (0: no limit) is the
+longest a moderator without the right `auth.stop_longer` keeps somebody from writing: counted from the first of the stops that follow one another,
+so none is made longer by giving it again, by lifting and giving it anew, from another module, or for what was written before it ended. One stop
+is not shortened or lifted by a moderator when somebody of a higher role gave it.
+
+A module that judges asks `may_judge` (to show the buttons), `stop_choices` (the lengths to offer), and before the act
+`may_act_on`, `check_stop` and `check_anothers`. The forum and the chat do.
 
 ## The audit log
 

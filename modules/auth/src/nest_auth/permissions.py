@@ -25,10 +25,10 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 
 from nest_auth.audit import entries, record  # noqa: F401 - found here before
-from nest_auth.models import Grant, PasswordLink, RolePermission, User, utcnow
+from nest_auth.models import Grant, PasswordLink, RolePermission, Session, User, utcnow
 
 REFRESH = 30.0  # seconds a worker keeps the matrix before reading it again
 
@@ -245,3 +245,57 @@ def ungrant(db: Any, grant_id: int) -> Grant | None:
         s.commit()
         s.expunge(row)
         return row
+
+
+def held_by(db: Any, user_id: int) -> set[tuple[str, str]]:
+    """The roles of an account: {(role, scope)}, the scope "" for one held everywhere."""
+    with db.session() as s:
+        everywhere = {(r, "") for r in (s.scalar(select(User.roles).where(User.id == user_id)) or "").split(",") if r}
+        return everywhere | {(r, sc) for r, sc in s.execute(select(Grant.role, Grant.scope).where(Grant.user_id == user_id))}
+
+
+def told(held: Any) -> str:
+    """Roles as the log keeps them: "editor@club:chess, keeper"."""
+    return ", ".join(sorted(f"{role}@{scope}" if scope else role for role, scope in held))
+
+
+def entrust(nest: Any, db: Any, user_id: int, held: Any, by: int | None = None, *, renew: bool = False) -> set[tuple[str, str]]:
+    """An account's roles, all of them, become ``held`` ({(role, scope)}; "": everywhere), at once and whole; what
+    they were. Whatever its sessions had opened of the panel is shut, in every process, and its live pages are looked
+    at again. With no role left (or ``renew``), its ways into the panel end too: the passkeys, and the password of an
+    account with no email. It stays signed in as a member. Never an administrator's nor a staff account's, whose
+    roles are changed on their own page (AccountError)."""
+    from nest_auth import sessions  # noqa: PLC0415
+
+    held = {(str(r).strip(), str(sc).strip()) for r, sc in held}
+    bad = [r for r, sc in held if not sessions.ROLE.match(r) or r == "admin" or (sc and ":" not in sc)]
+    if bad:
+        raise sessions.AccountError("Choose a role.")
+    ends = renew or not held
+    with db.session() as s, s.begin():
+        user = s.scalar(select(User).where(User.id == user_id).with_for_update())
+        if user is None or not user.active:
+            raise sessions.AccountError("no such account")
+        was = {(r, "") for r in (user.roles or "").split(",") if r}
+        if user.staff or ("admin", "") in was:
+            raise sessions.AccountError("This account's roles are changed on its own page.")
+        rows = {(g.role, g.scope): g for g in s.scalars(select(Grant).where(Grant.user_id == user_id))}
+        was |= set(rows)
+        user.roles = ",".join(sorted(r for r, sc in held if not sc))
+        for key, row in rows.items():
+            if key not in held:
+                s.delete(row)
+        s.add_all(Grant(user_id=user_id, role=r, scope=sc, created_at=utcnow(), by=by)
+                  for r, sc in held if sc and (r, sc) not in rows)
+        s.execute(update(Session).where(Session.user_id == user_id).values(opened_at=None, enrol_until=None))
+        s.execute(delete(PasswordLink).where(PasswordLink.user_id == user_id))
+        if ends and user.email is None:
+            user.password_hash = None
+    sessions._forget()
+    matrix = (nest.module_state.get("auth") or {}).get("matrix")
+    if matrix is not None:
+        matrix.forget(user_id)
+    if ends:
+        nest.lookup("auth.ways_in_end", user_id)
+    nest.gather("place.changed", user_id)
+    return was

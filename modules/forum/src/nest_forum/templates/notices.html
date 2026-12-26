@@ -6,6 +6,7 @@
 {% include "forum/_bar.html" %}
 <div class="row between"><h1>{{ _("Notices") }}</h1>
   {% if notices %}<form method="post" action="{{ base }}/notices">{{ csrf_field }}<button class="forum-act">{{ _("Mark them all read") }}</button></form>{% endif %}</div>
+{% include "forum/_notices_more.html" ignore missing %}{# what the application tells a member besides #}
 {% set what = {"reply": _("replied in"), "topic": _("began"), "quote": _("quoted you in"), "mention": _("named you in")} %}
 <ol class="forum-found forum-notices">
 {% for n, p, t in rows %}<li{% if not n.read %} class="unread"{% endif %}>

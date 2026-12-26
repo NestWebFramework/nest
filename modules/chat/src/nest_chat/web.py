@@ -11,7 +11,16 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
-from nest_auth import ActRefused, CurrentUser, act, covers_account, require, require_user
+from nest_auth import (
+    ActRefused,
+    CurrentUser,
+    act,
+    check_anothers,
+    check_stop,
+    may_act_on,
+    require,
+    require_user,
+)
 from nest_db import Database
 from starlette.concurrency import run_in_threadpool
 
@@ -131,15 +140,16 @@ def _told(request: Request, e: ActRefused) -> HTTPException:
 
 def lift_mute(request: Request, db: Any, who: int, by: CurrentUser, reason: str = "", *, scope: str = "") -> None:
     """A member may write again (``scope``: in that part of the site). The caller has asked whether ``by`` may."""
-    _may_act_on(request, db, who, by)
+    _may_act_on(request, db, who, by, scope)
     with act(request, by, "chat.unmute", f"account:{who}", reason=reason, judges=True, scope=scope):
+        check_anothers(request.app.state.nest, db, by, service.muted_by(db, who, scope), scope)
         service.unmute(db, who, scope)
 
 
-def _may_act_on(request: Request, db: Any, who: int, by: CurrentUser) -> None:
+def _may_act_on(request: Request, db: Any, who: int, by: CurrentUser, scope: str = "") -> None:
     """403, said plainly, when the account holds a role, everywhere or in a scope, the moderator does
     not (an administrator's, say): none mutes it, nor lifts its mute. An account gone has none."""
-    if not covers_account(db, by, who):
+    if not may_act_on(request.app.state.nest, db, by, who, scope):
         raise HTTPException(
             403, translator(request)("This account holds a role you do not have: only an administrator may act on it.")
         )
@@ -158,8 +168,11 @@ def mute_author(
         raise HTTPException(404)
     if who == by.id:
         raise HTTPException(400, "not one's own")
-    _may_act_on(request, db, who, by)
-    with act(request, by, "chat.mute", f"account:{who}", reason=reason, after=hours, judges=True, scope=scope):
+    _may_act_on(request, db, who, by, scope)
+    nest, written = request.app.state.nest, service.said_at(db, message_id)
+    with act(request, by, "chat.mute", f"account:{who}", reason=reason, after=hours, judges=True, scope=scope) as a:
+        check_anothers(nest, db, by, service.muted_by(db, who, scope), scope)
+        check_stop(nest, db, by, who, hours, scope, written=written, act_id=a.id)
         return who, service.mute(db, who, hours, by=by.id, reason=reason, scope=scope)
 
 

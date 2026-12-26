@@ -1,0 +1,48 @@
+{% extends "layout.html" %}
+{% block title %}{{ _("Into the panel") }} · {{ app.title }}{% endblock %}
+{% block head %}<meta name="robots" content="noindex, nofollow">{% if passkeys %}<script src="{{ asset('keys', 'keys.js') }}" defer></script>{% endif %}{% endblock %}
+{% block content %}
+{# The panel's own step (nest_auth.step): taken here, or for a session already open, the ways to take it. #}
+<section class="card narrow stack panel-step">
+  <h1>{{ _("Into the panel") }}</h1>
+  {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
+  {% if not asleep %}
+  <p class="notice ok" role="status">{{ _("The panel is open on this device.") }}</p>
+  <p><a class="btn" href="{{ next }}">{{ _("Go to the panel") }}</a></p>
+  {% elif ways.passkey or ways.password %}
+  <p>{{ _("Being signed in on the site is not enough for the panel: confirm on this device that it is you.") }}</p>
+  {% elif may_add %}
+  <p>{{ _("Choose how you will come into the panel from now on. Being signed in on the site is not enough for it.") }}</p>
+  {% else %}
+  <p>{{ _("This account has no way into the panel on this device. Ask whoever gave you the role to let you set it again.") }}</p>
+  {% endif %}
+
+  {% if passkeys %}{% include "keys/_panel.html" ignore missing %}{% endif %}
+
+  {% if asleep and ways.password %}
+  <form class="stack" method="post" action="{{ auth.panel }}">
+    {{ csrf_field }}
+    <input type="hidden" name="next" value="{{ next }}">
+    <div><label for="panel-password">{% if own_password %}{{ _("Your account's password") }}{% else %}{{ _("The panel's password") }}{% endif %}</label>
+      <input id="panel-password" name="password" type="password" autocomplete="current-password" required></div>
+    <button type="submit"{% if ways.passkey %} class="secondary"{% endif %}>{{ _("Open with the password") }}</button>
+  </form>
+  {% endif %}
+
+  {% if may_add and not own_password %}
+  <details{% if error or not passkeys %} open{% endif %}>
+    <summary>{% if ways.password %}{{ _("Change the panel's password") }}{% else %}{{ _("This device has none of them: a password for the panel") }}{% endif %}</summary>
+    <form class="stack" method="post" action="{{ auth.panel }}/password">
+      {{ csrf_field }}
+      <input type="hidden" name="next" value="{{ next }}">
+      <p class="muted">{{ _("It opens only the panel, and only once you are signed in on the site. At least {n} characters.", n=shortest) }}</p>
+      <div><label for="panel-new">{{ _("New password") }}</label>
+        <input id="panel-new" name="new" type="password" autocomplete="new-password" minlength="{{ shortest }}" required></div>
+      <div><label for="panel-again">{{ _("New password, again") }}</label>
+        <input id="panel-again" name="again" type="password" autocomplete="new-password" minlength="{{ shortest }}" required></div>
+      <button type="submit">{{ _("Set the password") }}</button>
+    </form>
+  </details>
+  {% endif %}
+</section>
+{% endblock %}

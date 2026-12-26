@@ -301,7 +301,7 @@ def test_a_topic_s_open_page_is_closed_when_it_may_be_read_no_more(app, people):
     send.close = lambda: closed.append(1)
 
     async def join():
-        return family.connect(SimpleNamespace(state=SimpleNamespace(user=SimpleNamespace(id=people.ana.uid))), f"forum.topic.{t}", send)
+        return family.connect(SimpleNamespace(state=SimpleNamespace(user=SimpleNamespace(id=people.ana.uid)), cookies={}, app=None), f"forum.topic.{t}", send)
 
     f = asyncio.run(join())
     f.loop = SimpleNamespace(call_soon_threadsafe=lambda fn: fn())

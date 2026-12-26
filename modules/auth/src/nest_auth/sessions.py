@@ -63,20 +63,31 @@ class CurrentUser:
     giving: frozenset[str] | None = None
     via: str = ""  # how its session was opened: "key", by the account's key alone
     staff: bool = False  # an account for the site's work alone (User.staff)
+    opened: datetime | None = None  # when its session took the panel's own step (nest_auth.step)
+    # the panel asks that step and this session has not taken it: its roles are still told (``roles``, ``scoped``,
+    # ``entrusted``), and none of them gives a right
+    asleep: bool = False
 
     @property
     def label(self) -> str:
         return self.name or self.email
 
-    def covers(self, roles: Any) -> bool:
+    def covers(self, roles: Any, scope: str = "") -> bool:
         """Whether it holds every one of ``roles`` (an account's): none acts on an account
         holding a role it does not hold itself (kick, suspend, orders); the administrators may.
-        A role that gives no right (a closed test's: nobody else holds it) does not count."""
+        A role that gives no right (a closed test's: nobody else holds it) does not count. ``scope``: the
+        roles it holds in that part of the site count too."""
+        if self.asleep:
+            return False
         if "admin" in self.roles:
             return True
         if self.giving is not None:
             roles = [r for r in roles if r == "admin" or r in self.giving]
-        return "admin" not in roles and all(self.has(r) for r in roles)
+        roles = set(roles)
+        if "admin" in roles:
+            return False
+        held = self.roles_in(scope) if scope else set(self.roles)
+        return roles <= held.union(*(IMPLIES.get(r, set()) for r in held))
 
     @property
     def entrusted(self) -> bool:
@@ -88,27 +99,33 @@ class CurrentUser:
 
     def can(self, *permissions: str) -> bool:
         """Whether it holds one of ``permissions`` (the administrators hold every one)."""
-        return "admin" in self.roles or any(p in self.perms for p in permissions)
+        return not self.asleep and ("admin" in self.roles or any(p in self.perms for p in permissions))
 
     def can_in(self, scopes: Any, *permissions: str) -> bool:
         """Whether it holds one of ``permissions`` everywhere, or in one of ``scopes`` (a world's:
         ("world:alfa", "game:voievodate"))."""
         if self.can(*permissions):
             return True
+        if self.asleep:
+            return False
         wanted = {scopes} if isinstance(scopes, str) else set(scopes or ())
         return any(sc in wanted and any(p in held for p in permissions) for sc, held in self.scoped_perms)
 
     def can_anywhere(self, *permissions: str) -> bool:
         """Whether it holds one of ``permissions`` everywhere or in any scope (who may enter a list
         it then sees only its part of)."""
+        if self.asleep:
+            return False
         return self.can(*permissions) or any(any(p in held for p in permissions) for _sc, held in self.scoped_perms)
 
     def scopes_with(self, permission: str) -> set[str]:
         """The scopes where it holds ``permission`` (none when it holds it everywhere: ask ``can``)."""
-        return {sc for sc, held in self.scoped_perms if permission in held}
+        return set() if self.asleep else {sc for sc, held in self.scoped_perms if permission in held}
 
     def roles_in(self, scopes: Any) -> set[str]:
         """Its roles everywhere and in ``scopes``."""
+        if self.asleep:
+            return set()
         wanted = {scopes} if isinstance(scopes, str) else set(scopes or ())
         out = set(self.roles)
         for sc, roles in self.scoped:
@@ -117,6 +134,8 @@ class CurrentUser:
         return out
 
     def has(self, *roles: str) -> bool:
+        if self.asleep:
+            return False
         if "admin" in self.roles:
             return True
         held = set(self.roles)
@@ -221,11 +240,13 @@ def authenticate(db: Any, email: str, password: str) -> CurrentUser | None:
 
 
 def open_session(
-    db: Any, user: CurrentUser, *, days: int, user_agent: str = "", slide_days: int | None = None, via: str = ""
+    db: Any, user: CurrentUser, *, days: int, user_agent: str = "", slide_days: int | None = None, via: str = "",
+    opened: bool = False,
 ) -> str:
     """A new session for the account; the browser's token (the database keeps its SHA-256).
     ``slide_days``: the session slides by these days, not the site's (a device's: a year).
-    ``via``: "key" when the account's key alone opened it. A staff account's lasts by STAFF, however
+    ``via``: "key" when the account's key alone opened it. ``opened``: what was shown (a password, a passkey)
+    is also the step the panel asks (nest_auth.step). A staff account's lasts by STAFF, however
     it was opened."""
     token = secrets.token_urlsafe(32)
     now = utcnow()
@@ -234,6 +255,8 @@ def open_session(
         account = s.get(User, user.id)
         if account is not None:
             account.last_login_at = now  # (by whatever way in)
+            if opened and (account.roles or account.staff):
+                account.panel_at = now
             if account.staff:
                 days, slide_days = min(days, STAFF["days"]), None
         s.add(
@@ -246,6 +269,7 @@ def open_session(
                 user_agent=user_agent[:200],
                 slide_days=slide_days,
                 via=via,
+                opened_at=now if opened else None,
             )
         )
     return token
@@ -300,6 +324,8 @@ def to_vouch(user: CurrentUser | None, renew: int = 0) -> str:
         said["via"] = user.via
     if user.staff:
         said["staff"] = True
+    if user.opened is not None:
+        said["opened"] = user.opened.isoformat()
     return json.dumps({**said, "renew": renew} if renew else said)
 
 
@@ -313,7 +339,8 @@ def from_vouch(text: str) -> tuple[CurrentUser | None, int]:
         d = json.loads(text)
         user = CurrentUser(id=int(d["id"]), email=str(d.get("email") or ""), name=str(d.get("name") or ""),
                            roles=frozenset(str(r) for r in d.get("roles") or ()), via=str(d.get("via") or ""),
-                           staff=bool(d.get("staff")))
+                           staff=bool(d.get("staff")),
+                           opened=datetime.fromisoformat(d["opened"]) if d.get("opened") else None)
         return user, int(d.get("renew") or 0)
     except (ValueError, KeyError, TypeError):
         return None, 0
@@ -375,8 +402,19 @@ def _user_for(db: Any, token: str, *, days: int) -> tuple[CurrentUser, float, da
             session.expires_at = now + timedelta(days=slid)
             if end is not None:
                 session.expires_at = min(session.expires_at, end)
-        who = replace(_current(user), via=session.via or "")
+        who = replace(_current(user), via=session.via or "", opened=session.opened_at)
         return who, time.monotonic() + CACHE_SECONDS, session.expires_at, slid
+
+
+def session_user(db: Any, session_id: str) -> CurrentUser | None:
+    """Who a session is, by its id (the token's SHA-256), asked of the database; it does not slide. None once
+    it ended or its account may not come in."""
+    with db.session() as s:
+        session = s.get(Session, session_id)
+        user = s.get(User, session.user_id) if session is not None and session.expires_at > utcnow() else None
+        if session is None or user is None or not user.active:
+            return None
+        return replace(_current(user), via=session.via or "", opened=session.opened_at)
 
 
 def close_session(db: Any, token: str) -> None:
