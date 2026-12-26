@@ -61,6 +61,7 @@ def setup(host: ModuleHost) -> None:
         return tell
 
     host.answer("account.join", join)
+    host.answer("reports.waiting", lambda uid: service.waiting_about(host.bound("nest.db"), int(uid)))
     if host.settings.get("pairs"):
         _pairs(host, db, base, own_channel)
         return

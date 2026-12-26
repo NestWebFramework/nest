@@ -138,6 +138,13 @@ def tidy(db: Database, prefix: str, keep_days: int) -> int:
         ).rowcount
 
 
+def waiting_about(db: Database, user_id: int) -> list[datetime]:
+    """reports.waiting: when each report of a member's messages was made, of those no moderator has judged."""
+    with db.session() as s:
+        ask = select(ChatReport.created_at).join(ChatMessage, ChatMessage.id == ChatReport.message_id)
+        return list(s.scalars(ask.where(ChatMessage.user_id == user_id, ChatReport.resolved.is_(False))))
+
+
 def erase(db: Database, user_id: int, prefix: str) -> dict[str, list[int]]:
     """All an account wrote in the rooms whose key begins with ``prefix`` deleted: the messages'
     numbers, by room (for the pages that show them)."""

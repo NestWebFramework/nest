@@ -197,6 +197,7 @@ def setup(host: ModuleHost) -> None:
         min_password_length=host.live("min_password_length", int),
         unique_names=host.live("unique_names", bool),
         reserved_names=host.live("reserved_names", str),
+        hold_names_days=host.live("hold_names_days", int),
         password_link_days=host.live("password_link_days", int),
         matrix_groups=host.live("matrix_groups", str),
         audit_reasons=host.live("audit_reasons", bool),

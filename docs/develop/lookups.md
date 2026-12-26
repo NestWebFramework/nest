@@ -183,6 +183,7 @@ host.answer("account.join", join)
 | `auth.rights` | auth | a module outside a request (lookup) | a `CurrentUser` → the same with the rights of its roles |
 | `hub.card` | an application | hub (lookup) | `{url, room}`, a web address in a message → `{title, note, colour}` to show under it, or `None` |
 | `releases.of` | releases | any module that shows what is new (lookup) | a language, or none for the site's own → its `Releases`: `latest(n, name)`, `all(name)`, `names()` |
+| `reports.waiting` | chat, forum, messages | the application (gather) | an account id → when each report of what they wrote was made, of those not judged yet: an application may keep the account from being deleted until then |
 | `admin.waiting` | comments | admin (gather) | a request → `{module: count}` of what waits for the one who asks (a count for everyone may ignore it) |
 | `admin.trail` | any module with pages in the panel | admin | a request → `[(words, address or None), ...]`, the breadcrumb below the menu's link |
 | `admin.bottom` | any module | admin | a request → up to four `{href, title, here, count, icon, trouble}`, the phone's bottom bar |

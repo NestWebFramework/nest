@@ -467,14 +467,16 @@ def remove_account(db: Any, user_id: int) -> None:
         s.execute(delete(User).where(User.id == user_id))
 
 
-def rename(db: Any, user_id: int, name: str) -> None:
-    """A member's own name, as an account shows it (an application may name it otherwise)."""
+def rename(db: Any, user_id: int, name: str, *, hold_days: int = 0) -> None:
+    """A member's own name, as an account shows it (an application may name it otherwise). ``hold_days``: the one before
+    is kept from everyone else so long, in the same moment."""
     with db.session() as s, s.begin():
         user = s.get(User, user_id)
         if user is None:
             raise AccountError("That account no longer exists.")
-        user.name = name.strip()[:120]
+        before, user.name = user.name, name.strip()[:120]
         no_longer_held(s)
+        _hold_name(s, user_id, before or "", user.name, hold_days)
         _forget()  # who it is changed: asked again of the database
 
 
@@ -488,11 +490,32 @@ def rename_alone(db: Any, user_id: int, name: str, *, nest: Any = None) -> bool:
     it in the same moment (each looks again after writing, so one of them sees the other)."""
     with db.session() as s:
         old = s.scalar(select(User.name).where(User.id == user_id)) or ""
-    rename(db, user_id, name)
+    state = (nest.module_state.get("auth") or {}) if nest is not None else {}
+    rename(db, user_id, name, hold_days=int(state.get("hold_names_days") or 0))
     if not name_taken(db, name, but=user_id, nest=nest):
         return True
     rename(db, user_id, old)
     return False
+
+
+HELD_MOST = 5  # the names one member keeps from others by changing theirs; the oldest is let go
+
+
+def _hold_name(s: Any, user_id: int, old: str, new: str, days: int) -> None:
+    """The name given up is nobody else's for ``days``, unless it reads as the new one. One taken back is theirs as before;
+    without ``days`` what is held already (an account joined) stays held."""
+    if days <= 0:
+        return
+    mine = []
+    for row in s.scalars(select(HeldName).where(HeldName.user_id == user_id).order_by(HeldName.until.desc(), HeldName.id.desc())):
+        if _looks(row.name) in (_looks(old), _looks(new)):
+            s.delete(row)
+        else:
+            mine.append(row)
+    if old and new and _looks(old) != _looks(new):
+        for row in mine[HELD_MOST - 1:]:
+            s.delete(row)
+        s.add(HeldName(name=old, user_id=user_id, until=utcnow() + timedelta(days=days)))
 
 
 NAME_MIN, NAME_MAX = 3, 40  # characters of a name others know a member by

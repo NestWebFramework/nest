@@ -135,6 +135,13 @@ def setup(host: ModuleHost) -> None:
 
     host.answer("account.forget", forget)
     host.answer("account.join", join)
+
+    def waiting_about(user_id: Any) -> list[Any]:
+        from nest_forum import moderation  # noqa: PLC0415
+
+        return moderation.waiting_about(host.bound("nest.db"), int(user_id))
+
+    host.answer("reports.waiting", waiting_about)
     host.answer("audit.acts", lambda _key=None: ACTS)  # what the moderators did, in the audit log
     host.answer("audit.names", names)
     # the topics' pages kept open: closed when their member may read them no more, at once when told

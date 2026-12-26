@@ -1,6 +1,7 @@
 /* pwa.js: starts the site's service worker (/sw.js) and shows, when needed:
  *   - "Install the app" (when the browser offers it; on iPhone, how to add it),
  *   - "A new version is ready" with a Reload button (the new worker then takes over),
+ *   - the offers a page places itself (pwa/offer.html): a button, or the steps where only the browser's menu installs,
  *   - "You are offline", and when a page is a kept copy, from when.
  * On the offline page it lists the pages kept on this device.
  * window.nestPWA.ready: a promise of the worker's registration (for push, later).
@@ -115,6 +116,32 @@
   // --- installing --------------------------------------------------------------------
   var standalone =
     window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+  var ua = navigator.userAgent;
+  var ios = /iphone|ipad|ipod/i.test(ua) || (/macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+  var android = /android/i.test(ua);
+
+  // the page's own offers: one tap where the browser gives the event, else the steps; none once installed
+  var offers = standalone ? [] : Array.prototype.slice.call(document.querySelectorAll("[data-pwa-offer]"));
+  function offering(way) {
+    offers.forEach(function (el) {
+      var button = el.querySelector('[data-pwa="install"]');
+      if (!ios && !android && way === "button") button.textContent = button.dataset.computer;
+      button.hidden = way !== "button";
+      el.querySelectorAll("[data-pwa-steps]").forEach(function (d) {
+        d.hidden = d.dataset.pwaSteps !== way;
+      });
+      el.hidden = !way;
+    });
+  }
+  if (offers.length) {
+    offering(ios ? "ios" : android ? "menu" : "");
+    window.addEventListener("beforeinstallprompt", function (event) {
+      event.preventDefault();
+      deferred = event;
+      offering("button");
+    });
+  }
+
   var dismissed = Number(store("nest-pwa-dismissed") || 0);
   if (root.dataset.install === "1" && !standalone && Date.now() > dismissed) {
     // not while the cookie notice waits for an answer: one question at a time
@@ -124,8 +151,6 @@
       deferred = event;
       if (!asking) show(".nest-pwa-install", true);
     });
-    var ua = navigator.userAgent;
-    var ios = /iphone|ipad|ipod/i.test(ua) || (/macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
     if (!asking && ios && /safari/i.test(ua) && !/crios|fxios|edgios/i.test(ua)) {
       show(".nest-pwa-ios", true);
     }
@@ -139,16 +164,18 @@
   }
   window.addEventListener("appinstalled", function () {
     show(".nest-pwa-install", false);
+    offering("");
   });
-  root.addEventListener("click", function (event) {
+  document.addEventListener("click", function (event) {
     var button = event.target.closest("[data-pwa]");
     if (!button) return;
     var action = button.dataset.pwa;
     if (action === "install" && deferred) {
       deferred.prompt();
       deferred.userChoice.finally(function () {
-        deferred = null;
+        deferred = null; // good for one question only
         show(".nest-pwa-install", false);
+        offering(android ? "menu" : "");
       });
     } else if (action === "dismiss-app") {
       store("nest-pwa-app-dismissed", String(Date.now() + 60 * 864e5));

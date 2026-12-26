@@ -40,7 +40,7 @@ class User(Base):
 
 
 class HeldName(Base):
-    """The name of an account made one with another (nest_auth.joining): for a while nobody's but theirs who
+    """A name given up: an account's made one with another (nest_auth.joining), or changed for a new one (hold_names_days). For a while nobody's but theirs who
     had it, so that no one passes for them."""
 
     __tablename__ = "auth_held_name"

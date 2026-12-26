@@ -440,8 +440,8 @@ def test_a_name_taken_in_the_moment_it_is_left(club, pair, monkeypatch):
 
     thief, plain = create_keyless(club.db, "Radu"), sessions.rename
 
-    def meanwhile(db, user_id, name):
-        plain(db, user_id, name)
+    def meanwhile(db, user_id, name, **how):
+        plain(db, user_id, name, **how)
         if name == "Ileana" and count(club, User) == 3:
             join_accounts(club.nest, club.db, pair[1].id, pair[0].id)
 

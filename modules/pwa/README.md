@@ -3,7 +3,7 @@
 
 Installable web app - manifest, offline pages, install button, updates, Android app links.
 
-**Version 0.2.1** · module · works with Nest `>=0.4.5,<1` · licence MIT
+**Version 0.3.0** · module · works with Nest `>=0.4.5,<1` · licence MIT
 
 | | |
 |---|---|
@@ -44,6 +44,14 @@ modules:
 
 What each does: the reference page, or the admin panel's Settings.
 <!-- /nest:readme -->
+## An offer in the page
+
+Beside the floating bar (`install_button`), a page can carry its own, on one's account page or in the footer:
+
+```jinja
+{% with label = _("Put {name} on the phone", name=app.title) %}{% include "pwa/offer.html" ignore missing %}{% endwith %}
+```
+
 ## What it does
 
 Makes a site an installable web app, and the base of an Android app (a Trusted Web
