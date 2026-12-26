@@ -1,0 +1,14 @@
+[project]
+name = "nest-releases"
+version = "0.1.0"
+description = "What is new in a product, as a feed: told by the application itself, read by every site that shows it."
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = ["nest-core", "nest-auth", "pillow>=11", "pyyaml>=6"]
+
+[project.entry-points."nest.modules"]
+releases = "nest_releases"
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"

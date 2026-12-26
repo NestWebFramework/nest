@@ -11,6 +11,14 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **What is new, told once and shown everywhere by itself: the new module releases (0.1.0).** An application keeps its releases in a
+  file (`releases.yml`, with their pictures) and serves them at `/releases.json`: the news is out when the update is. A site names the
+  addresses it follows; one worker asks each every few minutes, and the site shows its own copies, pictures too, so a source that is
+  slow, wrong or gone changes nothing. A site may do both and serve the whole for others to follow. A small page, a partial, a
+  shortcode and a block for a theme's region; in the admin panel, when each source was last read well, and *Read now*.
+- **A file any cache may keep gives no cookie (nest-core).** An answer that says `Cache-Control: public` (a feed, a picture, a stored
+  file) no longer sets the form token's cookie, which kept proxies from caching it. The releases' pictures have one address in every
+  language.
 - **A community's rooms: the new module hub (0.1.0), over the chat (0.4.0).** The application writes its spaces and rooms in its
   own `module.yml` (`hub:`): who reads each (members, or everyone), who writes (everyone, or the team). The hub has the list of
   rooms with what each member has not read, a room with its older messages, who is here (in memory only), a message's menu

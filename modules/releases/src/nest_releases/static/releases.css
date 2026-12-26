@@ -1,0 +1,14 @@
+/* the releases, as a list; an application restyles them */
+.releases, .release-pictures { list-style: none; margin: 0; padding: 0; }
+.releases { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2.5rem; margin: 1rem 0; }
+.release { overflow-wrap: anywhere; scroll-margin-top: 5rem; }
+.release > :is(h2, h3, h4) { margin: 0; }
+.release-when { margin: .25rem 0 .75rem; }
+.release-text { max-width: 70ch; white-space: pre-line; }
+.release-pictures { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: 1rem; margin: 1rem 0 0; }
+.release-pictures a { display: block; }
+.release-pictures img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--radius); background: var(--border); }
+.release-pictures span { display: block; margin-top: .35rem; font-size: .9rem; }
+.release-more, .releases-names a { display: inline-flex; align-items: center; min-height: 44px; }
+.releases-names { display: flex; flex-wrap: wrap; gap: 0 1.25rem; margin: 1rem 0; }
+.releases-names a[aria-current] { color: inherit; font-weight: 600; text-decoration: none; }

@@ -1,0 +1,18 @@
+{#- Releases, newest first: `shown` (releases.latest(3), releases.all("…")); `level`, their headings' (2);
+    `named`, whether each says its product (by itself: when there are several). -#}
+{% set h = level | default(2) %}
+{% set with_name = named if named is defined else releases.names() | length > 1 %}
+{% if shown %}
+<ol class="releases">{% for r in shown %}
+  <li class="release" id="{{ r.anchor }}" data-product="{{ r.key }}">
+    <h{{ h }}>{{ r.title }}</h{{ h }}>
+    <p class="muted release-when">{% if with_name %}<b class="release-name">{{ r.name }}</b> {% endif %}<span>{{ r.version }}</span> · <time datetime="{{ r.date.isoformat() }}">{{ r.date | local("%d.%m.%Y") }}</time></p>
+    {% for p in r.paragraphs %}<p class="release-text">{{ p }}</p>{% endfor %}
+    {% if r.pictures %}<ul class="release-pictures">{% for p in r.pictures %}
+      <li><a href="{{ p.src }}"><img src="{{ p.thumb }}" alt="{{ p.caption or r.title }}" loading="lazy" decoding="async"></a>{% if p.caption %}<span class="muted">{{ p.caption }}</span>{% endif %}</li>
+    {% endfor %}</ul>{% endif %}
+    {% if r.url %}<p><a class="release-more" href="{{ r.url }}" rel="noopener">{{ _("Read more") }}</a></p>{% endif %}
+  </li>
+{% endfor %}</ol>
+{% else %}<p class="muted">{{ _("Nothing new yet.") }}</p>
+{% endif %}
