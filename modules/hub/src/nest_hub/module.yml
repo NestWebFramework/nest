@@ -57,4 +57,5 @@ docs:
 
 # what may be done here (the matrix, Accounts → Permissions, says which role holds it)
 permissions:
+  hub.team: {label: "Read and write in the team's own rooms, which the others do not see", level: write, roles: [moderator, editor]}
   hub.announce: {label: "Write in the rooms kept for the team", level: write, roles: [moderator, editor]}

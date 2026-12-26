@@ -84,6 +84,7 @@ def line(m: dict[str, Any], *, zone: ZoneInfo, staff: set[int], ask: Callable[[s
         "id": m["id"],
         **face(m["name"], m["speaker"]),
         "staff": who.isdigit() and int(who) in staff,
+        "marks": m.get("marks", []),
         "at": m["at"],
         "time": when(m["at"], zone),
         "parts": found,

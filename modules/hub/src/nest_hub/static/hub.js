@@ -21,12 +21,22 @@
     return el;
   }
 
+  // a mark's text: one string, or one for each language
+  function mark(k) {
+    const el = made("mark"), text = typeof k.text === "string" ? k.text : k.text[document.documentElement.lang] || Object.values(k.text)[0];
+    el.className = `hub-mark hub-c-${k.colour}`;
+    el.title = text;
+    el.setAttribute("aria-label", text);
+    return el;
+  }
+
   function build(m) {
     const li = face(made("line"), m), time = li.querySelector(".hub-time"), menu = li.querySelector(".hub-more");
     li.id = `m-${m.id}`;
     li.dataset.id = m.id;
     li.classList.toggle("hub-mine", !!m.mine);
     li.querySelector(".hub-team").hidden = !m.staff;
+    li.querySelector(".hub-marks").append(...m.marks.map(mark));
     time.dateTime = m.at;
     time.textContent = m.time;
     if (menu && m.mine) menu.remove();

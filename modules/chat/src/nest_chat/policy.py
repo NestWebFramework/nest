@@ -3,6 +3,8 @@
     nest_chat.register("mygame.", policy)   # policy.access(request, room) -> Access | None
                                             # policy.account(speaker) -> their account, if it has it
                                             # policy.keep_days(request, room) -> days kept, if not the setting's
+                                            # policy.judges(request, room) -> whether this moderator sees to its
+                                            #   messages (not said: every one who holds chat.moderate)
 
 The site's own rooms (``site.``) are for signed-in members: ``site.room.<name>`` for all of
 them, ``site.talk.u<a>.u<b>`` for those two.
@@ -44,6 +46,12 @@ def policy_for(room: str) -> Policy | None:
 def access(request: Any, room: str) -> Access | None:
     p = policy_for(room)
     return p.access(request, room) if p is not None else None
+
+
+def judges(request: Any, room: str) -> bool:
+    """Whether a moderator of the chat may see a room's reported messages, and judge them."""
+    ask = getattr(policy_for(room), "judges", None)
+    return ask is None or bool(ask(request, room))
 
 
 class SitePolicy:

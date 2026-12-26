@@ -14,7 +14,7 @@ from nest_auth import in_words, numbered
 
 from nest import ModuleHost
 from nest_chat import service
-from nest_chat.policy import Access, SitePolicy, access, register
+from nest_chat.policy import Access, SitePolicy, access, judges, register
 from nest_chat.service import ChatError, Limits
 from nest_chat.web import admin, judge_message, mute_author, router
 
@@ -73,8 +73,8 @@ def setup(host: ModuleHost) -> None:
         mute_hours=lambda: service.hour_choices(mute_hours.read()),
     )
 
-    def waiting(_key: object) -> dict[str, int] | None:  # reported messages, for a moderator
-        n = service.waiting(db)
+    def waiting(request: Any) -> dict[str, int] | None:  # reported messages, for this moderator
+        n = service.waiting(db, lambda room: judges(request, room))
         return {"chat": n} if n else None
 
     host.answer("admin.waiting", waiting)

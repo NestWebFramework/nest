@@ -19,7 +19,7 @@ from nest import admin_url, bound, render, translator
 from nest.host import module_state
 from nest_chat import service
 from nest_chat.models import ChatMessage
-from nest_chat.policy import access, policy_for
+from nest_chat.policy import access, judges, policy_for
 from nest_chat.service import ChatError
 
 router = APIRouter()
@@ -152,8 +152,8 @@ def mute_author(
     no message (or none behind it)."""
     if hours not in _state(request)["mute_hours"]():
         raise HTTPException(400, "not one of the mutes offered")
-    who = service.author(db, message_id)
-    if who is None:
+    room, who = service.room_of(db, message_id), service.author(db, message_id)
+    if room is None or who is None or not judges(request, room):
         raise HTTPException(404)
     if who == by.id:
         raise HTTPException(400, "not one's own")
@@ -283,7 +283,7 @@ def reports(
     return render(
         request,
         "chat/reports.html",
-        rows=service.reports(db, resolved=bool(judged)),
+        rows=[r for r in service.reports(db, resolved=bool(judged)) if judges(request, r["message"]["room"])],
         judged=bool(judged),
         mutes=[x | service.told(x["until"], zone) for x in service.mutes(db)],  # its end as text
         choices=state["mute_hours"](),
@@ -299,8 +299,8 @@ async def judge(
     form = await request.form()
     hide = str(form.get("do")) == "hide"
     m = await run_in_threadpool(service.reported, db, message_id)
-    if m is None:
-        raise HTTPException(404)  # nobody reported it
+    if m is None or not await run_in_threadpool(judges, request, m.room):
+        raise HTTPException(404)  # nobody reported it, or not this moderator's to see
     await run_in_threadpool(judge_message, request, db, m, hide, user, str(form.get("judged") or ""))
     return RedirectResponse(admin_url(request, "chat") + "/", status_code=303)
 

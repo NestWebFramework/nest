@@ -18,7 +18,7 @@ from starlette.concurrency import run_in_threadpool
 from nest import bound, local_path, render, translator
 from nest.host import module_state
 from nest_hub.lines import face
-from nest_hub.rooms import Room, reads, words
+from nest_hub.rooms import Room, reads, words, writes
 
 router = APIRouter()
 MOST = 2**31 - 1  # a message's number, as the databases keep it
@@ -60,9 +60,10 @@ def _sign_in(request: Request) -> str:
 
 
 def _room(request: Request, slug: str) -> Room:
-    """The room, if its reader may read it; a visitor is sent to sign in for the members' ones."""
+    """The room, if its reader may read it; a visitor is sent to sign in for the members' ones. Of the
+    team's own the others learn nothing: there is no such room."""
     room = _state(request)["rooms"].get(slug)
-    if room is None:
+    if room is None or (room.read == "staff" and not reads(room, current_user(request))):
         raise HTTPException(404)
     if not reads(room, current_user(request)):
         if request.method == "GET" and not _wants_json(request):
@@ -86,7 +87,7 @@ def _lines(request: Request, db: Any, room: Room, before: int = 0) -> tuple[list
         db, room.key, before=before or None, limit=most + 1, user_id=user.id if user else None
     )
     me = f"u{user.id}" if user else ""
-    shown = [{**state["show"](m), "mine": m["speaker"] == me} for m in _renamed(request, found[-most:])]
+    shown = [{**state["show"](m), "mine": m["speaker"] == me} for m in state["marked"](_renamed(request, found[-most:]))]
     return shown, len(found) > most
 
 
@@ -145,7 +146,7 @@ def _page(request: Request, db: Any, room: Room | None = None, *, status: int = 
     values = {
         "room": None,
         "latest": latest(request) if room is None else [],
-        "hidden_rooms": user is None and any(not reads(r, None) for r in state["rooms"].values()),
+        "hidden_rooms": user is None and any(r.read == "members" for r in state["rooms"].values()),
         **more,
     }
     if room is not None:
@@ -155,6 +156,7 @@ def _page(request: Request, db: Any, room: Room | None = None, *, status: int = 
         "hub/hub.html",
         status_code=status,
         base=state["base"],
+        say=say,
         spaces=_spaces(request, db, marks, room),
         most=UNREAD,
         people=people,
@@ -182,7 +184,7 @@ def _room_page(request: Request, db: Any, room: Room, *, before: int = 0, status
     return _page(
         request, db, room, status=status, marks=marks, lines=shown, older=older, before=before, new=new,
         staff_only=room.write != "everyone",
-        write=user is not None and (room.write == "everyone" or user.can("hub.announce")),
+        write=writes(room, user),
         muted=_muted(request, db, user) if user else "",
         max_length=state["limits"]().max_length,
         **{"error": "", "typed": "", **more},
@@ -245,7 +247,7 @@ async def say(request: Request, slug: str, user: CurrentUser = Depends(require_u
 
 def _say(request: Request, db: Any, room: Room, user: CurrentUser, body: str) -> Any:
     state = _state(request)
-    if room.write != "everyone" and not user.can("hub.announce"):
+    if not writes(room, user):
         raise HTTPException(403)
     name = state["names"](request, [user.id]).get(user.id, f"u{user.id}")
     try:
@@ -260,7 +262,7 @@ def _say(request: Request, db: Any, room: Room, user: CurrentUser, body: str) ->
         return _room_page(request, db, room, status=400, error=said, typed=body)
     request.app.state.nest.gather("chat.said", m)  # the hub's own pages hear it so too
     if _wants_json(request):
-        return _json({**state["show"](m), "mine": True})
+        return _json({**state["show"](state["marked"]([m])[0]), "mine": True})
     return RedirectResponse(f"{state['base']}/{room.slug}#last", status_code=303)
 
 

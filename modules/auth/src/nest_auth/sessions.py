@@ -8,10 +8,12 @@ is used (its cookie with it: nest_auth.web) and ends at logout, on expiry, or wh
 from __future__ import annotations
 
 import hashlib
+import logging
 import re
 import secrets
 import time
 import unicodedata
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any
@@ -27,6 +29,8 @@ from nest_auth.passwords import (
     verify_password,
     weak,
 )
+
+log = logging.getLogger("nest.auth")
 
 WRONG_CURRENT = "The current password is not right."
 _EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]+\.[^@\s]+$")
@@ -797,7 +801,8 @@ def update_account(db: Any, user_id: int, *, roles: list[str] | None, active: bo
 # application may have its own way of naming them: a game knows its players by their
 # characters. It answers two lookups, "people.label" (account id -> the name shown) and
 # "people.find" (a name -> account id); then the modules use those, and never show or match an
-# email. Without answers, members are shown and found by their account.
+# email. Without answers, members are shown and found by their account. A third, "people.marks",
+# puts small marks beside the names (marks_beside).
 
 
 def known_as(nest: Any, db: Any, ids: list[int]) -> dict[int, CurrentUser]:
@@ -810,6 +815,35 @@ def known_as(nest: Any, db: Any, ids: list[int]) -> dict[int, CurrentUser]:
         label = nest.lookup("people.label", uid)
         out[uid] = replace(user, name=label or "?", email="")  # the email never shows
     return out
+
+
+MARKS = 6  # beside one name, at most
+
+
+def marks_beside(nest: Any, ids: Iterable[int]) -> dict[int, list[dict[str, Any]]]:
+    """The small marks the application puts beside these members' names: {id: [{text, colour}]},
+    those with none left out. It answers people.marks, asked once for all the ids of a page, with
+    {id: [{"text": a string, or one for each language, "colour": a name}]}; without an answer (or
+    with one that fails) nobody has any."""
+    ids = set(ids)
+    if not ids:
+        return {}
+    try:
+        said = nest.lookup("people.marks", sorted(ids)) or {}
+        return {uid: marks for uid in ids if (marks := [m for x in said.get(uid) or () if (m := _mark(x))][:MARKS])}
+    except Exception:  # noqa: BLE001 - the names are shown without them
+        log.exception("people.marks failed")
+        return {}
+
+
+def _mark(said: Any) -> dict[str, Any] | None:
+    text = said.get("text")
+    if isinstance(text, dict):
+        text = {str(k): str(v)[:80] for k, v in text.items() if v}
+    else:
+        text = str(text or "")[:80]
+    colour = str(said.get("colour") or "")
+    return {"text": text, "colour": colour if re.fullmatch(r"[a-z0-9-]{1,60}", colour) else "slate"} if text else None
 
 
 def find_person(nest: Any, db: Any, who: str) -> CurrentUser | None:

@@ -53,6 +53,7 @@ class Live:
         self.origin = uuid.uuid4().hex  # this worker, which skips its own words coming back
         self.loop: asyncio.AbstractEventLoop | None = None
         self.pages: set[Page] = set()
+        self.app: Any = None  # the application, once a page connected (its roles' permissions)
         self._here: dict[int, tuple[str, float]] = {}  # account: (name, last seen)
         self._shown: dict[int, str] = {}  # as the pages were last told
 

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import time
 from collections import defaultdict, deque
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -363,9 +364,17 @@ def judge(db: Database, message_id: int, hide: bool) -> None:
         s.commit()
 
 
-def waiting(db: Database) -> int:
-    """The reported messages waiting for a moderator."""
+def waiting(db: Database, may: Callable[[str], bool] | None = None) -> int:
+    """The reported messages waiting for a moderator (``may``: of the rooms it says yes to)."""
     with db.session() as s:
+        if may is not None:
+            rooms = s.execute(
+                select(ChatMessage.room, func.count(func.distinct(ChatMessage.id)))
+                .join(ChatReport, ChatReport.message_id == ChatMessage.id)
+                .where(ChatReport.resolved.is_(False))
+                .group_by(ChatMessage.room)
+            )
+            return sum(n for room, n in rooms if may(room))
         return int(
             s.scalar(
                 select(func.count(func.distinct(ChatReport.message_id))).where(
@@ -484,6 +493,11 @@ def reported(db: Database, message_id: int) -> ChatMessage | None:
     with db.session() as s:
         return s.scalar(select(ChatMessage).where(
             ChatMessage.id == message_id, ChatMessage.id.in_(select(ChatReport.message_id))))
+
+
+def room_of(db: Database, message_id: int) -> str | None:
+    with db.session() as s:
+        return s.scalar(select(ChatMessage.room).where(ChatMessage.id == message_id))
 
 
 def author(db: Database, message_id: int) -> int | None:

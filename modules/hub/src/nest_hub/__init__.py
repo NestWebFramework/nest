@@ -6,7 +6,8 @@
 
 Without importing: ``host.lookup("hub.latest", request)``. An application that knows some web
 addresses (a page of its guide) answers ``hub.card`` (an address) with {title, note, colour}, and
-a message with such a link shows it as a card. Another module hears each message by answering the
+a message with such a link shows it as a card; it may put small marks beside the names (``people.marks``).
+Another module hears each message by answering the
 chat's ``chat.said``.
 """
 
@@ -16,7 +17,16 @@ import asyncio
 import time
 from typing import Any
 
-from nest_auth import active_user, current_user, known_as, session_token, sessions_of, token_id
+from nest_auth import (
+    active_user,
+    current_user,
+    known_as,
+    marks_beside,
+    session_token,
+    sessions_of,
+    token_id,
+    with_permissions,
+)
 from nest_chat import register
 from nest_chat import service as chat
 from starlette.concurrency import run_in_threadpool
@@ -66,6 +76,11 @@ def setup(host: ModuleHost) -> None:
     def show(m: dict[str, Any]) -> dict[str, Any]:
         return line(m, zone=local_zone(limits().timezone), staff=staff(), ask=card)
 
+    def marked(said: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """These messages with the marks beside their writers' names, asked for all at once."""
+        found = marks_beside(host, {int(m["speaker"][1:]) for m in said if m["speaker"][1:].isdigit()})
+        return [{**m, "marks": found.get(int(m["speaker"][1:]), [])} if m["speaker"][1:].isdigit() else m for m in said]
+
     # --- what happens in the chat, told to the open pages ---------------------------------
 
     def slug_of(key: str) -> str | None:
@@ -74,7 +89,7 @@ def setup(host: ModuleHost) -> None:
 
     def said(m: Any) -> None:
         if slug := slug_of(m["room"]):
-            live.tell({"kind": "said", "room": slug, "speaker": m["speaker"], "line": show(m)})
+            live.tell({"kind": "said", "room": slug, "speaker": m["speaker"], "line": show(marked([m])[0])})
 
     def judged(what: Any) -> None:
         if what["hidden"] and (slug := slug_of(what["room"])):
@@ -113,12 +128,16 @@ def setup(host: ModuleHost) -> None:
         room = rooms.get(name.removeprefix("hub.live."))
         return name == "hub.live.-" or (room is not None and reads(room, current_user(request)))
 
+    def readable(user: Any) -> frozenset[str]:
+        return frozenset(r.slug for r in rooms.values() if reads(r, user))
+
     async def connect(request: Any, name: str, send: Any) -> Page | None:
         user, slug = current_user(request), name.removeprefix("hub.live.")
+        live.app = request.app
         page = Page(
             user.id if user else None,
             "" if slug == "-" else slug,
-            frozenset(r.slug for r in rooms.values() if reads(r, user)),
+            readable(user),
             send,
         )
         called = ""
@@ -137,13 +156,19 @@ def setup(host: ModuleHost) -> None:
     )
 
     def close_gone() -> None:
-        """The pages of an account barred, and those opened with a sign-in since ended."""
+        """The pages of an account barred, those opened with a sign-in since ended, and those of a
+        member who may read other rooms than when they were opened (a role given or taken away)."""
         for user_id in {p.user_id for p in list(live.pages)} - {None}:
-            if active_user(db, user_id) is None:
+            user = active_user(db, user_id)
+            if user is None:
                 live.close(user_id)
                 continue
             signed_in = {s.id for s in sessions_of(db, user_id)}
-            live.end(p for p in list(live.pages) if p.user_id == user_id and p.session and p.session not in signed_in)
+            now = readable(with_permissions(live.app, user)) if live.app is not None else None
+            live.end(
+                p for p in list(live.pages)
+                if p.user_id == user_id and ((p.session and p.session not in signed_in) or (now is not None and p.rooms != now))
+            )  # fmt: skip
 
     @host.background
     async def _often() -> None:
@@ -185,6 +210,7 @@ def setup(host: ModuleHost) -> None:
         staff=staff,
         limits=limits,
         show=show,
+        marked=marked,
         erase=wipe,
     )
     register(PREFIX, HubPolicy(names))

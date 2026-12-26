@@ -69,7 +69,8 @@ in `service.say` itself, so an application's own routes refuse a muted member to
 (UTC) for its own words. A new mute replaces an older one; an ended one is forgotten.
 
 **Rooms on another module's pages** (the hub's). The module may be included without a route: then it has no
-pages of its own. A policy may also say how many days its rooms keep their messages (`keep_days(request, room)`).
+pages of its own. A policy may also say how many days its rooms keep their messages (`keep_days(request, room)`), and whether a moderator
+sees a room's reported messages (`judges(request, room)`; not said, everyone who holds `chat.moderate`).
 Whoever shows the rooms answers `chat.said` (a message, just written), `chat.judged` (`{id, room, hidden}`) and
 `chat.blocked` (`{user_id, speaker, on}`), and after its own `service.say` or `service.block` gathers the same.
 The service gives them `message`, `unread`, `tidy`, `erase` and `forget`; `judge_message` and `mute_author` are the

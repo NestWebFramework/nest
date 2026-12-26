@@ -16,6 +16,7 @@ from nest_auth.models import User
 from nest_auth.sessions import create_user
 from nest_chat import service as chat
 from nest_chat.models import ChatMessage, utcnow
+from nest_chat.policy import policy_for
 from nest_hub.lines import parts, when
 from nest_hub.live import LINGER, Live, Page
 from nest_hub.models import HubRead
@@ -551,3 +552,113 @@ def test_what_one_wrote_goes_under_the_name_one_has_now(app, people):
     for page in ("", "lounge", f"lounge/m/{m['id']}"):
         text = people.ion.get(f"/discutii/{page}").text
         assert "Anica" in text and not re.search(r"\bAna\b", text.partition("<main")[2].partition("hub-here")[0]), page
+
+
+# --- the team's own room; marks beside names -------------------------------------------------
+
+
+@pytest.fixture
+def staffed(tmp_path):
+    root = tmp_path / "echipa"
+    root.mkdir()
+    text = textwrap.dedent(APP) + "        - {slug: office, title: Cancelaria, about: Doar noi., read: staff}\n"
+    (root / "module.yml").write_text(text, encoding="utf-8")
+    return create_app(root, environ={"NEST_APP_WORKSPACE": str(tmp_path / "ws")})
+
+
+def test_the_team_s_room_is_nowhere_for_the_others(staffed):
+    app = staffed
+    ana, mod, guest = client(app, "ana@example.ro", name="Ana"), client(app, "mod@example.ro", ("moderator",), "Mod"), client(app)
+    client(app, "ed@example.ro", ("editor",), "Ed").get("/discutii/office").raise_for_status()
+    said = say(mod, "Între noi", "office")
+    assert said["name"] == "Mod" and "Între noi" in mod.get("/discutii/office").text
+    assert "Cancelaria" in mod.get("/discutii/").text and "Între noi" in mod.get("/discutii/").text
+    for c in (ana, guest):
+        front = c.get("/discutii/").text
+        assert "Cancelaria" not in front and "office" not in front and "Între noi" not in front
+        for path in ("{}", "{}/lines", "{}?before=9"):
+            a, b = (c.get("/discutii/" + path.format(s), follow_redirects=False) for s in ("office", "nowhere"))
+            assert a.status_code == b.status_code == 404
+            assert "Cancelaria" not in a.text and a.headers["content-type"] == b.headers["content-type"]
+        hear = app.state.nest.broker.find("hub.live.office")
+        assert not hear.authorize(SimpleNamespace(app=app, state=SimpleNamespace(user=None), cookies=c.cookies, headers={}), "hub.live.office")
+    for path, data in (("office", {"body": "x"}), ("office/read", {"upto": 1}), (f"office/m/{said['id']}", {"do": "report"})):
+        assert post(ana, path, **data).status_code == 404 == post(ana, path.replace("office", "nowhere"), **data).status_code
+    assert ana.get(f"/discutii/office/m/{said['id']}").status_code == 404
+    assert ana.get("/chat/hub.office/messages").status_code == 404 and ana.get("/chat/hub.office").status_code == 404
+    _page, heard = opened(app, ana.uid, rooms=("news", "lounge", "help"))
+    say(mod, "Încă ceva", "office")
+    assert heard == []
+
+
+def test_a_visitor_is_not_told_of_rooms_that_are_only_the_team_s(tmp_path):
+    root = tmp_path / "x"
+    root.mkdir()
+    head = textwrap.dedent(APP).split("hub:\n")[0]
+    (root / "module.yml").write_text(
+        head + "hub: {spaces: [{title: T, rooms: [{slug: a, title: A, read: everyone}, {slug: b, title: B, read: staff}]}]}\n", encoding="utf-8")  # fmt: skip
+    app = create_app(root, environ={"NEST_APP_WORKSPACE": str(tmp_path / "ws")})
+    assert "hub-enter" not in client(app).get("/discutii/").text
+
+
+def test_reports_from_the_team_s_room_are_for_those_who_read_it(staffed):
+    app = staffed
+    mod, boss = client(app, "mod@example.ro", ("moderator",), "Mod"), client(app, "sef@example.ro", ("admin",), "Șef")
+    said = say(boss, "Cuvânt greu", "office")
+    chat.report(mod.db, said["id"], mod.uid, "vezi")
+    assert "Cuvânt greu" in mod.get("/admin/chat/").text
+    room = app.state.nest.module_state["hub"]["rooms"]
+    kept = room["office"]
+    try:  # as for a moderator whose role reads no such room
+        policy = policy_for("hub.office")
+        judges, type(policy).judges = type(policy).judges, lambda self, request, key: key != "hub.office"
+        assert "Cuvânt greu" not in mod.get("/admin/chat/").text
+        r = mod.post(f"/admin/chat/{said['id']}", data={"do": "hide"}, headers=csrf(mod), follow_redirects=False)
+        assert r.status_code == 404 and chat.message(mod.db, kept.key, said["id"]) is not None
+        assert mod.post(f"/chat/mute/{said['id']}", json={"hours": 1}, headers=csrf(mod)).status_code == 404
+        assert chat.waiting(mod.db, lambda key: key != "hub.office") == 0 and chat.waiting(mod.db) == 1
+    finally:
+        type(policy).judges = judges
+
+
+def test_a_role_taken_away_closes_the_team_s_open_room(staffed, monkeypatch):
+    from nest_auth.sessions import users_by_ids
+
+    app = staffed
+    mod = client(app, "mod@example.ro", ("moderator",), "Mod")
+    hub = app.state.nest.module_state["hub"]
+    hub["live"].app = app
+    close_gone = next(
+        c.cell_contents for fn in app.state.nest._background if fn.__name__ == "_often"
+        for c in fn.__closure__ if getattr(c.cell_contents, "__name__", "") == "close_gone")  # fmt: skip
+    _page, heard = opened(app, mod.uid, "office", ("news", "lounge", "help", "office"))
+    close_gone()
+    assert "closed" not in kinds(heard)
+    with mod.db.session() as s, s.begin():
+        s.get(User, mod.uid).roles = ""
+    assert not users_by_ids(mod.db, [mod.uid])[mod.uid].roles
+    close_gone()
+    assert "closed" in kinds(heard)
+
+
+def test_marks_beside_names_are_asked_for_once(app, people):
+    asked = []
+
+    def marks(ids):
+        asked.append(ids)
+        return {people.ana.uid: [{"text": {"ro": "Joacă șah", "en": "Plays chess"}, "colour": "blue"}, {"text": "<b>", "colour": "x y"}]}
+
+    app.state.nest._lookups.setdefault("people.marks", []).append(("test", marks))
+    for n in range(3):
+        say(people.ana, f"Unu {n}")
+        say(people.ion, f"Doi {n}")
+    asked.clear()
+    page = people.ion.get("/discutii/lounge").text
+    assert asked == [sorted([people.ana.uid, people.ion.uid])]
+    assert page.count('aria-label="Joacă șah"') == 3 and "hub-c-blue" in page
+    assert 'aria-label="&lt;b&gt;"' in page and "hub-c-x y" not in page
+    _page, heard = opened(app, people.ion.uid)
+    assert say(people.ana, "Trei")["marks"][0] == {"text": {"ro": "Joacă șah", "en": "Plays chess"}, "colour": "blue"}
+    assert json.loads(heard[-1][1])["marks"][0]["colour"] == "blue"
+    app.state.nest._lookups["people.marks"][:] = [("test", lambda ids: 1 / 0)]
+    assert people.ion.get("/discutii/lounge").status_code == 200  # an answer that fails takes nothing down

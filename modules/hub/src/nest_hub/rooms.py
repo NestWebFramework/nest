@@ -7,8 +7,9 @@
             - {slug: news, title: News, about: What is new., colour: slate, write: staff, read: everyone}
             - {slug: lounge, title: {ro: Salon, en: Lounge}, about: Talk about anything.}
 
-``write``: everyone (each member; the default) or staff (who holds ``hub.announce``). ``read``:
-members (the default) or everyone, visitors too. A text is a string, translated by the
+``write``: everyone (who reads it and is a member; the default) or staff (who holds ``hub.announce``).
+``read``: members (the default), everyone, visitors too, or staff (who holds ``hub.team``): for the
+others there is no such room. A text is a string, translated by the
 application's catalogs, or one for each language. ``colour`` is a name: the class hub-c-<colour>.
 """
 
@@ -26,7 +27,7 @@ from nest.host import HostError, module_state
 PREFIX = "hub."  # the rooms' keys in the chat
 _SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,59}")
 _RESERVED = {"blocked"}  # a page of the hub's own
-_WRITE, _READ = ("everyone", "staff"), ("members", "everyone")
+_WRITE, _READ = ("everyone", "staff"), ("members", "everyone", "staff")
 
 Text = str | dict[str, str]
 
@@ -105,7 +106,13 @@ def parse(sections: list[tuple[str, Any]]) -> tuple[Space, ...]:
 
 
 def reads(room: Room, user: Any) -> bool:
+    if room.read == "staff":
+        return user is not None and user.can("hub.team")
     return user is not None or room.read == "everyone"
+
+
+def writes(room: Room, user: Any) -> bool:
+    return user is not None and reads(room, user) and (room.write == "everyone" or user.can("hub.announce"))
 
 
 class HubPolicy(SitePolicy):
@@ -120,9 +127,13 @@ class HubPolicy(SitePolicy):
         if user is None:  # a visitor reads, and that is all
             return Access("", "", write=False)
         me = f"u{user.id}"
-        write = found.write == "everyone" or user.can("hub.announce")
         name = self.names(request, [user.id]).get(user.id, me)
-        return Access(me, name, write=write, user_id=user.id)
+        return Access(me, name, write=writes(found, user), user_id=user.id)
+
+    def judges(self, request: Any, room: str) -> bool:
+        """The team's rooms: only by who reads them (one taken out of the list since: the team too)."""
+        found, user = module_state(request, "hub")["rooms"].get(room.removeprefix(PREFIX)), current_user(request)
+        return user is not None and (reads(found, user) if found else user.can("hub.team"))
 
     def keep_days(self, request: Any, room: str) -> int:
         return module_state(request, "hub")["keep_days"]
