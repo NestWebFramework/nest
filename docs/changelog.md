@@ -14,6 +14,11 @@ This documentation is for **Nest %NEST_VERSION%**.
 - **A migration on SQLite no longer deletes what hangs from the table it changes (the db interface).** SQLite changes a table by making it
   anew, and dropping the old one with the foreign keys on deleted every row that pointed at it: `forum_0010` would have emptied a forum
   of its topics. The foreign keys are off while a module's migrations run, and on again after.
+- **Doors tried and closed (forum 0.11.5, releases 0.1.0, nest-core).** A member kept from writing no longer
+  supports a topic by the thanks to its opening post, nor changes a poll. Every act on what one may not read answers as for what is not
+  there. A visitor's open page of a topic closes when it moves where they may not read. An address with a number no row has is not found,
+  and a family of live topics asked for whole is refused; both were errors. A source of releases keeps no more pictures once the disk is
+  nearly full, and one given a name in the setting tells of that product alone.
 - **Who may read each place, said once by the application (auth 0.12.6, hub 0.1.0, forum 0.11.5, chat 0.4.0).** An application that answers
   `place.access` decides who reads, writes and moderates each room and each public board, for every road to it: pages, lists, counts, search,
   latest, notices, mail, live pages, JSON. What one may not read is not found, and is told nowhere. Each place says who reads it, beside its
@@ -22,6 +27,9 @@ This documentation is for **Nest %NEST_VERSION%**.
   hub has its own page of reports. Nothing changes without an answer.
 - **Polls one sees (forum 0.11.5).** *Poll* beside *New topic*; a last day; the topics with a poll marked in the lists; one's own
   choice marked; a member kept from writing does not vote; two votes sent at once are one. `community.open_polls` and `forum/_poll.html` put one on an application's page.
+  *1 vote*, not *1 votes*. The latest topics and the posts found carry their group's colour (`forum-c-<colour>`).
+- **An address with a last slash too many keeps its language (nest-core).** `/en/forum/t/3/` led to the page in the default language.
+- **A space of rooms with a world of its own (hub).** `apart: true` on a space: beside its rooms the other spaces apart are not listed.
 - **A page's live connection ended by its owner (nest-core).** What `connect` is given to send with has `close()`; a module asks `host.answered(name)`.
 - **What is new, told once and shown everywhere by itself: the new module releases (0.1.0).** An application keeps its releases in a
   file (`releases.yml`, with their pictures) and serves them at `/releases.json`: the news is out when the update is. A site names the
