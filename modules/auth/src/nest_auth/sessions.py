@@ -815,7 +815,7 @@ def update_account(db: Any, user_id: int, *, roles: list[str] | None, active: bo
 # characters. It answers two lookups, "people.label" (account id -> the name shown) and
 # "people.find" (a name -> account id); then the modules use those, and never show or match an
 # email. Without answers, members are shown and found by their account. A third, "people.marks",
-# puts small marks beside the names (marks_beside).
+# puts small marks beside the names (marks_beside); a fourth, "people.icons", an icon (icons_beside).
 
 
 def known_as(nest: Any, db: Any, ids: list[int]) -> dict[int, CurrentUser]:
@@ -857,6 +857,43 @@ def _mark(said: Any) -> dict[str, Any] | None:
         text = str(text or "")[:80]
     colour = str(said.get("colour") or "")
     return {"text": text, "colour": colour if re.fullmatch(r"[a-z0-9-]{1,60}", colour) else "slate"} if text else None
+
+
+def icons_beside(nest: Any, ids: Iterable[int]) -> dict[int, dict[str, str]]:
+    """These members' icons, those with none left out. Who has them answers people.icons, asked once for all
+    the ids of a page, with {id: {"box": an svg's viewBox, "colour": "#rrggbb", its ground, "path": what is drawn on
+    it in white, by a pen one unit wide}}; without an answer (or with one that fails) nobody has any, and a page shows
+    what it showed before. Drawn by auth/icon.html; for a page, ask icons_of."""
+    ids = set(ids)
+    if not ids or not nest.answered("people.icons"):
+        return {}
+    try:
+        said = nest.lookup("people.icons", sorted(ids)) or {}
+        return {uid: icon for uid in ids if (icon := _icon(said.get(uid)))}
+    except Exception:  # noqa: BLE001 - the names are shown without them
+        log.exception("people.icons failed")
+        return {}
+
+
+def icons_of(request: Any, ids: Iterable[int]) -> dict[int, dict[str, str]]:
+    """icons_beside for a page: whoever was asked about once (the reader, whose own stands in the menu too) is not
+    asked about again in the same request."""
+    known = getattr(request.state, "people_icons", None)
+    if known is None:
+        known = request.state.people_icons = {}
+    ids = set(ids)
+    if new := ids - set(known):
+        known.update(dict.fromkeys(new) | icons_beside(request.app.state.nest, new))
+    return {uid: icon for uid in ids if (icon := known[uid])}
+
+
+_ICON = {"box": r"-?[0-9.]{1,8}( -?[0-9.]{1,8}){3}", "colour": r"#[0-9a-f]{6}", "path": r"[MmHhVvLlZz0-9 .,-]{1,4000}"}
+
+
+def _icon(said: Any) -> dict[str, str] | None:
+    """An answer's icon, if it is one: nothing else reaches a page, or a script."""
+    icon = {k: str(said.get(k) or "") for k in _ICON} if isinstance(said, dict) else {}
+    return icon if icon and all(re.fullmatch(_ICON[k], v) for k, v in icon.items()) else None
 
 
 def find_person(nest: Any, db: Any, who: str) -> CurrentUser | None:

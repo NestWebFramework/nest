@@ -115,7 +115,9 @@ erase(request, user.id)  # all a member wrote in the rooms, gone from the open p
 - `host.lookup("hub.latest", request)`: the same without importing.
 - Answer `hub.card` (`{"url", "room"}`: a web address found in a message, and the room it is in) with `{title, note, colour}` and
   the message shows it as a card. Everyone who reads the room sees it: say nothing of what some of them may not read. Answer only for addresses of your own, from memory: it is asked whenever the message is shown. The hub fetches nothing.
-- Visitors see names alone, no marks. Answer `people.marks` (a list of account numbers) with `{number: [{text, colour}]}` and small marks stand beside those members'
+- With the `avatars` module (or another that answers `people.icons`) a member's icon stands beside what they said and among who is here,
+  for visitors too in the rooms they may read. Without it, the letter of their name on a colour.
+- Visitors see no marks. Answer `people.marks` (a list of account numbers) with `{number: [{text, colour}]}` and small marks stand beside those members'
   names: `text` (a string, or one for each language) is read by screen readers and shown under the pointer, `colour` is a name as a
   room's. It is asked once for a page, and once for a live message; the forum asks the same.
 - Restyle: the theme's tokens, `--hub-around` (the height the page needs above and below the hub), the classes `hub-*`.

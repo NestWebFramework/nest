@@ -41,10 +41,11 @@ def parts(body: str) -> list[dict[str, str]]:
     return out
 
 
-def face(name: str, speaker: str) -> dict[str, Any]:
-    """A letter and a colour in place of a picture, always the same for one member."""
+def face(name: str, speaker: str, icon: dict[str, str] | None = None) -> dict[str, Any]:
+    """Their icon, where the application has them (nest_auth.icons_beside); else a letter and a colour, always the
+    same for one member."""
     letter = next((c for c in name if c.isalnum()), "?").upper()
-    return {"name": name, "letter": letter, "tone": zlib.crc32(speaker.encode()) % TONES}
+    return {"name": name, "letter": letter, "tone": zlib.crc32(speaker.encode()) % TONES, "icon": icon}
 
 
 def cards(found: list[dict[str, str]], ask: Callable[[str], Any]) -> list[dict[str, str]]:
@@ -82,7 +83,7 @@ def line(m: dict[str, Any], *, zone: ZoneInfo, staff: set[int], ask: Callable[[s
     who = m["speaker"][1:]
     return {
         "id": m["id"],
-        **face(m["name"], m["speaker"]),
+        **face(m["name"], m["speaker"], m.get("icon")),
         "staff": who.isdigit() and int(who) in staff,
         "marks": m.get("marks", []),
         "at": m["at"],

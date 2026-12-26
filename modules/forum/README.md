@@ -85,10 +85,13 @@ ordered by them; a closed topic's stay as they were; a topic merged into another
 each language) is read by screen readers and shown under the pointer. Asked once for a page; never on a private board, which
 shows characters and does not say whose. The hub asks the same.
 
+**Icons.** With the `avatars` module (or another that answers `people.icons`) a member's icon stands by their posts and on their profile,
+where they uploaded no picture. Only with `public_names: account`, and never on a private board: it is the account's.
+
 **Who reads each board, said by the application.** One that answers `place.access` (see
 [lookups](../../docs/develop/lookups.md#who-may-read-a-place)) decides for every road to a public board and the boards in it: a board one
 may not read is nowhere (its address, the index, the latest, the search and its count, new posts, notices and the mail, profiles, live
-replies, the JSON addresses). Who reads a board stands beside its name and where one writes. Visitors see names alone: no profile, picture or
+replies, the JSON addresses). Who reads a board stands beside its name and where one writes. Visitors see the names, and the icons: no profile, picture or
 mark. Those who judge a place hide and mute there and see its reports; where the place is a part of the site (`scope`), their mutes
 hold there alone. A topic is not moved or merged where more people would read it (`place.wider`). When what a member may read
 changes, `gather("place.changed", user_id)` closes their open topics at once (on the other workers, within the minute).

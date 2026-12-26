@@ -1,0 +1,6 @@
+/* one's own icon, large, with what may be done about it */
+.avatar-mine { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.avatar-mine > svg { flex: none; width: 104px; height: 104px; border-radius: 14px; }
+.avatar-mine > :not(svg) { flex: 1 1 11rem; min-width: 0; }
+.avatar-page .avatar-mine { margin-top: 1rem; }
+.avatar-mine p { margin: 0 0 .6rem; }

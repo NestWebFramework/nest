@@ -13,6 +13,7 @@ members = [
     "nest-agent",
     "nest-ai",
     "nest-auth",
+    "nest-avatars",
     "nest-cache",
     "nest-cache-memory",
     "nest-chat",
@@ -751,6 +752,23 @@ requires-dist = [
 ]
 
 [[package]]
+name = "nest-avatars"
+version = "0.1.0"
+source = { editable = "modules/avatars" }
+dependencies = [
+    { name = "nest-auth" },
+    { name = "nest-core" },
+    { name = "nest-db" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "nest-auth", editable = "modules/auth" },
+    { name = "nest-core", editable = "packages/nest-core" },
+    { name = "nest-db", editable = "interfaces/db" },
+]
+
+[[package]]
 name = "nest-cache"
 version = "0.2.1"
 source = { editable = "interfaces/cache" }
@@ -1474,6 +1492,7 @@ dependencies = [
     { name = "nest-agent" },
     { name = "nest-ai" },
     { name = "nest-auth" },
+    { name = "nest-avatars" },
     { name = "nest-cache" },
     { name = "nest-cache-memory" },
     { name = "nest-chat" },
@@ -1536,6 +1555,7 @@ requires-dist = [
     { name = "nest-agent", editable = "modules/agent" },
     { name = "nest-ai", editable = "interfaces/ai" },
     { name = "nest-auth", editable = "modules/auth" },
+    { name = "nest-avatars", editable = "modules/avatars" },
     { name = "nest-cache", editable = "interfaces/cache" },
     { name = "nest-cache-memory", editable = "providers/cache-memory" },
     { name = "nest-chat", editable = "modules/chat" },

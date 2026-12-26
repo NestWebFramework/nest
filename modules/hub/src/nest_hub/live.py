@@ -55,8 +55,8 @@ class Live:
         self.pages: set[Page] = set()
         self.app: Any = None  # the application, once a page connected (its roles' permissions)
         self.look: Callable[[int | None], None] = lambda _user_id: None  # may its pages stay open?
-        self._here: dict[int, tuple[str, float]] = {}  # account: (name, last seen)
-        self._shown: dict[int, str] = {}  # as the pages were last told
+        self._here: dict[int, tuple[str, Any, float]] = {}  # account: (name, icon, last seen)
+        self._shown: dict[int, tuple[str, Any]] = {}  # as the pages were last told
 
     # --- between workers -----------------------------------------------------------------
 
@@ -104,8 +104,8 @@ class Live:
         elif kind == "changed":
             self.look(what["user_id"])
         elif kind == "here":
-            for user_id, name in what["people"]:
-                self._here[int(user_id)] = (str(name), time.monotonic())
+            for user_id, name, icon in what["people"]:
+                self._here[int(user_id)] = (str(name), icon, time.monotonic())
 
     # --- what is said --------------------------------------------------------------------
 
@@ -123,30 +123,34 @@ class Live:
 
     # --- who is here ---------------------------------------------------------------------
 
-    def join(self, page: Page, name: str) -> None:
+    def join(self, page: Page, name: str, icon: Any = None) -> None:
         self.pages.add(page)
         if page.user_id is not None:
-            self.seen(page.user_id, name)
+            self.seen(page.user_id, name, icon)
             page.tell("here", self._names(page))
         page.tell("ready", "")  # from now on nothing is missed: the page asks for what came before
 
-    def seen(self, user_id: int, name: str) -> None:
+    def seen(self, user_id: int, name: str, icon: Any = None) -> None:
         """A member has a page open, or has just loaded one."""
         new = user_id not in self._here
-        self._here[user_id] = (name, time.monotonic())
+        self._here[user_id] = (name, icon, time.monotonic())
         if new:
-            self.tell({"kind": "here", "people": [(user_id, name)]})
+            self.tell({"kind": "here", "people": [(user_id, name, icon)]})
 
     def here(self) -> dict[int, str]:
+        return {user_id: name for user_id, (name, _icon) in self._present().items()}
+
+    def _present(self) -> dict[int, tuple[str, Any]]:
+        """Who is here, by account: the name and the icon."""
         now = time.monotonic()
-        for user_id, (_name, seen) in list(self._here.items()):
+        for user_id, (_name, _icon, seen) in list(self._here.items()):
             if now - seen >= LINGER:
                 self._here.pop(user_id, None)
-        return {user_id: name for user_id, (name, _seen) in list(self._here.items())}
+        return {user_id: (name, icon) for user_id, (name, icon, _seen) in list(self._here.items())}
 
     def people(self, blocked: Iterable[str] = ()) -> dict[str, Any]:
         """Who is here as a page lists them: by name, without those its reader blocked."""
-        names = [(name, f"u{i}") for i, name in self.here().items() if f"u{i}" not in blocked]
+        names = [(name, f"u{i}", icon) for i, (name, icon) in self._present().items() if f"u{i}" not in blocked]
         names.sort(key=lambda x: x[0].casefold())
         return {"people": [face(*x) for x in names[:SHOWN]], "more": max(0, len(names) - SHOWN)}
 
@@ -159,11 +163,11 @@ class Live:
         now = time.monotonic()
         for page in list(self.pages):
             if (known := self._here.get(page.user_id or 0)) is not None:
-                self._here[page.user_id or 0] = (known[0], now)
-        here = self.here()
+                self._here[page.user_id or 0] = (*known[:2], now)
+        here = self._present()
         if relay and self.relay is not None:
             mine = {p.user_id for p in list(self.pages)}
-            self.tell({"kind": "here", "people": [(i, n) for i, n in here.items() if i in mine]})
+            self.tell({"kind": "here", "people": [(i, *who) for i, who in here.items() if i in mine]})
         if here == self._shown:
             return
         self._shown = here

@@ -15,6 +15,7 @@ from nest_auth import (
     Place,
     asks_why,
     current_user,
+    icons_of,
     place_memo,
     place_shown,
     require_user,
@@ -104,6 +105,7 @@ def _lines(request: Request, db: Any, room: Room, before: int = 0) -> tuple[list
     me, said = f"u{user.id}" if user else "", _renamed(request, found[-most:])
     if user is not None:  # (a visitor sees the names alone)
         said = state["marked"](said)
+    said = state["pictured"](said, request)
     shown = [{**state["show"](m), "mine": m["speaker"] == me} for m in said]
     return shown, len(found) > most
 
@@ -160,8 +162,9 @@ def _page(request: Request, db: Any, room: Room | None = None, *, status: int = 
     people = me = None
     if user is not None:
         name = state["names"](request, [user.id]).get(user.id, "")
-        me = {**face(name, f"u{user.id}"), "staff": user.id in state["staff"]()}
-        state["live"].seen(user.id, name)
+        icon = icons_of(request, [user.id]).get(user.id)
+        me = {**face(name, f"u{user.id}", icon), "staff": user.id in state["staff"]()}
+        state["live"].seen(user.id, name, icon)
         people = state["live"].people(chat.blocked(db, user.id))
     values = {
         "room": None,
@@ -368,7 +371,7 @@ def _say(request: Request, db: Any, room: Room, user: CurrentUser, body: str) ->
         return _room_page(request, db, room, status=400, error=said, typed=body)
     request.app.state.nest.gather("chat.said", m)  # the hub's own pages hear it so too
     if _wants_json(request):
-        return _json({**state["show"](state["marked"]([m])[0]), "mine": True})
+        return _json({**state["show"](state["pictured"](state["marked"]([m]), request)[0]), "mine": True})
     return RedirectResponse(f"{state['base']}/{room.slug}#last", status_code=303)
 
 

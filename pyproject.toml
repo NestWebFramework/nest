@@ -19,6 +19,7 @@ dependencies = [
     "nest-db-postgres",
     "nest-db-mariadb",
     "nest-auth",
+    "nest-avatars",
     "nest-forms",
     "nest-search",
     "nest-ai",
@@ -85,6 +86,7 @@ nest-db-sqlite = { workspace = true }
 nest-db-postgres = { workspace = true }
 nest-db-mariadb = { workspace = true }
 nest-auth = { workspace = true }
+nest-avatars = { workspace = true }
 nest-forms = { workspace = true }
 nest-search = { workspace = true }
 nest-ai = { workspace = true }

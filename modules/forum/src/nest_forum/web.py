@@ -22,6 +22,7 @@ from nest_auth import (
     current_user,
     find_person,
     find_user,
+    icons_of,
     known_as,
     marks_beside,
     name_problem,
@@ -371,6 +372,16 @@ def marks_of(request: Request, b: Any, ids: list[int]) -> dict[int, list[dict[st
         return {}
     found = marks_beside(request.app.state.nest, ids)
     return {uid: [{"text": groups.words(request, m["text"]), "colour": m["colour"]} for m in marks] for uid, marks in found.items()}
+
+
+def icons_for(request: Request, b: Any, ids: list[int]) -> dict[int, dict[str, str]]:
+    """These members' icons (nest_auth.icons_of), beside the accounts' own names alone: never on a scoped board, nor
+    where the public ones show other names, for an icon would say whose they are. Whoever reads the board sees them."""
+    if (b is not None and b.scope is not None) or _state(request).get("public_names") != "account":
+        return {}
+    user = current_user(request)
+    found = icons_of(request, {*ids, *([user.id] if user else [])})
+    return {uid: icon for uid, icon in found.items() if uid in ids}
 
 
 def _moderates(request: Request, db: Any, b: Any) -> bool:
@@ -901,7 +912,7 @@ def _post_extras(request: Request, db: Any, b: Any, rows: list[Any], user: Any, 
     counts, mine = community.thanks_of(db, ids, user.id if user else None)
     shown = profiles_shown(request, b) and not plain
     opening = community.opening_of(db, rows[0].topic_id) if rows and b is not None and b.support else 0
-    return {"opening": opening, "marks": {} if plain else marks_of(request, b, [p.author_id for p in rows]), "images": community.images_of(db, ids), "thanks": counts, "thanked": mine, "profiles_shown": shown,
+    return {"opening": opening, "icons": icons_for(request, b, [p.author_id for p in rows]), "marks": {} if plain else marks_of(request, b, [p.author_id for p in rows]), "images": community.images_of(db, ids), "thanks": counts, "thanked": mine, "profiles_shown": shown,
             "profiles": community.profiles(db, [p.author_id for p in rows]) if shown else {}}
 
 
@@ -1564,7 +1575,7 @@ def member_page(request: Request, user_id: int, db: Database = bound(Database)):
     if user_id not in found:
         raise HTTPException(404)
     topics = [t for t, _b in finding.activity(db, "mine", user_id=user_id, page=1, per_page=10, without=closed(request))[0]]
-    return render(request, "forum/profile.html", member=found[user_id], marks=marks_of(request, None, [user_id]), profile=community.profile(db, user_id),
+    return render(request, "forum/profile.html", member=found[user_id], marks=marks_of(request, None, [user_id]), icon=icons_for(request, None, [user_id]).get(user_id), profile=community.profile(db, user_id),
                   stats=community.stats(db, user_id, closed(request)), topics=topics, base=_state(request)["base"], **bar(request, db))
 
 

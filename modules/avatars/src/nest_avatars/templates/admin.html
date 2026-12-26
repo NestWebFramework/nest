@@ -1,0 +1,19 @@
+{% extends "admin/layout.html" %}
+{#- A member found by name, and another icon for them. -#}
+{% import "admin/ui.html" as ui with context %}
+{% from "auth/icon.html" import icon as drawn %}
+{% block title %}{{ _("Icons") }} · {{ app.title }}{% endblock %}
+{% block admin_content %}
+<h1>{{ _("Icons") }}</h1>
+<p class="muted">{{ _("Each member has an icon of their own, given by itself. Here a member can be given another one.") }}</p>
+<form class="row" method="get" action="{{ here }}"><label for="who">{{ _("The member's name") }}</label>
+  <input id="who" name="who" value="{{ who }}" required maxlength="200" autocomplete="off"> <button class="secondary">{{ _("Find") }}</button></form>
+{% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
+{% if person %}
+<div class="card avatar-mine">{% if icon %}{{ drawn(icon) }}{% endif %}
+  <form method="post" action="{{ here }}">{{ csrf_field }}<input type="hidden" name="account" value="{{ person.id }}">
+    <p><b dir="auto">{{ person.name or "#%d"|format(person.id) }}</b></p>
+    {{ ui.why() }}
+    <button>{{ _("Give another icon") }}</button></form></div>
+{% endif %}
+{% endblock %}

@@ -15,10 +15,19 @@
 
   function face(el, who) {
     const f = el.querySelector(".hub-face");
-    f.className = `hub-face hub-tone-${who.tone}`;
-    f.textContent = who.letter;
+    f.className = who.icon ? "hub-face" : `hub-face hub-tone-${who.tone}`;
+    f.replaceChildren(who.icon ? icon(who.icon) : who.letter);
     el.querySelector(".hub-name").textContent = who.name;
     return el;
+  }
+
+  function icon(i) {
+    const svg = made("icon"), ground = svg.firstElementChild, box = i.box.split(" ");
+    svg.setAttribute("viewBox", i.box);
+    ["x", "y", "width", "height"].forEach((side, n) => ground.setAttribute(side, box[n]));
+    ground.setAttribute("fill", i.colour);
+    svg.lastElementChild.setAttribute("d", i.path);
+    return svg;
   }
 
   // a mark's text: one string, or one for each language

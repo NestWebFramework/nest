@@ -144,6 +144,8 @@ for a module with places of its own. Tell the modules when it changed for a memb
 | `maps.element` | maps | any module showing a map on its pages | `{request, data, lat, lng, zoom, title, fit}` → a map's HTML |
 | `map.points` | content | maps (gather) | `{locale}` → places to show on a map |
 | `comments.may_write` | an application | comments (gather) | `{"user_id", "subject"}` → `False`, a message or `(message, params)` when this member may not write now; none otherwise |
+| `people.icons` | avatars | `nest_auth.icons_of(request, ids)`, `icons_beside(nest, ids)` (lookup) | account numbers → `{number: {box, colour, path}}`: an svg's viewBox, its ground (`#rrggbb`) and what a pen one unit wide draws on it in white. `auth/icon.html` draws it |
+| `avatars.stays` | an application | avatars (gather) | an account's number → `True` when this member may not take another icon now (kept from writing, say) |
 | `chat.said` | any module that shows the chat's rooms on pages of its own (hub) | chat (gather) | a message as `service.say` gives it: it was just written. Talks between two are told as well: answer for your rooms only |
 | `chat.judged` | the same | chat (gather) | `{id, room, hidden}`: a moderator hid a message, or kept it |
 | `chat.blocked` | the same | chat (gather) | `{user_id, speaker, on}`: a member blocked a speaker, or took it back |

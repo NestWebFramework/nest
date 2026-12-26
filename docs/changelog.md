@@ -11,6 +11,12 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **An icon for each member, by itself: the new module avatars (0.1.0; auth 0.12.6, hub 0.1.0, forum 0.11.5).** A stitched motif, white on a
+  colour, drawn at random the first time it is needed and kept: nothing of the member is in it. The database refuses the same motif to two;
+  one that could be taken for another's of the same colour is refused too. A member may take another a few times a day, the team may give
+  one (`avatars.change`, in the audit log), and what was given up is nobody's for half a year. It is drawn in the page, beside the names in the hub's rooms, among who is here,
+  in live messages and in the forum. Any module may answer `people.icons` instead; `nest_auth.icons_of` asks for all the members of a page
+  at once and `auth/icon.html` draws one. Without an answer the pages show the letter, or nothing, as before.
 - **A migration on SQLite no longer deletes what hangs from the table it changes (the db interface).** SQLite changes a table by making it
   anew, and dropping the old one with the foreign keys on deleted every row that pointed at it: `forum_0010` would have emptied a forum
   of its topics. The foreign keys are off while a module's migrations run, and on again after.
