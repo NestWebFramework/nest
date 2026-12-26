@@ -11,7 +11,7 @@
   "Tags, at most {n}"
  ],
  "A word on it, read by all (for “not now”, why)": "A word on it, read by all (for “not now”, why)",
- "Accepted ones": "Accepted ones",
+ "Accepted ones": "Accepted",
  "All of them": "All of them",
  "Any step": "Any step",
  "Any tag": "Any tag",
@@ -94,7 +94,7 @@
  "Published.": "Published.",
  "Read the documents not yet published": "Read the documents not yet published",
  "Released in {version}": "Released in {version}",
- "Released ones": "Released ones",
+ "Released ones": "Released",
  "Reviews": "Reviews",
  "Save": "Save",
  "Saved.": "Saved.",
@@ -197,6 +197,7 @@
   "{n} proposal like it was joined here.",
   "{n} proposals like it were joined here."
  ],
+ "no reply": "no reply",
  "{n} reply": [
   "{n} reply",
   "{n} replies"

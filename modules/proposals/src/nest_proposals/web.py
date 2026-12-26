@@ -493,7 +493,7 @@ def step(request: Request, number: int, a: At = Depends(managed), form: Any = De
                  scope=a.shelf.scope, before=before, after=after):  # fmt: skip
             service.move(_host(request), p, to, by=a.user.id, note=note, version_=version)
     except REFUSED as e:
-        return _item(request, a, p, status=400, error=_say(request, e))
+        return _item(request, a, p, status=400, error=_say(request, e), values={"step": to, "note": note, "version": version})
     _told(request, "Moved.")
     return _go(request, a, p.id)
 

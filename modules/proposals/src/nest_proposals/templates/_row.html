@@ -5,6 +5,6 @@
     <button class="track-n {{ 'mine' if x.mine else 'secondary' }}" aria-pressed="{{ 'true' if x.mine else 'false' }}" title="{{ _('I support it') }}"><b>{{ x.n }}</b> <span>{{ _("you support") if x.mine else ngettext("supports", "support", x.n) }}</span></button></form>
   {% else %}<p class="track-n{% if x.mine %} mine{% endif %}"><b>{{ x.n }}</b> <span>{{ _("you support") if x.mine else ngettext("supports", "support", x.n) }}</span></p>{% endif %}
   <div class="track-what"><a href="{{ at }}" dir="auto">{{ x.p.title }}</a>
-    <p>{% if x.p.form == "document" %}<span class="track-tag proposal-doc">{{ _("Document") }}</span> {% endif %}{% with tags = x.tags %}{% include "proposals/_tags.html" %}{% endwith %}{% if may.read %}<span class="muted">{{ ngettext("{n} reply", "{n} replies", x.replies) }}</span>{% endif %}</p></div>
+    <p>{% if x.p.form == "document" %}<span class="track-tag proposal-doc">{{ _("Document") }}</span> {% endif %}{% with tags = x.tags %}{% include "proposals/_tags.html" %}{% endwith %}{% if may.read %}<span class="muted">{{ ngettext("{n} reply", "{n} replies", x.replies) if x.replies else _("no reply") }}</span>{% endif %}</p></div>
   <p class="track-step{{ looks.get(x.p.step, "") }}">{{ _("Released in {version}", version=x.p.release) if x.p.step == "released" and x.p.release else _(labels[x.p.step]) }}</p>
 </li>

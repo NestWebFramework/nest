@@ -1,4 +1,4 @@
 {#- What is like the idea being written. near: rows; asked: it was sent, and waits for a word. -#}
 {% if near %}<div class="proposal-near"><b>{{ _("Is it like something proposed already?") }}</b>
-  <ul>{% for x in near %}<li><a href="{{ base }}{{ x.p.id }}/" target="_blank" rel="opener" dir="auto">{{ x.p.title }}</a> <span class="muted">· {{ ngettext("supported by {n}", "supported by {n}", x.n) }}</span></li>{% endfor %}</ul>
+  <ul>{% for x in near %}<li><a href="{{ base }}{{ x.p.id }}/" target="_blank" rel="opener" dir="auto">{{ x.p.title }}</a>{% if x.n %} <span class="muted">· {{ ngettext("supported by {n}", "supported by {n}", x.n) }}</span>{% endif %}</li>{% endfor %}</ul>
   {% if asked %}<p>{{ _("If it is one of these, support it there: it counts for more. Else send yours.") }}</p>{% endif %}</div>{% endif %}

@@ -1,5 +1,6 @@
 {#- The steps of a thing, the first to the last, each with its day. life: service.life(...); labels: {key: its word}; day, since:
-    macros that write a day, and since when it is where it is (else as 31.12.2026). -#}
-<ol class="track-life">
-{%- for x in life %}<li class="track-{{ x.state }}"{% if x.state == "now" or (x.state == "aside") %} aria-current="step"{% endif %}><b>{{ labels.get(x.key, x.key) }}</b>{% if x.at %} <small>{% if x.state == "now" %}{{ since(x.at) if since is defined else _("since {day}", day=x.at|local("%d.%m.%Y")) }}{% else %}{{ day(x.at) if day is defined else x.at|local("%d.%m.%Y") }}{% endif %}</small>{% endif %}</li>{% endfor -%}
+    macros that write a day, and since when it is where it is (else as 31.12.2026). One that goes no further ("not now") shows the
+    steps it had reached and that word: not the ones it never came to. -#}
+{% set out = life and life[-1].state == "aside" %}<ol class="track-life{% if out %} is-out{% endif %}">
+{%- for x in life if not out or x.state != "todo" %}<li class="track-{{ x.state }}"{% if x.state == "now" or (x.state == "aside") %} aria-current="step"{% endif %}><b>{{ labels.get(x.key, x.key) }}</b>{% if x.at %} <small>{% if x.state == "now" %}{{ since(x.at) if since is defined else _("since {day}", day=x.at|local("%d.%m.%Y")) }}{% else %}{{ day(x.at) if day is defined else x.at|local("%d.%m.%Y") }}{% endif %}</small>{% endif %}</li>{% endfor -%}
 </ol>

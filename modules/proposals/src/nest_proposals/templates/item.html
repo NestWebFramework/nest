@@ -19,7 +19,7 @@
 <div class="track-page proposal">
   <div class="track-do">
     {% if p.published_at %}{% with action = at ~ "support", words = {"on": _("I support it"), "off": _("You support it"), "n": ngettext("supports it", "support it", support.n)} %}{% include "track/_support.html" %}{% endwith %}
-    {% if user and talk %}<form method="post" action="{{ forum_url }}/t/{{ talk.topic.id }}/follow">{{ csrf_field }}<input type="hidden" name="on" value="{{ '0' if talk.following else '1' }}"><button class="secondary" aria-pressed="{{ 'true' if talk.following else 'false' }}">{{ _("You follow it") if talk.following else _("Follow") }}</button></form>{% endif %}
+    {% if user and talk %}<form method="post" action="{{ forum_url }}/t/{{ talk.topic.id }}/follow">{{ csrf_field }}<input type="hidden" name="on" value="{{ '0' if talk.following else '1' }}"><button class="secondary" aria-pressed="{{ 'true' if talk.following else 'false' }}">{% if talk.following %}✓ {% endif %}{{ _("You follow it") if talk.following else _("Follow") }}</button></form>{% endif %}
     {% if joined %}<p class="muted">{{ ngettext("{n} proposal like it was joined here.", "{n} proposals like it were joined here.", joined) }}</p>{% endif %}
     {% elif manage %}<form method="post" action="{{ at }}publish">{{ csrf_field }}<button>{{ _("Publish it") }}</button></form><p class="muted">{{ _("Then anyone reads it, without an account too.") if p.open else _("Then those who read the proposals read it.") }}</p>
     <a class="button secondary" href="{{ at }}document">{{ _("Change it") }}</a>
@@ -41,7 +41,7 @@
           <fieldset><legend>{{ _("Stars") }}</legend>{% for n in range(1, 6) %}<label class="check"><input type="radio" name="stars" value="{{ n }}" required{% if n == given %} checked{% endif %}> {{ n }} ★</label>{% endfor %}</fieldset>
           <label>{{ _("In a few words") }}<textarea name="body" rows="4" required maxlength="5000">{{ values.body if values.body is defined else (my_text.body if my_text else "") }}</textarea></label>
           <button>{{ _("Send the review") }}</button></form></details>{% endif %}</section>{% endif %}
-    {% if talk and p.published_at %}<section id="talk"><h2>{{ _("Discussion") }}{% if talk.n + answers|length %} <span class="muted">{{ talk.n + answers|length }}</span>{% endif %}</h2>
+    {% if talk and p.published_at and (not into or talk.n + answers|length) %}<section id="talk"><h2>{{ _("Discussion") }}{% if talk.n + answers|length %} <span class="muted">{{ talk.n + answers|length }}</span>{% endif %}</h2>
       {% for x in answers %}<article class="post"><p class="post-meta"><strong>{{ _("The {shelf} team", shelf=team) }}</strong> · {{ day(x.at) }}</p><div class="post-body track-text" dir="auto">{{ x.text }}</div></article>{% endfor %}
       {{ talk.html }}
       {% if manage and not talk.poll and not into %}<details class="proposal-write"{% if values.poll_question is defined %} open{% endif %}><summary class="button secondary">{{ _("Make a poll") }}</summary>
@@ -58,9 +58,9 @@
     {% if linked %}<section class="card"><h2>{{ _("To do with it") }}</h2><ul>{% for x in linked %}<li><a href="{{ base }}{{ x.id }}/" dir="auto">{{ x.title }}</a></li>{% endfor %}</ul></section>{% endif %}
     {% if manage and p.published_at %}<section class="card proposal-tools"><h2>{{ _("For the team") }}</h2>
       <form method="post" action="{{ at }}step">{{ csrf_field }}
-        <label>{{ _("Move it to") }}<select name="step">{% set next = (steps[steps.index(p.step) + 1] if p.step in steps and p.step != steps[-1] else steps[2]) %}{% for s in steps + (not_now,) %}<option value="{{ s }}"{% if s == next %} selected{% endif %}>{{ say_labels[s] }}</option>{% endfor %}</select></label>
-        <label>{{ _("A word on it, read by all (for “not now”, why)") }}<textarea name="note" rows="2" maxlength="1000"></textarea></label>
-        <label>{{ _("If it is released: the version") }}<input name="version" maxlength="80" autocomplete="off"></label>
+        <label>{{ _("Move it to") }}<select name="step">{% set next = values.step if values.step is defined else (steps[steps.index(p.step) + 1] if p.step in steps and p.step != steps[-1] else steps[2]) %}{% for s in steps + (not_now,) %}<option value="{{ s }}"{% if s == next %} selected{% endif %}>{{ say_labels[s] }}</option>{% endfor %}</select></label>
+        <label>{{ _("A word on it, read by all (for “not now”, why)") }}<textarea name="note" rows="2" maxlength="1000">{{ values.note|default("") }}</textarea></label>
+        <label>{{ _("If it is released: the version") }}<input name="version" maxlength="80" autocomplete="off" value="{{ values.version|default('') }}"></label>
         <button>{{ _("Move it") }}</button></form>
       <details><summary>{{ _("Tags and links") }}</summary><form method="post" action="{{ at }}sort">{{ csrf_field }}
         {% for n, name in all_tags %}<label class="check"><input type="checkbox" name="tags" value="{{ n }}"{% if n in tags|map(attribute="id")|list %} checked{% endif %}> {{ name }}</label>{% else %}<p><a href="{{ base }}tags">{{ _("Make the first tags") }}</a></p>{% endfor %}

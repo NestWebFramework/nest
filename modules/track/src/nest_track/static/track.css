@@ -5,6 +5,7 @@
 .track-life li::before { content: ""; position: absolute; top: 7px; left: 0; right: 0; height: 4px; background: var(--border); }
 .track-life li::after { content: ""; position: absolute; top: 0; left: 0; box-sizing: border-box; width: 18px; height: 18px; border: 4px solid var(--border); border-radius: 50%; background: var(--surface); }
 .track-life li:last-child::before { display: none; }
+.track-life.is-out { grid-auto-columns: minmax(0, 200px); }
 .track-life .track-done::before { background: var(--track-c); }
 .track-life .track-done::after { border-color: var(--track-c); background: var(--track-c); }
 .track-life .track-now::after { border-color: var(--track-c); }
@@ -54,5 +55,5 @@ p.track-n { border-color: var(--border); }
   .track-life li { display: flex; justify-content: space-between; gap: 10px; padding: 0 0 14px 32px; }
   .track-life li::before { top: 4px; bottom: 0; left: 7px; right: auto; width: 4px; height: auto; }
   .track-row { grid-template-columns: 70px minmax(0, 1fr); gap: 4px 12px; padding: 12px; } .track-row > .track-step { grid-column: 2; }
-  .track-filter > * { flex: 1 1 130px; } .track-filter label > select { width: 100%; }
+  .track-filter > * { flex: 1 1 auto; } .track-filter label > select { width: 100%; }
 }
