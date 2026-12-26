@@ -195,6 +195,15 @@ A staff account is for the panel alone. It is signed in for three days after its
 most (`staff_session_days`, `staff_session_most_days`), has no key, and is suspended rather than deleted:
 suspended, it is signed out at once and its name stays in the audit log.
 
+**The panel's own step.** Where the site turns it on (`panel_step`, in the settings of *Accounts*), being signed in is not enough for the
+panel, nor for what a role gives on the site's other pages: each device confirms once more, every twelve hours, with its fingerprint, face or PIN, or
+with a password. With `panel_leads` those pages lead a helper to it and back, instead of refusing. A sign-in with an email and a password, or from a keeper, is that already. For a helper with no email, open
+their page in *Accounts*:
+
+- **Make a link to set it**, when they have no way into the panel yet: send it to them; signed in as they always are, they open it and choose.
+- **They lost their device**: signs them out everywhere, ends the ways they had, and gives you such a link. If they have no key left to
+  sign in with, make them a new one in *Keys* first. An account with an email comes back with its password.
+
 **Roles and rights** (`/admin/auth/matrix`) shows what each role may do. **Change the rights** opens the
 ticks; saving asks why, and the reason is kept in the audit log.
 

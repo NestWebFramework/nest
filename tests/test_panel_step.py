@@ -135,7 +135,8 @@ def test_a_role_gives_nothing_on_any_road_until_the_step(app):
     assert mod.get("/rooms/reports").status_code == 404
     assert post(mod, "/rooms/reports", hide=m, why="x").status_code == 404
     assert mod.get("/rooms/back").status_code == 404  # nor the team's own room
-    assert mod.get("/forum/reports").status_code == 403
+    assert mod.get("/forum/reports", follow_redirects=False).status_code == 403  # (nor led to the step: panel_leads is off)
+    assert "/auth/panel" not in mod.get("/forum/").text
     assert mod.post(f"/chat/mute/{m}", json={"hours": 24}, headers={"X-CSRF-Token": mod.cookies["nest_csrf"]}).status_code == 403
     opened(app, mod)
     assert mod.get("/rooms/reports").status_code == 200

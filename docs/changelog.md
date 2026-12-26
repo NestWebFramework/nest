@@ -11,6 +11,17 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **The panel's own step on a site whose team is there already (auth 0.15.0, keys 0.9.0, forum 0.14.0, content 0.3.4, vouch 0.3.0).** `panel_step` may be turned on without
+  locking anybody out. `panel_first_days` (0, off): helpers with nothing but a key set their first way in so many days, from the devices they were
+  signed in on as it began. Afterwards an administrator makes them a link on the account's page (*The way into the panel*), which signs nobody in; *They lost
+  their device* signs an account out everywhere, ends its passkeys and its panel's password, and gives such a link. *The team* marks who has no way in.
+- **A right that rests says so (auth, forum).** With `panel_leads` (off by default): `CurrentUser.sleeps(...)`, `refusal`, `to_the_step` and `by_browser`: outside the panel, a page or a form that needs a role whose
+  step was not taken on this device leads to it and back, instead of a 403; a script still reads 403. The notice is `auth/asleep.html`; the forum shows it to its
+  moderators alone. An account from a keeper is told to come in from there again. Nothing changes for members, nor where `panel_step` is off.
+- **Keys and roles (keys 0.9.0).** Where the panel has its step, an account with a role and no email makes and gets a key like any other, for the key opens nothing of
+  the role. `?next=` at `<route>/` and with the key goes on to the panel or its step, nowhere else. The lookup `keys.sign_in` says where members come in. A site with its own
+  `keys/account.html` should take over the lines with `asleep` and `may_add`.
+- **Why a role is not told (vouch 0.3.0).** `kept` is now `asleep`, no longer `key`, for a session opened by a key where the panel has its step; the page that asks links to the step.
 - **A helper on one site is a helper on the other (vouch 0.2.0, auth 0.14.0).** Two sites that know each other's members may now agree on their helpers too, off until
   both say so. The one asked says which of its roles it tells, to whom and by which word (`roles_to`); the one that asked says in which part of it such a
   word is a role, and which it takes (`roles_from`): never the administrator's, never one everywhere, and only where the panel asks a step of its own.
