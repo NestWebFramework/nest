@@ -185,17 +185,19 @@ def cleanup(
     inactive_days: int = 365,
     now: datetime | None = None,
     spare: Any = frozenset(),
+    kept: Any = frozenset(),
 ) -> tuple[int, int]:
     """Remove the keyless accounts unused too long: (unprotected removed, inactive removed).
     ``forget(user_id)`` tells the modules holding their data first. ``spare``: accounts left alone
-    however long unused (those with a role that gives rights: an administrator ends them)."""
+    however long unused (those with a role that gives rights: an administrator ends them); ``kept``: accounts with another
+    way back in than a key or a passkey, no more unprotected than those that have one."""
     now = now or utcnow()
     from nest_keys.passkeys import users_with
 
     with db.session() as s:
         saved = set(s.scalars(select(AccountKey.user_id).where(AccountKey.saved == 1)))
         used = dict(s.execute(select(AccountKey.user_id, AccountKey.used_at)).all())
-    saved |= users_with(db)
+    saved |= users_with(db) | set(kept)
     gone_unprotected = gone_inactive = 0
     for uid, created, last in keyless_accounts(db):
         if uid in spare:
