@@ -32,6 +32,12 @@ This documentation is for **Nest %NEST_VERSION%**.
   as the chat's does: an application's own module may read the latest topics or put its first pages in place.
 - **Where members sign in (auth 0.12.6).** The setting `sign_in`: a page of the site a visitor is sent to when one needs an account,
   for sites whose members come in from another site or with a key. The admin panel keeps the module's own sign-in page.
+- **A name nobody can pass for (auth 0.12.6, forum 0.11.5).** Where names are unique, one that only looks like another's ("llie" and
+  "Ilie", a whole name in look-alike letters of Cyrillic or Greek) is taken too, and a kept word is kept however it is written
+  ("Adm1n", "A d m i n"). A letter carries two marks at most. Of two members taking one name in the same moment, one has it:
+  `rename_alone(db, user_id, name)`. The names accounts already have stay.
+- **A page's live connection ends with its sign-in (hub 0.1.0).** Within a minute of signing out, there or from another device; a
+  member has twenty live pages at most. A topic named several times on one connection is followed once.
 - **How a site runs, changed with an upgrade (deploy/site: nest-site, nest-host).** `nest-site retag SITE TAG` takes `MEMORY=4g`,
   `CPUS=3`, `NEST_ENGINE_MIRRORS=2`, `NEST_WORKERS=3`: applied in the upgrade's own restart; if the release does not hold, the
   old one starts again with the old values. nest-host's retag takes `memory`, `cpus` and `env` as `/resources` does (only where

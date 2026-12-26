@@ -1513,6 +1513,7 @@ def _core_routes(app: FastAPI, nest: Nest) -> None:
 
     @app.get("/_nest/events", include_in_schema=False)
     async def events(request: Request, topic: list[str] = Query(default=[])) -> Any:
+        topic = list(dict.fromkeys(topic))  # each once, however often it is named
         refusal = await nest.broker.allowed(request, topic)
         if refusal is not None:
             status, reason = refusal

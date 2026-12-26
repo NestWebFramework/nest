@@ -16,7 +16,7 @@ import asyncio
 import time
 from typing import Any
 
-from nest_auth import active_user, current_user, known_as
+from nest_auth import active_user, current_user, known_as, session_token, sessions_of, token_id
 from nest_chat import register
 from nest_chat import service as chat
 from starlette.concurrency import run_in_threadpool
@@ -113,7 +113,7 @@ def setup(host: ModuleHost) -> None:
         room = rooms.get(name.removeprefix("hub.live."))
         return name == "hub.live.-" or (room is not None and reads(room, current_user(request)))
 
-    async def connect(request: Any, name: str, send: Any) -> Page:
+    async def connect(request: Any, name: str, send: Any) -> Page | None:
         user, slug = current_user(request), name.removeprefix("hub.live.")
         page = Page(
             user.id if user else None,
@@ -123,6 +123,10 @@ def setup(host: ModuleHost) -> None:
         )
         called = ""
         if user is not None:
+            if live.full(user.id):
+                return None
+            token = session_token(request)
+            page.session = token_id(token) if token else ""
             page.blocked = await run_in_threadpool(chat.blocked, db, user.id)
             called = (await run_in_threadpool(names, request, [user.id])).get(user.id, "")
         live.join(page, called)
@@ -132,9 +136,14 @@ def setup(host: ModuleHost) -> None:
         "hub.live.*", authorize=may_follow, connect=connect, disconnect=live.pages.discard
     )
 
-    def gone_accounts() -> list[int]:
-        held = {p.user_id for p in list(live.pages)} - {None}
-        return [i for i in held if active_user(db, i) is None]
+    def close_gone() -> None:
+        """The pages of an account barred, and those opened with a sign-in since ended."""
+        for user_id in {p.user_id for p in list(live.pages)} - {None}:
+            if active_user(db, user_id) is None:
+                live.close(user_id)
+                continue
+            signed_in = {s.id for s in sessions_of(db, user_id)}
+            live.end(p for p in list(live.pages) if p.user_id == user_id and p.session and p.session not in signed_in)
 
     @host.background
     async def _often() -> None:
@@ -145,9 +154,8 @@ def setup(host: ModuleHost) -> None:
             try:
                 live.refresh(relay=n % 5 == 0)
                 await run_in_threadpool(marks.flush)
-                if n % 12 == 0:  # an account barred while its page is open
-                    for user_id in await run_in_threadpool(gone_accounts):
-                        live.close(user_id)
+                if n % 12 == 0:
+                    await run_in_threadpool(close_gone)
             except Exception:  # noqa: BLE001 - the database is away: again in a moment
                 host.log.exception("hub: the marks were not written")
 

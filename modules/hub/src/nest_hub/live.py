@@ -27,6 +27,7 @@ log = logging.getLogger("nest.hub")
 LINGER = 75.0  # seconds a member is still here after their last page closed
 SHOWN = 100  # names listed at most
 RETRY = 1.0
+PAGES = 20  # one member's pages live at once; those beyond are not (they are read by loading them)
 
 
 @dataclass(eq=False)
@@ -39,6 +40,7 @@ class Page:
     send: Callable[[str, str], bool]
     blocked: set[str] = field(default_factory=set)
     loop: asyncio.AbstractEventLoop = field(default_factory=asyncio.get_running_loop)
+    session: str = ""  # the sign-in it was opened with (its id, not the token)
 
     def tell(self, event: str, data: str) -> None:
         with contextlib.suppress(RuntimeError):  # its loop is closed: the page is gone
@@ -165,9 +167,15 @@ class Live:
             if page.user_id is not None:
                 page.tell("here", self._names(page) if page.blocked else everyone)
 
+    def full(self, user_id: int) -> bool:
+        return sum(p.user_id == user_id for p in list(self.pages)) >= PAGES
+
     def close(self, user_id: int) -> None:
         """An account may read no more (barred, or gone): its pages are told nothing further."""
         self._here.pop(user_id, None)
-        for page in [p for p in list(self.pages) if p.user_id == user_id]:
+        self.end(p for p in list(self.pages) if p.user_id == user_id)
+
+    def end(self, pages: Iterable[Page]) -> None:
+        for page in pages:
             self.pages.discard(page)
             page.tell("closed", "")

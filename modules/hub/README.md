@@ -70,7 +70,8 @@ worker counts them after that.
 
 **Live.** One connection a page (`hub.live.<slug>`). What a page is sent is chosen on the server, for its reader: other rooms'
 messages only as "one more", nothing of whom they blocked, and a hidden or erased message is taken off. An account
-barred while its page is open hears nothing more within a minute.
+barred, or whose sign-in ends, while its page is open hears nothing more within a minute. A member has twenty live pages at most;
+those beyond work without it.
 
 **Who is here**: the members with a page open, or loaded in the last 75 seconds. Names only, no times, in memory, never in the
 database; visitors neither see it nor are in it.

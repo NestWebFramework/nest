@@ -391,7 +391,7 @@ def test_a_real_connection_joins_and_leaves(app, people):
     live, topic = app.state.nest.module_state["hub"]["live"], app.state.nest.broker.find("hub.live.lounge")
     with people.ana.db.session() as s:
         ana = s.get(User, people.ana.uid)
-    request = SimpleNamespace(app=app, state=SimpleNamespace(user=ana))
+    request = SimpleNamespace(app=app, cookies=people.ana.cookies, state=SimpleNamespace(user=ana))
 
     async def go():
         heard = []
@@ -400,6 +400,50 @@ def test_a_real_connection_joins_and_leaves(app, people):
         assert page in live.pages and heard == ["here", "ready"] and page.rooms == {"news", "lounge", "help"}
         topic.disconnect(page)
         assert page not in live.pages
+
+    asyncio.run(go())
+
+
+def follow(app, c, heard):
+    with c.db.session() as s:
+        user = s.get(User, c.uid)
+    request = SimpleNamespace(app=app, cookies=dict(c.cookies), state=SimpleNamespace(user=user))
+    topic = app.state.nest.broker.find("hub.live.lounge")
+    return topic.connect(request, "hub.live.lounge", lambda e, d: heard.append(e))
+
+
+def test_a_page_whose_sign_in_has_ended_hears_nothing_more(app, people, monkeypatch):
+    monkeypatch.setattr("nest_hub.EVERY", 0.01)
+    live = app.state.nest.module_state["hub"]["live"]
+    ion_too = client(app, "ion@example.ro")  # another browser of his
+
+    async def go():
+        out, stays = [], []
+        page, other = await follow(app, people.ion, out), await follow(app, ion_too, stays)
+        await asyncio.to_thread(people.ion.post, "/cont/logout", headers=csrf(people.ion))
+        often = asyncio.create_task(next(b for b in app.state.nest._background if b.__name__ == "_often")())
+        for _ in range(300):
+            if page not in live.pages:
+                break
+            await asyncio.sleep(0.01)
+        often.cancel()
+        await asyncio.sleep(0)
+        assert page not in live.pages and out[-1] == "closed"
+        assert other in live.pages and "closed" not in stays
+        live.pages.discard(other)
+
+    asyncio.run(go())
+
+
+def test_a_member_s_live_pages_are_so_many(app, people, monkeypatch):
+    monkeypatch.setattr("nest_hub.live.PAGES", 2)
+    live = app.state.nest.module_state["hub"]["live"]
+
+    async def go():
+        pages = [await follow(app, people.ana, []) for _ in range(3)]
+        assert pages[2] is None and all(p in live.pages for p in pages[:2])
+        for p in pages[:2]:
+            live.pages.discard(p)
 
     asyncio.run(go())
 
