@@ -2,7 +2,7 @@
 {% set at = base ~ x.p.id ~ "/" %}
 <li class="proposal-row">
   {% if x.may %}<form method="post" action="{{ at }}support">{{ csrf_field }}<input type="hidden" name="on" value="{{ '0' if x.mine else '1' }}"><input type="hidden" name="back" value="{{ request.url.path }}{{ '?' ~ request.url.query if request.url.query }}">
-    <button class="proposal-n{% if x.mine %} mine{% endif %}" aria-pressed="{{ 'true' if x.mine else 'false' }}" title="{{ _('I support it') }}"><b>{{ x.n }}</b> <span>{{ _("you support") if x.mine else ngettext("supports", "support", x.n) }}</span></button></form>
+    <button class="proposal-n {{ 'mine' if x.mine else 'secondary' }}" aria-pressed="{{ 'true' if x.mine else 'false' }}" title="{{ _('I support it') }}"><b>{{ x.n }}</b> <span>{{ _("you support") if x.mine else ngettext("supports", "support", x.n) }}</span></button></form>
   {% else %}<p class="proposal-n{% if x.mine %} mine{% endif %}"><b>{{ x.n }}</b> <span>{{ _("you support") if x.mine else ngettext("supports", "support", x.n) }}</span></p>{% endif %}
   <div class="proposal-what"><a href="{{ at }}" dir="auto">{{ x.p.title }}</a>
     <p>{% if x.p.form == "document" %}<span class="proposal-tag proposal-doc">{{ _("Document") }}</span> {% endif %}{% with tags = x.tags %}{% include "proposals/_tags.html" %}{% endwith %}{% if may.read %}<span class="muted">{{ ngettext("{n} reply", "{n} replies", x.replies) }}</span>{% endif %}</p></div>

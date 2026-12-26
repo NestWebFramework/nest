@@ -122,7 +122,7 @@ def today_of(db: Any, user_id: int) -> int:
 
 _LITTLE = frozenset("""about and are can could for from have into like more not should some that the them then there they this want what when with would you your
   acum aici am ar ati au avea cand care cat ce cel cu cum daca de decat din doar ei ele este fara fie fiecare fost iar imi in intr intre isi la le mai mea mi mult
-  nu or pe pentru poate pot prea prin sa sau se si sunt te tot un una unde unei unor unui vrea vreau""".split())
+  nu or pe pentru poate pot prea prin sa sau se si sunt te tot un una unde unei unor unui vrea vreau""".split())  # noqa: SIM905
 
 
 def stems(text: str) -> set[str]:

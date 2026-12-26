@@ -900,7 +900,7 @@ def shown_topic(request: Request, db: Any, t: Any, b: Any, part: str | None = No
         **_post_extras(request, db, b, rows, user),
         poll=community.poll(db, t.id, user.id if user else None),
         pictures=pictures_on(request), limits=limits_of(request),
-        may_close_poll=bool(user and (user.id == t.author_id or moderating)),
+        may_close_poll=bool(user and ((user.id == t.author_id and not b.owner) or moderating)),  # (there the module opens it)
         topic=t,
         board=b,
         posts=rows,
@@ -1515,7 +1515,7 @@ def _poll_of(request: Request, db: Any, user: CurrentUser, topic_id: int) -> Any
         read, write = _may(request, b)
         if not read or (t.author_id == user.id and (t.hidden or not write)):
             raise HTTPException(404)
-        if t.author_id != user.id:
+        if t.author_id != user.id or b.owner:
             raise HTTPException(403)
         try:
             _not_muted(request, db, user, b)

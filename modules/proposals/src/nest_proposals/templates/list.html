@@ -2,7 +2,7 @@
 {% from "auth/place.html" import readers %}
 {% block title %}{{ _("Proposals") }} · {{ shelf_title }}{% endblock %}
 {% block content %}
-{% with heading = _("Proposals"), other = ('<a class="button secondary" href="' ~ (base|e) ~ 'board">' ~ (_("As a board")|e) ~ '</a>')|safe %}{% include "proposals/_top.html" %}{% endwith %}
+{% with heading = _("Proposals"), other = (base ~ "board", _("As a board")) %}{% include "proposals/_top.html" %}{% endwith %}
 {% if about %}<p class="lead muted">{{ about }}</p>{% endif %}
 {% if drafts %}<section class="proposal-drafts"><h2>{{ _("Drafts") }}</h2><p class="muted">{{ _("Only the team sees them.") }}</p>
   <ul>{% for p in drafts %}<li><a href="{{ base }}{{ p.id }}/" dir="auto">{{ p.title }}</a></li>{% endfor %}</ul></section>{% endif %}

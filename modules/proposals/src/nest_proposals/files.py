@@ -7,7 +7,7 @@ answer's own headers close it, however it is opened (the frame's ``sandbox`` att
   site's pages; it opens no window, sends no form, asks nothing with a dialog, saves no file and cannot take the page around it elsewhere.
 * ``default-src 'none'``: its styles, scripts, pictures and fonts are those inside it; it can ask no address for anything.
 * ``frame-ancestors 'self'``: only a page of this site shows it. It could send its own frame to another address: the page's
-  policy (``default-src 'self'``) stops that. Opened by itself there is no such page, so there it is not shown at all: the
+  policy stops that (``frame-src 'self'``, which these pages say themselves, whatever else the site lets its pages frame). Opened by itself there is no such page, so there it is not shown at all: the
   browser is sent to the proposal (``Sec-Fetch-Dest``).
 * never kept by a cache, read as what it is said to be, telling no address where it was opened from."""
 

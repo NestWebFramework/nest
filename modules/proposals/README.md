@@ -69,8 +69,8 @@ minute, on that release's day, when the release is of the shelf's `product`. The
 
 **The uploaded file** never acts as the site. It is an answer of its own, in a frame: `Content-Security-Policy: sandbox allow-scripts;
 default-src 'none'` with only what is inside it, no origin, cookies, network, forms or windows; `frame-ancestors 'self'`, `nosniff`,
-never kept by a cache; opened by itself, the browser is sent to its page. Keep the pages' own policy as Nest has it (`default-src 'self'`): it
-is what stops the frame from being led to another address. The file is UTF-8 and at most `document_kb`.
+never kept by a cache; opened by itself, the browser is sent to its page. The page around it says `frame-src 'self'` itself, so the frame is
+not led to another address, whatever else the site lets its pages frame. The file is UTF-8 and at most `document_kb`.
 
 **A board there already** with the name of a shelf's is taken over at the first start: its topics become ideas proposed on their own day,
 those who thanked the first post support them, and their old addresses lead to the new ones. Nothing is lost.

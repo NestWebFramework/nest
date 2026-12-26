@@ -178,8 +178,8 @@ def test_an_uploaded_file_can_do_nothing_as_the_site(app):
     page = ana.get(f"{AT}{n}/")
     assert "The railway</p>" not in page.text and "document.cookie" not in page.text  # never in the page
     assert re.search(r'<iframe [^>]*sandbox="allow-scripts"', page.text) and "allow-same-origin" not in page.text
-    policy = page.headers["content-security-policy"]
-    assert "default-src 'self'" in policy and ("frame-src" not in policy or "frame-src 'self'" in policy)  # so the frame is led nowhere else
+    alone = """<meta http-equiv="Content-Security-Policy" content="frame-src 'self'">"""  # so the frame is led nowhere else
+    assert alone in page.text.split("</head>")[0] and alone in ana.get(f"{AT}{n}/read").text.split("</head>")[0]
     r = ana.get(f"{AT}{n}/file/1", headers={"sec-fetch-dest": "iframe"})
     assert r.text == PAGE and r.headers["content-type"] == "text/html; charset=utf-8"
     rules = dict(x.strip().partition(" ")[::2] for x in r.headers["content-security-policy"].split(";"))
@@ -269,7 +269,11 @@ def test_duplicates_tags_links_and_what_is_alike(app):
     send(boss, f"{AT}{two}/sort", {"tags": [str(war)], "links": f"{one}, 999"})
     assert "Leaving letters" in dan.get(f"{AT}{one}/").text  # both ways
     send(boss, f"{AT}{one}/poll", {"poll_question": "Paper or wax?", "poll_choices": "Paper\nWax"})
-    assert "Paper or wax?" in dan.get(f"{AT}{one}/").text
+    assert "Paper or wax?" in dan.get(f"{AT}{one}/").text and "Close the poll" not in ana.get(f"{AT}{one}/").text
+    with db_of(app).session() as s:
+        topic = s.scalar(select(Proposal.topic_id).where(Proposal.id == one))
+    assert send(ana, f"/forum/t/{topic}/poll", {"closed": "1"}).status_code == 403  # the team asked: its author does not close it
+    assert "Close the poll" in boss.get(f"{AT}{one}/").text
     assert send(boss, f"{AT}{one}/poll", {"poll_question": "Again?", "poll_choices": "a\nb"}).status_code == 400
 
 

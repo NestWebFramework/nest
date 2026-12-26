@@ -1,5 +1,6 @@
 {% extends "layout.html" %}
 {% block title %}{{ p.title }}{% endblock %}
+{% block head %}{% if doc.form == "html" %}<meta http-equiv="Content-Security-Policy" content="frame-src 'self'">{% endif %}{% endblock %}
 {% block content %}
 <div class="proposal-whole"><p class="proposal-whole-bar"><a class="button secondary" href="{{ base }}{{ p.id }}/{{ '?v=' ~ doc.n if doc.n != p.version }}">‹ {{ _("Back") }}</a> <b dir="auto">{{ p.title }}</b> <span class="muted">{{ _("version {n}", n=doc.n) }}</span></p>
 {% include "proposals/_document.html" %}</div>

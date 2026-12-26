@@ -2,7 +2,7 @@
 {% from "auth/place.html" import readers %}
 {% from "proposals/_say.html" import day, since with context %}
 {% block title %}{{ p.title }} · {{ shelf_title }}{% endblock %}
-{% block head %}{% if may.read %}{% include "htmx/sse.html" %}{% endif %}{% if p.open and p.published_at %}{% set seo_title = p.title %}{% set seo_description = p.question or about %}{% set seo_path = base ~ p.id ~ "/" %}{% include "content/seo.html" ignore missing %}{% endif %}{% endblock %}
+{% block head %}{% if doc and doc.form == "html" %}<meta http-equiv="Content-Security-Policy" content="frame-src 'self'">{% endif %}{% if may.read %}{% include "htmx/sse.html" %}{% endif %}{% if p.open and p.published_at %}{% set seo_title = p.title %}{% set seo_description = p.question or about %}{% set seo_path = base ~ p.id ~ "/" %}{% include "content/seo.html" ignore missing %}{% endif %}{% endblock %}
 {% macro stars_of(n) %}<span class="proposal-stars" role="img" aria-label="{{ ngettext('{n} star of 5', '{n} stars of 5', n) }}">{{ "★" * n }}{{ "☆" * (5 - n) }}</span>{% endmacro %}
 {% block content %}
 {% if talk %}<script src="{{ asset('forum', 'forum.js') }}" defer></script>{% endif %}

@@ -1,5 +1,6 @@
 /* proposals.css — the proposals' lists, their board, a proposal's page, a document in its frame. On the theme's tokens; --c: their colour. */
 .proposal-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.proposal-top > *, .proposal-row > * { min-width: 0; }
 .proposal-top .row, .proposal-form .row { display: flex; flex-wrap: wrap; gap: 10px; }
 .proposal-tag { display: inline-flex; align-items: center; min-height: 28px; max-width: 100%; padding: 0 10px; border-radius: 6px; background: var(--t, var(--bg)); font-size: .92em; overflow-wrap: anywhere; }
 .proposal-doc { border: 1px solid var(--edge, var(--border)); background: none; }
@@ -45,7 +46,7 @@ p.proposal-n { border-color: var(--border); }
 .proposal-do :is(button, .button) { width: 100%; box-sizing: border-box; } .proposal-do :is(form, p) { margin: 0; }
 .proposal-main h2 { margin-top: 0; }
 .proposal-side .card { display: grid; gap: 10px; } .proposal-side .card :is(h2, p, form) { margin: 0; } .proposal-side h2 { font-size: 1.2rem; }
-.proposal ol.posts { margin: 0; } .proposal-opening .post, .proposal-review .post { padding: 0; border: 0; }
+.proposal ol.posts { margin: 0; } .proposal ol.proposal-opening { padding: 16px 18px; } .proposal-opening .post, .proposal-review .post { padding: 0; border: 0; }
 .proposal-text { white-space: pre-line; overflow-wrap: anywhere; }
 .proposal-text.proposal-opening { white-space: normal; }
 .proposal-paper { overflow: hidden; border: 1.5px solid var(--border); border-radius: 12px; background: var(--surface); }
