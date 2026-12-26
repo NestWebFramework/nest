@@ -33,7 +33,7 @@ def copy_of(nest: Any, db: Any, user_id: int) -> dict[str, Any]:
                 "roles": [r for r in (u.roles or "").split(",") if r], "created_at": _at(u.created_at), "last_sign_in": _at(u.last_login_at),
                 "has_password": u.password_hash is not None,
             },
-            "roles_in_a_part": [{"role": g.role, "scope": g.scope, "since": _at(g.created_at)} for g in s.scalars(select(Grant).where(Grant.user_id == user_id))],
+            "roles_in_a_part": [{"role": g.role, "scope": g.scope, "since": _at(g.created_at), **({"told_by": g.source_name or g.source, "until": _at(g.until)} if g.source else {})} for g in s.scalars(select(Grant).where(Grant.user_id == user_id))],
             "names_held": [{"name": h.name, "until": _at(h.until)} for h in s.scalars(select(HeldName).where(HeldName.user_id == user_id).order_by(HeldName.id))],
             "devices": [
                 {"browser": x.user_agent, "signed_in_at": _at(x.created_at), "last_seen_at": _at(x.last_seen_at), "until": _at(x.expires_at)}

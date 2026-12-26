@@ -23,6 +23,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import delete, select, update
@@ -30,6 +31,7 @@ from sqlalchemy import delete, select, update
 from nest_auth.audit import entries, record  # noqa: F401 - found here before
 from nest_auth.models import Grant, PasswordLink, RolePermission, Session, User, utcnow
 
+Held = tuple[tuple[str, frozenset[str]], ...]  # roles by scope
 REFRESH = 30.0  # seconds a worker keeps the matrix before reading it again
 
 
@@ -48,7 +50,8 @@ class Matrix:
     read_at: float = 0.0
     _cache: dict[frozenset[str], frozenset[str]] = field(default_factory=dict)
     _giving: frozenset[str] | None = None
-    _scoped: dict[int, tuple[float, tuple[tuple[str, frozenset[str]], ...]]] = field(default_factory=dict)
+    steps: Callable[[], bool] = lambda: False  # whether the panel asks a step of its own (auth's panel_step)
+    _scoped: dict[int, tuple[float, datetime | None, Held, Held]] = field(default_factory=dict)
     _lock: threading.Lock = field(default_factory=threading.Lock)
 
     def load(self, db: Any) -> None:
@@ -116,24 +119,36 @@ class Matrix:
             self._giving = frozenset(held | self.named())
         return self._giving
 
-    def scoped_of(self, db: Any, user_id: int) -> tuple[tuple[str, frozenset[str]], ...]:
+    def scoped_of(self, db: Any, user_id: int) -> Held:
         """An account's roles held in a scope only, by scope (read again after REFRESH seconds)."""
-        now = time.monotonic()
+        return self._held(db, user_id)[0]
+
+    def resting_of(self, db: Any, user_id: int) -> Held:
+        """Those another site told of and has not told again in time (nest_auth.sourced): they give nothing. Nor do
+        any of them where the panel asks no step of its own."""
+        return self._held(db, user_id)[1]
+
+    def _held(self, db: Any, user_id: int) -> tuple[Held, Held]:
+        now, at = time.monotonic(), utcnow()
         got = self._scoped.get(user_id)
-        if got is not None and now - got[0] <= REFRESH:
-            return got[1]
+        if got is not None and now - got[0] <= REFRESH and (got[1] is None or got[1] > at):
+            return got[2], got[3]
         try:
             with db.session() as s:
-                rows = s.execute(select(Grant.scope, Grant.role).where(Grant.user_id == user_id)).all()
+                rows = s.execute(select(Grant.scope, Grant.role, Grant.source, Grant.until).where(Grant.user_id == user_id)).all()
         except Exception:  # noqa: BLE001 - before its table exists: none
             rows = []
-        by: dict[str, set[str]] = {}
-        for scope, role in rows:
-            by.setdefault(scope, set()).add(role)
-        out = tuple(sorted((sc, frozenset(r)) for sc, r in by.items()))
+        steps = self.steps()
+        held: dict[str, set[str]] = {}
+        resting: dict[str, set[str]] = {}
+        for scope, role, source, until in rows:
+            holds = not source or (steps and until is not None and until > at)
+            (held if holds else resting).setdefault(scope, set()).add(role)
+        ends = min((u for _sc, _r, source, u in rows if source and u is not None and u > at), default=None)
+        out, rest = (tuple(sorted((sc, frozenset(r)) for sc, r in by.items())) for by in (held, resting))
         with self._lock:
-            self._scoped[user_id] = (now, out)
-        return out
+            self._scoped[user_id] = (now, ends, out, rest)
+        return out, rest
 
     def forget(self, user_id: int) -> None:
         with self._lock:
@@ -228,7 +243,7 @@ def grant(db: Any, user_id: int, role: str, scope: str, by: int | None = None) -
     if not role or ":" not in scope or role == "admin":
         return False  # an administrator is one everywhere
     with db.session() as s:
-        if s.scalar(select(Grant.id).where(Grant.user_id == user_id, Grant.role == role, Grant.scope == scope)):
+        if s.scalar(select(Grant.id).where(Grant.user_id == user_id, Grant.role == role, Grant.scope == scope, Grant.source == "")):
             return False
         s.add(Grant(user_id=user_id, role=role, scope=scope, created_at=utcnow(), by=by))
         s.execute(delete(PasswordLink).where(PasswordLink.user_id == user_id))  # (as update_account: it was made for less)
@@ -237,9 +252,11 @@ def grant(db: Any, user_id: int, role: str, scope: str, by: int | None = None) -
 
 
 def ungrant(db: Any, grant_id: int) -> Grant | None:
+    """A role given by hand in a scope, taken away; None when there is no such one (one that another site told of
+    is taken away there)."""
     with db.session() as s:
         row = s.get(Grant, grant_id)
-        if row is None:
+        if row is None or row.source:
             return None
         s.delete(row)
         s.commit()
@@ -247,11 +264,15 @@ def ungrant(db: Any, grant_id: int) -> Grant | None:
         return row
 
 
-def held_by(db: Any, user_id: int) -> set[tuple[str, str]]:
-    """The roles of an account: {(role, scope)}, the scope "" for one held everywhere."""
+def held_by(db: Any, user_id: int, *, by_hand: bool = False) -> set[tuple[str, str]]:
+    """The roles of an account: {(role, scope)}, the scope "" for one held everywhere. ``by_hand``: only those given
+    here (what ``entrust`` changes), not those another site told of."""
     with db.session() as s:
         everywhere = {(r, "") for r in (s.scalar(select(User.roles).where(User.id == user_id)) or "").split(",") if r}
-        return everywhere | {(r, sc) for r, sc in s.execute(select(Grant.role, Grant.scope).where(Grant.user_id == user_id))}
+        scoped = select(Grant.role, Grant.scope).where(Grant.user_id == user_id)
+        if by_hand:
+            scoped = scoped.where(Grant.source == "")
+        return everywhere | {(r, sc) for r, sc in s.execute(scoped)}
 
 
 def told(held: Any) -> str:
@@ -260,8 +281,8 @@ def told(held: Any) -> str:
 
 
 def entrust(nest: Any, db: Any, user_id: int, held: Any, by: int | None = None, *, renew: bool = False) -> set[tuple[str, str]]:
-    """An account's roles, all of them, become ``held`` ({(role, scope)}; "": everywhere), at once and whole; what
-    they were. Whatever its sessions had opened of the panel is shut, in every process, and its live pages are looked
+    """An account's roles given by hand, all of them, become ``held`` ({(role, scope)}; "": everywhere), at once and
+    whole; what they were. Those another site told of stay as they are (``sourced.entrust_from``). Whatever its sessions had opened of the panel is shut, in every process, and its live pages are looked
     at again. With no role left (or ``renew``), its ways into the panel end too: the passkeys, and the password of an
     account with no email. It stays signed in as a member. Never an administrator's nor a staff account's, whose
     roles are changed on their own page (AccountError)."""
@@ -271,7 +292,6 @@ def entrust(nest: Any, db: Any, user_id: int, held: Any, by: int | None = None, 
     bad = [r for r, sc in held if not sessions.ROLE.match(r) or r == "admin" or (sc and ":" not in sc)]
     if bad:
         raise sessions.AccountError("Choose a role.")
-    ends = renew or not held
     with db.session() as s, s.begin():
         user = s.scalar(select(User).where(User.id == user_id).with_for_update())
         if user is None or not user.active:
@@ -279,8 +299,10 @@ def entrust(nest: Any, db: Any, user_id: int, held: Any, by: int | None = None, 
         was = {(r, "") for r in (user.roles or "").split(",") if r}
         if user.staff or ("admin", "") in was:
             raise sessions.AccountError("This account's roles are changed on its own page.")
-        rows = {(g.role, g.scope): g for g in s.scalars(select(Grant).where(Grant.user_id == user_id))}
+        theirs = list(s.scalars(select(Grant).where(Grant.user_id == user_id)))
+        rows = {(g.role, g.scope): g for g in theirs if not g.source}
         was |= set(rows)
+        ends = renew or not (held or any(g.source for g in theirs))
         user.roles = ",".join(sorted(r for r, sc in held if not sc))
         for key, row in rows.items():
             if key not in held:
@@ -291,6 +313,15 @@ def entrust(nest: Any, db: Any, user_id: int, held: Any, by: int | None = None, 
         s.execute(delete(PasswordLink).where(PasswordLink.user_id == user_id))
         if ends and user.email is None:
             user.password_hash = None
+    look_again(nest, user_id, ends=ends)
+    return was
+
+
+def look_again(nest: Any, user_id: int, *, ends: bool = False) -> None:
+    """Said after an account's roles changed: what is remembered of it is forgotten, its open pages are looked at
+    again, and with ``ends`` its ways into the panel kept by other modules (the passkeys) end."""
+    from nest_auth import sessions  # noqa: PLC0415
+
     sessions._forget()
     matrix = (nest.module_state.get("auth") or {}).get("matrix")
     if matrix is not None:
@@ -298,4 +329,3 @@ def entrust(nest: Any, db: Any, user_id: int, held: Any, by: int | None = None, 
     if ends:
         nest.lookup("auth.ways_in_end", user_id)
     nest.gather("place.changed", user_id)
-    return was

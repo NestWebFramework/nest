@@ -31,7 +31,7 @@ from typing import Any
 
 from sqlalchemy import delete, func, literal, select, tuple_, update
 
-from nest_auth import sessions
+from nest_auth import permissions, sessions
 from nest_auth.audit import keep
 from nest_auth.models import (
     AuditEntry,
@@ -44,6 +44,7 @@ from nest_auth.models import (
     User,
     utcnow,
 )
+from nest_auth.sourced import drop_told
 
 log = logging.getLogger("nest.auth")
 
@@ -84,7 +85,10 @@ def _problem(s: Any, old: int, new: int) -> str:
     found = s.execute(select(User.active, User.roles, User.staff).where(User.id.in_(both))).all()
     if len(found) < 2 or not all(active for active, _roles, _staff in found):
         return "closed"
-    if any(roles or staff for _active, roles, staff in found) or s.scalar(select(func.count(Grant.id)).where(Grant.user_id.in_(both))):
+    # (what another site told of keeps nobody from it: that goes, and is told again as they come in from there)
+    if any(roles or staff for _active, roles, staff in found) or s.scalar(
+        select(func.count(Grant.id)).where(Grant.user_id.in_(both), Grant.source == "")
+    ):
         return "entrusted"
     return ""
 
@@ -132,6 +136,10 @@ def join_accounts(nest: Any, db: Any, old: int, new: int, *, still: Callable[[An
             raise JoinRefused(why)
         if not still(s):
             raise JoinRefused("gone")
+        had = drop_told(s, old) + drop_told(s, new)
+        if had:  # (neither has one given by hand: the password was the panel's alone)
+            s.execute(update(User).where(User.id == new, User.email.is_(None)).values(password_hash=None))
+            s.execute(update(Session).where(Session.user_id == new).values(opened_at=None, enrol_until=None))
         ask = {"s": s, "old": old, "new": new, "name": (called.name if called else "") or f"#{new}"}
         after = [f for f in nest.gather("account.join", ask, strict=True) if callable(f)]
         now, name = utcnow(), s.scalar(select(User.name).where(User.id == old))
@@ -146,6 +154,8 @@ def join_accounts(nest: Any, db: Any, old: int, new: int, *, still: Callable[[An
         s.execute(delete(User).where(User.id == old))
         # (numbers alone; the system's row: a member's own name would be kept in the log for it)
         keep(s, None, "auth.join", f"account:{new}", account=old, before=f"#{old}", after=f"#{new}")
+    if had:
+        permissions.look_again(nest, new, ends=True)
     sessions._forget()
     log.info("account %s made one with account %s", old, new)
     for done in after:

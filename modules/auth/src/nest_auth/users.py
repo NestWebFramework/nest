@@ -21,6 +21,8 @@ from nest_auth.permissions import (
     entrusted_accounts,
     grant,
     grants_of,
+    held_by,
+    look_again,
     other_way_in,
     ungrant,
 )
@@ -33,6 +35,7 @@ from nest_auth.sessions import (
     name_problem,
     update_account,
 )
+from nest_auth.sourced import told_by
 from nest_auth.web import _name_refused, password_link, require
 
 admin = APIRouter()
@@ -116,7 +119,7 @@ def _account_page(request: Request, db: Database, user_id: int, status: int = 20
         raise HTTPException(404)
     on_team = acct.staff or bool(entrusted_accounts(_matrix(request), db, user_id))
     return render(request, "auth/user.html", status_code=status, acct=acct, error=error, base=admin_url(request, "auth"),
-                  known=known_roles(request), grants=grants_of(db, user_id), scopes=scope_options(request),
+                  known=known_roles(request), grants=grants_of(db, user_id), by_hand=bool(_state(request)["part_roles"]), scopes=scope_options(request),
                   on_team=on_team, may_mark=on_team and not acct.staff and not staff_refused(request, db, acct),
                   waiting=staff.links(db).get(user_id), now=utcnow())
 
@@ -148,7 +151,10 @@ def save(
                 what = ("auth.accounts", f"{','.join(sorted(was.roles))}{'' if was.active else ' (inactive)'}",
                         f"{','.join(sorted(wanted))}{'' if active else ' (inactive)'}")
             with act(request, user, what[0], f"account:{user_id}", level="danger", reason=said, before=what[1], after=what[2]):
+                told = bool(told_by(db, user_id))
                 update_account(db, user_id, roles=sorted(wanted), active=bool(active), by=user.id)
+                if told and not active:  # (what another site told of went with it)
+                    look_again(request.app.state.nest, user_id, ends=not held_by(db, user_id))
     except AccountError as e:
         return _account_page(request, db, user_id, 400, translator(request)(e.message, **e.params))
     toast(request, translator(request)("Saved."))
@@ -479,12 +485,12 @@ def grant_add(
     user: CurrentUser = Depends(administrator),
     db: Database = bound(Database),
 ):
-    """A role for the account in a scope only (a game, a world)."""
-    if account(db, user_id) is None:
+    """A role for the account in a scope only (a game, a world); not where such roles come from other sites alone (``part_roles``)."""
+    if account(db, user_id) is None or not _state(request)["part_roles"]:
         raise HTTPException(404)
     may_act(db, user, user_id, change={role.strip()} - {""}, roles=True)
     role, scope = role.strip(), scope.strip()
-    held = any((g.role, g.scope) == (role, scope) for g in grants_of(db, user_id))
+    held = any((g.role, g.scope) == (role, scope) and not g.source for g in grants_of(db, user_id))
     if role and ":" in scope and role != "admin" and not held:
         with act(request, user, "auth.grant", f"account:{user_id}", level="danger", scope=scope, after=role) as a:
             if not grant(db, user_id, role, scope, by=user.id):
@@ -501,8 +507,8 @@ def grant_delete(
     user: CurrentUser = Depends(administrator),
     db: Database = bound(Database),
 ):
-    row = next((g for g in grants_of(db, user_id) if g.id == grant_id), None)
-    if row is not None:  # (this account's: another's is not the one looked at)
+    row = next((g for g in grants_of(db, user_id) if g.id == grant_id and not g.source), None)
+    if row is not None:  # (this account's, given by hand: what another site told of is taken away there)
         may_act(db, user, user_id, change={row.role}, roles=True)
         with act(request, user, "auth.ungrant", f"account:{user_id}", level="danger", scope=row.scope, before=row.role) as a:
             if ungrant(db, grant_id) is None:

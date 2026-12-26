@@ -322,5 +322,13 @@
  "This device has none of them: a password for the panel": "This device has none of them: a password for the panel",
  "It opens only the panel, and only once you are signed in on the site. At least {n} characters.": "It opens only the panel, and only once you are signed in on the site. At least {n} characters.",
  "The panel's password is set.": "The panel's password is set.",
- "Wrong password.": "Wrong password."
+ "Wrong password.": "Wrong password.",
+ "Your role comes from {site}, which does not answer now. It rests until it does; try again in a few minutes.": "Your role comes from {site}, which does not answer now. It rests until it does; try again in a few minutes.",
+ "Try again": "Try again",
+ "This account has no way into the panel yet. It is set as you come in from {site}: go out here, then come in from there again.": "This account has no way into the panel yet. It is set as you come in from {site}: go out here, then come in from there again.",
+ "from {site}, given and taken away there": "from {site}, given and taken away there",
+ "Role given by another site": "Role given by another site",
+ "Role changed by another site": "Role changed by another site",
+ "Role taken away by another site": "Role taken away by another site",
+ "Role from another site gone with the tie to it": "Role from another site gone with the tie to it"
 }

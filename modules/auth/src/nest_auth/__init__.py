@@ -105,7 +105,16 @@ from nest_auth.sessions import (
     token_id,
     users_by_ids,
 )
-from nest_auth.step import let_enrol, may_add, open_panel, panel_asks, session_rights, way_added
+from nest_auth.sourced import Told, entrust_from, told_accounts, told_by
+from nest_auth.step import (
+    let_enrol,
+    may_add,
+    open_panel,
+    panel_asks,
+    panel_opened,
+    session_rights,
+    way_added,
+)
 from nest_auth.throttle import make_throttle
 from nest_auth.users import admin
 from nest_auth.web import (
@@ -141,6 +150,7 @@ __all__ = [
     "JoinRefused",
     "Place",
     "SessionInfo",
+    "Told",
     "accounts_behind",
     "act",
     "active_user",
@@ -161,6 +171,7 @@ __all__ = [
     "create_keyless",
     "current_user",
     "entrust",
+    "entrust_from",
     "erase_words",
     "find_named",
     "find_person",
@@ -192,6 +203,7 @@ __all__ = [
     "numbered",
     "open_panel",
     "panel_asks",
+    "panel_opened",
     "other_way_in",
     "place_access",
     "place_memo",
@@ -215,6 +227,8 @@ __all__ = [
     "stop_choices",
     "tidy_name",
     "told",
+    "told_accounts",
+    "told_by",
     "token_id",
     "unjoined",
     "users_by_ids",
@@ -246,6 +260,7 @@ def setup(host: ModuleHost) -> None:
         audit_reasons=host.live("audit_reasons", bool),
         audit_export_most=host.live("audit_export_most", int),
         panel_step=host.live("panel_step", bool),
+        part_roles=host.live("part_roles", bool),
         panel_hours=host.live("panel_hours", int),
         judge_by_rank=host.live("judge_by_rank", bool),
         stop_most_days=host.live("stop_most_days", int),
@@ -344,7 +359,8 @@ def setup(host: ModuleHost) -> None:
                                   revokes=sessions.parse_implies(str(settings.get("revokes") or "")),
                                   admin_only=frozenset(
                                       str(settings.get("admin_only_permissions") or "").replace(",", " ").split()),
-                                  named=lambda: named_roles(host))
+                                  named=lambda: named_roles(host),
+                                  steps=lambda: bool(host.state["panel_step"]))
     # the accounts with a role that gives any right (all of them, or the one asked about): a set of ids
     host.answer("auth.entrusted", lambda only: entrusted_accounts(matrix, db, only))
     # whether an account is for the site's work alone (nest_auth.staff): what only members do asks first

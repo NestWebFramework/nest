@@ -7,6 +7,9 @@ button in a room, JSON, a live page). A sign-in with a password, a passkey or a 
 already. It holds ``panel_hours``, then is asked again; a role given, changed or taken away ends it
 (``permissions.entrust``).
 
+A role another site told of (nest_auth.sourced) is asked of that site again as the panel is opened: taken away there, it
+opens nothing here; and where that site does not answer for long, it rests, and the step's page says so.
+
 An account sets its first way from the one session that was let to (``let_enrol``: that which accepted the role), any
 other from a session already open: a game account's session alone never makes itself one. An account with an email
 steps in with its own password.
@@ -32,6 +35,7 @@ from nest_auth.audit import keep, record
 from nest_auth.models import Session, User, utcnow
 from nest_auth.passwords import hash_password, verify_password
 from nest_auth.sessions import AccountError, CurrentUser
+from nest_auth.sourced import ask_again, told_by
 
 log = logging.getLogger("nest.auth")
 router = APIRouter()
@@ -51,7 +55,7 @@ def settle(nest: Any, user: CurrentUser) -> CurrentUser:
     if not on(nest) or not user.entrusted:
         return user
     hours = max(1, int(nest.module_state["auth"].get("panel_hours") or 12))
-    if user.opened is not None and user.opened > utcnow() - timedelta(hours=hours):
+    if not user.rests and user.opened is not None and user.opened > utcnow() - timedelta(hours=hours):
         return user
     return replace(user, asleep=True, perms=frozenset(), scoped_perms=())
 
@@ -76,6 +80,15 @@ def forget(nest: Any, user_id: int) -> None:
         matrix.forget(user_id)
 
 
+def panel_opened(nest: Any, db: Any, user_ids: Any) -> set[int]:
+    """Of these accounts, those with the panel open on some device now."""
+    since = utcnow() - timedelta(hours=max(1, int(nest.module_state["auth"].get("panel_hours") or 12)))
+    ids = [int(u) for u in user_ids]
+    with db.session() as s:
+        return set(s.scalars(select(Session.user_id).where(
+            Session.user_id.in_(ids), Session.opened_at > since, Session.expires_at > utcnow()))) if ids else set()
+
+
 # --- the ways to take it -------------------------------------------------------------------------------
 
 
@@ -98,7 +111,7 @@ def let_enrol(db: Any, token: str, days: int = 7) -> None:
 def may_add(request: Request, user: CurrentUser) -> bool:
     """Whether this session may give the account a way: it is open already, or it was let to set the first."""
     nest, db = request.app.state.nest, request.app.state.nest.bindings.get("nest.db")
-    if not user.entrusted:
+    if not user.entrusted or user.rests:
         return False
     if not user.asleep:
         return True
@@ -116,6 +129,13 @@ def open_panel(request: Request, response: Response, user: CurrentUser) -> None:
 
     nest, now = request.app.state.nest, utcnow()
     db, old = nest.bindings.get("nest.db"), sessions.token_id(session_token(request))
+    if on(nest):  # what another site told of it is asked there now, and is so again before anything opens
+        ask_again(nest, db, user.id, now=True)
+        now_is = session_rights(request.app, old)
+        if now_is is None or not now_is.entrusted:
+            raise HTTPException(404)
+        if now_is.rests:
+            raise HTTPException(503, "The site that gave the role does not answer.")
     token = secrets.token_urlsafe(32)
     with db.session() as s, s.begin():
         was = s.get(Session, old)
@@ -139,23 +159,25 @@ def open_panel(request: Request, response: Response, user: CurrentUser) -> None:
 
 def _here(request: Request) -> CurrentUser:
     """The member asking, whose role the page is for; to anyone else there is no such page."""
-    from nest_auth.web import current_user, require_user  # noqa: PLC0415
+    from nest_auth.web import current_user, require_user, session_token  # noqa: PLC0415
 
     nest = request.app.state.nest
     if not on(nest):
         raise HTTPException(404)
-    if current_user(request) is None:
-        require_user(request)
-    user = settle(nest, current_user(request))  # type: ignore[arg-type]
-    if not user.entrusted:
+    asking = current_user(request) or require_user(request)
+    ask_again(nest, nest.bindings.get("nest.db"), asking.id)
+    user = session_rights(request.app, sessions.token_id(session_token(request)))
+    if user is None or not user.entrusted:
         raise HTTPException(404)
     return user
 
 
 def _page(request: Request, user: CurrentUser, next_: str, *, status: int = 200, error: str = "") -> Response:
     nest, db = request.app.state.nest, request.app.state.nest.bindings.get("nest.db")
+    told = told_by(db, user.id)
     page = render(
-        request, "auth/panel.html", status_code=status, next=next_, error=error, asleep=user.asleep,
+        request, "auth/panel.html", status_code=503 if user.rests else status, next=next_, error=error, asleep=user.asleep, rests=user.rests,
+        silent=[t.name for t in told if t.rests], told=[t.name for t in told if not t.rests],
         ways=ways(nest, db, user.id), may_add=may_add(request, user), own_password=bool(user.email),
         passkeys=nest.answered("keys.panel"), keys_base=nest.lookup("keys.panel", None) or "", shortest=nest.module_state["auth"]["min_password_length"],
     )  # fmt: skip
@@ -184,6 +206,8 @@ def panel_by_password(request: Request, password: str = Form(""), next: str = Fo
     user, t = _here(request), translator(request).scoped("auth")[0]
     state, go = request.app.state.nest.module_state["auth"], _next(request, next)
     client = request.client.host if request.client else "-"
+    if user.rests:
+        return _page(request, user, go)
     counted = [(state["account_throttle"], f"account|panel|{user.id}"), (state["address_throttle"], f"address|{client}")]
     if paused := _paused(counted):
         page = _page(request, user, go, status=429, error=t(

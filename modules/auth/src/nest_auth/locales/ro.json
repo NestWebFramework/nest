@@ -328,5 +328,13 @@
  "This device has none of them: a password for the panel": "Aparatul nu are așa ceva: o parolă pentru panou",
  "It opens only the panel, and only once you are signed in on the site. At least {n} characters.": "Deschide numai panoul, și numai după ce ești intrat pe site. Cel puțin {n} caractere.",
  "The panel's password is set.": "Parola panoului este pusă.",
- "Wrong password.": "Parola nu e bună."
+ "Wrong password.": "Parola nu e bună.",
+ "Your role comes from {site}, which does not answer now. It rests until it does; try again in a few minutes.": "Rolul tău vine din {site}, care nu răspunde acum. Rolul stă în așteptare până răspunde; încearcă din nou peste câteva minute.",
+ "Try again": "Încearcă din nou",
+ "This account has no way into the panel yet. It is set as you come in from {site}: go out here, then come in from there again.": "Contul acesta nu are încă o intrare în panou. Se pune când vii din {site}: ieși de aici, apoi intră din nou de acolo.",
+ "from {site}, given and taken away there": "din {site}, se dă și se ia acolo",
+ "Role given by another site": "Rol dat de alt site",
+ "Role changed by another site": "Rol schimbat de alt site",
+ "Role taken away by another site": "Rol luat de alt site",
+ "Role from another site gone with the tie to it": "Rol de pe alt site, plecat odată cu legătura cu el"
 }

@@ -186,3 +186,8 @@ class Grant(Base):
     scope: Mapped[str] = mapped_column(String(120))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # one another site told of (nest_auth.sourced): which site, what it is called, and until when its word holds;
+    # "" for one given by hand here
+    source: Mapped[str] = mapped_column(String(60), default="", server_default="")
+    source_name: Mapped[str] = mapped_column(String(120), default="", server_default="")
+    until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

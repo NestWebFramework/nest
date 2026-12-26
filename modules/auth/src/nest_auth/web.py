@@ -247,8 +247,8 @@ def with_rights(matrix: Any, db: Any, user: CurrentUser) -> CurrentUser:
     """The user with the rights of its roles, everywhere and in scopes (outside a request: the lookup
     ``auth.rights``, a CurrentUser)."""
     matrix.fresh(db)
-    scoped = matrix.scoped_of(db, user.id) if db is not None and user.id else ()
-    return replace(user, perms=matrix.holds(user.roles), scoped=scoped, giving=matrix.giving(),
+    scoped, resting = matrix._held(db, user.id) if db is not None and user.id else ((), ())
+    return replace(user, perms=matrix.holds(user.roles), scoped=scoped, resting=resting, giving=matrix.giving(),
                    scoped_perms=tuple((sc, matrix.holds(frozenset(roles | user.roles))) for sc, roles in scoped))
 
 

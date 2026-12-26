@@ -65,6 +65,9 @@ class CurrentUser:
     via: str = ""  # how its session was opened: "key", by the account's key alone
     staff: bool = False  # an account for the site's work alone (User.staff)
     opened: datetime | None = None  # when its session took the panel's own step (nest_auth.step)
+    # roles another site told of and has not told again in time (nest_auth.sourced): they give nothing, and are still
+    # told (``entrusted``), so that whoever holds them reads why
+    resting: tuple[tuple[str, frozenset[str]], ...] = ()
     # the panel asks that step and this session has not taken it: its roles are still told (``roles``, ``scoped``,
     # ``entrusted``), and none of them gives a right
     asleep: bool = False
@@ -95,8 +98,13 @@ class CurrentUser:
         """Whether one of its roles, everywhere or in a scope, gives any right (or it is staff)."""
         if self.staff:
             return True
-        held = set(self.roles).union(*(roles for _sc, roles in self.scoped))
+        held = set(self.roles).union(*(roles for _sc, roles in (*self.scoped, *self.resting)))
         return bool(held if self.giving is None else held & (self.giving | {"admin"}))
+
+    @property
+    def rests(self) -> bool:
+        """Whether the only roles it has are ``resting`` ones: there is nothing to open the panel for now."""
+        return bool(self.resting) and not replace(self, resting=()).entrusted
 
     def can(self, *permissions: str) -> bool:
         """Whether it holds one of ``permissions`` (the administrators hold every one)."""
@@ -499,9 +507,11 @@ def remove_account(db: Any, user_id: int) -> None:
     """An account and its sessions, gone (the modules holding its data are told first by
     whoever removes it: account.forget). The audit log keeps its number and loses its words."""
     from nest_auth.audit import account_gone  # noqa: PLC0415
+    from nest_auth.sourced import drop_told  # noqa: PLC0415
 
     _forget()
     with db.session() as s, s.begin():
+        drop_told(s, user_id)
         account_gone(s, user_id, s.scalar(select(User.name).where(User.id == user_id)) or "")
         s.execute(delete(Session).where(Session.user_id == user_id))
         s.execute(delete(HeldName).where(HeldName.user_id == user_id))
@@ -883,6 +893,8 @@ def update_account(db: Any, user_id: int, *, roles: list[str] | None, active: bo
     last active administrator stays one. A deactivated account is signed out
     everywhere.
     """
+    from nest_auth.sourced import drop_told, nothing_held  # noqa: PLC0415
+
     kept = roles is None
     roles = sorted({r.strip().lower() for r in roles or () if r.strip()})
     bad = [r for r in roles if not ROLE.match(r)]
@@ -917,6 +929,8 @@ def update_account(db: Any, user_id: int, *, roles: list[str] | None, active: bo
             _forget()
             s.execute(delete(Session).where(Session.user_id == user_id))
             s.execute(delete(PasswordLink).where(PasswordLink.user_id == user_id))
+            if drop_told(s, user_id) and nothing_held(s, user_id) and u.email is None:
+                u.password_hash = None  # (the panel's alone; the role is told anew when it comes in again)
         return _account(u)
 
 

@@ -49,6 +49,7 @@ modules:
 | `revokes` | str |  |
 | `admin_only_permissions` | str |  |
 | `panel_step` | bool | `False` |
+| `part_roles` | bool | `True` |
 | `panel_hours` | int | `12` |
 | `judge_by_rank` | bool | `False` |
 | `stop_most_days` | int | `0` |
@@ -122,7 +123,7 @@ application words a role with `auth::<role>` and what it does with `auth::role:<
 `join_accounts(nest, db, old, new)` gives `new` all that `old` has and removes `old`, in one transaction. The caller has
 made sure both are the same person's: the vouch module does, on its page *I have another account here*. Each module moves its own rows
 by answering `account.join` (see [lookups](../../docs/develop/lookups.md#two-accounts-made-one)); while one that answers `account.forget`
-does not, no accounts are joined (`unjoined(nest)` names it). Refused (`JoinRefused`, its `code`): an account with any role, everywhere or in a part, a
+does not, no accounts are joined (`unjoined(nest)` names it). Refused (`JoinRefused`, its `code`): an account with any role given here, everywhere or in a part, a
 staff one, a suspended one, the same one twice. The sessions of `old` end, with its password. Its name is held for `new` 180 days
 (`auth_held_name`, migration `auth_0011`): `name_taken` counts it, so nobody else takes it or one that reads the same; it goes sooner with the
 account. The log keeps both numbers and no name:
@@ -157,6 +158,24 @@ entrust(nest, db, uid, set(), by=me)                        # none: the panel sh
 ```
 
 `entrust` refuses staff accounts and the administrator's role, and tells the open pages (`place.changed`).
+
+**A role another site told of.** A helper on one site may be a helper on this one, in one part of it, by that site's word (the vouch
+module's `roles_from`). Such a grant has a `source` and holds until a time; it is kept apart from those given by hand, which `entrust` and
+the account's page change without touching it, and it is taken away only by who told it:
+
+```python
+from nest_auth import entrust_from, told_by
+
+entrust_from(nest, db, uid, "north:12", {("moderator", "game:north")}, until, name="North")   # all that site says of them
+entrust_from(nest, db, uid, "north:12", set(), name="North")                                  # nothing any more: the panel shut
+told_by(db, uid)                                            # [Told(source, name, held, until, since)], .rests past its time
+```
+
+It is never the administrator's nor one held everywhere, and is taken only where `panel_step` is on. Past its time it rests
+(`CurrentUser.resting`): it gives nothing until it is told again. As the panel is opened auth gathers `auth.roles_asked`
+(`{"user": id, "now": True}`), so that the module that knows the site asks it first. A suspended account loses it, one deleted too; of two
+accounts made one it does not go on: it is told again. A site whose parts are looked after only so sets `part_roles: false`: the
+account's page then gives no role in a part by hand.
 
 ## Whom one may judge
 
