@@ -109,6 +109,61 @@ def test_a_new_key_from_the_account_and_the_other_devices_signed_out(game):
     assert "Toate celelalte dispozitive au ieșit din cont" in game.get("/intrare/cont?iesit=1").text
 
 
+def ask(c, path):
+    c.get("/healthz")
+    return c.post(path, headers={"X-CSRF-Token": c.cookies["nest_csrf"]})
+
+
+def test_a_new_key_offers_to_sign_the_other_devices_out_and_does_it_only_when_asked(game):
+    page = post(game, "/intrare/nou").text
+    assert "data-key-others" not in page  # the account's very first page: nothing to sign out
+    first = re.search(r"data-key-code>([a-z2-9-]{24})<", page).group(1)
+    key = ask(game, "/intrare/cheie/noua.json").json()  # the first its player makes: nobody used the one before
+    assert key["others"] == 0 and first != key["code"]
+    phone, stranger = browser(game), browser(game)
+    for c in (phone, stranger):
+        assert post(c, "/intrare/cheie", cod=key["code"]).status_code == 303
+    page = game.get("/intrare/cont").text
+    assert re.search(r"<div class=\"notice keys-others\" data-key-others hidden", page)  # shown by the script alone
+    new = ask(game, "/intrare/cheie/noua.json").json()
+    assert new["others"] == 2 and signed_in(phone) and signed_in(stranger)  # nobody out unasked
+    # only its owner, and only with the form's token
+    assert game.post("/intrare/dispozitive/iesire-toate.json").status_code == 403
+    assert ask(browser(game), "/intrare/dispozitive/iesire-toate.json").status_code == 403
+    out = ask(game, "/intrare/dispozitive/iesire-toate.json")
+    assert out.json() == {"ok": True, "passkeys": []} and out.headers["cache-control"] == "no-store"
+    assert signed_in(game) and not signed_in(phone) and not signed_in(stranger)
+    assert post(stranger, "/intrare/cheie", cod=key["code"]).status_code == 400  # the old key: no way back
+    assert post(phone, "/intrare/cheie", cod=new["code"]).status_code == 303  # the new one, still good
+    post(game, "/intrare/dispozitive/iesire-toate")
+    assert ask(game, "/intrare/cheie/noua.json").json()["others"] == 0  # no other device in: nothing to offer
+
+
+def test_a_new_key_not_kept_and_made_again_still_offers_it(game):
+    """The page left before choosing: the key just made was kept nowhere, but another device is in still."""
+    code = re.search(r"data-key-code>([a-z2-9-]{24})<", post(game, "/intrare/nou").text).group(1)
+    post(browser(game), "/intrare/cheie", cod=code)
+    assert ask(game, "/intrare/cheie/noua.json").json()["others"] == 1
+    from nest_auth.models import User
+
+    with game.db.session() as s, s.begin():
+        for u in s.query(User):
+            u.created_at -= timedelta(days=2)
+    assert ask(game, "/intrare/cheie/noua.json").json()["others"] == 1
+
+
+def test_the_signing_out_says_which_passkeys_still_open_the_account(game):
+    post(game, "/intrare/nou")
+    soft = SoftKey()
+    got = call(game, "/intrare/acces/inregistrare/optiuni").json()
+    assert call(game, "/intrare/acces/inregistrare", {"ticket": got["ticket"], "credential": soft.create(got["options"])}).status_code == 200
+    (name,) = ask(game, "/intrare/dispozitive/iesire-toate.json").json()["passkeys"]
+    assert isinstance(name, str)
+    other = browser(game)
+    got = call(other, "/intrare/acces/optiuni").json()
+    assert call(other, "/intrare/acces", {"ticket": got["ticket"], "credential": soft.get(got["options"])}).json()["ok"]
+
+
 def test_codes_tried_and_new_accounts_are_limited(game):
     for _ in range(3):
         game.cookies.clear()

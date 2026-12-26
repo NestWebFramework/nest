@@ -41,7 +41,7 @@ EXPLAINED = {
     "keys": dict.fromkeys(
         ("web.delete_account", "web.enter_key", "web.invited", "web.key_saved", "web.key_saved_json", "web.my_data",
          "web.new_account", "web.new_key_json", "web.passkey_enter", "web.passkey_enter_options", "web.passkey_register",
-         "web.passkey_register_options", "web.panel_enter", "web.panel_options", "web.sign_out_others"), OWN),
+         "web.passkey_register_options", "web.panel_enter", "web.panel_options", "web.sign_out_others", "web.sign_out_others_json"), OWN),
     "messages": dict.fromkeys(
         ("web.archive", "web.block", "web.bulk", "web.create", "web.delete", "web.dispatch_archive", "web.dispatch_delete",
          "web.dispatch_report", "web.reply", "web.report", "pairs_web.begin", "pairs_web.block", "pairs_web.delete", "pairs_web.left_delete",

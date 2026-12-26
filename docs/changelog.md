@@ -11,6 +11,11 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **A new key, and the devices the old one let in (keys 0.9.0).** Beside a new key that replaced another, the account's page offers to sign out every other
+  device, where there is one; only when pressed, and the key stays shown. `cheie/noua.json` also answers `others`; `dispozitive/iesire-toate.json`
+  is the signing out for a page's script. Nothing is offered with the first key.
+- **A live page ends with its sign-in (auth 0.15.0).** An event stream went on telling a device signed out from elsewhere what happened in the account, for as
+  long as the page stayed open. It is closed now within ten seconds, in every process.
 - **The panel's own step on a site whose team is there already (auth 0.15.0, keys 0.9.0, forum 0.14.0, content 0.3.4, vouch 0.3.0).** `panel_step` may be turned on without
   locking anybody out. `panel_first_days` (0, off): helpers with nothing but a key set their first way in so many days, from the devices they were
   signed in on as it began. Afterwards an administrator makes them a link on the account's page (*The way into the panel*), which signs nobody in; *They lost
