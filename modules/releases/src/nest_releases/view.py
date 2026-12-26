@@ -64,7 +64,7 @@ class News:
         made = self._made
         if made[0] == mark:
             return made[1]
-        tellings = [(s.name or h.name or name, s.address, h.releases, self._copies(h)) for s, h in held]
+        tellings = [(s.name or h.name or name, s.address, self._told(s, h), self._copies(h)) for s, h in held]
         tellings.insert(len(tellings) if last else 0, (name, "", own.told.releases, self._own_pictures))
         found: dict[tuple[str, str], dict[str, Any]] = {}
         for whose, address, releases, pictures in tellings:
@@ -76,6 +76,14 @@ class News:
         rows = sorted(found.values(), key=lambda r: (r["date"], form.order(r["version"])), reverse=True)
         self._made = (mark, rows)
         return rows
+
+    @staticmethod
+    def _told(source: Source, held: Any) -> list[dict[str, Any]]:
+        """A source's releases; one given a name in the setting tells of that product alone, whatever it says of others."""
+        if not source.name:
+            return held.releases
+        its = {form.slug(source.name), form.slug(held.name)}
+        return [{k: v for k, v in r.items() if k != "name"} for r in held.releases if not r.get("name") or form.slug(r["name"]) in its]
 
     @staticmethod
     def _own_pictures(r: dict[str, Any]) -> list[dict[str, Any]]:

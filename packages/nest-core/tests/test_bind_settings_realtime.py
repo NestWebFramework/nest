@@ -116,6 +116,14 @@ def test_topics_are_denied_unless_registered_on_purpose():
         broker.publish("nope", "e", "d")
 
 
+def test_a_family_of_topics_is_followed_by_nobody_whole():
+    broker = Broker()
+    broker.register("room.*", "m", authorize=lambda _request, name: name == "room.1")
+    assert broker.find("room.1").name == "room.*" and broker.find("room.*") is None is broker.find("room.a*")
+    assert asyncio.run(broker.allowed(None, ["room.1"])) is None
+    assert asyncio.run(broker.allowed(None, ["room.*"]))[0] in (403, 404)
+
+
 class FakeRequest:
     async def is_disconnected(self):
         return False

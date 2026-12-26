@@ -532,6 +532,14 @@ def test_two_tell_of_the_same_version(tmp_path, stand, stands):
     app = follow(tmp_path, stand, f"{other.url} | Alt joc")
     go(app)
     assert versions(app).count("1.0.0") == 3 and versions(app, "alt-joc") == ["1.0.0", "0.8.0"]
+    # a source given a name here tells of that product alone; one given none, of whatever it names
+    other.tell(stand.one("1.0.0"), stand.one("9.0.0", name="Jocul"), stand.one("9.1.0", name="Alt nume"), name="Alt nume")
+    app = follow(tmp_path, stand, f"{other.url} | Alt joc")
+    go(app)
+    assert "9.0.0" not in versions(app) and versions(app, "alt-joc") == ["9.1.0", "1.0.0"]
+    app = follow(tmp_path, stand, other)
+    go(app)
+    assert "9.0.0" in versions(app, "jocul")
     # a source followed no more goes, with what was kept of it
     app = follow(tmp_path, other)
     go(app)

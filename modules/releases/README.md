@@ -91,7 +91,8 @@ modules:
 ```
 
 `NEST_<APP>__RELEASES__SOURCES` takes the same list, separated by semicolons. What follows `|` is a name instead of the one the
-source gives itself.
+source gives itself. Such a source tells of
+that product alone: a release it gives another product's name is left out.
 
 **Sources of one name tell of one product.** Of two tellings of a version, the first listed is shown; `own: first` or `last` places
 the site's own file. Versions of different names are different releases, whatever their numbers. So where several addresses tell of

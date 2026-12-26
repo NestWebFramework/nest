@@ -169,9 +169,11 @@ class Broker:
 
     def find(self, name: str) -> Topic | None:
         """The topic ``name`` belongs to: itself, or the family it is a member of."""
+        if "*" in name:  # a family is no topic: nobody follows it whole
+            return None
         if name in self.topics:
             return self.topics[name]
-        if "*" in name or not _NAME.match(name):
+        if not _NAME.match(name):
             return None
         best = None
         for key, topic in self.topics.items():
