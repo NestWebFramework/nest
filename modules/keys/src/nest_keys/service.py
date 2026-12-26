@@ -229,6 +229,16 @@ def remove(db: Any, user_id: int, forget: Any = None) -> None:
     remove_account(db, user_id)
 
 
+def join(s: Any, old: int, new: int) -> None:
+    """account.join: an account made one with another. Its key and passkeys open nothing any more (the other
+    has its own); the invitation that made it names the other."""
+    from nest_keys.models import Challenge, Invite, Passkey
+
+    for model in (AccountKey, Passkey, Challenge):
+        s.execute(delete(model).where(model.user_id == old))
+    s.execute(update(Invite).where(Invite.used_by == old).values(used_by=new))
+
+
 def discard(db: Any, user_id: int) -> None:
     """An account just made and not wanted after all (its character refused): gone, with
     everything of it here (it had nothing elsewhere yet)."""

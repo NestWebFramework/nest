@@ -20,8 +20,8 @@ or reading another module's state, is reported.
 |---|---|
 | `host.answer(name, fn)` | registers `fn(key)` as an answer to `name` |
 | `host.lookup(name, key=None)` | asks every module that answers `name`, in start order; the first answer that is not `None` wins |
-| `host.gather(name, key=None)` | every module's answer that is not `None`, as a list; an answer that raises is logged and skipped |
-| `nest.answered(name)` | whether any module answers `name`, on the application object (`request.app.state.nest`) |
+| `host.gather(name, key=None)` | every module's answer that is not `None`, as a list; an answer that raises is logged and skipped (`nest.gather(..., strict=True)`: raised) |
+| `nest.answered(name)` | whether any module answers `name`, on the application object (`request.app.state.nest`); `nest.answering(name)`: which |
 
 The same `lookup`, `gather` and `answered` are on `request.app.state.nest`, for handlers.
 A name is a dotted string by convention: the module that defines the question first
@@ -131,6 +131,29 @@ this member ("": everywhere); `held`: until when this member may not write there
 name, at the writing box, under its name); `open`: anyone reads it. No answer, or one that fails, is a closed place. `nest_auth.place_access` asks it,
 for a module with places of its own. Tell the modules when it changed for a member: `gather("place.changed", user_id)`.
 
+## Two accounts made one
+
+A person with two accounts may make them one (`nest_auth.join_accounts`; the vouch module has the pages). A module with rows of an
+account's moves its own:
+
+```python
+def join(ask):
+    s, old, new = ask["s"], ask["old"], ask["new"]    # the transaction's session; two account numbers
+    move_rows(s, Letter.author_id, old, new)
+    move_rows(s, Vote.user_id, old, new, Vote.poll_id)                       # one a poll: the kept account's stays
+    move_rows(s, Mute.user_id, old, new, ONE, later=Mute.until)              # one an account: the later end stays
+    return lambda: tell_open_pages(new)               # or None: done once all of it is kept
+
+host.answer("account.join", join)
+```
+
+- Work in `ask["s"]` alone: no session of your own, no commit, no file, nothing sent. All the modules' work is kept together or not at
+  all, and may be asked again after a failure.
+- What keeps an account from something (a mute, a block by it or of it) stays in force whichever of the two had it. A row that would now
+  be about oneself (thanks to one's own post) goes.
+- `ask["name"]`: what the account that stays is called, for names kept beside what was written.
+- Raise `JoinRefused` where the two may not be made one. A module that answers `account.forget` answers this too, or no accounts are joined.
+
 ## The lookups in Nest's modules
 
 | Name | Answered by | Asked by | Key → answer |
@@ -149,6 +172,10 @@ for a module with places of its own. Tell the modules when it changed for a memb
 | `chat.said` | any module that shows the chat's rooms on pages of its own (hub) | chat (gather) | a message as `service.say` gives it: it was just written. Talks between two are told as well: answer for your rooms only |
 | `chat.judged` | the same | chat (gather) | `{id, room, hidden}`: a moderator hid a message, or kept it |
 | `chat.blocked` | the same | chat (gather) | `{user_id, speaker, on}`: a member blocked a speaker, or took it back |
+| `people.write` | messages, with `pairs` | any module that shows members: hub, forum (lookup) | an account's number → the address where one writes to it |
+| `messages.circle` | an application | messages, with `pairs` (lookup) | `{user, other}` → `True` when the two have something in common |
+| `messages.may_start` | an application | messages, with `pairs` (lookup) | an account's number → why it may not begin a conversation now, a string or one for each language |
+| `messages.blocked` | an application | messages, with `pairs` (gather) | `{user_id, other_id, on}`: a member blocked another, or took it back |
 | `hub.latest` | hub | an application's home page (lookup) | a request → the last line of each room its reader may read |
 | `place.access` | an application | hub, forum (lookup) | `{user, place, memo}` → `{read, write, judge, …}` ([above](#who-may-read-a-place)) |
 | `place.wider` | the same | forum (lookup) | `{from, to}`, two places → whether some who may not read the first read the second |

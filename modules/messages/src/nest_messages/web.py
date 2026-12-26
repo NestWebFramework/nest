@@ -339,9 +339,15 @@ def clean(nest: Any, body: str) -> str:
     return body
 
 
+def _not_pairs(nest: Any) -> None:
+    if _module(nest).get("pairs"):  # its pages would show them to nobody
+        raise RuntimeError("messages: with the setting pairs there are no dispatches and no letters of the application's")
+
+
 def send_letter(nest: Any, sender: int, recipients: list[int], subject: str, body: str) -> Any:
     """A letter sent by the application in a member's name (a game's scribe), as one from the page:
     their names kept, the courier's time, the live delivery and the notices. The conversation."""
+    _not_pairs(nest)
     db = nest.bindings.get("nest.db")
     names = _names(nest, db, [sender, *recipients])
     try:
@@ -360,6 +366,7 @@ def send_dispatch(nest: Any, kind: str, sender: int, recipients: dict[int, float
     once; then "messages.delivered" with its kind and each one's arrival (a game's notices; ``notify``
     false: the application tells no phone). Its
     seal, audience, scope, sender_name and reply_to (``sealed``) are the caller's, checked there."""
+    _not_pairs(nest)
     db = nest.bindings.get("nest.db")
     d = service.dispatch(db, kind, sender, recipients, subject, clean(nest, body), **sealed)
     delays = recipients if isinstance(recipients, dict) else dict.fromkeys(recipients, 0.0)

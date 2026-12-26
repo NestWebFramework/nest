@@ -48,7 +48,7 @@ Two sites, each with this module: the **issuer**, where people have accounts, an
 3. The browser goes back, only ever to the address written in the issuer's settings, with a signed note: who vouches, to whom, a
    number for the member, the state, an end a minute away, a nonce. Nothing else.
 4. The receiver (`<route>/back`) checks the signature with the key of the site this browser went to, both names, the end, the state
-   against the cookie, and that the note was not used. A member it knows is signed in. For a new one it makes an account with no
+   against the cookie, and that the note was not used. One that came to another browser is used up by it. A member it knows is signed in. For a new one it makes an account with no
    email and no password, and asks for the name others will see (`<route>/name`, by the accounts module's rules: its
    `reserved_names`, and nobody else's name); they are signed in once they have one.
 
@@ -61,6 +61,13 @@ was never come in to is given up so: one with a name, a password, another site o
 
 Someone signed in already is asked whether to link the site to their account (`<route>/link`). `<route>/linked` lists an account's
 sites, each to unlink, except the last way in.
+
+**"I have another account here."** One who already made two accounts, one from each site, can make them one (`<route>/join`, linked from
+`<route>/linked`). They are signed in as the one that stays; a form of this page, never a link, sends them to the site that opens the
+other, which vouches for it as usual; back here a page names both accounts, says what happens and asks once more, with a box to tick
+(`<route>/join/sure`). At the yes everything of the other is the first's, and the other is gone (the accounts module's `join_accounts`). The way there and
+the question belong to this browser and this sign-in, end in a quarter of an hour and are answered once. Not for an account with a role, one closed or
+suspended, or the very same one. A mute does not stop it: it goes on with the account that stays. Where a module could not move its part, the page is not there.
 
 ## Setting it up
 
@@ -109,12 +116,12 @@ addresses are https. What does not hold stops the start; a site without a key is
 ## Its looks and words
 
 An application restyles a page with its own `templates/vouch/ask.html`, `name.html`, `have.html`, `enter.html`, `link.html`,
-`linked.html` or `refused.html`, and rewords any of them in its catalog (`"vouch::Yes, go": "…"`). `ask.html` has the blocks `learns` and
+`linked.html`, `join.html`, `sure.html` or `refused.html`, and rewords any of them in its catalog (`"vouch::Yes, go": "…"`). `ask.html` has the blocks `learns` and
 `learns_not` (list items), `name.html` the blocks `about`, `have` and `after`. Two sites with one title are
 told apart by their notes where a page asks about one. The titles and notes of the sites go through the catalog
-too. Keep the form of `ask.html` as it is: `to`, `state`, `answer` and the token.
+too. Keep the forms of `ask.html` (`to`, `state`, `answer`) and `sure.html` (`word`, `both`, `answer`) as they are, with the token.
 
-Every template has `vouch`: `vouch.enter`, `vouch.name`, `vouch.linked` (addresses), `vouch.sites()` (`slug`, `title`, `note`,
+Every template has `vouch`: `vouch.enter`, `vouch.name`, `vouch.linked` (addresses), `vouch.join` (the page that makes two accounts one; empty where there is none), `vouch.sites()` (`slug`, `title`, `note`,
 `open`, `start`; add `?next=/a/path` to `start`), and `vouch.waiting()`: at the issuer, the site a member was on the way to when
 they were sent to sign in (`title`, `url`, else none), for a way on where signing in led elsewhere than `?next=`.
 
@@ -127,7 +134,7 @@ they were sent to sign in (`title`, `url`, else none), for a way on where signin
 | `vouch.sites` | the sites one may sign in from, as `vouch.sites()` |
 | `vouch.identities` | an account's id → its linked sites (`id`, `iss`, `created_at`) |
 
-It answers `account.forget` and `account.export`; whoever deletes an account asks the first.
+It answers `account.forget`, `account.join` and `account.export`; whoever deletes an account asks the first.
 
 ## What it does not do
 

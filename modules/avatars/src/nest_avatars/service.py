@@ -137,6 +137,16 @@ def forget(db: Any, user_id: int, hold_days: int) -> None:
             _hold(row, hold_days)
 
 
+def join(s: Any, old: int, new: int, hold_days: int) -> None:
+    """account.join, in its session: the one that stays keeps its icon, and the other's is held; without one, it has the other's."""
+    rows = {row.user_id: row for row in s.scalars(select(Motif).where(Motif.user_id.in_((old, new))))}
+    if old in rows and new in rows:
+        _hold(rows[old], hold_days)
+    elif old in rows:
+        rows[old].user_id = new
+    s.flush()
+
+
 def tidy(db: Any, hold_days: int) -> None:
     """The motifs held long enough may be given again. One whose account went without a word is held too."""
     with db.session() as s, s.begin():

@@ -37,6 +37,7 @@ def setup(host: ModuleHost) -> None:
         service.forget(db, int(uid), int(host.settings.get("hold_days")))
 
     host.answer("account.forget", forget)
+    host.answer("account.join", lambda ask: service.join(ask["s"], ask["old"], ask["new"], int(host.settings.get("hold_days"))))
     host.answer("account.export", lambda uid: {"icon": service.icons(db, [int(uid)]).get(int(uid))})
     host.answer("audit.acts", lambda _key=None: ACTS)
 

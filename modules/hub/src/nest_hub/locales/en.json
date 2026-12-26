@@ -47,5 +47,7 @@
   "reported once": [
     "reported once",
     "reported {n} times"
-  ]
+  ],
+  "Write, report, block…": "Write, report, block…",
+  "Write to {name}": "Write to {name}"
 }

@@ -44,10 +44,12 @@ EXPLAINED = {
          "web.passkey_register_options", "web.sign_out_others"), OWN),
     "messages": dict.fromkeys(
         ("web.archive", "web.block", "web.bulk", "web.create", "web.delete", "web.dispatch_archive", "web.dispatch_delete",
-         "web.dispatch_report", "web.reply", "web.report"), OWN),
+         "web.dispatch_report", "web.reply", "web.report", "pairs_web.begin", "pairs_web.block", "pairs_web.delete", "pairs_web.left_delete",
+         "pairs_web.read", "pairs_web.report_send", "pairs_web.settings_save", "pairs_web.write"), OWN),
     "push": dict.fromkeys(("web.cancel", "web.subscribe", "web.unsubscribe", "web.waiting"), OWN),
     "rating": {"web.vote": OWN},
-    "vouch": dict.fromkeys(("web.answered", "web.have", "web.link", "web.name_chosen", "web.unlink"), OWN),
+    "vouch": dict.fromkeys(("web.answered", "web.have", "web.link", "web.name_chosen", "web.unlink", "web.join_begun"), OWN)
+    | {"web.sure": "the accounts module records it (join_accounts)"},
     "seo": dict.fromkeys(("web.suggest", "web.batch_preview"), "it only shows what would be written"),
 }  # fmt: skip
 

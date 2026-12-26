@@ -101,7 +101,8 @@ own pages: a message is live, a hidden one goes and a member is "here" only for 
 others see it right when they next load the room. One worker needs nothing.
 
 **What is kept.** The messages, `keep_days` (90), deleted by the day whether or not anyone writes; the marks. When an account goes
-(`account.forget`) so do its messages here, its marks and its blocks.
+(`account.forget`) so do its messages here, its marks and its blocks. When it is made one with another (`account.join`), what either had
+read is read.
 
 ## For the application
 

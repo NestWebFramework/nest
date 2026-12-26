@@ -304,5 +304,6 @@
  "until {when}": "până la {when}",
  "More people read that board: what was written here is not moved there.": "Acolo citește mai multă lume: ce s-a scris aici nu se mută acolo.",
  "Give the poll's last day as a date.": "Scrie ultima zi a sondajului ca dată.",
- "A poll's last day is from today to a year from now.": "Ultima zi a sondajului este între azi și un an de acum."
+ "A poll's last day is from today to a year from now.": "Ultima zi a sondajului este între azi și un an de acum.",
+ "Write to {name}": "Trimite mesaj către {name}"
 }

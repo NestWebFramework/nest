@@ -1,0 +1,29 @@
+{% extends "layout.html" %}
+{# The two accounts made one, asked once more: `me` stays, `other` goes (`site` showed it). `word` goes back with the
+   answer; `keyed`: the other has a password, a key or a passkey of its own; `unsure`: the box was not ticked. #}
+{% block title %}{{ _("Make {other} and {name} one account?", other=other, name=me) }} · {{ app.title }}{% endblock %}
+{% block head %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block content %}
+<section class="card narrow stack vouch vouch-sure">
+  <h1 dir="auto">{{ _("Make {other} and {name} one account?", other=other, name=me) }}</h1>
+  {% if unsure %}<p class="notice danger" role="alert">{{ _("Nothing was changed: tick the box to say both are yours.") }}</p>{% endif %}
+  <p>{{ _("You are signed in as {name}. With your account on {site} you are {other} here.", name=me, site=site, other=other) }}</p>
+  <ul>
+    <li>{{ _("{name} stays. {other} is gone, and signed out everywhere.", name=me, other=other) }}</li>
+    <li>{{ _("What {other} wrote stays, under the name {name}.", name=me, other=other) }}</li>
+    <li>{{ _("You come into {name} from the sites of both.", name=me) }}</li>
+    <li>{{ _("Where both chose something, as in a vote, what {name} chose counts.", name=me) }}</li>
+    <li>{{ _("If a moderator has kept either from writing, that still holds.") }}</li>
+    <li>{{ _("If they wrote to each other in private, that conversation is deleted.") }}</li>
+    <li>{{ _("Nobody else can take the name {other} for {n} days.", other=other, n=days) }}</li>
+    {% if keyed %}<li>{{ _("The password, the key and the passkeys of {other} open nothing any more.", other=other) }}</li>{% endif %}
+  </ul>
+  <p><strong>{{ _("This cannot be undone. If either account is not yours, say no.") }}</strong></p>
+  <form method="post" action="{{ base }}/join/sure">
+    {{ csrf_field }}<input type="hidden" name="word" value="{{ word }}">
+    <p><label class="check"><input type="checkbox" name="both" value="yes"> {{ _("Both accounts are mine") }}</label></p>
+    <div class="vouch-acts"><button type="submit" name="answer" value="yes">{{ _("Yes, make them one") }}</button>
+      <button type="submit" name="answer" value="no" class="secondary">{{ _("No, leave them as they are") }}</button></div>
+  </form>
+</section>
+{% endblock %}

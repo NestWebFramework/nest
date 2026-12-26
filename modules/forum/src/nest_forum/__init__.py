@@ -128,7 +128,13 @@ def setup(host: ModuleHost) -> None:
         community.forget_member(host.bound("nest.db"), int(user_id), host.bound_if("nest.storage"))
         return True
 
+    def join(ask: dict[str, Any]) -> Any:
+        from nest_forum import joining  # noqa: PLC0415
+
+        return joining.join(ask, host.bound("nest.db"), host.bound_if("nest.storage"))
+
     host.answer("account.forget", forget)
+    host.answer("account.join", join)
     host.answer("audit.acts", lambda _key=None: ACTS)  # what the moderators did, in the audit log
     host.answer("audit.names", names)
     # the topics' pages kept open: closed when their member may read them no more, at once when told

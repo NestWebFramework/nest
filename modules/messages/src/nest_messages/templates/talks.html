@@ -1,0 +1,23 @@
+{% extends "layout.html" %}
+{% import "messages/_line.html" as x with context %}
+{% from "auth/icon.html" import icon %}
+{#- One's conversations of two, the latest first. -#}
+{% block title %}{{ _("Messages") }} · {{ app.title }}{% endblock %}
+{% block head %}<meta name="robots" content="noindex"><script src="{{ asset('messages', 'talk.js') }}" defer></script>{% endblock %}
+{% block content %}
+<section class="talks" data-talks="messages.user.{{ me.id }}">
+  <div class="row between"><h1>{{ _("Messages") }}</h1><a class="button" href="{{ base }}/new">{{ _("New message") }}</a></div>
+  <ul class="talk-list">
+    {% for r in rows %}{% set name = names.get(r.talk.other) %}
+    <li><a class="talk-row{% if r.unread %} unread{% endif %}" href="{{ base }}/{{ 'with/' ~ r.talk.other if name else r.talk.id }}#last">
+      <b dir="auto">{% if name and icons.get(r.talk.other) %}{{ icon(icons[r.talk.other]) }}{% endif %}{{ name or _("deleted account") }}</b>
+      <time class="muted" datetime="{{ r.last.created_at.isoformat() }}Z">{{ x.when(r.last.created_at, day=true) }}</time>
+      <span class="talk-last muted" dir="auto">{% if r.last.hidden %}{{ _("Hidden by a moderator.") }}{% else %}{% if r.last.sender_id == me.id %}{{ _("You") }}: {% endif %}{{ r.last.body | truncate(120) }}{% endif %}</span>
+      {% if r.unread %}<span class="badge new">{{ r.unread if r.unread <= most else most ~ "+" }}<span class="visually-hidden"> {{ _("unread") }}</span></span>{% endif %}</a></li>
+    {% else %}<li class="muted">{{ _("No conversations yet. Press “New message”, or the name of someone where they wrote.") }}</li>{% endfor %}
+  </ul>
+  {% if before or more %}<p class="row">{% if before %}<a class="button secondary" href="{{ base }}/">{{ _("To the latest ones") }}</a>{% endif %}
+    {% if more %}<a class="button secondary" href="{{ base }}/?before={{ more }}">{{ _("Older conversations") }}</a>{% endif %}</p>{% endif %}
+  <p><a class="talk-link" href="{{ base }}/settings">{{ _("Who may write to me, and whom I blocked") }}</a></p>
+</section>
+{% endblock %}

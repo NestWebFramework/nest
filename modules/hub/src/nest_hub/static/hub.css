@@ -43,6 +43,7 @@
 .hub-unsent { opacity: 1; }
 .hub-failed { margin: 0; color: var(--danger); font-size: .9rem; }
 .hub-name { overflow-wrap: anywhere; }
+a.hub-name { color: inherit; font-weight: 700; text-decoration: none; } a.hub-name[href]:hover { text-decoration: underline; }
 .hub-mark { display: inline-block; width: .6rem; height: .6rem; margin-left: .35rem; border-radius: 50%; background: var(--hub-c); }
 .hub-time { color: var(--muted); font-size: .85rem; }
 .hub-team { font-size: .85rem; color: var(--accent); }

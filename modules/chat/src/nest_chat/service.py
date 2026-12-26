@@ -18,6 +18,7 @@ from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from nest_auth import ONE, move_rows
 from nest_db import Database
 from sqlalchemy import delete, func, select, update
 
@@ -155,6 +156,48 @@ def forget(db: Database, user_id: int) -> None:
         s.execute(delete(ChatBlock).where(ChatBlock.user_id == user_id))
         s.execute(delete(ChatMute).where(ChatMute.user_id == user_id))
         s.execute(delete(ChatMuteIn).where(ChatMuteIn.user_id == user_id))
+
+
+def join(s: Any, old: int, new: int, name: str) -> list[tuple[int, str]]:
+    """account.join, in its session: what an account said, whom it blocked and who blocked it, its reports and its
+    mutes (of two, the one that ends later) made another's; what it said under the site's own name for it
+    (``u<number>``) is now said by the other, by ``name``. Its talks too: one both had with the same member
+    becomes one, a talk between the two themselves goes. The blocks as they now are: (whose, speaker)."""
+    was, now = f"u{old}", f"u{new}"
+    s.execute(update(ChatMessage).where(ChatMessage.speaker == was, ChatMessage.user_id == old).values(speaker=now, name=name[:120]))
+    s.execute(update(ChatMessage).where(ChatMessage.user_id == old).values(user_id=new))
+    for room in list(s.scalars(select(ChatMember.room).where(ChatMember.speaker == was, ChatMember.room.like("site.talk.%")))):
+        _join_talk(s, room, was, now, name)
+    s.execute(delete(ChatBlock).where(ChatBlock.user_id.in_([old, new]), ChatBlock.speaker.in_([was, now])))
+    move_rows(s, ChatBlock.user_id, old, new, ChatBlock.speaker)
+    move_rows(s, ChatBlock.speaker, was, now, ChatBlock.user_id)
+    move_rows(s, ChatReport.user_id, old, new, ChatReport.message_id)
+    move_rows(s, ChatMute.user_id, old, new, ONE, later=ChatMute.until)
+    move_rows(s, ChatMuteIn.user_id, old, new, ChatMuteIn.scope, later=ChatMuteIn.until)
+    blocks = select(ChatBlock.user_id, ChatBlock.speaker).where((ChatBlock.user_id == new) | (ChatBlock.speaker == now))
+    return [(user_id, speaker) for user_id, speaker in s.execute(blocks)]
+
+
+def _join_talk(s: Any, room: str, was: str, now: str, name: str) -> None:
+    """A talk of the site's own (site.talk.u<a>.u<b>) under its new name, with the one already there."""
+    two = [now if x == was else x for x in room.split(".")[2:]]
+    if len(set(two)) == 2:
+        # (a room is asked for by either order of its two: the one there is, else as it was)
+        there = [f"site.talk.{a}.{b}" for a, b in (two, two[::-1])]
+        to = s.scalar(select(ChatMember.room).where(ChatMember.room.in_(there)).limit(1)) or there[0]
+        s.execute(update(ChatMessage).where(ChatMessage.room == room).values(room=to))
+        for m in list(s.scalars(select(ChatMember).where(ChatMember.room == room))):
+            who = now if m.speaker == was else m.speaker
+            have = s.get(ChatMember, (to, who))
+            if have is None:
+                s.add(ChatMember(room=to, speaker=who, name=name[:120] if who == now else m.name, last_read=m.last_read, last_at=m.last_at))
+            else:  # nothing is taken for read that was not
+                have.last_read, have.last_at = min(have.last_read, m.last_read), max(have.last_at, m.last_at)
+        s.flush()
+    else:
+        s.execute(delete(ChatReport).where(ChatReport.message_id.in_(select(ChatMessage.id).where(ChatMessage.room == room))))
+        s.execute(delete(ChatMessage).where(ChatMessage.room == room))
+    s.execute(delete(ChatMember).where(ChatMember.room == room))
 
 
 def message(db: Database, room: str, message_id: int) -> ChatMessage | None:

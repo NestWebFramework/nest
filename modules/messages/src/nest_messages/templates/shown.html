@@ -1,0 +1,31 @@
+{% extends "admin/layout.html" %}
+{% import "admin/ui.html" as ui with context %}
+{#- What was shown to the moderators of conversations of two: the copies sent with each report, no way to the
+    conversation. An application's messages/_report_more.html stands under each (`r`: the report). -#}
+{% block title %}{{ _("Messages") }} · {{ app.title }}{% endblock %}
+{% block admin_content %}
+<h1>{{ _("Messages") }}</h1>
+<nav class="row" aria-label="{{ _('Messages') }}">
+  <a href="?judged=0"{% if not judged %} aria-current="page"{% endif %}>{{ _("Reported") }}</a>
+  <a href="?judged=1"{% if judged %} aria-current="page"{% endif %}>{{ _("Judged") }}</a>
+</nav>
+<p class="muted">{{ _("Private messages. You see only what one of the two chose to show; it is deleted {n} days after it was judged.", n=days) }}</p>
+{% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
+{% macro called(uid) %}{{ names.get(uid) or _("deleted account") }}{% endmacro %}
+<div class="table-wrap cards-on-phone"><table>
+  <thead><tr><th>{{ _("Message") }}</th><th>{{ _("Shown by") }}</th><th></th></tr></thead>
+  <tbody>
+  {% for r, lines in rows %}
+  <tr>
+    <td class="cell-title">{% for m in lines %}<div{% if m.message_id != r.message_id %} class="muted"{% endif %}>{% if m.message_id == r.message_id %}<strong>{{ called(m.sender_id) }}</strong>{% else %}{{ called(m.sender_id) }}{% endif %} <span class="muted">{{ m.sent_at|local("%d.%m.%Y %H:%M") }}</span>{% if m.message_id == r.message_id and r.judged_at %} <span class="muted">({{ _("hidden") if r.hidden else _("shown") }})</span>{% endif %}
+      <div class="talk-quoted" dir="auto">{{ m.body }}</div></div>{% endfor %}{% if r.reason %}<div class="muted small">“{{ r.reason }}”</div>{% endif %}</td>
+    <td data-label="{{ _('Shown by') }}">{{ called(r.reporter_id) }} <span class="muted">{{ r.created_at|local("%d.%m.%Y %H:%M") }}</span></td>
+    <td><form class="row" method="post" action="{{ action }}/{{ r.id }}">{{ csrf_field }}{{ ui.judged() }}
+      <button name="do" value="hide">{{ _("Hide") }}</button>
+      <button class="secondary" name="do" value="keep">{{ _("Keep") }}</button></form>
+      {% include "messages/_report_more.html" ignore missing %}</td>
+  </tr>
+  {% else %}<tr><td colspan="3" class="muted">{{ _("Nothing reported.") }}</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

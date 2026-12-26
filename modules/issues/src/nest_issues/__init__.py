@@ -63,6 +63,15 @@ def setup(host: ModuleHost) -> None:
         n, _oldest = service.waiting(db)
         return {"issues": n} if n else None
 
+    def join(ask: dict) -> None:
+        """account.join: the reports of an account made one with another are the other's, under its name."""
+        from sqlalchemy import update  # noqa: PLC0415
+
+        from nest_issues.models import Issue  # noqa: PLC0415
+
+        ask["s"].execute(update(Issue).where(Issue.user_id == ask["old"]).values(user_id=ask["new"], user_name=ask["name"][:120]))
+
+    host.answer("account.join", join)
     host.answer("audit.acts", lambda _key=None: ACTS)
     host.answer("audit.names", numbered("issues", {"issues.issue": "Report {n}", "issues.error": "Error {n}"}, _opens))
     host.answer("admin.waiting", waiting_count)  # the panel shows how many are new

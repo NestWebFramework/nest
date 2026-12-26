@@ -67,6 +67,7 @@ def setup(host: ModuleHost) -> None:
     # made in vain, say whether one can come back without this browser, where these pages are
     host.answer("keys.starter", lambda _key=None: starter)
     host.answer("keys.discard", lambda uid: service.discard(db(), int(uid)))
+    host.answer("account.join", lambda ask: service.join(ask["s"], ask["old"], ask["new"]))
     host.answer("keys.protected", lambda uid: service.protected(db(), int(uid)))
     host.answer("auth.way_in", lambda uid: service.has_passkey(db(), int(uid)))  # (a way in beside the key)
     host.answer("auth.ways_in_end", lambda uid: service.end_passkeys(db(), int(uid)))  # (a new password by a link)

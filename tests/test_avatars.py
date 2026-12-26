@@ -497,3 +497,16 @@ def test_only_an_icon_reaches_the_page(app):
         assert icons_beside(nest, [1]) == {}
     nest.said = "x"
     assert icons_beside(nest, [1]) == {}
+
+
+def test_two_accounts_made_one_keep_the_icon_of_the_one_that_stays(db):
+    a, b, c = (create_user(db, f"{n}@join.example", PASSWORD, name=f"Join {n}").id for n in "abc")
+    had = service.icons(db, [a, b])
+    with db.session() as s, s.begin():
+        service.join(s, a, b, 180)  # both have one: the kept one's stays, the other's is held for nobody
+    assert service.icons(db, [b])[b] == had[b]
+    with db.session() as s, s.begin():
+        assert s.scalar(select(func.count()).select_from(Motif).where(Motif.user_id == a)) == 0
+        assert s.scalar(select(func.count()).select_from(Motif).where(Motif.user_id.is_(None), Motif.until.is_not(None))) >= 1
+        service.join(s, b, c, 180)  # the one that stays has none: it goes on with the other's
+    assert service.icons(db, [c])[c] == had[b]
