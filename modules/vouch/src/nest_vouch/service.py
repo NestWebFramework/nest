@@ -134,6 +134,11 @@ def join(s: Any, old: int, new: int) -> None:
     s.execute(update(Identity).where(Identity.user_id == old).values(user_id=new))
 
 
+def member_of(db: Any, user_id: int, identity_id: int) -> Identity | None:
+    """One of an account's identities, by its number."""
+    return next((i for i in identities(db, user_id) if i.id == identity_id), None)
+
+
 def held_by(s: Any, iss: str, sub: str, user_id: int) -> bool:
     """Whether the identity is this account's, to the end of the transaction ``s``."""
     q = select(Identity.user_id).where(Identity.iss == iss, Identity.sub == sub).with_for_update()

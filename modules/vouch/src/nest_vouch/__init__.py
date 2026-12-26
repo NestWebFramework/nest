@@ -6,6 +6,9 @@ way: answer ``vouch.refused`` (an account's id) with True, else None. ``vouch.st
 (an account's id) True: its links are not taken off now (it is kept from writing, say, and the
 site taken off would open a new account that is not); it may still be made one with another account of the
 same person, for what holds it goes with it (nest_auth.joining).
+
+What a helper is trusted with on one site may be told to another (nest_vouch.roles): ``vouch.roles`` says who has a role
+so, for a page that lists them.
 """
 
 from __future__ import annotations
@@ -17,9 +20,11 @@ from starlette.concurrency import run_in_threadpool
 
 from nest import ModuleHost
 from nest.host import HostError
-from nest_vouch import notes, service, sites
+from nest_vouch import notes, roles, service, sites
 from nest_vouch.models import Identity
 from nest_vouch.service import identities
+
+LOOK = 20.0  # seconds between two looks at whom to ask about
 
 __all__ = ["Identity", "identities", "setup", "waiting"]
 
@@ -33,7 +38,7 @@ def waiting(request: Any) -> dict[str, str] | None:
 
 
 def setup(host: ModuleHost) -> None:
-    from nest_auth import make_throttle  # noqa: PLC0415
+    from nest_auth import make_throttle, panel_asks  # noqa: PLC0415
 
     from nest_vouch import logs, web  # noqa: PLC0415
 
@@ -49,9 +54,9 @@ def setup(host: ModuleHost) -> None:
             wrong.append("slug: this site needs its own short name (lower-case letters, digits, -)")
         if secret and len(secret) < sites.KEY_MIN:
             wrong.append(f"subject_secret: fewer than {sites.KEY_MIN} characters")
-        return [*wrong, *sites.keys_of(str(values.get("keys") or ""))[1]]
+        return [*wrong, *sites.keys_of(str(values.get("keys") or ""))[1], *roles.problems(values, to, of)]
 
-    names = ("slug", "vouch_to", "vouch_from", "keys", "subject_secret")
+    names = ("slug", "vouch_to", "vouch_from", "keys", "subject_secret", "roles_to", "roles_from", "role_ask_minutes", "role_hold_minutes")
     if wrong := problems({n: host.settings.get(n) for n in names}):
         raise HostError("vouch: " + "; ".join(wrong))
     host.check_settings(problems)
@@ -68,6 +73,7 @@ def setup(host: ModuleHost) -> None:
                            asked=True, https=https)[0]
 
     db, cache = host.bound("nest.db"), host.bound_if("nest.cache", shared=True)
+    helpers = roles.Roles(host, db, issuers)
     base = "" if host.route in (None, "/") else host.route.rstrip("/")
     host.state.update(
         host=host,
@@ -77,11 +83,14 @@ def setup(host: ModuleHost) -> None:
         stay=host.live("stay", str),
         receivers=receivers,
         issuers=issuers,
+        roles_to=lambda: roles.parse_to(str(host.settings.get("roles_to") or ""))[0],
+        helpers=helpers,
         # by address: sign-ins begun, notes refused, new accounts; by account: notes made; names tried
         starts=make_throttle(db, cache, 40, 15 * 60),
         refusals=make_throttle(db, cache, 10, 15 * 60),
         notes=make_throttle(db, cache, 20, 15 * 60),
         names=make_throttle(db, cache, 20, 15 * 60),
+        role_asks=make_throttle(db, cache, max(1, int(host.settings.get("role_asks_per_minute"))), 60),
         new_accounts=make_throttle(db, cache, max(1, int(host.settings.get("new_accounts_per_day"))), 86400),
     )
     for which, found in (("vouch_to", sites.parse(str(host.settings.get("vouch_to") or ""), https=https)[0]),
@@ -114,15 +123,17 @@ def setup(host: ModuleHost) -> None:
         return {"title": site.title, "url": site.origin + path,
                 "headers": {notes.HEADER: notes.call(site.key, by=str(host.settings.get("slug")), to=site.slug, path=path)}}
 
-    def caller(request: Any) -> str | None:
+    def caller(request: Any, about: str = "") -> str | None:
         """vouch.caller: a request → the short name of the site vouched to whose server asks it, None for any other."""
         value = request.headers.get(notes.HEADER, "")
         known = sites.parse(str(host.settings.get("vouch_to") or ""), str(host.settings.get("keys") or ""), https=https)[0]
         site = known.get(notes.called_by(value))
         path = request.url.path + (f"?{request.url.query}" if request.url.query else "")
-        if site is None or not site.usable or not notes.called(site.key, value, to=str(host.settings.get("slug")), path=path):
+        if site is None or not site.usable or not notes.called(site.key, value, to=str(host.settings.get("slug")), path=path, about=about):
             return None
         return site.slug
+
+    host.state["caller"] = caller
 
     def titles(_key: Any = None) -> dict[str, str]:
         """vouch.to: the sites a member may go to with this account, by short name: their titles."""
@@ -130,7 +141,9 @@ def setup(host: ModuleHost) -> None:
 
     host.answer("vouch.to", titles)
     host.answer("vouch.call", call)
-    host.answer("vouch.caller", caller)
+    host.answer("vouch.caller", lambda request: caller(request))
+    host.answer("vouch.roles", helpers.state)
+    host.answer("auth.roles_asked", helpers.opened)
     host.answer("vouch.sites", lambda _key=None: web.listed(base, issuers()))
     host.answer("vouch.identities", lambda uid: service.identities(db, int(uid)))
     host.answer("keys.kept", lambda _key=None: service.accounts_with(db, _open(issuers())))  # not left unprotected
@@ -148,6 +161,22 @@ def setup(host: ModuleHost) -> None:
             except Exception:  # noqa: BLE001 - tried again later
                 host.log.exception("vouch: the notes used were not deleted")
             await asyncio.sleep(24 * 3600)
+
+
+    @host.background(single=True)
+    async def _helpers() -> None:
+        """The sites asked what those they told of are trusted with now (nest_vouch.roles)."""
+        while True:
+            await asyncio.sleep(LOOK)
+            try:
+                await run_in_threadpool(helpers.round)
+            except Exception:  # noqa: BLE001 - tried again at the next look; meanwhile the roles hold until their time
+                host.log.exception("vouch: the roles other sites told were not asked about")
+
+    @host.on_startup
+    def _step() -> None:
+        if str(host.settings.get("roles_from") or "").strip() and not panel_asks(host._nest):
+            host.log.warning("roles_from: the panel asks no step of its own here (auth's panel_step), so no role is taken from another site")
 
 
 def _open(found: dict[str, sites.Site]) -> list[str]:

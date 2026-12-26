@@ -87,5 +87,9 @@
  "Your account on {site} has no name here yet, so there is nothing to make one. If it was not the right one, say no, sign in there with the other and try again.": "Contul tău de pe {site} nu are încă un nume aici, așa că nu e nimic de unit. Dacă nu era cel potrivit, alege „Nu”, intră acolo cu celălalt și încearcă din nou.",
  "This account looks after the site. Open the panel on this device first, then link {site}.": "Acest cont are grijă de site. Deschide întâi panoul pe acest aparat, apoi leagă {site}.",
  "This account looks after the site: to link another site, open the panel on this device first.": "Acest cont are grijă de site: ca să legi alt site, deschide întâi panoul pe acest aparat.",
- "Open the panel": "Deschide panoul"
+ "Open the panel": "Deschide panoul",
+ "what you look after here ({role}), now and whenever it changes": "ce rol ai în echipa de aici ({role}), acum și când se schimbă",
+ "your name here, or anything else you do here": "numele tău de aici sau altceva din ce faci aici",
+ "What either looks after here by another site's word goes, until you come in from there again.": "Rolul pe care vreunul îl are aici de pe alt site se ia, până intri din nou de acolo.",
+ "The name you have here looks after the site, so {site} is linked to it from within: come in as you did until now, open the panel, then link it from your account.": "Numele pe care îl ai aici are grijă de site, așa că {site} se leagă din interior: intră ca până acum, deschide panoul, apoi leagă-l din contul tău."
 }

@@ -2,6 +2,7 @@
 
 The site asked (vouch_to):
 /ask              what the other site learns of a member and what it does not; their yes or no
+/role             (that site's server alone) what a member is trusted with now, in one word
 
 The site that asked (vouch_from):
 /                 the sites one may sign in from
@@ -26,6 +27,7 @@ import logging
 import secrets
 import time
 from base64 import urlsafe_b64decode, urlsafe_b64encode
+from datetime import timedelta
 from ipaddress import ip_address, ip_network
 from typing import Any
 from urllib.parse import quote, urlencode
@@ -41,8 +43,10 @@ from nest_auth import (
     JoinRefused,
     active_user,
     current_user,
+    held_by,
     join_accounts,
     join_problem,
+    key_refused,
     name_problem,
     other_way_in,
     panel_asks,
@@ -53,6 +57,7 @@ from nest_auth import (
     sign_in,
     tidy_name,
     token_id,
+    told_by,
     unjoined,
     users_by_ids,
 )
@@ -61,7 +66,8 @@ from nest_db import Database
 from nest import bound, local_path, render, toast, translator
 from nest.host import module_state
 from nest.security import cookie_name
-from nest_vouch import notes, service
+from nest_vouch import notes, roles, service
+from nest_vouch.models import utcnow
 from nest_vouch.sites import Site
 
 log = logging.getLogger("nest.vouch")
@@ -184,6 +190,42 @@ def waiting(request: Request) -> dict[str, str] | None:
     return {"title": site.title, "url": _ask_address(request, site.slug, kept["state"])} if site and site.usable else None
 
 
+def _role_told(request: Request, db: Any, user: CurrentUser, site: Site) -> tuple[str, str]:
+    """The word ``site`` is told of what this member is trusted with here, and the role as people here call it; ("", "")
+    for none. Only from a session that could open the panel on this device: neither one opened by the account's key
+    alone, nor one that has not taken the panel's own step."""
+    pairs = _st(request)["roles_to"]().get(site.slug)
+    if not pairs or user.via == "key" or user.asleep or key_refused(request.app.state.nest, user):
+        return "", ""
+    word = roles.word_for(db, pairs, user.id)
+    # (the role they know themselves by, not one it includes)
+    own = next((r for r, w in pairs if r in user.roles and w == word), "") or next((r for r, w in pairs if w == word), "")
+    return word, own if word else ""
+
+
+@router.get("/role")
+def role_now(request: Request, db: Database = bound(Database)):
+    """What a member is trusted with here now, told to the server of the site they went to and to nobody else: one
+    word, or "none" (for a number that is nobody's too). It lists nobody and names nobody."""
+    st, member = _st(request), request.headers.get(notes.MEMBER, "")
+    told = st["roles_to"]()
+    if not told or not notes.is_word(member):
+        raise HTTPException(404)
+    caller = st["caller"](request, about=member)
+    site = st["receivers"]().get(caller) if caller in told else None
+    if site is None or not site.usable:
+        raise HTTPException(404)
+    counted = f"vouch-role|{site.slug}"
+    if st["role_asks"].blocked(counted):
+        return _quiet(Response("Too many.", 429, media_type="text/plain", headers={"Retry-After": str(st["role_asks"].window)}))
+    st["role_asks"].fail(counted)
+    secret = str(st["host"].settings.get("subject_secret"))
+    whose = next((uid for uid in request.app.state.nest.lookup("auth.entrusted", None) or ()
+                  if notes.same(notes.subject(secret, site.slug, uid), member)), None)
+    word = roles.word_for(db, told[site.slug], whose) if whose is not None else ""
+    return _quiet(Response(word or roles.NONE, media_type="text/plain"))
+
+
 @router.get("/ask")
 def ask_page(request: Request, to: str = "", state: str = "", db: Database = bound(Database)):
     site, user = _receiver(request, to, state), current_user(request)
@@ -191,7 +233,8 @@ def ask_page(request: Request, to: str = "", state: str = "", db: Database = bou
         return _sign_in_first(request, to, state)
     if active_user(db, user.id) is None:
         return _refused(request, "barred")
-    page = _page(request, "ask", site=site, state=state)
+    word, name = _role_told(request, db, user, site)
+    page = _page(request, "ask", site=site, state=state, role={"word": word, "name": name} if word else None)
     # a browser holds a form's answer to the page's policy too: its yes may lead to that site alone
     csp = request.app.state.nest.csp
     page.headers["Content-Security-Policy"] = csp.replace("form-action 'self'", f"form-action 'self' {site.origin}")
@@ -200,8 +243,10 @@ def ask_page(request: Request, to: str = "", state: str = "", db: Database = bou
 
 @router.post("/ask")
 def answered(
-    request: Request, to: str = Form(""), state: str = Form(""), answer: str = Form(""), db: Database = bound(Database)
+    request: Request, to: str = Form(""), state: str = Form(""), answer: str = Form(""), role: str = Form(""),
+    db: Database = bound(Database)
 ):
+    """``role``: the word the page said would be told. Another by now, or a page that said none: none is told."""
     st, user = _st(request), current_user(request)
     site = _receiver(request, to, state)
     if user is None:  # signed out meanwhile
@@ -215,7 +260,9 @@ def answered(
         return _too_many(request, st["notes"])
     st["notes"].fail(counted)
     secret = str(st["host"].settings.get("subject_secret"))
-    note = notes.make(site.key, iss=st["slug"], aud=site.slug, sub=notes.subject(secret, site.slug, user.id), state=state)
+    word = _role_told(request, db, user, site)[0]
+    note = notes.make(site.key, iss=st["slug"], aud=site.slug, sub=notes.subject(secret, site.slug, user.id), state=state,
+                      role=word if word and word == role else "")
     log.info("vouched for account %s to %s", user.id, site.slug)
     return _drop(_to(f"{site.address}?t={note}"), WAITING)
 
@@ -292,6 +339,18 @@ def _why_not_linked(request: Request, user: CurrentUser) -> str:
     return "asleep" if user.asleep and not user.staff and panel_asks(request.app.state.nest) else "entrusted"
 
 
+def _why_not_given(request: Request, user: CurrentUser) -> str:
+    """refused.html's word for a name another site is not linked to from outside: whoever looks after the site links it
+    from within, where their panel is open."""
+    return "from-inside" if _enters(request, user) and panel_asks(request.app.state.nest) else "entrusted"
+
+
+def _may_join(request: Request, db: Any, user: CurrentUser) -> bool:
+    """Whether this account may be made one with another of theirs: not one entrusted with something here. What another
+    site told of it does not keep it from that: it goes, and is told again as they come in from there."""
+    return not user.staff and (_may_link(request, user) or not held_by(db, user.id, by_hand=True))
+
+
 def _enters(request: Request, user: CurrentUser) -> bool:
     """Whether another site's word may sign them in. Never a staff account; an administrator's (one given that role since,
     too) only where the panel asks a step of its own: until it is taken they come in as any member. Elsewhere they come in by
@@ -318,6 +377,7 @@ def back(request: Request, t: str = "", db: Database = bound(Database)):
         st["refusals"].fail(counted)
         return _refused(request, "used", naming=_unnamed(request, db) is not None)
 
+    role = {"r": notes.role(note), "rt": time.time()}  # (kept through the steps below, signed as they are)
     iss, sub, target, user = site.slug, note["sub"], local_path(began["next"]), current_user(request)
     known = service.account_of(db, iss, sub)
     if began.get("have") and (user is None or user.id == known):
@@ -332,13 +392,14 @@ def back(request: Request, t: str = "", db: Database = bound(Database)):
         # (no account there to be joined: the site alone is linked, after the usual question)
     if user is not None:
         if known == user.id:
+            _noted(request, {**role, "iss": iss, "sub": sub}, user.id, session_token(request))
             return _drop(_to(target))
         if known is not None and not _free(request, db, known):
             return _drop(_refused(request, "elsewhere", 409, site=site))
         if not _may_link(request, user, here=True):
             return _drop(_refused(request, _why_not_linked(request, user), site=site))
         return _keep(request, _to(f"{st['base']}/link"), "link", iss=iss, sub=sub, uid=user.id, next=target,
-                     sought="join" in began)
+                     sought="join" in began, **role)
     if known is None:
         made = f"vouch-new|{_client(request)}"
         if st["new_accounts"].blocked(made):
@@ -351,9 +412,19 @@ def back(request: Request, t: str = "", db: Database = bound(Database)):
     if not _enters(request, account):
         return _drop(_refused(request, "entrusted", site=site))
     if not account.name:  # signed in once they have a name others can know them by
-        return _keep(request, _drop(_to(f"{st['base']}/name")), "name", NAMING, uid=known, iss=iss, sub=sub, next=target)
+        return _keep(request, _drop(_to(f"{st['base']}/name")), "name", NAMING, uid=known, iss=iss, sub=sub, next=target, **role)
     log.info("account %s signed in on the word of %s", known, iss)
-    return _come_in(request, account, target)
+    return _come_in(request, account, target, {**role, "iss": iss, "sub": sub})
+
+
+def _noted(request: Request, kept: dict[str, Any], user_id: int, token: str) -> None:
+    """What the note this browser came with told of a role ("iss", "sub", "r" the word, "rt" when) made so here, for the
+    account it is of now. Nothing of it keeps a member from coming in."""
+    at = utcnow() - timedelta(seconds=max(0, time.time() - float(kept.get("rt") or 0)))
+    try:
+        _st(request)["helpers"].noted(kept["iss"], kept["sub"], user_id, str(kept.get("r") or ""), at, token)
+    except Exception:  # noqa: BLE001 - they come in as any member, with nothing opened
+        log.exception("the role account %s came with was not written", user_id)
 
 
 def _spent(request: Request, db: Any, t: str) -> None:
@@ -364,9 +435,9 @@ def _spent(request: Request, db: Any, t: str) -> None:
             service.use(db, note["j"])
 
 
-def _come_in(request: Request, account: CurrentUser, target: str) -> Response:
+def _come_in(request: Request, account: CurrentUser, target: str, kept: dict[str, Any]) -> Response:
     response = _drop(_drop(_to(target)), NAMING)
-    sign_in(request, response, account)
+    _noted(request, kept, account.id, sign_in(request, response, account))
     return response
 
 
@@ -449,7 +520,7 @@ def name_chosen(request: Request, name: str = Form(""), next: str = Form(""), db
         if service.account_of(db, kept.get("iss", ""), kept.get("sub", "")) != account.id:  # (the same, a moment earlier)
             return _drop(_to(f"{st['base']}/"), NAMING)
         log.info("account %s has its name, and is signed in", account.id)
-        return _come_in(request, account, target)
+        return _come_in(request, account, target, kept)
     toast(request, translator(request).scoped("vouch")[0]("Your name is saved."))
     return _to(target)
 
@@ -491,7 +562,7 @@ def _has_a_name(request: Request, db: Any, by: Site, sub: str, known: int | None
     if active_user(db, has.id) is None:
         return _drop(_refused(request, "closed", naming=True))
     if not _enters(request, has) or not _may_link(request, has):
-        return _drop(_refused(request, "entrusted", site=by, naming=True))
+        return _drop(_refused(request, _why_not_given(request, has), site=_st(request)["issuers"]().get(unnamed[0]["iss"]) or by, naming=True))
     kept = unnamed[0]
     return _keep(request, _to(f"{base}/have"), "have", iss=kept["iss"], sub=kept["sub"], uid=kept["uid"],
                  to=has.id, by=by.slug, by_sub=sub, j=secrets.token_urlsafe(16))
@@ -530,15 +601,16 @@ def have(request: Request, answer: str = Form(""), db: Database = bound(Database
     if answer != "yes":
         return _drop(_to(f"{base}/name"))
     if not _enters(request, has) or not _may_link(request, has):  # given the site's care since
-        return _drop(_refused(request, "entrusted", site=site, naming=True))
+        return _drop(_refused(request, _why_not_given(request, has), site=site, naming=True))
     if not _give(request, db, site.slug, kept["sub"], has.id):
         return _drop(_refused(request, "invalid", 409, naming=_unnamed(request, db) is not None))
     log.info("account %s linked to its account on %s", has.id, site.slug)
     toast(request, translator(request).scoped("vouch")[0]("You can now sign in from {site} too.", site=_called(request, site)))
     target = local_path(naming["next"])
     if current_user(request) is not None:  # (in already, from another tab: as that account, seen above)
+        _noted(request, naming, has.id, session_token(request))
         return _drop(_drop(_to(target)), NAMING)
-    return _come_in(request, has, target)
+    return _come_in(request, has, target, naming)
 
 
 def _give(request: Request, db: Any, iss: str, sub: str, user_id: int) -> bool:
@@ -586,6 +658,7 @@ def link(
     if not _give(request, db, site.slug, kept["sub"], user.id):
         return _drop(_refused(request, "elsewhere", 409, site=site))
     log.info("account %s linked to its account on %s", user.id, site.slug)
+    _noted(request, kept, user.id, session_token(request))
     toast(request, translator(request).scoped("vouch")[0]("You can now sign in from {site} too.", site=site.title))
     return _drop(_to(target))
 
@@ -614,11 +687,14 @@ def unlink(
     # (a password or a passkey; the keys module's own word for a key that was kept)
     other = other_way_in(nest, db, user.id) or bool(nest.lookup("keys.protected", user.id))
     try:
+        going = service.member_of(db, user.id, identity)
         gone = service.unlink(db, user.id, identity, issuers=issuers, other_way=other)
     except service.LastWayIn:
         return _linked(request, db, user, 409, "last")
     if gone:
         log.info("account %s unlinked one of its sites", user.id)
+        if going is not None:
+            _st(request)["helpers"].unlinked(user.id, going)  # what it was trusted with by that site's word goes too
         nest.gather("place.changed", user.id)  # what was open to them through that site closes at once
         toast(request, translator(request).scoped("vouch")[0]("The link is gone."))
     return _to(f"{_st(request)['base']}/linked")
@@ -665,10 +741,10 @@ def _named(user: CurrentUser) -> str:
 
 
 @router.get("/join", dependencies=JOINS)
-def join_page(request: Request, next: str = "", user: CurrentUser = Depends(require_user)):
+def join_page(request: Request, next: str = "", user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
     found = {slug: s for slug, s in _st(request)["issuers"]().items() if s.usable}
     page = _page(request, "join", me=_named(user), sites=listed(_st(request)["base"], found), next=local_path(next, ""),
-                 allowed=_may_link(request, user))
+                 allowed=_may_join(request, db, user))
     # a browser holds a form's answer to the page's policy too: it leads to one of those sites
     away = " ".join(["form-action 'self'", *dict.fromkeys(s.origin for s in found.values())])
     page.headers["Content-Security-Policy"] = request.app.state.nest.csp.replace("form-action 'self'", away)
@@ -676,12 +752,15 @@ def join_page(request: Request, next: str = "", user: CurrentUser = Depends(requ
 
 
 @router.post("/join", dependencies=JOINS)
-def join_begun(request: Request, site: str = Form(""), next: str = Form(""), user: CurrentUser = Depends(require_user)):
+def join_begun(
+    request: Request, site: str = Form(""), next: str = Form(""), user: CurrentUser = Depends(require_user),
+    db: Database = bound(Database)
+):  # fmt: skip
     """Begun by a form of this site's alone: no link leads into it."""
     asked = _issuers(request).get(site)
     if asked is None or not asked.usable:
         raise HTTPException(404)
-    if not _may_link(request, user):
+    if not _may_join(request, db, user):
         return _refused(request, "join-entrusted")
     return _ask_there(request, asked, local_path(next, "") or f"{_st(request)['base']}/linked", join=_bound(request, user))
 
@@ -712,7 +791,7 @@ def _sure_page(request: Request, db: Any, user: CurrentUser, asked: tuple[dict[s
     nest = request.app.state.nest
     keyed = other_way_in(nest, db, other.id) or bool(nest.lookup("keys.protected", other.id))
     return _page(request, "sure", status, me=_named(user), other=_named(other), site=_called(request, site), word=kept["j"],
-                 days=HELD_DAYS, keyed=keyed, unsure=status != 200)
+                 days=HELD_DAYS, keyed=keyed, trusted=bool(told_by(db, other.id) or told_by(db, user.id)), unsure=status != 200)
 
 
 @router.get("/join/sure", dependencies=JOINS)

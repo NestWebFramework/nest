@@ -34,6 +34,15 @@ modules:
 | `sign_in` | str |  |
 | `stay` | str | `/` |
 | `new_accounts_per_day` | int | `20` |
+| `roles_to` | str |  |
+| `roles_from` | str |  |
+| `role_ask_minutes` | int | `5` |
+| `role_idle_hours` | int | `24` |
+| `role_hold_minutes` | int | `60` |
+| `role_enrol_hours` | int | `24` |
+| `role_answer_seconds` | int | `5` |
+| `role_asks_per_minute` | int | `120` |
+| `private_networks` | bool | `False` |
 
 What each does: the reference page, or the admin panel's Settings.
 <!-- /nest:readme -->
@@ -113,13 +122,50 @@ addresses are https. What does not hold stops the start; a site without a key is
 > `subject_secret` must live as long as the accounts: with another one every member is a stranger at the other site. A site begun
 > anew (a new database, its account numbers given again) needs a new one, or its new members would be taken for the old.
 
+## What a helper is trusted with, told too
+
+Off unless both sites are set so. Whoever looks after the issuer may then look after a part of the receiver, for as long as they do it
+there: nobody gives them a second role by hand, and nobody has to remember to take it away.
+
+The issuer says which of its roles are told, to which site and by which word (one word is told, the first that fits):
+
+```yaml
+      roles_to: "club | admin = keeper, keeper, gamemaster = moderator, moderator, editor"
+```
+
+The receiver says in which part of it a site's words are roles, and which words it takes. Its panel must ask a step of its own (auth's
+`panel_step`), or it takes none; it needs the package `nest-releases`, which asks other sites with care:
+
+```yaml
+      roles_from: |
+        north | game:north | keeper, moderator, editor
+```
+
+- **The member reads it first.** The question before going says it in one line, and only to those who have such a role. The word goes in
+  the signed note when that line was on the page they said yes to. It is told only from a session that could open the issuer's own panel: one
+  opened by the account's key alone tells nothing, nor one whose panel is not open where that asks a step of its own.
+- **What the receiver makes of it.** A word that is not in its list is dropped. The role is held in that part of the site alone, never
+  everywhere, and is never the administrator's; an administrator who comes in so gets no other. It is kept apart from a role given by hand
+  (auth's `Grant.source`), and gives nothing until the panel is opened on that device. Who has neither passkey nor password sets the first
+  one from the sign-in that told the role, within `role_enrol_hours`; not when somebody at the receiver gave them a role by hand.
+- **It follows the issuer.** The receiver's server asks the issuer's (`<route>/role`), with a question signed for that member and that
+  address: as the panel is opened, every `role_ask_minutes` while it is open somewhere, once in `role_idle_hours` otherwise. Another word
+  changes the role and shuts the panel; `none` takes it away, with its ways into the panel. An answer never begins a role: only a note does.
+- **When the issuer is silent**, or answers with anything but a word, the role holds `role_hold_minutes` from the last answer, then rests: it
+  gives nothing, and wakes at the next answer. The panel's page says so.
+- **The address `<route>/role`** answers the server of a site in `roles_to` alone, about a number of that site's members, with one word or
+  `none`; `none` too for a number that is nobody's, 404 to anybody else, 429 past `role_asks_per_minute`. No names, no list. The logs keep
+  neither the numbers nor the keys.
+- **It ends** with the link between the two accounts, with the account (deleted, suspended, joined to another), and when the setting no longer
+  names the site. All of it is in the audit log, the site's title as who did it (`auth.role_given`, `role_changed`, `role_ended`, `role_left`).
+
 ## Its looks and words
 
 An application restyles a page with its own `templates/vouch/ask.html`, `name.html`, `have.html`, `enter.html`, `link.html`,
 `linked.html`, `join.html`, `sure.html` or `refused.html`, and rewords any of them in its catalog (`"vouch::Yes, go": "…"`). `ask.html` has the blocks `learns` and
-`learns_not` (list items), `name.html` the blocks `about`, `have` and `after`. Two sites with one title are
+`learns_not` (list items) and gets `role` (`word`, `name`; none for who has no role that is told), `name.html` the blocks `about`, `have` and `after`. Two sites with one title are
 told apart by their notes where a page asks about one. The titles and notes of the sites go through the catalog
-too. Keep the forms of `ask.html` (`to`, `state`, `answer`) and `sure.html` (`word`, `both`, `answer`) as they are, with the token.
+too. Keep the forms of `ask.html` (`to`, `state`, `answer`, and `role` with the word when there is one: without it no role is told) and `sure.html` (`word`, `both`, `answer`) as they are, with the token.
 
 Every template has `vouch`: `vouch.enter`, `vouch.name`, `vouch.linked` (addresses), `vouch.join` (the page that makes two accounts one; empty where there is none), `vouch.sites()` (`slug`, `title`, `note`,
 `open`, `start`; add `?next=/a/path` to `start`), and `vouch.waiting()`: at the issuer, the site a member was on the way to when
@@ -134,10 +180,11 @@ they were sent to sign in (`title`, `url`, else none), for a way on where signin
 | `vouch.sites` | the sites one may sign in from, as `vouch.sites()` |
 | `vouch.identities` | an account's id → its linked sites (`id`, `iss`, `created_at`) |
 | `vouch.to` | the open sites this one vouches to, by short name: their titles |
+| `vouch.roles` | an account's id, or none for all → who has a role on another site's word: `user`, `site`, `title`, `roles`, `since`, `asked_at`, `silent_since`, `rests`, `until` |
 | `vouch.call` | for this site's server to ask one of those sites (`vouch_from`) for something it tells it alone: `{"site": "north", "path": "/a/path?x=1"}` → `url`, `headers`, `title`; none when that site is off |
 | `vouch.caller` | at the other end, a request → the short name of the site (`vouch_to`) whose server asks it, else none: signed with the pair's key, for this very address, within a minute and a half. Only for an address that tells and changes nothing: it could be asked again within that time |
 
-It answers `account.forget`, `account.join` and `account.export`; whoever deletes an account asks the first. The notes used are
+It answers `auth.roles_asked` (the panel is being opened: the issuer is asked there and then), `account.forget`, `account.join` and `account.export`; whoever deletes an account asks the first. The notes used are
 deleted once a day, after they could no longer be shown again.
 
 ## What it does not do

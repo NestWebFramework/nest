@@ -27,6 +27,10 @@ class Identity(Base):
     sub: Mapped[str] = mapped_column(String(64))
     user_id: Mapped[int] = mapped_column(Integer, index=True)  # auth's account
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    # of a site that tells what its members are trusted with (nest_vouch.roles): when it last did, and since when it
+    # does not answer
+    role_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    silent_since: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class Used(Base):

@@ -33,7 +33,7 @@ class Site:
         return f"{parts.scheme}://{parts.netloc}"
 
 
-def _entries(text: str) -> list[str]:
+def entries(text: str) -> list[str]:
     return [e.strip() for e in re.split(r"[;\n]", text or "") if e.strip()]
 
 
@@ -58,7 +58,7 @@ def parse(text: str, keys: str = "", *, asked: bool = False, https: bool = True)
     wrong with what is written. ``https``: a plain http address is refused (in production)."""
     of, (known, _) = {}, keys_of(keys or "")
     wrong = []
-    for entry in _entries(text):
+    for entry in entries(text):
         slug, title, address, state, note = [p.strip() for p in (entry.split("|", 4) + [""] * 5)[:5]]
         if not SLUG.fullmatch(slug):
             wrong.append(f"'{slug[:40]}' is not a short name (lower-case letters, digits, -)")

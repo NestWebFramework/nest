@@ -5,7 +5,8 @@
 # learns and does not; at their yes it sends the browser back with a signed note, good once and for
 # a minute: "this is one of ours", under a number that means nothing anywhere else. The site that
 # asked (the receiver) signs in the account that number is linked to, or makes one with no email and
-# no password, whose holder chooses the name others see. No email, no name, no role is ever told.
+# no password, whose holder chooses the name others see. No email and no name is ever told; what a helper is
+# trusted with only where both sites are set so (roles_to, roles_from), and only of those who have such a role.
 # Off until a site is named in vouch_to or vouch_from and its key is set in the environment.
 #
 module:
@@ -82,6 +83,63 @@ settings:
     min: 1
     restart: true
     description: How many accounts may be made in a day, on another site's word, from one network address.
+  roles_to:
+    label: Roles told to those sites
+    type: str
+    default: ""
+    description: "One entry a site of vouch_to, separated by semicolons (or, in module.yml, one a line): its short name | the roles of this site it is told of, each as it is or by another word. \"club | admin = keeper, keeper, gamemaster = moderator, editor\". One word is told, the first that fits; the member reads it before they go. Only roles held everywhere here, only from a session that could open this site's panel. What is not written is not told. Empty: no role is told to anybody."
+  roles_from:
+    label: Roles taken from those sites
+    type: str
+    default: ""
+    description: "One entry a site of vouch_from, separated by semicolons (or, in module.yml, one a line): its short name | the part of this site its helpers look after | the words that are roles there, each as it is or as another role. \"north | game:north | keeper, moderator, editor\". Never the administrator, never everywhere; any other word is dropped. Only where the panel asks a step of its own (auth's panel_step); it needs the package nest-releases, which asks other sites with care. Empty: no role is taken from anybody."
+  role_ask_minutes:
+    label: Minutes between two askings about a role
+    type: int
+    default: 5
+    min: 1
+    max: 120
+    description: "While somebody with a role from another site has the panel open here, that site is asked again so often whether they still have it. It is also asked each time the panel is opened."
+  role_idle_hours:
+    label: Hours between two askings about the others
+    type: int
+    default: 24
+    min: 1
+    max: 168
+    description: "The same for those with such a role who have not the panel open."
+  role_hold_minutes:
+    label: Minutes a role holds without an answer
+    type: int
+    default: 60
+    min: 2
+    max: 1440
+    description: "When the other site does not answer, a role from it still holds for so long after its last answer, then rests until it answers again."
+  role_enrol_hours:
+    label: Hours to set the first way into the panel
+    type: int
+    default: 24
+    min: 0
+    max: 168
+    description: "One who came in with a role from another site may set their first passkey, or a password for the panel, from that sign-in alone and within so many hours. 0: never so."
+  role_answer_seconds:
+    label: Seconds to wait for an answer about a role
+    type: int
+    default: 5
+    min: 1
+    max: 30
+    description: "Whoever opens the panel waits at most so long for the other site."
+  role_asks_per_minute:
+    label: Questions about roles from one site a minute
+    type: int
+    default: 120
+    min: 1
+    restart: true
+    description: "How many times a minute the server of a site named in roles_to may ask what role a member has."
+  private_networks:
+    label: Other sites may be on a private network
+    type: bool
+    default: false
+    description: "Whether a site of vouch_from may be asked about its helpers at an address of this machine or a private network. Off, unless both sites are on the same network."
 
 locales:
   - {locale: ro, file: locales/ro.json}

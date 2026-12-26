@@ -1,6 +1,8 @@
 {% extends "layout.html" %}
 {# The site asked: what `site` (its title) learns of the member. An application restyles it by its
-   own templates/vouch/ask.html (the form as it is here), or fills the blocks learns and learns_not. #}
+   own templates/vouch/ask.html (the form as it is here), or fills the blocks learns, learns_role and learns_not.
+   `role`: what they are trusted with here that `site` is told ({"word", "name"}), none for a member without one; the
+   form sends its word back, and a page that does not say it tells none. #}
 {% block title %}{{ _("Go to {site}?", site=site.title) }} · {{ app.title }}{% endblock %}
 {% block head %}<meta name="robots" content="noindex, nofollow">{% endblock %}
 {% block content %}
@@ -8,17 +10,19 @@
   <h1>{{ _("Go to {site}?", site=site.title) }}</h1>
   <div>
     <h2>{{ _("{site} learns", site=site.title) }}</h2>
-    <ul>{% block learns %}<li>{{ _("that you have an account on {here}", here=app.title) }}</li>{% endblock %}</ul>
+    <ul>{% block learns %}<li>{{ _("that you have an account on {here}", here=app.title) }}</li>{% endblock %}
+      {% if role %}<li>{% block learns_role %}{{ _("what you look after here ({role}), now and whenever it changes", role=role_word(role.name)) }}{% endblock %}</li>{% endif %}</ul>
   </div>
   <div>
     <h2>{{ _("{site} does not learn", site=site.title) }}</h2>
     <ul>{% block learns_not %}{% if user is defined and user and user.email %}<li>{{ _("your email address or your password") }}</li>{% endif %}
-      <li>{{ _("your name here, or what you do here") }}</li>{% endblock %}</ul>
+      <li>{% if role %}{{ _("your name here, or anything else you do here") }}{% else %}{{ _("your name here, or what you do here") }}{% endif %}</li>{% endblock %}</ul>
   </div>
   <form method="post" action="{{ base }}/ask" class="vouch-acts">
     {{ csrf_field }}
     <input type="hidden" name="to" value="{{ site.slug }}">
     <input type="hidden" name="state" value="{{ state }}">
+    {% if role %}<input type="hidden" name="role" value="{{ role.word }}">{% endif %}
     <button type="submit" name="answer" value="yes">{{ _("Yes, go") }}</button>
     <button type="submit" name="answer" value="no" class="secondary">{{ _("Stay here") }}</button>
   </form>

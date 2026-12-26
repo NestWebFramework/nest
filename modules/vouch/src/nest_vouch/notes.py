@@ -2,10 +2,12 @@
 
 A note is ``<body>.<signature>``: the body says who vouches (``iss``), to whom (``aud``), for whom
 (``sub``), for which browser (``state``), until when (``x``) and carries a nonce (``j``); the
-signature is HMAC-SHA256 with the key the two sites share. Nothing else of the member is in it.
+signature is HMAC-SHA256 with the key the two sites share. Nothing else of the member is in it, but where both sites were
+set so (nest_vouch.roles) the word for what a helper is trusted with there (``r``): a member with no role has none.
 
 Besides, one site's server may ask the other's for something (``call``): a header that says who asks,
-whom, for which address and when, signed with the same key. It is about no member, and is no note.
+whom, for which address and when, signed with the same key. It is no note; one about a member says their number in a header of its own
+(``MEMBER``, never in an address, which logs keep), signed with the rest.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ LASTS = 60  # seconds a note is good for
 CLOCKS = 30  # by how much the two sites' clocks may differ
 LONGEST = 2048  # characters: anything longer is no note
 _WORD = re.compile(r"[A-Za-z0-9_-]{16,128}")
+_ROLE = re.compile(r"[a-z][a-z0-9-]{0,39}")
 
 
 def _b64(raw: bytes) -> str:
@@ -43,6 +46,17 @@ def is_word(value: Any) -> bool:
     return isinstance(value, str) and bool(_WORD.fullmatch(value))
 
 
+def is_role(value: Any) -> bool:
+    """Whether it is a word for a role ("none" is the word for having none)."""
+    return isinstance(value, str) and value != "none" and bool(_ROLE.fullmatch(value))
+
+
+def role(body: dict[str, Any]) -> str:
+    """The role a note tells, "" for none (or for what is no word)."""
+    said = body.get("r")
+    return said if is_role(said) else ""
+
+
 def same(a: str, b: str) -> bool:
     """Compared in constant time, whatever characters they hold."""
     return hmac.compare_digest(a.encode(), b.encode())
@@ -53,9 +67,11 @@ def subject(secret: str, audience: str, user_id: int) -> str:
     return _mac(secret, f"nest-vouch-subject:{audience}:{int(user_id)}")
 
 
-def make(key: str, *, iss: str, aud: str, sub: str, state: str, now: float | None = None) -> str:
+def make(key: str, *, iss: str, aud: str, sub: str, state: str, role: str = "", now: float | None = None) -> str:
     body = {"v": VERSION, "iss": iss, "aud": aud, "sub": sub, "state": state,
             "x": int((time.time() if now is None else now) + LASTS), "j": secrets.token_urlsafe(16)}
+    if role:
+        body["r"] = role
     raw = _b64(json.dumps(body, separators=(",", ":")).encode())
     return f"{raw}.{_sign(key, raw)}"
 
@@ -83,16 +99,22 @@ def read(key: str, note: str, *, iss: str, aud: str, now: float | None = None) -
 # --- one server asking the other -------------------------------------------------------------------
 
 HEADER = "Nest-Vouch-Call"
+MEMBER = "Nest-Vouch-Member"  # whom it is about, by the number the site that asks knows them by
 
 
 def _call(key: str, *said: str) -> str:
     return _mac(key, "nest-vouch-call:" + json.dumps(said))
 
 
-def call(key: str, *, by: str, to: str, path: str, now: float | None = None) -> str:
-    """The header's value for a GET of ``path`` (with its query) at the site ``to``, asked by ``by``."""
+def call(key: str, *, by: str, to: str, path: str, about: str = "", now: float | None = None) -> str:
+    """The header's value for a GET of ``path`` (with its query) at the site ``to``, asked by ``by`` (``about``:
+    the member it is about, as ``MEMBER`` says)."""
     at, nonce = str(int(time.time() if now is None else now)), secrets.token_urlsafe(16)
-    return f"{by}.{at}.{nonce}.{_call(key, by, to, path, at, nonce)}"
+    return f"{by}.{at}.{nonce}.{_call(key, by, to, path, at, nonce, *_about(about))}"
+
+
+def _about(member: str) -> tuple[str, ...]:
+    return (f"about {member}",) if member else ()  # (one about nobody is not taken for one about somebody)
 
 
 def called_by(value: str) -> str:
@@ -100,13 +122,13 @@ def called_by(value: str) -> str:
     return value.partition(".")[0] if len(value) <= 256 and value.isascii() else ""
 
 
-def called(key: str, value: str, *, to: str, path: str, now: float | None = None) -> bool:
+def called(key: str, value: str, *, to: str, path: str, about: str = "", now: float | None = None) -> bool:
     """Whether ``key`` signed this header, for this address here, a moment ago. (Heard on the way and said
     again within the minute it gets the same answer: such an address only tells, and changes nothing.)"""
     said = value.split(".")
     if not key or len(value) > 256 or not value.isascii() or len(said) != 4:
         return False
     by, at, nonce, signature = said
-    if not same(_call(key, by, to, path, at, nonce), signature) or not at.isdecimal() or len(at) > 12:
+    if not same(_call(key, by, to, path, at, nonce, *_about(about)), signature) or not at.isdecimal() or len(at) > 12:
         return False
     return abs((time.time() if now is None else now) - int(at)) <= LASTS + CLOCKS

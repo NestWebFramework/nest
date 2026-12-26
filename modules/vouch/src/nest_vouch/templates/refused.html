@@ -1,12 +1,12 @@
 {% extends "layout.html" %}
-{# `why`: invalid, used, closed, barred, elsewhere, entrusted, asleep (its panel is shut here) or wait (`minutes`); of two accounts to be made one:
+{# `why`: invalid, used, closed, barred, elsewhere, entrusted, from-inside (its panel opens apart: linked there), asleep (its panel is shut here) or wait (`minutes`); of two accounts to be made one:
    same, join-closed, join-entrusted, join-failed.
    `naming`: the choice of a name still waits in this browser. #}
 {% set joining = why in ("same", "join-closed", "join-entrusted", "join-failed") %}
 {% block title %}{{ _("Nothing was changed") if joining else _("You could not be signed in") }} · {{ app.title }}{% endblock %}
 {% block content %}
 <section class="card narrow stack vouch vouch-refused">
-  <h1>{{ _("Nothing was changed") if joining else _("Nothing was linked") if why in ("elsewhere", "asleep") else _("You could not be signed in") }}</h1>
+  <h1>{{ _("Nothing was changed") if joining else _("Nothing was linked") if why in ("elsewhere", "asleep", "from-inside") else _("You could not be signed in") }}</h1>
   <p role="alert">
     {%- if why == "used" %}{{ _("This sign-in was already used. Begin again.") }}
     {%- elif why == "closed" %}{{ _("This account is closed.") }}
@@ -17,6 +17,7 @@
     {%- elif why == "join-entrusted" %}{{ _("One of the two accounts looks after the site, so only the team can make them one. Write to them.") }}
     {%- elif why == "join-failed" %}{{ _("Something went wrong and both accounts are as they were. Try again in a moment.") }}
     {%- elif why == "entrusted" %}{{ _("This account looks after the site: it signs in only with its own email and password.") }}
+    {%- elif why == "from-inside" %}{{ _("The name you have here looks after the site, so {site} is linked to it from within: come in as you did until now, open the panel, then link it from your account.", site=_(site.title)) }}
     {%- elif why == "asleep" %}{{ _("This account looks after the site. Open the panel on this device first, then link {site}.", site=_(site.title)) }}
     {%- elif why == "wait" %}{{ _("Too many tries. Wait {n} minutes.", n=minutes) }}
     {%- else %}{{ _("This sign-in has ended, or was begun in another browser. Begin again.") }}{% endif -%}

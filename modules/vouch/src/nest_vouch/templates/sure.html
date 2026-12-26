@@ -1,6 +1,7 @@
 {% extends "layout.html" %}
 {# The two accounts made one, asked once more: `me` stays, `other` goes (`site` showed it). `word` goes back with the
-   answer; `keyed`: the other has a password, a key or a passkey of its own; `unsure`: the box was not ticked. #}
+   answer; `keyed`: the other has a password, a key or a passkey of its own; `unsure`: the box was not ticked;
+   `trusted`: either has a role another site told of. #}
 {% block title %}{{ _("Make {other} and {name} one account?", other=other, name=me) }} · {{ app.title }}{% endblock %}
 {% block head %}<meta name="robots" content="noindex, nofollow">{% endblock %}
 {% block content %}
@@ -16,6 +17,7 @@
     <li>{{ _("If a moderator has kept either from writing, that still holds.") }}</li>
     <li>{{ _("If they wrote to each other in private, that conversation is deleted.") }}</li>
     <li>{{ _("Nobody else can take the name {other} for {n} days.", other=other, n=days) }}</li>
+    {% if trusted %}<li>{{ _("What either looks after here by another site's word goes, until you come in from there again.") }}</li>{% endif %}
     {% if keyed %}<li>{{ _("The password, the key and the passkeys of {other} open nothing any more.", other=other) }}</li>{% endif %}
   </ul>
   <p><strong>{{ _("This cannot be undone. If either account is not yours, say no.") }}</strong></p>
