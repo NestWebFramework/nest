@@ -549,7 +549,10 @@ def account_name(
         )
     ):
         return _account_again(request, user, _name_refused(request, why))
-    sessions.rename(db, user.id, name)
+    if not (unique and name):
+        sessions.rename(db, user.id, name)
+    elif not sessions.rename_alone(db, user.id, name, nest=request.app.state.nest):
+        return _account_again(request, user, _name_refused(request, "taken"))
     toast(request, translator(request)("Your name is saved."))
     return RedirectResponse(f"{_state(request)['urls']['account']}?saved=name", status_code=303)
 

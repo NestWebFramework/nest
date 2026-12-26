@@ -458,6 +458,18 @@ def rename(db: Any, user_id: int, name: str) -> None:
         _forget()  # who it is changed: asked again of the database
 
 
+def rename_alone(db: Any, user_id: int, name: str, *, nest: Any = None) -> bool:
+    """``rename`` where a name is one account's alone: False, and the old name back, when another took
+    it in the same moment (each looks again after writing, so one of them sees the other)."""
+    with db.session() as s:
+        old = s.scalar(select(User.name).where(User.id == user_id)) or ""
+    rename(db, user_id, name)
+    if not name_taken(db, name, but=user_id, nest=nest):
+        return True
+    rename(db, user_id, old)
+    return False
+
+
 NAME_MIN, NAME_MAX = 3, 40  # characters of a name others know a member by
 # what shows nothing though Unicode does not call it a control or format character: fillers, joiners,
 # variation selectors, the empty braille cell, the empty note head
@@ -469,6 +481,23 @@ _COMMA = str.maketrans("ŞşŢţ", "ȘșȚț")  # the cedilla of old keyboards: 
 _CEDILLA = str.maketrans("ȘșȚț", "ŞşŢţ")
 # the alphabets with letters that look alike ("а" of Cyrillic, "ο" of Greek)
 _ALIKE = frozenset({"LATIN", "CYRILLIC", "GREEK", "COPTIC", "ARMENIAN", "CHEROKEE", "LISU"})
+# the letters of the others that pass for a Latin one, and the Latin oddities: a whole name may be written with them
+_PASSES = (
+    ("асԁеһіјӏкорԛѕуѵԝхАВСԀЕԌНІЈКМОРԚЅТУѴԜХЗ", "acdehijlkopqsuvwxABCDEGHIJKMOPQSTYVWX3"),
+    ("αικνορυχγΑΒΕΖΗΙΚΜΝΟΡΤΥΧϹϲ", "aikvopuxyABEZHIKMNOPTYXCc"),
+    ("օսհոցզՏՕ", "ouhngqSO"),
+    ("ᎪᏴᏟᎠᎬᏀᎻᎫᏦᏞᎷᏢᎡᏚᎢᏙᎳᏃ", "ABCDEGHJKLMPRSTVWZ"),
+    ("ꓐꓒꓓꓔꓖꓗꓙꓚꓜꓝꓟꓠꓡꓢꓣꓦꓧꓪꓫꓬꓮꓰꓲꓳꓴ", "BPDTGKJCZFMNLSRVHWXYAEIOU"),
+    ("ıɑɡɩӀ", "iagiI"),
+)
+_LOOKS = {
+    **{ord(a): b for theirs, latin in _PASSES for a, b in zip(theirs, latin, strict=True)},
+    **{c: n[-1].lower() for c in (*range(0x0250, 0x02B0), *range(0x1D00, 0x1D30), 0xA730, 0xA731)
+       if re.fullmatch(r"LATIN LETTER SMALL CAPITAL [A-Z]", n := unicodedata.name(chr(c), ""))},
+}
+_LOOKS |= {c: "l" for c, b in _LOOKS.items() if b == "I"} | dict.fromkeys(map(ord, "I1|"), "l") | {ord("0"): "o"}
+# what a kept word is also written with, to be read as it and not found
+_WRITTEN = str.maketrans("i!34@5$7đłøħ", "lleaasstdloh")
 
 
 def tidy_name(name: str) -> str:
@@ -480,12 +509,21 @@ def tidy_name(name: str) -> str:
     name = unicodedata.normalize("NFKC", name)
     seen = "".join(c for c in name if c.isspace() or (c not in _UNSEEN and unicodedata.category(c)[0] != "C"))
     # (again: what stood apart around something invisible is one letter now)
-    return " ".join(unicodedata.normalize("NFKC", seen).translate(_COMMA).split())
+    seen, out, marks = unicodedata.normalize("NFKC", seen).translate(_COMMA), "", 0
+    for c in seen:  # two marks over a letter at most: a pile of them covers the lines around
+        marks = marks + 1 if unicodedata.category(c) in ("Mn", "Me") else 0
+        out += c if marks <= 2 else ""
+    return " ".join(out.split())
 
 
 def _same(name: str) -> str:
     """A name as it is compared with others: tidy, whatever its case."""
     return tidy_name(name).casefold()
+
+
+def _looks(name: str) -> str:
+    """A name as the eye takes it: letters that pass for one another ("I" and "l", "о" of Cyrillic) are one."""
+    return tidy_name(name).translate(_LOOKS).casefold()
 
 
 def _mixed(name: str) -> bool:
@@ -496,14 +534,14 @@ def _mixed(name: str) -> bool:
 
 def name_taken(db: Any, name: str, *, but: int | None = None, nest: Any = None) -> bool:
     """Whether someone else (not the account ``but``) already goes by this name, as both read
-    (tidy_name) and whatever their case: another account, or with ``nest`` a person the
+    (tidy_name), whatever their case, or by one that looks the same: another account, or with ``nest`` a person the
     application knows by it (its people.find: a game's character)."""
-    wanted = _same(name)
+    wanted, looks = _same(name), _looks(name)
     if not wanted:
         return False
     with db.session() as s:  # (every name read: the database cannot tell how one reads; names change rarely)
         rows = s.execute(select(User.id, User.name).where(User.name != ""))
-        if any(uid != but and _same(theirs) == wanted for uid, theirs in rows):
+        if any(uid != but and (_same(theirs) == wanted or _looks(theirs) == looks) for uid, theirs in rows):
             return True
     if nest is None or not nest.answered("people.find"):
         return False
@@ -517,10 +555,19 @@ def _plain(text: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFKD", text.casefold()) if not unicodedata.combining(c))
 
 
+def _spelt(text: str) -> str:
+    """As a kept word is compared: "PIayhouse", "Adm1n" and "Аdmіn" read as they are meant to."""
+    return _plain(tidy_name(text).translate(_LOOKS)).translate(_WRITTEN).replace("rn", "m")
+
+
 def name_reserved(name: str, reserved: str) -> bool:
-    """Whether a word of the name begins with one of ``reserved`` (separated by commas)."""
-    kept = tuple(w for w in (_plain(x.strip()) for x in str(reserved or "").split(",")) if w)
-    return bool(kept) and any(w.startswith(kept) for w in re.split(r"[\W_]+", _plain(name)))
+    """Whether a word of the name begins with one of ``reserved`` (separated by commas), also when it is
+    written with letters that look like its own, or (a word of five letters or more) with gaps between them."""
+    kept = tuple(w for w in (_spelt(x) for x in str(reserved or "").split(",")) if w)
+    if not kept:
+        return False
+    words = re.split(r"[\W_]+", _spelt(name))
+    return any(w.startswith(kept) for w in words) or "".join(words).startswith(tuple(w for w in kept if len(w) >= 5))
 
 
 def name_problem(
@@ -539,7 +586,7 @@ def name_problem(
         return "reserved"
     if not unique:
         return ""
-    if not NAME_MIN <= len(name) <= NAME_MAX:
+    if len(name) > NAME_MAX or sum(unicodedata.category(c)[0] != "M" for c in name) < NAME_MIN:
         return "length"
     if "@" in name or "://" in name:
         return "address"

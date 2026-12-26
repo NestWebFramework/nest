@@ -345,6 +345,40 @@ def test_where_names_are_unique_no_one_takes_another_s_nor_the_keepers(strict):
     assert named(keeper, "Moderator Radu").status_code == 303  # those who look after the site may
 
 
+@pytest.mark.parametrize("bad", [
+    "Adm1n", "Аdmіn", "admın", "ᴀᴅᴍɪɴ", "M0derator", "Moderat0r Ion", "Ad min", "A.d.m.i.n", "Аԁmin", "Adrnin", "ꓮꓓꓟꓲꓠ"])
+def test_a_kept_word_is_kept_however_it_is_written(bad):
+    assert sessions.name_reserved(bad, "admin, moderator"), bad
+
+
+@pytest.mark.parametrize("good", ["Radu", "Dominic", "Adam", "Vlad Mihai", "Ștefana", "Андрей", "Модест"])
+def test_a_name_that_only_resembles_a_kept_word_is_free(good):
+    assert not sessions.name_reserved(good, "admin, moderator"), good
+
+
+def test_a_name_that_looks_like_another_s_is_taken(strict):
+    ana, ion = member(strict, "Ana"), member(strict, "Ion")
+    assert named(ana, "Ilie Coman").status_code == 303
+    for bad in ("llie Coman", "IIie C0man", "|lie Coman"):
+        assert named(ion, bad).status_code != 303 and name_of(ion) == "Ion", bad
+    assert named(ana, "Eco").status_code == 303
+    assert named(ion, "\u0415\u0441\u043e").status_code != 303  # every letter of it Cyrillic
+
+
+def test_a_name_has_letters_and_no_pile_of_marks(strict):
+    ion = member(strict, "Ion")
+    assert named(ion, "\u0301" * 6).status_code != 303 and name_of(ion) == "Ion"
+    assert sessions.tidy_name("Zed" + "\u0336\u0489" * 18) == "Zed\u0336\u0489"
+
+
+def test_of_two_taking_a_name_at_once_one_has_it(strict, monkeypatch):
+    ana, ion = member(strict, "Ana"), member(strict, "Ion")
+    assert named(ana, "Codreanu").status_code == 303
+    monkeypatch.setattr(sessions, "name_problem", lambda *a, **k: "")  # asked before the other's was written
+    assert named(ion, "Codreanu").status_code != 303 and name_of(ion) == "Ion"
+    assert named(ion, "Codrescu").status_code == 303
+
+
 def known(c, names):
     """An application (a game) that knows its people by names of its own: account -> name."""
     lookups = c.app.state.nest._lookups

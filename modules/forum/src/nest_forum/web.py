@@ -24,7 +24,7 @@ from nest_auth import (
     find_user,
     known_as,
     name_problem,
-    rename,
+    rename_alone,
     require,
     require_user,
     tidy_name,
@@ -183,9 +183,8 @@ def take_name(db: Any, user: Any, given: str, *, reserved: str | None = None, ne
         raise ForumError("A name is written with the letters of one alphabet.")
     if why == "reserved":
         raise ForumError("This name is kept for those who look after the site: choose another.")
-    if why:
+    if why or not rename_alone(db, user.id, name, nest=nest):
         raise ForumError("Someone already posts under this name.")
-    rename(db, user.id, name)
     return name
 
 
