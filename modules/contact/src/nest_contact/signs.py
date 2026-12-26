@@ -2,7 +2,7 @@
 shown, not mailed, until one of the team says it is all right. Few signs, each one a sentence to whoever reads it; no
 marks added up, nothing asked elsewhere.
 
-    same      the same words, or nearly, came lately from another address
+    same      the same words, or nearly, came lately from another address, by somebody else (or by one writer, from several)
     links     links to other sites, in a message sent without scripts (by the question)
     alphabet  no letter of an alphabet the site's languages are written in
     near      many messages in a few minutes from neighbouring addresses
@@ -32,7 +32,8 @@ ALIKE = 0.7  # of the runs of three words of both texts, how many are in both
 LATELY = timedelta(days=2)  # as long as the hash of an address is kept
 COMPARED = 100  # messages
 AT_ONCE = timedelta(minutes=10)
-LINKED = re.compile(r"(?:https?://|\bwww\.)([^\s/?#<>\"']+)", re.I)
+LINKED = re.compile(r"(?:https?://|\bwww\.)([^\s/\\?#<>\"']+)", re.I)
+READ = 2000  # letters of a text that are compared: the longest cost no more than a page
 
 # The alphabets of the languages not written in Latin letters (as Unicode names them); any other language: Latin.
 ALPHABETS = {
@@ -62,13 +63,14 @@ def foreign(text: str, languages: Iterable[str]) -> bool:
 
 def elsewhere(text: str, host: str) -> bool:
     """Whether it links to another site than this one."""
-    bare = lambda name: name.lower().partition(":")[0].removeprefix("www.").rstrip(".,;)")  # noqa: E731
+    # what stands before an @ is a name, not the site
+    bare = lambda name: name.lower().rpartition("@")[2].partition(":")[0].removeprefix("www.").rstrip(".,;)")  # noqa: E731
     return any(bare(name) != bare(host) for name in LINKED.findall(text))
 
 
 def words(text: str) -> list[str]:
-    """A text as it is compared: small letters, without accents, signs and numbers."""
-    apart = unicodedata.normalize("NFKD", text.casefold())
+    """A text's beginning as it is compared: small letters, without accents, signs and numbers."""
+    apart = unicodedata.normalize("NFKD", text[:READ].casefold())[: 2 * READ]  # one sign may stand for eighteen letters
     return re.findall(r"[^\W\d_]+", "".join(c for c in apart if not unicodedata.combining(c)))
 
 
@@ -84,14 +86,27 @@ def alike(one: list[str], other: list[str]) -> bool:
     return len(a & b) >= ALIKE * len(a | b)
 
 
-def of(s: Any, *, body: str, address: str, near: str, by_question: bool, crowd: int, languages: Iterable[str], host: str) -> list[str]:
+def _elsewhere_too(s: Any, said: list[str], address: str, email: str, user_id: int | None) -> bool:
+    """Whether somebody else said this lately, from another address. One writer (the same email or account) who says it again
+    from another network, a word corrected, is no sign; from a third one, it is: anybody may write an email there."""
+    others = (select(Message.body, Message.address, Message.email, Message.user_id)
+              .where(Message.address != "", Message.address != address, Message.created_at > utcnow() - LATELY)
+              .order_by(Message.id.desc()).limit(COMPARED))  # fmt: skip
+    own = set()
+    for body, where, mail, user in s.execute(others):
+        if alike(said, words(body)):
+            if not (email and mail == email) and not (user_id and user == user_id):
+                return True
+            own.add(where)
+    return len(own) > 1
+
+
+def of(s: Any, *, body: str, address: str, email: str = "", user_id: int | None = None, near: str, by_question: bool, crowd: int,
+       languages: Iterable[str], host: str) -> list[str]:  # fmt: skip
     """The signs a message has, before it is kept; ``crowd``: how many from one neighbourhood at once are many."""
     out, said = [], words(body)
-    if sum(map(len, said)) >= ENOUGH:
-        others = (select(Message.body).where(Message.address != "", Message.address != address, Message.created_at > utcnow() - LATELY)
-                  .order_by(Message.id.desc()).limit(COMPARED))  # fmt: skip
-        if any(alike(said, words(other)) for other in s.scalars(others)):
-            out.append("same")
+    if sum(map(len, said)) >= ENOUGH and _elsewhere_too(s, said, address, email, user_id):
+        out.append("same")
     if by_question and elsewhere(body, host):
         out.append("links")
     if foreign(body, languages):

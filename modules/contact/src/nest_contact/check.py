@@ -22,10 +22,11 @@ from sqlalchemy import delete, or_, select
 
 from nest_contact import signs
 from nest_contact.models import Message, Spent, utcnow
-from nest_contact.service import DAY, ContactError, stamp, stamp_age, topics
+from nest_contact.service import DAY, ContactError, already, stamp, stamp_age, topics
 
 BITS_MOST = 24  # a mistake in the settings does not ask a phone for an hour's work
 TRIES = 10  # wrong answers an hour, from one neighbourhood
+ANSWER_MOST = 100  # letters of an answer that are read, as many as the form lets one write
 
 
 def bits(settings: Mapping[str, Any]) -> int:
@@ -41,7 +42,7 @@ def worked(value: str, n: str, bits: int) -> bool:
 
 def plain(text: str) -> str:
     """An answer as it is compared: no capitals, no accents, no spaces nor signs."""
-    apart = unicodedata.normalize("NFKD", str(text or "").casefold())
+    apart = unicodedata.normalize("NFKD", str(text or "")[:ANSWER_MOST].casefold())
     return "".join(c for c in apart if c.isalnum())
 
 
@@ -58,13 +59,13 @@ def asked(secret: str, value: str, among: list[tuple[str, frozenset[str]]]) -> t
     return among[int.from_bytes(hmac.new(secret.encode(), f"contact-ask:{value}".encode(), hashlib.sha256).digest()[:8]) % len(among)]
 
 
-def fresh(secret: str, waited: float, *, seen: str, among: list[tuple[str, frozenset[str]]]) -> str:
-    """A new stamp for a form sent back, which asks another question than the one before. Who sends a form back has
-    already waited: it may be sent again at once."""
+def fresh(secret: str, waited: float, *, seen: str, among: list[tuple[str, frozenset[str]]], another: bool = False) -> str:
+    """A new stamp for a form sent back, which asks the same question as the one before (its answer is still there), or
+    ``another``. Who sends a form back has already waited: it may be sent again at once."""
     before, value = asked(secret, seen, among), ""
-    for _ in range(50):
+    for _ in range(200):
         value = stamp(secret, time.time() - waited)
-        if len(among) < 2 or asked(secret, value, among) != before:
+        if len(among) < 2 or (asked(secret, value, among) != before) is another:
             break
     return value
 
@@ -94,12 +95,12 @@ class Admission:
     host: str
 
     def again(self, s: Any, values: dict[str, Any]) -> int | None:
-        """The message already kept, when this is the same one: the same words in a day, by the same form, email or
-        account, from wherever (a phone that lost its network between two tries). Used: the form sent other words."""
+        """The message already kept, when this is the same one (service.already): by the same address, form, email or
+        account, from wherever (a phone that lost its network between two tries). Used: the form sent another."""
         spent = s.get(Spent, _key(self.stamp)) is not None
         writer = [Message.address == values["address"]]
         writer += [getattr(Message, k) == values[k] for k in ("email", "user_id") if values[k]]
-        q = select(Message.id).where(Message.body == values["body"], Message.created_at > utcnow() - timedelta(days=1))
+        q = select(Message.id).where(*already(values))
         same = s.scalar((q if spent else q.where(or_(*writer))).limit(1))
         if spent and same is None:
             raise Used("This form was already sent once. Please press Send again.")
@@ -108,8 +109,8 @@ class Admission:
     def let_in(self, s: Any, values: dict[str, Any]) -> dict[str, str]:
         """The stamp marked used, in the message's own transaction: a message refused leaves it good, and of two at
         once the database lets one in (IntegrityError). What the message is kept with besides its words."""
-        why = signs.of(s, body=values["body"], address=values["address"], near=self.near, by_question=self.by_question,
-                       crowd=max(6, 2 * self.per_hour), languages=self.languages, host=self.host)  # fmt: skip
+        why = signs.of(s, body=values["body"], address=values["address"], email=values["email"], user_id=values["user_id"],
+                       near=self.near, by_question=self.by_question, crowd=max(6, 2 * self.per_hour), languages=self.languages, host=self.host)  # fmt: skip
         s.execute(delete(Spent).where(Spent.until < utcnow()))
         s.add(Spent(key=_key(self.stamp), until=utcnow() + timedelta(seconds=DAY - (stamp_age(self.secret, self.stamp) or 0) + 60)))
         s.flush()

@@ -126,6 +126,7 @@
  "Many messages came within a few minutes from neighbouring addresses.": "Au venit multe mesaje în câteva minute de la adrese vecine.",
  "Not mailed": "Netrimis pe email",
  "Not mailed: the limit of mails in 24 hours was reached. The message is only here.": "Nu a plecat pe email: s-a atins limita de emailuri în 24 de ore. Mesajul e numai aici.",
+ "Not mailed: the mail server did not take it. The message is only here.": "Nu a plecat pe email: serverul de email nu l-a primit. Mesajul e numai aici.",
  "{n} new message was not mailed: the limit of mails in 24 hours was reached. It is only here.": [
   "{n} mesaj nou nu a plecat pe email: s-a atins limita de emailuri în 24 de ore. E numai aici.",
   "{n} mesaje noi nu au plecat pe email: s-a atins limita de emailuri în 24 de ore. Sunt numai aici.",

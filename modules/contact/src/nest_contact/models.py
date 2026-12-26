@@ -39,7 +39,7 @@ class Message(Base):
     user_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     near: Mapped[str] = mapped_column(String(64), default="", index=True)  # its address's neighbourhood, a keyed hash too
     why: Mapped[str] = mapped_column(String(100), default="")  # the signs it was looked at for (signs.WHY), by spaces
-    mail: Mapped[str] = mapped_column(String(8), default="")  # "", "sent" (once), "over" (the day's limit was reached)
+    mail: Mapped[str] = mapped_column(String(8), default="")  # "", "sent" (once), "over" (the day's limit was reached), "failed"
 
 
 class Spent(Base):

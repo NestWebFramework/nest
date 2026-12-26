@@ -13,7 +13,7 @@
     <td class="muted" data-label="{{ _("When") }}">{{ m.created_at|local("%d.%m.%Y %H:%M") }}</td>
     <td data-label="{{ _("From") }}">{{ m.name or "—" }}{% if m.email %}<br><span class="muted">{{ m.email }}</span>{% endif %}</td>
     <td class="contact-subject" data-label="{{ _("About") }}">{{ _(topics.get(m.topic, m.topic)) }}{% if m.about %}<br><span class="muted">{{ m.about }}</span>{% endif %}</td>
-    <td class="cell-title"><a href="{{ action }}/{{ m.id }}">{{ m.body[:140] }}{% if m.body|length > 140 %}…{% endif %}</a>{% if status == "check" %}{% for sign in m.why.split() if sign in why %}<span class="muted contact-why">{{ _(why[sign]) }}</span>{% endfor %}{% elif m.mail == "over" %}<span class="muted contact-why">{{ _("Not mailed") }}</span>{% endif %}</td>
+    <td class="cell-title"><a href="{{ action }}/{{ m.id }}">{{ m.body[:140] }}{% if m.body|length > 140 %}…{% endif %}</a>{% if status == "check" %}{% for sign in m.why.split() if sign in why %}<span class="muted contact-why">{{ _(why[sign]) }}</span>{% endfor %}{% elif m.mail in ("over", "failed") %}<span class="muted contact-why">{{ _("Not mailed") }}</span>{% endif %}</td>
   </tr>{% else %}<tr><td colspan="4" class="muted">{{ _("No message.") }}</td></tr>{% endfor %}</tbody>
 </table></div>
 {% endblock %}

@@ -6,7 +6,8 @@ email, when they left one, so an answer goes straight to them. Sent after the vi
 their answer (a slow mail server keeps nobody waiting), and never more than once.
 
 With ``mail_most_a_day``, at most so many leave in any 24 hours, for the whole site: there are so many places
-in the database, each taken once in 24 hours, whichever worker asks. A mail the server refused keeps its place.
+in the database, each taken once in 24 hours, whichever worker asks. A mail the server refused keeps its place,
+and the panel says that the message was not mailed.
 """
 
 from __future__ import annotations
@@ -89,10 +90,17 @@ def send(db: Any, environ: Mapping[str, str], to: str, m: Any, *, most: int, t: 
     may, last = take(db, m.id, most)
     if not may:
         return False
-    return mail.send(
-        to.strip(),
-        subject(t, site, t(label) if label else ""),
-        text(t, m, t(label) if label else "", link, most if last else 0),
-        reply_to=m.email or None,
-        environ=environ,
-    )
+    went = False
+    try:
+        went = mail.send(
+            to.strip(),
+            subject(t, site, t(label) if label else ""),
+            text(t, m, t(label) if label else "", link, most if last else 0),
+            reply_to=m.email or None,
+            environ=environ,
+        )
+    finally:
+        if not went:  # said in the panel: nobody else would know
+            with db.session() as s, s.begin():
+                s.execute(update(Message).where(Message.id == m.id).values(mail="failed"))
+    return went

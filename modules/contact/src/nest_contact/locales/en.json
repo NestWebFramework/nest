@@ -124,6 +124,7 @@
  "Many messages came within a few minutes from neighbouring addresses.": "Many messages came within a few minutes from neighbouring addresses.",
  "Not mailed": "Not mailed",
  "Not mailed: the limit of mails in 24 hours was reached. The message is only here.": "Not mailed: the limit of mails in 24 hours was reached. The message is only here.",
+ "Not mailed: the mail server did not take it. The message is only here.": "Not mailed: the mail server did not take it. The message is only here.",
  "{n} new message was not mailed: the limit of mails in 24 hours was reached. It is only here.": [
   "{n} new message was not mailed: the limit of mails in 24 hours was reached. It is only here.",
   "{n} new messages were not mailed: the limit of mails in 24 hours was reached. They are only here."

@@ -221,6 +221,59 @@ def test_the_same_message_from_another_network_is_the_same(app, mailed):
     assert len(kept(app)) == before == 2 and len(mailed) == 1
 
 
+def test_what_tells_something_new_is_another_message(app):
+    """The same words with an email added, signed, or on another subject: the team that reads it would never know."""
+    one, words = Form(app, "203.0.113.50"), "What do you keep about me, please, and since when?"
+    for said in ({}, {}, {"topic": "data"}, {"topic": "data"}, {"topic": "data", "email": "ana@example.ro"}):
+        assert one.send(words, **said).status_code == 303
+    assert [(m.topic, m.email) for m in reversed(kept(app))] == [("site", ""), ("data", ""), ("data", "ana@example.ro")]
+    # nor does somebody else who wrote first, with one's email
+    Form(app, "198.51.100.1").send("Please delete my account.", email="ion@example.ro")
+    Form(app, "192.0.2.1").send("Please delete my account.", email="ion@example.ro", topic="data")
+    assert [m.topic for m in kept(app)][:2] == ["data", "site"]
+    # by a form already used too: another subject is another message
+    late = Form(app, "192.0.2.9").page()
+    stamp = late.hidden("stamp")
+    assert late.send("One more question, about the club.", stamp=stamp).status_code == 303
+    assert "already sent once" in late.send("One more question, about the club.", stamp=stamp, topic="chess").text
+    assert late.send("One more question, about the club.", topic="chess", again=True).status_code == 303 and kept(app)[0].topic == "chess"
+
+
+def test_an_ipv6_home_is_one_visitor(app, tmp_path, mailed):
+    codes = [Form(app, f"2001:db8:5:1::{i}").send(f"A letter, the {n} of them.").status_code for i, n in enumerate(("one", "two", "three", "four"), 1)]
+    assert codes == [303, 303, 303, 400] and Form(app, "2001:db8:5:2::1").send("A letter from the next house.").status_code == 303
+    assert service.household("203.0.113.9") == service.household("::ffff:203.0.113.9") != service.household("203.0.113.10")
+    # where nobody asked for the check, as it was
+    other = start(tmp_path / "other", re.sub(r"      check.*\n", "", APP))
+    with TestClient(other):
+        assert {Form(other, f"2001:db8:5:1::{i}").send(f"A letter, number {i}.", work="").status_code for i in range(5)} == {303}
+
+
+def test_half_a_letter_of_a_program_is_no_error(app):
+    one = Form(app).page()
+    stamp = one.hidden("stamp")
+    parts = {"csrf_token": one.hidden("csrf_token"), "topic": "site", "stamp": stamp, "work": done(stamp), "body": "A text of a program: +2AA-."}
+    text = "".join(f'--x\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n' for k, v in parts.items()) + "--x--\r\n"
+    r = one.c.post("/contact/", content=text.encode(), headers={"content-type": "multipart/form-data; boundary=x; charset=utf-7"})
+    assert r.status_code == 303 and kept(app)[0].body == "A text of a program: ?."
+
+
+def test_a_link_is_counted_once(app):
+    three = " and ".join(f"https://www.x{i}.example/a" for i in range(3))
+    assert Form(app).send(f"See {three}").status_code == 303
+    assert "Too many links" in Form(app).send(f"See {three} and www.x4.example").text
+
+
+def test_an_email_is_one_address(app):
+    for wrong in ("a,victim@example.ro", "a;b@example.ro", "<a@example.ro", "a:;@example.ro", 'a"@example.ro', "a@example.ro>"):
+        assert "does not look right" in Form(app).send(email=wrong).text, wrong
+    assert Form(app).send(email="ana.o'neil+club?bcc=x@example.ro").status_code == 303
+    site = TestClient(app)
+    site.db = Form(app).db
+    page = signed_in(site, "root@example.ro", ["admin"]).get(f"/admin/contact/{kept(app)[0].id}").text
+    assert "mailto:ana.o%27neil%2Bclub%3Fbcc%3Dx@example.ro?subject=" in page
+
+
 # --- the question -----------------------------------------------------------------------------------
 
 
@@ -263,6 +316,31 @@ def test_answers_are_compared_plainly():
     assert all(check.plain(said) in answers for said in ("ŞTEFAN CEL MARE", "stefan  cel-mare", "Stephen the Great."))
     assert check.plain(" !") not in answers
     assert [p["q"] for _, p in check.problems({"check_questions": "a = b; Nobody knows = ; c = !!"})] == ["Nobody knows", "c"]
+
+
+def test_a_form_shown_anew_asks_the_same_question_of_who_answered_it(app):
+    """Open for more than a day, or sent once already: the answer typed stays good, so Send is enough, as the page says."""
+    secret, among = app.state.nest.secret, check.questions(APP.split('check_questions: "')[1].split('"')[0])
+    for i in range(6):
+        one, words = Form(app, f"10.{i}.0.1"), f"The letter of the visitor {'abcdef'[i]}, without scripts."
+        old = service.stamp(secret, time.time() - service.DAY - 5)
+        answer = ANSWERS[check.asked(secret, old, among)[0]]
+        r = one.send(words, stamp=old, work="", answer=answer)
+        assert "open for more than a day" in r.text and ANSWERS[one.question()] == answer and f'value="{answer}"' in r.text
+        assert one.send(words, work="", answer=answer, again=True).status_code == 303
+    used = Form(app).page()
+    stamp, answer = used.hidden("stamp"), ANSWERS[used.question()]
+    assert used.send("The first letter.", stamp=stamp, work="", answer=answer).status_code == 303
+    assert "already sent once" in used.send("The second letter.", stamp=stamp, work="", answer=answer).text and ANSWERS[used.question()] == answer
+    assert used.send("The second letter.", work="", answer=answer, again=True).status_code == 303
+
+
+def test_a_long_answer_costs_nothing(app):
+    long = "\N{ARABIC LIGATURE SALLALLAHOU ALAYHE WASALLAM}" * 100_000  # each stands for eighteen letters
+    began = time.perf_counter()
+    assert check.plain(long) == check.plain(long[: check.ANSWER_MOST])
+    signs.words(long)
+    assert time.perf_counter() - began < 0.1 and len("".join(signs.words(long))) <= 2 * signs.READ
 
 
 def test_where_no_question_is_set_the_form_says_it_needs_scripts_and_loses_nothing(tmp_path, mailed):
@@ -341,6 +419,28 @@ def test_what_is_unusual_waits_with_why(app, mailed, sign, sent):
     assert sent(app).status_code == 303  # its writer is told nothing of it
     (m,) = kept(app, "check")
     assert m.why == sign and m.mail == "" and mailed == []
+
+
+def test_one_writer_from_another_network_is_no_sign(app):
+    """A word corrected and sent again, from the phone's other network; the same email from everywhere is one."""
+    for i, more in enumerate(("today", "now", "soon")):
+        assert Form(app, f"10.{i}.0.1").send(LONG.format(more), email="ana@example.ro").status_code == 303
+        assert [m.why for m in kept(app, "check")] == ([] if i < 2 else ["same"])
+    Form(app, "10.9.0.1").send(LONG.format("never"), email="dan@example.ro")
+    assert [m.why for m in kept(app, "check")] == ["same", "same"]
+
+
+def test_a_link_to_another_site_is_seen_behind_this_ones_name():
+    for link in ("https://club.example:x@evil.example/a", "https://evil.example\\@club.example/", "www.evil.example", "HTTPS://Evil.Example:443"):
+        assert signs.elsewhere(f"Look at {link} now", "club.example"), link
+    for link in ("https://club.example/a", "https://www.club.example:443/@name", "http://club.example."):
+        assert not signs.elsewhere(f"Look at {link} now", "club.example"), link
+
+
+def test_the_wait_is_said_aloud():
+    """A reader aloud says what comes into a place that was already there: not one that was hidden till then."""
+    css = (Path(check.__file__).parent / "static" / "contact.css").read_text(encoding="utf-8")
+    assert re.search(r"\.contact-wait[^{]*\{[^}]*display: *none", css) is None and ".contact-wait:empty { position: absolute; }" in css
 
 
 def test_many_at_once_from_neighbours(app):
@@ -448,6 +548,17 @@ def test_no_more_than_the_days_mails_whatever_comes_at_once(tmp_path, mailed):
         for i in range(3):
             Form(app, f"10.6{i}.0.1").send(f"A letter of the next day, the {said[i]}.")
         assert len(mailed) == 7
+
+
+def test_a_mail_the_server_refused_is_said_in_the_panel(app, mailed, monkeypatch):
+    monkeypatch.setattr(mail, "send", lambda *a, **k: False)
+    assert Form(app).send().status_code == 303
+    (m,) = kept(app)
+    site = TestClient(app)
+    site.db = Form(app).db
+    root = signed_in(site, "root@example.ro", ["admin"])
+    assert m.mail == "failed" and "Not mailed" in root.get("/admin/contact/").text
+    assert "the mail server did not take it" in root.get(f"/admin/contact/{m.id}").text
 
 
 def test_a_place_another_worker_took_is_not_taken_twice(app, monkeypatch):

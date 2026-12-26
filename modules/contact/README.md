@@ -87,16 +87,19 @@ off by default, and nothing of them is asked of another site:
   `check_bits` zero bits. It begins when a field is first touched; *Send* pressed before it is ready says *Checking…* and sends by
   itself. 17 bits are about 130,000 tries: a fraction of a second on a computer, a second or two on an old phone; each bit more doubles
   it. A stamp is good for a day and for one message accepted (a hash of it is kept until then); a form refused for its words stays good.
+  The same message sent twice is kept once; with an email added, signed, or on another subject it is another. An IPv6 home (/64) is one address.
 - Without scripts, or when the work fails, one of `check_questions` is asked, chosen by the stamp. Capitals, accents, spaces and signs
   do not count in the answer; ten wrong ones an hour from one neighbourhood (/24; of IPv6, /48) and it must wait. The site's
   locales translate the question; its answers in every language stand together. With no question set, the form says it needs scripts.
 - A signed-in member is asked the same as a visitor: to spare them, the site would have to note which account wrote, and
   the form promises that a message without a name does not say.
 - **To check**: with `check`, a message with something unusual about it waits under that name in the panel, not mailed, with why:
-  the same words (60 letters at least), or nearly, came in the last two days from another address; links to other sites, sent
+  the same words (60 letters at least), or nearly, came in the last two days from another address (not the writer's own, by their email or
+  account, corrected once from another network); links to other sites, sent
   without scripts; no letter of an alphabet the site's languages use; many messages in ten minutes from one neighbourhood. *It is all
   right* makes it a new message, mailed then; else it is deleted. Who reads it is said by its subject, as for any other.
-- `mail_most_a_day`: at most so many mails in any 24 hours, for the whole site and all its workers (one the mail server refused counts too);
+- `mail_most_a_day`: at most so many mails in any 24 hours, for the whole site and all its workers (one the mail server refused counts too,
+  and the panel says that it was not mailed);
   the last says that the next ones wait in the panel, and the panel says how many were not mailed. It works without `check` too.
 
 A theme with a `contact/form.html` of its own puts `{% include "contact/_check.html" %}` in the form, before its button: without it

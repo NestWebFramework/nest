@@ -108,7 +108,7 @@ def _passed(request: Request, db: Any, values: dict[str, str], near: str) -> boo
     if not answer:
         raise checks.Ask("Please answer the question at the end of the form, then press Send again.")
     counter.fail(key)
-    values["stamp"] = checks.fresh(secret, float(settings.get("min_seconds") or 0), seen=values["stamp"], among=among)
+    values["stamp"] = checks.fresh(secret, float(settings.get("min_seconds") or 0), seen=values["stamp"], among=among, another=True)
     values["answer"] = ""
     raise checks.Ask("That is not the answer. Here is another question; what you wrote is still here.")
 
@@ -125,6 +125,8 @@ def _form(request: Request, *, error: str = "", values: dict[str, str] | None = 
     seen = str(values.get("stamp") or "")  # sent back too soon: the same page still, not one just shown
     age = service.stamp_age(nest.secret, seen) if seen else None
     stamp = seen if age is not None and age <= DAY else service.stamp(nest.secret)
+    if stamp != seen:  # its question may be another: an answer typed is not to it
+        values = {**values, "answer": ""}
     return render(
         request,
         "contact/form.html",
@@ -160,7 +162,8 @@ async def send(request: Request, db: Database = bound(Database)):
     settings = state["settings"]
     t = translator(request)
     form = await request.form()
-    values = {k: str(form.get(k, "")) for k in ("name", "email", "topic", "about", "body", "consent", "sign", "stamp", "work", "answer")}
+    values = {k: str(form.get(k, "")).encode(errors="replace").decode()  # half a letter (a program's), which no database keeps
+              for k in ("name", "email", "topic", "about", "body", "consent", "sign", "stamp", "work", "answer")}  # fmt: skip
     done = RedirectResponse(state["base"] + "/?trimis=1", status_code=303)
     if str(form.get("website", "")):  # the honeypot: people cannot see it, robots fill it
         return done
@@ -168,18 +171,20 @@ async def send(request: Request, db: Database = bound(Database)):
     checking = bool(settings.get("check"))
 
     def anew() -> None:  # another form, with what was typed; its writer has waited already
-        values["stamp"] = checks.fresh(nest.secret, float(settings.get("min_seconds") or 0), seen=values["stamp"], among=[])
+        among = checks.questions(settings.get("check_questions"))
+        values["stamp"] = checks.fresh(nest.secret, float(settings.get("min_seconds") or 0), seen=values["stamp"], among=among)
 
     if checking and age is not None and age > DAY:
         anew()
         return _form(request, error=t("This form was open for more than a day. Please press Send again."), values=values, status_code=400)
     if age is None or age < float(settings.get("min_seconds") or 0) or age > DAY:
         return _form(request, error=t("That was quick. Please send it again."), values=values, status_code=400)
-    address = service.address_hash(nest.secret, request.client.host if request.client else "")
+    came = request.client.host if request.client else ""
+    address = service.address_hash(nest.secret, service.household(came) if checking else came)
     member = await run_in_threadpool(_member, request, db) if values["sign"] == "1" else None
     admission = None
     if checking:
-        near = service.address_hash(nest.secret, service.neighbourhood(request.client.host if request.client else ""))
+        near = service.address_hash(nest.secret, service.neighbourhood(came))
         try:  # its words first: a form refused for them keeps the work done, or the answer
             service.check(email=values["email"], body=values["body"], max_length=int(settings.get("max_length") or 5000),
                           max_links=int(settings.get("max_links") or 3))  # fmt: skip

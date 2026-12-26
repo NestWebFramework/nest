@@ -2,7 +2,8 @@
 .contact-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: .8rem; }
 .contact-trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
 .contact-privacy { font-size: .9rem; }
-.contact-checks .contact-ask, .contact-wait:empty { display: none; }  /* the browser does the check: nothing to answer */
+.contact-checks .contact-ask { display: none; }  /* the browser does the check: nothing to answer */
+.contact-wait:empty { position: absolute; }  /* no room, but there: a reader aloud says only what comes in a place it knows */
 .contact-ask input { display: block; width: 100%; max-width: 20rem; margin-top: .35rem; }
 .contact-facts dd, .contact-body, .admin-main .contact-list td:not(.contact-subject), .contact-list .muted { overflow-wrap: anywhere; }
 .admin-main .contact-list td.cell-title:last-child { width: auto; white-space: normal; overflow-wrap: anywhere; }  /* its words, not a button */

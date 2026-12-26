@@ -17,6 +17,8 @@ This documentation is for **Nest %NEST_VERSION%**.
   plain words, and is mailed only once somebody says it is all right. `mail_most_a_day` limits the mails in 24 hours for the whole site,
   whatever comes at once; the panel says how many were not mailed (migration `contact_0004`). All off by default. A theme with a form
   of its own includes `contact/_check.html`.
+  For every site: the same words sent again with an email added, signed or on another subject are a message of their own; a `www.` link counts once;
+  an email field takes one address; the panel says when the mail server did not take a message.
 
 - **The panel opened apart, and whom one may judge (auth 0.13.0, admin 0.8.3, keys 0.8.0, hub 0.2.0, chat 0.5.0, forum 0.12.0).** With `panel_step` an account's
   roles give their rights on a device only after a passkey or the password there (`<auth>/panel`), for `panel_hours`; until then no road takes

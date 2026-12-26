@@ -27,8 +27,8 @@ if TYPE_CHECKING:
 
 DAY = 86400  # seconds a form may stay open
 
-EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,24}$")
-LINK = re.compile(r"(https?://|www\.)", re.I)
+EMAIL = re.compile(r'^[^@\s,;:<>()\[\]"\\]{1,64}@[^@\s,;:<>()\[\]"\\]{1,190}\.[^@\s,;:<>()\[\]"\\]{2,24}$')  # one address, not a list
+LINK = re.compile(r"(https?://(?:www\.)?|www\.)", re.I)
 CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 ABOUT = re.compile(r"^/[\w\-./%]{0,290}$")
 TOO_MANY = "Too many messages from here; please try again later."
@@ -65,15 +65,24 @@ def address_hash(secret: str, address: str) -> str:
     return hmac.new(secret.encode(), f"contact-ip:{address}".encode(), hashlib.sha256).hexdigest()
 
 
-def neighbourhood(address: str) -> str:
-    """The network an address is in, of the size one is given or a small provider has (/24; of IPv6, /48)."""
+def _network(address: str, four: int, six: int) -> str:
     try:
         ip = ip_address(address)
     except ValueError:
         return address
     if ip.version == 6:
         ip = ip.ipv4_mapped or ip
-    return str(ip_network(f"{ip}/{24 if ip.version == 4 else 48}", strict=False))
+    return str(ip_network((int(ip) if ip.version == 4 else ip.packed, four if ip.version == 4 else six), strict=False))
+
+
+def household(address: str) -> str:
+    """Whom an address is of: itself; of IPv6 its /64, given whole to one home or phone, which changes the rest at will."""
+    return _network(address, 32, 64)
+
+
+def neighbourhood(address: str) -> str:
+    """The network an address is in, of the size one is given or a small provider has (/24; of IPv6, /48)."""
+    return _network(address, 24, 48)
 
 
 def clean(text: str) -> str:
@@ -174,19 +183,22 @@ def add(
         return _keep(db, values, per_hour, admission)
 
 
+def already(values: dict[str, Any]) -> list[Any]:
+    """The conditions for a message kept today that says all this one says: its words, its subject, where to answer and
+    whose it is. The same words with an email added, signed, or on another subject tell somebody something new."""
+    user = values["user_id"]
+    return [Message.body == values["body"], Message.topic == values["topic"], Message.email == values["email"],
+            Message.user_id.is_(None) if user is None else Message.user_id == user,
+            Message.created_at > utcnow() - timedelta(days=1)]  # fmt: skip
+
+
 def _keep(db: Any, values: dict[str, Any], per_hour: int, admission: Admission | None) -> tuple[int, bool]:
-    address, body = values["address"], values["body"]
+    address = values["address"]
     with db.session() as s, s.begin():
         if admission is not None and (same := admission.again(s, values)) is not None:
             return same, False
         _room(s, address, per_hour)
-        same = s.scalar(
-            select(Message.id).where(
-                Message.address == address,
-                Message.body == body,
-                Message.created_at > utcnow() - timedelta(days=1),
-            )
-        )
+        same = s.scalar(select(Message.id).where(Message.address == address, *already(values)).limit(1))
         if same is not None:  # sent twice (a double click, a page sent again): kept once
             return same, False
         row = Message(**values, **(admission.let_in(s, values) if admission is not None else {}))
