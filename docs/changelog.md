@@ -9,7 +9,7 @@ Nest's version is nest-core's (written once, in `packages/nest-core/pyproject.to
 a version of its own, in its `module.yml` and its README; the reference pages show them.
 This documentation is for **Nest %NEST_VERSION%**.
 
-## Unreleased
+## 0.5.5
 
 - **What another site does not learn (vouch).** The question before going there speaks of an email address and a password only to a member
   whose account has them.

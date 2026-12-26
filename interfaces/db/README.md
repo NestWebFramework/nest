@@ -3,7 +3,7 @@
 
 A relational database behind SQLAlchemy: sessions, the engine for migrations, the dialect and its capabilities, and a health check.
 
-**Version 0.2.1** · interface · works with Nest `>=0.2,<1` · licence MIT
+**Version 0.2.2** · interface · works with Nest `>=0.2,<1` · licence MIT
 
 | | |
 |---|---|
