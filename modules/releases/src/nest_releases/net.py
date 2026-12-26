@@ -10,6 +10,7 @@ import ipaddress
 import socket
 import ssl
 import threading
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
@@ -99,8 +100,10 @@ class _Connection(http.client.HTTPConnection):
             self.line.shutdown(socket.SHUT_RDWR)
 
 
-def get(address: str, *, most: int, seconds: float, private: bool = False, etag: str = "", accept: str = "*/*") -> Answer:
-    """The answer to a GET of ``address``: 200 with its body, or 304 to the ``etag``; else Refused."""
+def get(address: str, *, most: int, seconds: float, private: bool = False, etag: str = "", accept: str = "*/*",
+        also: Mapping[str, str] | None = None) -> Answer:
+    """The answer to a GET of ``address`` (``also``: more headers sent with it): 200 with its body, or 304 to the
+    ``etag``; else Refused."""
     if not web(address):
         raise Refused("It is not a web address.", lasting=True)
     parts = urlsplit(address)
@@ -109,7 +112,7 @@ def get(address: str, *, most: int, seconds: float, private: bool = False, etag:
     clock.daemon = True
     clock.start()
     try:
-        headers = {"User-Agent": "nest-releases", "Accept": accept, "Accept-Encoding": "identity", "Connection": "close"}
+        headers = {"User-Agent": "nest-releases", "Accept": accept, "Accept-Encoding": "identity", "Connection": "close", **(also or {})}
         if etag:
             headers["If-None-Match"] = etag
         connection.request("GET", (parts.path or "/") + (f"?{parts.query}" if parts.query else ""), headers=headers)

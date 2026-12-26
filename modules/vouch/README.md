@@ -126,6 +126,9 @@ they were sent to sign in (`title`, `url`, else none), for a way on where signin
 | `vouch.stays` | **answered by the application**: an account's id → `True` while its links may not be taken off (nor moved, see above), else `None`: one kept from writing would come back by the site taken off, as a new account |
 | `vouch.sites` | the sites one may sign in from, as `vouch.sites()` |
 | `vouch.identities` | an account's id → its linked sites (`id`, `iss`, `created_at`) |
+| `vouch.to` | the open sites this one vouches to, by short name: their titles |
+| `vouch.call` | for this site's server to ask one of those sites (`vouch_from`) for something it tells it alone: `{"site": "north", "path": "/a/path?x=1"}` → `url`, `headers`, `title`; none when that site is off |
+| `vouch.caller` | at the other end, a request → the short name of the site (`vouch_to`) whose server asks it, else none: signed with the pair's key, for this very address, within a minute and a half. Only for an address that tells and changes nothing: it could be asked again within that time |
 
 It answers `account.forget` and `account.export`; whoever deletes an account asks the first.
 

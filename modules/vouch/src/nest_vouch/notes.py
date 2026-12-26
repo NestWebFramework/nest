@@ -3,6 +3,9 @@
 A note is ``<body>.<signature>``: the body says who vouches (``iss``), to whom (``aud``), for whom
 (``sub``), for which browser (``state``), until when (``x``) and carries a nonce (``j``); the
 signature is HMAC-SHA256 with the key the two sites share. Nothing else of the member is in it.
+
+Besides, one site's server may ask the other's for something (``call``): a header that says who asks,
+whom, for which address and when, signed with the same key. It is about no member, and is no note.
 """
 
 from __future__ import annotations
@@ -75,3 +78,35 @@ def read(key: str, note: str, *, iss: str, aud: str, now: float | None = None) -
     if not isinstance(end, int) or not t <= end <= t + LASTS + CLOCKS:
         return None
     return body if all(is_word(body.get(k)) for k in ("sub", "state", "j")) else None
+
+
+# --- one server asking the other -------------------------------------------------------------------
+
+HEADER = "Nest-Vouch-Call"
+
+
+def _call(key: str, *said: str) -> str:
+    return _mac(key, "nest-vouch-call:" + json.dumps(said))
+
+
+def call(key: str, *, by: str, to: str, path: str, now: float | None = None) -> str:
+    """The header's value for a GET of ``path`` (with its query) at the site ``to``, asked by ``by``."""
+    at, nonce = str(int(time.time() if now is None else now)), secrets.token_urlsafe(16)
+    return f"{by}.{at}.{nonce}.{_call(key, by, to, path, at, nonce)}"
+
+
+def called_by(value: str) -> str:
+    """Who such a header says it is from: to look its key up with, not yet to be believed."""
+    return value.partition(".")[0] if len(value) <= 256 and value.isascii() else ""
+
+
+def called(key: str, value: str, *, to: str, path: str, now: float | None = None) -> bool:
+    """Whether ``key`` signed this header, for this address here, a moment ago. (Heard on the way and said
+    again within the minute it gets the same answer: such an address only tells, and changes nothing.)"""
+    said = value.split(".")
+    if not key or len(value) > 256 or not value.isascii() or len(said) != 4:
+        return False
+    by, at, nonce, signature = said
+    if not same(_call(key, by, to, path, at, nonce), signature) or not at.isdecimal() or len(at) > 12:
+        return False
+    return abs((time.time() if now is None else now) - int(at)) <= LASTS + CLOCKS

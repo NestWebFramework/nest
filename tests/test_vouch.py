@@ -977,3 +977,34 @@ def test_nothing_of_the_question_is_in_a_log(named, caplog):
     ours = [r.getMessage() for r in caplog.records if r.name.startswith(("nest", "uvicorn"))]
     assert any("linked to its account on south" in m for m in ours)
     assert not any(w in m for m in ours for w in (*waiting_, NEW, OLD))
+
+
+def test_one_server_asks_the_other_for_something():
+    """The header one site's server signs for an address of the other's: that address, that site, now."""
+    said = notes.call(KEY, by="club", to="north", path="/told?after=1", now=1000)
+    assert notes.called_by(said) == "club" and KEY not in said
+    assert notes.called(KEY, said, to="north", path="/told?after=1", now=1000 + notes.LASTS)
+    for wrong in (dict(to="south"), dict(path="/told?after=2"), dict(now=1000 + notes.LASTS + notes.CLOCKS + 1), dict(now=800)):
+        assert not notes.called(KEY, said, **{"to": "north", "path": "/told?after=1", "now": 1000, **wrong}), wrong
+    assert not notes.called(KEY2, said, to="north", path="/told?after=1", now=1000)
+    assert not notes.called("", said, to="north", path="/told?after=1", now=1000)
+    for bad in ("", "club", "a.b.c.d", "é.1.2.3", said + ".x", "x" * 300, said.replace("club", "clab")):
+        assert not notes.called(KEY, bad, to="north", path="/told?after=1", now=1000), bad
+    # a note about a member is no such header, nor the other way round
+    note = notes.make(KEY, iss="north", aud="club", sub="s" * 43, state="t" * 20, now=1000)
+    assert not notes.called(KEY, note, to="north", path="/told?after=1", now=1000)
+    assert notes.read(KEY, said, iss="north", aud="club", now=1000) is None
+
+
+def test_whom_it_asks_and_who_asks_it(tmp_path):
+    root = tmp_path / "club"
+    root.mkdir()
+    (root / "module.yml").write_text(textwrap.dedent(RECEIVER), encoding="utf-8")
+    app = create_app(root, environ={"NEST_APP_WORKSPACE": str(tmp_path / "ws"), "NEST_CLUB__VOUCH__KEYS": f"north={KEY}, west={KEY2}"})
+    ask = lambda site, path="/told": app.state.nest.lookup("vouch.call", {"site": site, "path": path})  # noqa: E731
+    found = ask("north", "/told?after=1")
+    assert (found["url"], found["title"]) == ("https://north.example/told?after=1", "North")
+    assert notes.called(KEY, found["headers"][notes.HEADER], to="north", path="/told?after=1")
+    for off in ("south", "west", "nowhere"):  # no key, off, unknown
+        assert ask(off) is None
+    assert ask("north", "//evil.example/") is None and ask("north", "told") is None

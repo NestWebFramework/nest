@@ -13,7 +13,7 @@ from typing import Any
 
 from nest import ModuleHost
 from nest.host import HostError
-from nest_vouch import service, sites
+from nest_vouch import notes, service, sites
 from nest_vouch.models import Identity
 from nest_vouch.service import identities
 
@@ -101,6 +101,31 @@ def setup(host: ModuleHost) -> None:
             "enter": f"{base}/", "name": f"{base}/name", "linked": f"{base}/linked",
             "sites": lambda: web.shown(request), "waiting": lambda: web.waiting(request)}}
 
+    def call(ask: dict[str, Any]) -> dict[str, Any] | None:
+        """vouch.call: {"site", "path"} → the address and the headers to ask one of the sites whose word is taken with."""
+        site, path = issuers().get(str(ask.get("site"))), str(ask.get("path") or "")
+        if site is None or not site.usable or not path.startswith("/") or path.startswith("//"):
+            return None
+        return {"title": site.title, "url": site.origin + path,
+                "headers": {notes.HEADER: notes.call(site.key, by=str(host.settings.get("slug")), to=site.slug, path=path)}}
+
+    def caller(request: Any) -> str | None:
+        """vouch.caller: a request → the short name of the site vouched to whose server asks it, None for any other."""
+        value = request.headers.get(notes.HEADER, "")
+        known = sites.parse(str(host.settings.get("vouch_to") or ""), str(host.settings.get("keys") or ""), https=https)[0]
+        site = known.get(notes.called_by(value))
+        path = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+        if site is None or not site.usable or not notes.called(site.key, value, to=str(host.settings.get("slug")), path=path):
+            return None
+        return site.slug
+
+    def titles(_key: Any = None) -> dict[str, str]:
+        """vouch.to: the sites a member may go to with this account, by short name: their titles."""
+        return {s.slug: s.title for s in receivers().values() if s.usable}
+
+    host.answer("vouch.to", titles)
+    host.answer("vouch.call", call)
+    host.answer("vouch.caller", caller)
     host.answer("vouch.sites", lambda _key=None: web.listed(base, issuers()))
     host.answer("vouch.identities", lambda uid: service.identities(db, int(uid)))
     host.answer("keys.kept", lambda _key=None: service.accounts_with(db, _open(issuers())))  # not left unprotected
