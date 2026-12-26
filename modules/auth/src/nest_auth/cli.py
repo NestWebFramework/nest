@@ -1,7 +1,7 @@
 """``nest auth``: accounts from the command line.
 
 nest auth create-user APP EMAIL [--name NAME] [--role admin] [--password-stdin]
-nest auth set-password APP EMAIL [--password-stdin]      a forgotten password set anew (its sessions end)
+nest auth set-password APP EMAIL [--password-stdin]      a forgotten password set anew (its sessions and passkeys end)
 nest auth sign-out-everywhere APP EMAIL
 nest auth allow-handoff APP EMAIL [--off]   a keeper's hand-off may sign in an account made otherwise
 """
@@ -79,8 +79,10 @@ def _set_password(args: argparse.Namespace) -> int:
     except AccountError as e:
         print(f"✗ {e}")
         return 1
-    _note(db, "auth.password", user.id)
-    print(f"✓ {user.email}: a new password; its sessions have ended")
+    # whoever has a device of theirs keeps no other way in (as with a password set by a link)
+    ended = nest.lookup("auth.ways_in_end", user.id)
+    _note(db, "auth.password", user.id, "set by the command line, its passkeys ended" if ended else "")
+    print(f"✓ {user.email}: a new password; its sessions have ended{', and its passkeys' if ended else ''}")
     return 0
 
 
@@ -127,7 +129,7 @@ def register(sub: Any) -> None:
     p.add_argument("--password-stdin", action="store_true", help="read the password from stdin")
     p.set_defaults(func=_create)
 
-    p = actions.add_parser("set-password", help="set an account's password (a forgotten one)")
+    p = actions.add_parser("set-password", help="set an account's password (a forgotten one); its sessions and passkeys end")
     p.add_argument("app")
     p.add_argument("email")
     p.add_argument("--password-stdin", action="store_true", help="read the password from stdin")

@@ -15,7 +15,7 @@ from datetime import timedelta
 from typing import Any
 
 import webauthn
-from nest_auth import CurrentUser, active_user
+from nest_auth import CurrentUser, active_user, ways_from
 from sqlalchemy import delete, select
 from webauthn.helpers import bytes_to_base64url, parse_authentication_credential_json
 from webauthn.helpers.structs import (
@@ -73,8 +73,8 @@ def _take(db: Any, ticket: str, purpose: str) -> Challenge:
 
 def register_options(db: Any, user: CurrentUser, rp_id: str, rp_name: str, label: str) -> dict:
     """What the page hands navigator.credentials.create(), and the ticket to send back."""
-    with db.session() as s:
-        have = list(s.scalars(select(Passkey.id).where(Passkey.user_id == user.id)))
+    # (one that does not open the panel is not named: its device may be set anew, for that)
+    have = [k.id for k in of(db, user.id) if opens(k, ways_from(db, user.id))]
     from webauthn.helpers import base64url_to_bytes
 
     options = webauthn.generate_registration_options(
@@ -120,7 +120,8 @@ def register(
         transports=",".join(transports)[:120],
         name=name[:120],
         synced=1 if found.credential_backed_up else 0,
-        created_at=utcnow(),
+        # when it was begun: one begun before the account was trusted with a role, and ended after, is one of before
+        created_at=row.expires_at - timedelta(minutes=MINUTES),
     )
     with db.session() as s, s.begin():
         if s.get(Passkey, key.id) is not None:
@@ -136,7 +137,8 @@ def enter_options(db: Any, rp_id: str, user_id: int | None = None) -> dict:
     if user_id is not None:
         from webauthn.helpers import base64url_to_bytes
 
-        named = [PublicKeyCredentialDescriptor(id=base64url_to_bytes(k.id)) for k in of(db, user_id)]
+        since = ways_from(db, user_id)
+        named = [PublicKeyCredentialDescriptor(id=base64url_to_bytes(k.id)) for k in of(db, user_id) if opens(k, since)]
     options = webauthn.generate_authentication_options(
         rp_id=rp_id, user_verification=UserVerificationRequirement.REQUIRED, allow_credentials=named
     )
@@ -144,8 +146,9 @@ def enter_options(db: Any, rp_id: str, user_id: int | None = None) -> dict:
     return {"ticket": ticket, "options": json.loads(webauthn.options_to_json(options))}
 
 
-def enter(db: Any, ticket: str, credential: Any, rp_id: str, origin: str, user_id: int | None = None) -> CurrentUser:
-    """The account of the passkey shown; with ``user_id`` (the panel's step) it must be that one's."""
+def enter(db: Any, ticket: str, credential: Any, rp_id: str, origin: str, user_id: int | None = None) -> tuple[CurrentUser, bool]:
+    """The account of the passkey shown, and whether it is also the panel's step (``opens``); with ``user_id`` (that step
+    itself) it must be that account's, and one that is."""
     row = _take(db, ticket, "enter" if user_id is None else "panel")
     if row.user_id != user_id:
         raise PasskeyError("expired")
@@ -160,6 +163,8 @@ def enter(db: Any, ticket: str, credential: Any, rp_id: str, origin: str, user_i
         if key is None or (user_id is not None and key.user_id != user_id):
             raise PasskeyError("unknown")
         s.expunge(key)
+    if user_id is not None and not opens(key, ways_from(db, user_id)):
+        raise PasskeyError("unknown")
     try:
         found = webauthn.verify_authentication_response(
             credential=parsed,
@@ -179,7 +184,30 @@ def enter(db: Any, ticket: str, credential: Any, rp_id: str, origin: str, user_i
     user = active_user(db, key.user_id)
     if user is None:
         raise PasskeyError("unknown")
-    return user
+    return user, opens(key, ways_from(db, user.id))
+
+
+def opens(key: Passkey, since: Any) -> bool:
+    """Whether a passkey is a way into the panel: not one from before the account had a role that gives rights (``since``,
+    nest_auth.ways_from), for then whoever had its key could set one."""
+    return since is None or key.created_at >= since
+
+
+def told(db: Any, user_id: int) -> list[dict[str, Any]]:
+    """auth.passkeys: an account's, as the panel lists them (never their keys)."""
+    since = ways_from(db, user_id)
+    return [{"id": k.id, "name": k.name, "created_at": k.created_at, "last_used_at": k.last_used_at, "opens": opens(k, since)}
+            for k in of(db, user_id)]
+
+
+def end(db: Any, user_id: int, key_id: str) -> str | None:
+    """auth.passkey_end: one of an account's passkeys ended, for good; its device's name, None when it has no such one."""
+    with db.session() as s, s.begin():
+        key = s.get(Passkey, key_id)
+        if key is None or key.user_id != user_id:
+            return None
+        s.delete(key)
+        return key.name
 
 
 def of(db: Any, user_id: int) -> list[Passkey]:

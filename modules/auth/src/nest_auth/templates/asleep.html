@@ -3,5 +3,5 @@
    {% with needs = ["forum.moderate"] %}{% include "auth/asleep.html" ignore missing %}{% endwith %} #}
 {% if user is defined and user and user.asleep and user.sleeps(*needs, scopes=scopes|default(none)) %}
 <p class="notice auth-asleep" role="status">{{ _("What your role lets you do here rests on this device until you open it.") }}
-  <a href="{{ auth.panel }}?next={{ ((lang_prefix or "") ~ request.url.path ~ ("?" ~ request.url.query if request.url.query else "")) | urlencode }}" target="_top">{{ _("Open it") }}</a></p>
+  <a class="button" href="{{ auth.panel }}?next={{ ((lang_prefix or "") ~ request.url.path ~ ("?" ~ request.url.query if request.url.query else "")) | urlencode }}" target="_top">{{ _("Open it") }}</a></p>
 {% endif %}

@@ -137,5 +137,6 @@
  "Your other phone or computer is signed out too: there you come back with the new key. This device stays in.": "Your other phone or computer is signed out too: there you come back with the new key. This device stays in.",
  "Every other device is signed out; this one stays in. On your other devices, come back with the new key.": "Every other device is signed out; this one stays in. On your other devices, come back with the new key.",
  "A fingerprint, face or PIN already set on a device still opens the account": "A fingerprint, face or PIN already set on a device still opens the account",
- "The other devices could not be signed out. Try again.": "The other devices could not be signed out. Try again."
+ "The other devices could not be signed out. Try again.": "The other devices could not be signed out. Try again.",
+ "Your own ways into the panel": "Your own ways into the panel"
 }

@@ -8,7 +8,7 @@ import time
 from dataclasses import replace
 from http.cookies import SimpleCookie
 from typing import Any
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
@@ -73,8 +73,13 @@ class AuthMiddleware:
                 if asks:
                     user = step.settle(nest, user)
                     if inside and user.asleep:
-                        await _not_open(scope)(scope, receive, send)
-                        return
+                        request = Request(scope)
+                        if request.method != "POST" or is_htmx(request) or not by_browser(request):
+                            await _not_open(request)(scope, receive, send)
+                            return
+                        undone = f"{nest.module_state['auth']['urls']['panel']}/undone"  # a form: not done, said there
+                        scope = {**scope, "path": undone, "raw_path": undone.encode(), "query_string": b""}
+                        scope.setdefault("state", {})["in_admin"] = inside = False
                     if inside and not user.entrusted:  # to them there is no panel: the site's own page of what is not there
                         scope = {**scope, "path": "/_nest/none", "raw_path": b"/_nest/none"}
                         scope.setdefault("state", {})["in_admin"] = False  # (said already, by its address)
@@ -140,12 +145,10 @@ def _in_panel(nest: Any, path: str) -> bool:
     return bool(root) and (path == root or path.startswith(root + "/"))
 
 
-def _not_open(scope: Scope) -> Response:
-    """The panel asked for by a session that did not take its step yet: sent to take it."""
-    request = Request(scope)
-    root = request.app.state.nest.admin_root or ""
-    back = request.url.path + (f"?{request.url.query}" if request.url.query else "") if request.method == "GET" else f"{root}/"
-    target = step.address(request, back)
+def _not_open(request: Request) -> Response:
+    """The panel asked for by a session that did not take its step yet: sent to take it. A form a browser sent has a page
+    of its own (step.panel_undone)."""
+    target = step.from_panel(request, undone=request.method not in ("GET", "HEAD"))
     if is_htmx(request):
         return Response(status_code=401, headers={"HX-Redirect": target})
     if request.method == "GET" and "application/json" not in request.headers.get("accept", ""):
@@ -255,8 +258,7 @@ def to_the_step(request: Request) -> HTTPException:
     if asked and not is_htmx(request):
         back = str(request.scope.get("state", {}).get("url_prefix", "")) + request.url.path + (f"?{request.url.query}" if request.url.query else "")
     else:  # the page the button stood on
-        came = urlsplit(request.headers.get("hx-current-url") or request.headers.get("referer") or "")
-        back = came.path + (f"?{came.query}" if came.query else "") if came.netloc == request.headers.get("host") else "/"
+        back = step.came_from(request, "/")
     target = step.address(request, back) + ("" if asked else "&undone=1")
     if is_htmx(request):
         return HTTPException(401, step.SHUT, headers={"HX-Redirect": target})
@@ -792,7 +794,8 @@ def handoff_sign_in(request: Request, t: str = "", next: str = "/admin/", db: Da
         raise HTTPException(403, "This sign-in link was already used.") from None
     managed = {r.strip() for r in str(settings.get("auth.handoff_roles") or "").split(",") if r.strip()}
     try:
-        user = sessions.handoff_account(db, str(body["e"]), str(body.get("n") or ""), set(body.get("r") or ()), managed)
+        user = sessions.handoff_account(db, str(body["e"]), str(body.get("n") or ""), set(body.get("r") or ()), managed,
+                                        _state(request)["matrix"].fresh(db).giving())
     except sessions.HandoffRefused:
         log.warning("hand-off refused: an account with that email was not made by a hand-off "
                     "(nest auth allow-handoff APP EMAIL, if it is to be)")

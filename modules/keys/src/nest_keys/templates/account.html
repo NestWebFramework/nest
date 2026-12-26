@@ -11,7 +11,8 @@
     {% if may_key %}<li>{% if key_kept %}<span class="ok">✓</span> {{ _("The character's key: kept") }}{% else %}<span class="no">–</span> {{ _("The character's key: not kept yet") }}{% endif %}</li>{% endif %}
   </ul>
   {% if asleep|default(false) %}<p class="notice keys-asleep" role="status">{{ _("Your role in the site's team rests on this device until you confirm that it is you.") }}
-    <a href="{{ auth.panel }}?next={{ ((lang_prefix or "") ~ base ~ "/cont") | urlencode }}" target="_top">{{ _("Open it") }}</a></p>{% endif %}
+    <a class="button" href="{{ auth.panel }}?next={{ ((lang_prefix or "") ~ base ~ "/cont") | urlencode }}" target="_top">{{ _("Open it") }}</a></p>
+  {% elif opens_panel|default(false) %}<p><a class="button secondary" href="{{ auth.panel }}?next={{ ((lang_prefix or "") ~ base ~ "/cont") | urlencode }}" target="_top">{{ _("Your own ways into the panel") }}</a></p>{% endif %}
   {% include "keys/_passkeys_open.html" %}
     {% if by_key %}<p class="notice">{{ _("You came in with the key. To add this device's fingerprint, face or PIN, sign in first with your email and password, or with one already set.") }}</p>
     {% elif may_add|default(true) %}<p><button type="button" data-passkey-register hidden>{{ _("Use this device's fingerprint, face or PIN") }}</button></p>{% endif %}

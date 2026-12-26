@@ -911,9 +911,40 @@ def account(db: Any, user_id: int) -> Account | None:
         return _account(u) if u else None
 
 
-def update_account(db: Any, user_id: int, *, roles: list[str] | None, active: bool, by: int) -> Account:
+def newly_trusted(s: Any, user: User, roles: Iterable[str], giving: Iterable[str] | None = None) -> bool:
+    """In the transaction ``s``, before an account is given ``roles`` (everywhere or in a scope) beside those it has: whether
+    it had none that gives rights until now. Then what was set on it says who plays or writes here, not who is trusted:
+    whoever had its key may have set a passkey of their own. So what is there does not open the panel (``User.ways_from``),
+    the password kept for the panel alone ends, and what its sessions had open is shut. It signs in as before.
+    ``giving``: the roles that give rights (``Matrix.giving``); not said, any role it did not have counts as its first."""
+    had, given = {r for r in (user.roles or "").split(",") if r}, set(roles)
+    had |= set(s.scalars(select(Grant.role).where(Grant.user_id == user.id)))
+    if user.staff or not (given - had if giving is None else given & set(giving) and not had & set(giving)):
+        return False
+    trust_from_now(s, user)
+    return True
+
+
+def trust_from_now(s: Any, user: User) -> None:
+    """What ``newly_trusted`` does, to an account known to be so."""
+    user.ways_from = utcnow()
+    if user.email is None:
+        user.password_hash = None
+    s.execute(update(Session).where(Session.user_id == user.id).values(opened_at=None, enrol_until=None))
+
+
+def ways_from(db: Any, user_id: int) -> datetime | None:
+    """Since when what is set on an account counts as a way into the panel (None: whatever it has)."""
+    with db.session() as s:
+        return s.scalar(select(User.ways_from).where(User.id == user_id))
+
+
+def update_account(
+    db: Any, user_id: int, *, roles: list[str] | None, active: bool, by: int, giving: Iterable[str] | None = None
+) -> Account:
     """Change an account's roles (None: as they are at that moment) and whether it is active, never
-    locking the panel out.
+    locking the panel out. A role given, changed or taken away shuts what its sessions had opened of the
+    panel, as ``permissions.entrust`` does; ``giving``: as ``newly_trusted`` takes it.
 
     Nobody takes away their own admin role or deactivates themselves, and the
     last active administrator stays one. A deactivated account is signed out
@@ -946,10 +977,14 @@ def update_account(db: Any, user_id: int, *, roles: list[str] | None, active: bo
             ]
             if len(admins) <= 1:
                 raise AccountError("this is the last administrator")
-        if set(roles) - set((u.roles or "").split(",")):  # a link made while it could do less opens nothing more
+        had = {r for r in (u.roles or "").split(",") if r}
+        if set(roles) - had:  # a link made while it could do less opens nothing more
             s.execute(delete(PasswordLink).where(PasswordLink.user_id == user_id))
-        if set((u.roles or "").split(",")) - {"", *roles}:  # nor is a way into the panel set later for one taken away
+            newly_trusted(s, u, roles, giving)
+        if had - set(roles):  # nor is a way into the panel set later for one taken away
             s.execute(update(Session).where(Session.user_id == user_id).values(enrol_until=None))
+        if had != set(roles):
+            s.execute(update(Session).where(Session.user_id == user_id).values(opened_at=None))
         u.roles = ",".join(roles)
         _forget()  # who it is changed: asked again of the database
         u.active = bool(active)
@@ -1074,7 +1109,9 @@ class HandoffRefused(AccountError):
     """A hand-off naming an account it did not make: refused, never given its roles."""
 
 
-def handoff_account(db: Any, email: str, name: str, roles: set[str], managed: set[str]) -> CurrentUser | None:
+def handoff_account(
+    db: Any, email: str, name: str, roles: set[str], managed: set[str], giving: Iterable[str] | None = None
+) -> CurrentUser | None:
     """The account a hand-off signs in (made at the first, with no password, and marked as the
     hand-off's): its roles among ``managed`` (those hand-offs may give) become ``roles``, the
     others it holds are kept. None when the account exists and is not active; HandoffRefused
@@ -1095,6 +1132,8 @@ def handoff_account(db: Any, email: str, name: str, roles: set[str], managed: se
             return None
         had = user.roles or ""
         kept = {r for r in had.split(",") if r and r not in managed}
+        s.flush()
+        newly_trusted(s, user, kept | (set(roles) & managed), giving)
         user.roles = ",".join(sorted(kept | (set(roles) & managed)))[:255]
         if name and not user.name:
             user.name = name.strip()[:120]

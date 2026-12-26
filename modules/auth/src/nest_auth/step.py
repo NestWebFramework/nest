@@ -10,6 +10,9 @@ already. It holds ``panel_hours``, then is asked again; a role given, changed or
 A role another site told of (nest_auth.sourced) is asked of that site again as the panel is opened: taken away there, it
 opens nothing here; and where that site does not answer for long, it rests, and the step's page says so.
 
+A passkey counts here only if it was set once the account was trusted with something (``User.ways_from``): one of before is
+of whoever had the account's key then. It signs in, and opens nothing of the role.
+
 An account sets its first way from the one session that was let to (``let_enrol``: that which accepted the role), any
 other from a session already open: a game account's session alone never makes itself one. An account with an email
 steps in with its own password. An administrator lets a member's session by a link, once (``new_way_link``): it signs
@@ -28,7 +31,7 @@ from datetime import timedelta
 from typing import Any
 from urllib.parse import quote, urlsplit
 
-from fastapi import APIRouter, Form, HTTPException, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 from nest_db import Database
 from sqlalchemy import delete, insert, select, update
@@ -117,7 +120,25 @@ def ways(nest: Any, db: Any, user_id: int) -> dict[str, bool]:
     """What the account can take the step with."""
     with db.session() as s:
         password = s.scalar(select(User.password_hash).where(User.id == user_id))
-    return {"passkey": any(nest.gather("auth.way_in", user_id)), "password": bool(password)}
+    return {"passkey": any(p["opens"] for p in passkeys(nest, user_id)), "password": bool(password)}
+
+
+def passkeys(nest: Any, user_id: int) -> list[dict[str, Any]]:
+    """The account's passkeys, as the module that keeps them tells of them (``auth.passkeys``): {"id", "name" (the device),
+    "created_at", "last_used_at", "opens": whether it is a way into the panel, or one from before the role}."""
+    return [p for got in nest.gather("auth.passkeys", user_id) for p in got]
+
+
+def end_passkey(nest: Any, db: Any, user_id: int, passkey: str, *, keep: str = "") -> str | None:
+    """One passkey of the account ended, for signing in too: its device's name, None when there is no such one. Which
+    sessions it had opened is not known, so the panel is shut on all of them but ``keep`` (a token)."""
+    name = nest.lookup("auth.passkey_end", {"user": user_id, "id": passkey})
+    if name is not None:
+        with db.session() as s, s.begin():
+            s.execute(update(Session).where(Session.user_id == user_id, Session.id != sessions.token_id(keep)).values(opened_at=None, enrol_until=None))
+        sessions._forget()
+        nest.gather("place.changed", user_id)
+    return name
 
 
 def let_enrol(db: Any, token: str, days: int = 7) -> None:
@@ -275,18 +296,25 @@ def _here(request: Request) -> CurrentUser:
     return user
 
 
-def _page(request: Request, user: CurrentUser, next_: str, *, status: int = 200, error: str = "") -> Response:
+def _page(request: Request, user: CurrentUser, next_: str, *, status: int = 200, error: str = "", not_you: bool = False) -> Response:
     nest, db = request.app.state.nest, request.app.state.nest.bindings.get("nest.db")
     told = told_by(db, user.id)
     page = render(
-        request, "auth/panel.html", status_code=503 if user.rests else status, next=next_, error=error, asleep=user.asleep, rests=user.rests,
+        request, "auth/panel.html", status_code=503 if user.rests else status, next=next_, error=error, not_you=not_you, asleep=user.asleep, rests=user.rests,
         silent=[t.name for t in told if t.rests], told=[t.name for t in told if not t.rests],
         ways=ways(nest, db, user.id), may_add=may_add(request, user), own_password=bool(user.email), handed=_handed(nest, db, user.id),
         undone=request.query_params.get("undone") == "1", elsewhere=not leads(nest, next_),
+        mine=[] if user.asleep or user.rests else passkeys(nest, user.id), devices=_devices(nest),
         passkeys=nest.answered("keys.panel"), keys_base=nest.lookup("keys.panel", None) or "", shortest=nest.module_state["auth"]["min_password_length"],
     )  # fmt: skip
     page.headers["Cache-Control"] = "no-store"
     return page
+
+
+def _devices(nest: Any) -> str:
+    """The page where a member signs the other devices out."""
+    at = nest.lookup("keys.sign_in", None)
+    return f"{at}/cont" if at is not None else nest.module_state["auth"]["urls"]["account"]
 
 
 def _handed(nest: Any, db: Any, user_id: int) -> bool:
@@ -309,6 +337,24 @@ def address(request: Request, next_: str) -> str:
     return f"{request.app.state.nest.module_state['auth']['urls']['panel']}?next={quote(next_)}"
 
 
+def from_panel(request: Request, *, undone: bool = False) -> str:
+    """The step's address for one the panel sends there, in the language they read the panel in (its own pages have one
+    address for all). ``undone``: a form was sent, or a script asked: back to the page they were on."""
+    nest = request.app.state.nest
+    if undone or request.headers.get("hx-request"):
+        back = came_from(request, f"{nest.admin_root or ''}/")
+    else:
+        back = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+    at = address(request, back) + ("&undone=1" if undone else "")
+    return nest.module_state["auth"]["in_language"](at, getattr(request.state, "locale", ""))
+
+
+def came_from(request: Request, other: str) -> str:
+    """The page of this site a button stood on, else ``other``."""
+    came = urlsplit(request.headers.get("hx-current-url") or request.headers.get("referer") or "")
+    return came.path + (f"?{came.query}" if came.query else "") if came.netloc == request.headers.get("host") else other
+
+
 @router.get("/panel")
 def panel_page(request: Request, next: str = ""):
     return _page(request, _here(request), _next(request, next))
@@ -317,16 +363,20 @@ def panel_page(request: Request, next: str = ""):
 @router.post("/panel")
 def panel_by_password(request: Request, password: str = Form(""), next: str = Form(""), db: Database = bound(Database)):
     """The step taken with the password: the account's own, or the one kept for the panel."""
-    from nest_auth.web import _failed, _paused  # noqa: PLC0415
+    from nest_auth.web import _failed, _paused, session_token  # noqa: PLC0415
 
     user, t = _here(request), translator(request).scoped("auth")[0]
     state, go = request.app.state.nest.module_state["auth"], _next(request, next)
     client = request.client.host if request.client else "-"
     if user.rests:
         return _page(request, user, go)
-    counted = [(state["account_throttle"], f"account|panel|{user.id}"), (state["address_throttle"], f"address|{client}")]
+    # (few tries on this device, more for the account from all of them: whoever has only its key would else keep its
+    # helper out of the panel by three wrong words)
+    session = sessions.token_id(session_token(request))
+    counted = [(state["account_throttle"], f"account|panel|{session}"), (state["panel_throttle"], f"account|panel|{user.id}"),
+               (state["address_throttle"], f"address|{client}")]
     if paused := _paused(counted):
-        page = _page(request, user, go, status=429, error=t(
+        page = _page(request, user, go, status=429, not_you=not _paused(counted[:1]), error=t(
             "Too many attempts. Try again in {minutes} minutes.", minutes=max(1, paused // 60)))
         page.headers["Retry-After"] = str(paused)
         return page
@@ -335,7 +385,8 @@ def panel_by_password(request: Request, password: str = Form(""), next: str = Fo
     if not stored or not verify_password(password, stored):
         _failed(counted)
         return _page(request, user, go, status=400, error=t("Wrong password."))
-    counted[0][0].clear(counted[0][1])
+    for throttle, key in counted[:2]:
+        throttle.clear(key)
     response = RedirectResponse(go, status_code=303)
     open_panel(request, response, user)
     return response
@@ -415,6 +466,51 @@ def panel_password(
     response = RedirectResponse(go, status_code=303)
     open_panel(request, response, user)
     return response
+
+
+@router.post("/panel/passkey")
+def passkey_ended(request: Request, id: str = Form(""), db: Database = bound(Database)):
+    """One of one's own passkeys ended (its device is lost, or is not theirs), from a session that has the panel open. Not
+    the only way in of one with no email: they would be left outside."""
+    from nest_auth.audit import act  # noqa: PLC0415
+    from nest_auth.web import session_token  # noqa: PLC0415
+
+    user, t, nest = _here(request), translator(request).scoped("auth")[0], request.app.state.nest
+    if user.asleep or user.rests:
+        raise HTTPException(403, SHUT)
+    go, mine = _next(request, ""), passkeys(nest, user.id)
+    one = next((p for p in mine if p["id"] == id), None)
+    if one is None:
+        raise HTTPException(404)
+    if one["opens"] and not user.email and not ways(nest, db, user.id)["password"] and not any(p["opens"] for p in mine if p is not one):
+        return _page(request, user, go, status=400, error=t("This is your only way into the panel: set another one first."))
+    with act(request, user, "auth.passkey_end", f"account:{user.id}", before=one["name"], ask_why=False) as a:
+        if end_passkey(nest, db, user.id, id, keep=session_token(request)) is None:
+            a.refused("Nothing changed.")
+    toast(request, t("Taken off: it no longer signs in, nor opens the panel."))
+    return RedirectResponse(address(request, go), status_code=303)
+
+
+_SECRET = {"new", "again", "current", "code"}
+
+
+async def _written(request: Request) -> list[str]:
+    """What somebody wrote in the form sent: the texts, not its ticks, marks and passwords."""
+    form = await request.form()
+    return [v.strip() for k, v in form.multi_items() if isinstance(v, str) and len(v.split()) > 1 and k not in _SECRET and "pass" not in k]
+
+
+@router.post("/panel/undone")
+def panel_undone(request: Request, written: list[str] = Depends(_written)):
+    """Where a form of the panel ends when the step had to be taken again before it (nest_auth.web, the middleware): nothing of it
+    was done. To the step and back; first, what they wrote is shown to them to keep, for the page they left may not have it."""
+    _here(request)
+    at = from_panel(request, undone=True)
+    if not written:
+        return RedirectResponse(at, status_code=303)
+    page = render(request, "auth/undone.html", status_code=401, written=written, step=at)
+    page.headers["Cache-Control"] = "no-store"
+    return page
 
 
 def way_added(request: Request, response: Response, user: CurrentUser, way: str) -> None:

@@ -25,7 +25,7 @@ __all__ = ["Closed", "TooMany", "key_link", "start_account"]
 def setup(host: ModuleHost) -> None:
     from nest_auth import make_throttle
 
-    from nest_keys import service
+    from nest_keys import passkeys, service
     from nest_keys.web import router, starter
 
     settings = host.settings
@@ -91,6 +91,8 @@ def setup(host: ModuleHost) -> None:
 
     host.answer("keys.protected", lambda uid: service.protected(db(), int(uid)))
     host.answer("auth.way_in", lambda uid: service.has_passkey(db(), int(uid)))  # (a way in beside the key)
+    host.answer("auth.passkeys", lambda uid: passkeys.told(db(), int(uid)))  # (each, and whether it opens the panel)
+    host.answer("auth.passkey_end", lambda said: passkeys.end(db(), int(said["user"]), str(said["id"])))
     host.answer("auth.ways_in_end", lambda uid: service.end_passkeys(db(), int(uid)))  # (a new password by a link)
     # where a member comes in by a passkey or the key (none where passkeys only open the panel)
     host.answer("keys.sign_in", lambda _key=None: None if host.state["panel_only"] else host.state["base"])

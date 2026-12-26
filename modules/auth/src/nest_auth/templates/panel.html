@@ -5,15 +5,15 @@
 {# The panel's own step (nest_auth.step): taken here, or for a session already open, the ways to take it. #}
 <section class="card narrow stack panel-step">
   <h1>{{ _("Into the panel") }}</h1>
-  {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
+  {% if error %}<p class="notice danger" role="alert">{{ error }}{% if not_you %} {{ _("If it was not you who tried, somebody else is signed in to your account: sign out the other devices.") }} <a href="{{ devices }}">{{ _("Your account") }}</a>{% endif %}</p>{% endif %}
   {% if silent %}
   <p class="notice" role="status">{{ _("Your role comes from {site}, which does not answer now. It rests until it does; try again in a few minutes.", site=silent | join(", ")) }}</p>
   {% endif %}
   {% if rests %}
-  <p><a class="btn" href="{{ auth.panel }}?next={{ next | urlencode }}">{{ _("Try again") }}</a></p>
+  <p><a class="button" href="{{ auth.panel }}?next={{ next | urlencode }}">{{ _("Try again") }}</a></p>
   {% elif not asleep %}
   <p class="notice ok" role="status">{{ _("The panel is open on this device.") }}</p>
-  <p><a class="btn" href="{{ next }}">{{ _("Go to the panel") }}</a></p>
+  <p><a class="button" href="{{ next }}">{{ _("Go to the panel") }}</a></p>
   {% elif ways.passkey or ways.password %}
   <p>{{ _("Being signed in on the site is not enough for the panel: confirm on this device that it is you.") }}</p>
   {% elif may_add %}
@@ -44,9 +44,18 @@
   </form>
   {% endif %}
 
+  {% if mine %}
+  <h2>{{ _("The devices set") }}</h2>
+  <p class="muted">{{ _("Their fingerprint, face or PIN signs in to your account. Remove one you have lost, or do not know.") }}</p>
+  {% for p in mine %}<div class="row panel-device">
+    <span><b>{{ p.name or _("an unknown device") }}</b> <small class="muted">{{ _("set on {when}", when=p.created_at|local("%d.%m.%Y")) }}{% if p.last_used_at %} · {{ _("last used on {when}", when=p.last_used_at|local("%d.%m.%Y")) }}{% endif %}{% if not p.opens %} · {{ _("from before the role: it does not open the panel") }}{% endif %}</small></span>
+    <form method="post" action="{{ auth.panel }}/passkey">{{ csrf_field }}<input type="hidden" name="id" value="{{ p.id }}"><button class="secondary">{{ _("Take this device off") }}</button></form></div>{% endfor %}
+  <p class="muted">{{ _("The panel then closes on your other devices. A device you have lost stays signed in until you sign it out:") }} <a href="{{ devices }}">{{ _("Your account") }}</a></p>
+  {% endif %}
+
   {% if may_add and not own_password %}
   <details{% if error or not passkeys %} open{% endif %}>
-    <summary>{% if ways.password %}{{ _("Change the panel's password") }}{% else %}{{ _("This device has none of them: a password for the panel") }}{% endif %}</summary>
+    <summary>{% if ways.password %}{{ _("Change the panel's password") }}{% elif ways.passkey and not asleep %}{{ _("For your other devices: a password for the panel too") }}{% else %}{{ _("This device has none of them: a password for the panel") }}{% endif %}</summary>
     <form class="stack" method="post" action="{{ auth.panel }}/password">
       {{ csrf_field }}
       <input type="hidden" name="next" value="{{ next }}">
@@ -60,6 +69,7 @@
   </details>
   {% endif %}
   {% if asleep and not rests and not may_add and not own_password and (ways.passkey or ways.password) %}
+  {% if ways.passkey and not ways.password %}<p>{{ _("Is your fingerprint, face or PIN set on another device? Open the panel there and choose a password for the panel too: with it you come in from here as well.") }}</p>{% endif %}
   <p class="muted">{{ _("If you lost that device or forgot the password, ask whoever gave you the role to let you set it again.") }}</p>
   {% elif asleep and handed and ways.passkey %}
   <p class="muted">{{ _("Or open this site from the keeper again.") }}</p>

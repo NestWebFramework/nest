@@ -242,32 +242,52 @@ def covers_account(db: Any, user: Any, user_id: int) -> bool:
     return user.covers(roles | {g.role for g in grants_of(db, user_id, holding=True)})
 
 
-def grant(db: Any, user_id: int, role: str, scope: str, by: int | None = None) -> bool:
-    """A role for an account in a scope ("game:<slug>", "world:<slug>"); whether it is new."""
+def trust_anew(db: Any, user_ids: Any) -> None:
+    """Accounts whose role gives rights only from now on (the matrix changed): as for one given such a role."""
+    from nest_auth import sessions  # noqa: PLC0415
+
+    with db.session() as s, s.begin():
+        for user in s.scalars(select(User).where(User.id.in_(set(user_ids)), User.staff.is_(False))).all():
+            sessions.trust_from_now(s, user)
+    sessions._forget()
+
+
+def grant(db: Any, user_id: int, role: str, scope: str, by: int | None = None, giving: Any = None) -> bool:
+    """A role for an account in a scope ("game:<slug>", "world:<slug>"); whether it is new. ``giving``: as
+    ``sessions.newly_trusted`` takes it."""
+    from nest_auth import sessions  # noqa: PLC0415
+
     role, scope = role.strip(), scope.strip()
     if not role or ":" not in scope or role == "admin":
         return False  # an administrator is one everywhere
     with db.session() as s:
         if s.scalar(select(Grant.id).where(Grant.user_id == user_id, Grant.role == role, Grant.scope == scope, Grant.source == "")):
             return False
+        if (user := s.get(User, user_id)) is not None:
+            sessions.newly_trusted(s, user, {role}, giving)
         s.add(Grant(user_id=user_id, role=role, scope=scope, created_at=utcnow(), by=by))
+        s.execute(update(Session).where(Session.user_id == user_id).values(opened_at=None))
         s.execute(delete(PasswordLink).where(PasswordLink.user_id == user_id))  # (as update_account: it was made for less)
         s.commit()
+    sessions._forget()
     return True
 
 
 def ungrant(db: Any, grant_id: int) -> Grant | None:
     """A role given by hand in a scope, taken away; None when there is no such one (one that another site told of
     is taken away there)."""
+    from nest_auth import sessions  # noqa: PLC0415
+
     with db.session() as s:
         row = s.get(Grant, grant_id)
         if row is None or row.source:
             return None
-        s.execute(update(Session).where(Session.user_id == row.user_id).values(enrol_until=None))
+        s.execute(update(Session).where(Session.user_id == row.user_id).values(opened_at=None, enrol_until=None))
         s.delete(row)
         s.commit()
         s.expunge(row)
-        return row
+    sessions._forget()
+    return row
 
 
 def held_by(db: Any, user_id: int, *, by_hand: bool = False) -> set[tuple[str, str]]:
@@ -298,6 +318,8 @@ def entrust(nest: Any, db: Any, user_id: int, held: Any, by: int | None = None, 
     bad = [r for r, sc in held if not sessions.ROLE.match(r) or r == "admin" or (sc and ":" not in sc)]
     if bad:
         raise sessions.AccountError("Choose a role.")
+    matrix = (nest.module_state.get("auth") or {}).get("matrix")
+    giving = matrix.fresh(db).giving() if matrix is not None else None
     with db.session() as s, s.begin():
         user = s.scalar(select(User).where(User.id == user_id).with_for_update())
         if user is None or not user.active:
@@ -309,6 +331,7 @@ def entrust(nest: Any, db: Any, user_id: int, held: Any, by: int | None = None, 
         rows = {(g.role, g.scope): g for g in theirs if not g.source}
         was |= set(rows)
         ends = renew or not (held or any(g.source for g in theirs))
+        sessions.newly_trusted(s, user, {r for r, _sc in held}, giving)
         user.roles = ",".join(sorted(r for r, sc in held if not sc))
         for key, row in rows.items():
             if key not in held:

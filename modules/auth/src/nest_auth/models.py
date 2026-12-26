@@ -38,6 +38,9 @@ class User(Base):
     # its owner; the application keeps it out of what its members do (nest_auth.staff)
     staff: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     panel_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # when it last opened the panel (nest_auth.step)
+    # when it was given its first role that gives rights (none: before this was kept, or made with it): a passkey set
+    # earlier may be of anybody who had its key then, so it signs in but does not open the panel (sessions.newly_trusted)
+    ways_from: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class HeldName(Base):

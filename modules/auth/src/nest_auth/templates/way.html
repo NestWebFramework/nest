@@ -17,7 +17,7 @@
   </form>
   {% else %}
   <p>{{ _("First come in with your own account on this device, then go on with the link.") }}</p>
-  <p data-way-link><a class="btn button" href="{% if members is not none %}{{ members }}/{% else %}{{ auth.login }}{% endif %}?next={{ auth.panel }}/way">{{ _("Come in") }}</a></p>
+  <p data-way-link><a class="button" href="{% if members is not none %}{{ members }}/{% else %}{{ auth.login }}{% endif %}?next={{ auth.panel }}/way">{{ _("Come in") }}</a></p>
   <p class="muted">{{ _("If this page asks for the link again afterwards, open it once more.") }}</p>
   {% endif %}
 </section>

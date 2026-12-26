@@ -51,7 +51,7 @@ from nest_auth.judging import (
     may_judge,
     stop_choices,
 )
-from nest_auth.models import AuditEntry
+from nest_auth.models import AuditEntry, Grant
 from nest_auth.passwords import hash_password, verify_password
 from nest_auth.permissions import (
     Matrix,
@@ -73,6 +73,7 @@ from nest_auth.places import (
     place_words,
 )
 from nest_auth.sessions import (
+    IMPLIES,
     NAME_MAX,
     NAME_MIN,
     AccountError,
@@ -104,6 +105,7 @@ from nest_auth.sessions import (
     tidy_name,
     token_id,
     users_by_ids,
+    ways_from,
 )
 from nest_auth.sourced import Told, entrust_from, told_accounts, told_by, waits_for_panel
 from nest_auth.step import (
@@ -151,6 +153,8 @@ __all__ = [
     "Act",
     "ActRefused",
     "AuditEntry",
+    "IMPLIES",
+    "Grant",
     "CurrentUser",
     "JoinRefused",
     "Place",
@@ -244,6 +248,7 @@ __all__ = [
     "users_by_ids",
     "verify_password",
     "way_added",
+    "ways_from",
     "why",
     "with_permissions",
 ]
@@ -297,6 +302,14 @@ def setup(host: ModuleHost) -> None:
             int(settings.get("address_attempts")),
             60 * int(settings.get("lockout_minutes")),
         ),
+        # the panel's password, for one account from all its devices (each device has account_attempts): above what one
+        # address may try, so that nobody shuts a helper out from a single place
+        panel_throttle=make_throttle(
+            host.bound("nest.db"),
+            host.bound_if("nest.cache", shared=True),
+            2 * int(settings.get("address_attempts")),
+            60 * int(settings.get("lockout_minutes")),
+        ),
         register_throttle=make_throttle(
             host.bound("nest.db"),
             host.bound_if("nest.cache", shared=True),
@@ -304,6 +317,7 @@ def setup(host: ModuleHost) -> None:
             3600,
         ),
         login_url=host.url("login"),
+        in_language=lambda path, locale: host.language_url(path, locale) if locale in host.languages else path,
         sign_in=host.live("sign_in", str),
     )
     db = host.bound("nest.db")
@@ -354,7 +368,10 @@ def setup(host: ModuleHost) -> None:
     def _user(request):  # every page can say who is signed in
         from nest.i18n import translator  # noqa: PLC0415
 
-        return {"user": getattr(request.state, "user", None), "auth": urls,
+        user = getattr(request.state, "user", None)
+        return {"user": user, "auth": urls,
+                # this session has the panel open, where it asks a step: the way to one's own ways in (nest_auth.step)
+                "panel_ways": user is not None and not user.asleep and user.opened is not None and user.entrusted and step.on(request.app.state.nest),
                 "role_word": lambda role: translator(request).scoped("auth")[0](role)}  # a role as the site names it, on any page
 
     host.state["streams"] = streams = Streams()

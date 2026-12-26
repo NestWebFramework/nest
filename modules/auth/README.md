@@ -147,7 +147,21 @@ the panel that is not theirs (elsewhere 403); a module's own page of the panel r
 One who has neither passkey nor password sets the first way in only in the session that took up the role
 (`let_enrol(db, token)`, seven days), and only while the account has none; more are added from an open panel. The
 password set there opens the panel alone: the account has no email, so nobody signs in with it, nor is it changed on
-the account's own page, only from an open panel. Three wrong tries stop it for a quarter of an hour.
+the account's own page, only from an open panel. Wrong tries stop it for a quarter of an hour: three on one device
+(`account_attempts`), and for the account from all its devices twice what one address may try, so that whoever has its key alone does not
+keep its helper out.
+
+**What was set before the role.** On such a site whoever had a member's key may have set a passkey of their own. So when
+an account is given its first role that gives rights, on any road, the passkeys it has sign in as before but are no way into
+the panel, its open sessions are shut, and it sets its first way as anybody new to the team (`auth_user.ways_from`; `ways_from(db, account)`
+tells it to a module that keeps ways in, which answers `auth.passkeys` and `auth.passkey_end`). Accounts that had their role before auth 0.15 keep all of theirs: look through them on
+their pages in *Accounts*, which list each with its device and day, and take off what the person does not know. A role changed, or taken away and given back, asks the step again.
+
+**One's own.** With the panel open, `<auth>/panel` lists one's own passkeys and takes them off; the panel then closes on the other devices. The only way in of an account with
+no email is not taken off. `nest auth set-password` ends the passkeys along with the sessions.
+
+**The hours over while writing.** A form of the panel sent after `panel_hours` is not done: a page says so and shows what was written, to copy; with
+nothing written, it leads to the step and back at once.
 
 **Turned on over a team already there.** Whoever signs in with an email and a password gives it once more on a device they were in on; an
 account of the keeper's comes from there again. A helper with nothing but a key would be left outside: with

@@ -24,6 +24,7 @@ from nest_auth.permissions import (
     held_by,
     look_again,
     other_way_in,
+    trust_anew,
     ungrant,
 )
 from nest_auth.sessions import (
@@ -139,7 +140,7 @@ def _way_in(request: Request, db: Database, acct: Any) -> dict[str, Any] | None:
     if not step.on(nest):
         return None
     ways = step.ways(nest, db, acct.id)
-    return {**ways, "member": not acct.email, "handed": step._handed(nest, db, acct.id), "none": not any(ways.values())}
+    return {**ways, "passkeys": step.passkeys(nest, acct.id), "member": not acct.email, "handed": step._handed(nest, db, acct.id), "none": not any(ways.values())}
 
 
 def _keys_page(request: Request, user_id: int) -> str:
@@ -180,7 +181,7 @@ def save(
                         f"{','.join(sorted(wanted))}{'' if active else ' (inactive)'}")
             with act(request, user, what[0], f"account:{user_id}", level="danger", reason=said, before=what[1], after=what[2]):
                 told = bool(told_by(db, user_id))
-                update_account(db, user_id, roles=sorted(wanted), active=bool(active), by=user.id)
+                update_account(db, user_id, roles=sorted(wanted), active=bool(active), by=user.id, giving=_matrix(request).fresh(db).giving())
                 if told and not active:  # (what another site told of went with it)
                     look_again(request.app.state.nest, user_id, ends=not held_by(db, user_id))
     except AccountError as e:
@@ -271,7 +272,7 @@ def team_page(request: Request, user: CurrentUser = Depends(administrator), db: 
         state = "suspended" if not a.active else "active" if not unset else (
             "waits" if (ends := links.get(a.id)) and ends > now else "ended")
         rows.append({"account": a, "roles": roles, "state": state, "admin": "admin" in a.roles,
-                     "passkey": any(nest.gather("auth.way_in", a.id)),
+                     "passkey": step.ways(nest, db, a.id)["passkey"] if step.on(nest) else any(nest.gather("auth.way_in", a.id)),
                      "no_way": step.on(nest) and a.active and not a.staff and not a.email and not any(step.ways(nest, db, a.id).values()),
                      "may_mark": not a.staff and a.active and not staff_refused(request, db, a)})
     rows.sort(key=lambda r: (r["state"] == "suspended", not r["admin"], (r["account"].name or "").casefold(), r["account"].id))
@@ -363,7 +364,7 @@ def let_set_a_way(
 ):
     """A link with which a member of the team sets the first way into the panel, on the device they are signed in on; with
     ``lost``: a device of theirs is lost, so they are signed out everywhere and the ways they had end first. Not for oneself:
-    one's own are changed from the panel open."""
+    one's own are changed on the step's page, with the panel open."""
     if not step.on(request.app.state.nest):
         raise HTTPException(404)
     may_act(db, user, user_id)
@@ -371,7 +372,7 @@ def let_set_a_way(
     if acct is None or not entrusted_accounts(_matrix(request), db, user_id):
         raise HTTPException(404)
     if user_id == user.id:
-        raise HTTPException(403, "Your own ways into the panel are changed from the panel.")
+        raise HTTPException(403, "Your own ways into the panel are changed on the page that opens it.")
     nest = request.app.state.nest
     try:
         said = staff.reason(why)
@@ -391,6 +392,34 @@ def let_set_a_way(
                   base=admin_url(request, "auth"), keys_page=_keys_page(request, user_id))
     page.headers["Cache-Control"] = "no-store"
     return page
+
+
+@admin.post("/{user_id:int}/passkey")
+def remove_passkey(
+    request: Request,
+    user_id: int,
+    id: str = Form(""),
+    why: str = Form(""),
+    user: CurrentUser = Depends(administrator),
+    db: Database = bound(Database),
+):
+    """One passkey of a member of the team ended: one they do not know, or of a device they no longer have. Not for oneself:
+    one's own are ended on the step's page, with the panel open."""
+    nest = request.app.state.nest
+    may_act(db, user, user_id)
+    one = next((p for p in step.passkeys(nest, user_id) if p["id"] == id), None) if step.on(nest) else None
+    if one is None or not entrusted_accounts(_matrix(request), db, user_id):
+        raise HTTPException(404)
+    if user_id == user.id:
+        raise HTTPException(403, "Your own ways into the panel are changed on the page that opens it.")
+    try:
+        with act(request, user, "auth.passkey_end", f"account:{user_id}", level="danger", reason=staff.reason(why), before=one["name"]) as a:
+            if step.end_passkey(nest, db, user_id, id) is None:
+                a.refused("Nothing changed.")
+    except AccountError as e:
+        return _account_page(request, db, user_id, 400, translator(request)(e.message, **e.params))
+    toast(request, translator(request)("Taken off: it no longer signs in, nor opens the panel."))
+    return RedirectResponse(admin_url(request, "auth", f"{user_id}?saved=1"), status_code=303)
 
 
 @admin.post("/{user_id:int}/staff")
@@ -533,7 +562,7 @@ async def matrix_save(
     except AccountError as e:
         return _matrix_page(request, change=True, status=400, error=translator(request)(e.message, **e.params),
                             why=str(form.get("why") or "")[:staff.WHY_MOST], ticked=on)
-    changed = 0
+    changed, trusted = 0, entrusted_accounts(m, db)
     for cell in {str(x) for x in form.getlist("shown")}:
         role, _, name = cell.partition("|")
         want = cell in on
@@ -545,6 +574,8 @@ async def matrix_save(
                 changed += 1
             else:
                 a.refused("Nothing changed.")
+    if changed and (new := entrusted_accounts(m, db) - trusted):  # (a role that gave nothing gives something now)
+        trust_anew(db, new)
     _ = translator(request)
     toast(request, _("{n} changed.", n=changed) if changed else _("Nothing changed."))
     return RedirectResponse(admin_url(request, "auth", "matrix"), status_code=303)
@@ -569,7 +600,7 @@ def grant_add(
     held = any((g.role, g.scope) == (role, scope) and not g.source for g in grants_of(db, user_id))
     if role and ":" in scope and role != "admin" and not held:
         with act(request, user, "auth.grant", f"account:{user_id}", level="danger", scope=scope, after=role) as a:
-            if not grant(db, user_id, role, scope, by=user.id):
+            if not grant(db, user_id, role, scope, by=user.id, giving=_matrix(request).fresh(db).giving()):
                 a.refused("Nothing changed.")
         _matrix(request).forget(user_id)
     return RedirectResponse(admin_url(request, "auth", f"{user_id}?saved=1"), status_code=303)

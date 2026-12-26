@@ -449,6 +449,7 @@ ACTS: dict[str, Any] = {
     "auth.panel_way": ("A way into the panel set", _in_words),
     "auth.panel_step": ("The panel asks a step of its own from now on", _numbers),
     "auth.way_link": "Link for the way into the panel",
+    "auth.passkey_end": "A fingerprint, face or PIN taken off",
     "auth.lost_device": "A device lost: signed out, its ways into the panel ended",
     "auth.removed": "Account deleted",
     "auth.join": ("Two accounts of one person made one", lambda _s, before, after: (before, after)),

@@ -42,7 +42,13 @@
     {%- elif panel.password %}{{ _("A password for the panel.") if panel.member else _("The account's password.") }}
     {%- else %}{{ _("None yet.") }}{% endif %}</p>
   {% if panel.member and waiting and waiting > now %}<p>{{ _("A link to set it waits until {when}.", when=waiting|local("%d.%m.%Y, %H:%M")) }}</p>{% endif %}
-  {% if acct.id == user.id %}<p><a href="{{ auth.panel }}?next={{ base }}/{{ acct.id }}">{{ _("Your own ways into the panel") }}</a></p>
+  {% if panel.passkeys %}{% for p in panel.passkeys %}<div class="row panel-device">
+    <span><b>{{ p.name or _("an unknown device") }}</b> <small class="muted">{{ _("set on {when}", when=p.created_at|local("%d.%m.%Y, %H:%M")) }}{% if p.last_used_at %} · {{ _("last used on {when}", when=p.last_used_at|local("%d.%m.%Y, %H:%M")) }}{% endif %}</small>
+      {% if not p.opens %}<br>{{ _("From before the role: it signs in, but does not open the panel.") }}{% endif %}</span>
+    {% if acct.id != user.id %}{% call ui.confirm(base ~ "/" ~ acct.id ~ "/passkey", _("Take this device off"), title=_("Take off this device's fingerprint, face or PIN?"), danger=True,
+      facts=[_("It no longer signs in to the account, nor opens the panel."), _("The panel closes on the account's other devices too; they open it again as they do.")], button=_("Take this device off")) %}<input type="hidden" name="id" value="{{ p.id }}"><label>{{ _("Why") }} <input name="why" required maxlength="500" autocomplete="off"></label>{% endcall %}{% endif %}</div>{% endfor %}
+  {% if acct.id != user.id %}<p class="muted">{{ _("Ask them whether they know each of these: whoever had their key could have set one.") }}</p>{% endif %}{% endif %}
+  {% if acct.id == user.id %}<p><a class="button secondary" href="{{ auth.panel }}?next={{ base }}/{{ acct.id }}">{{ _("Your own ways into the panel") }}</a></p>
   {% else %}
   {% if panel.none and panel.member %}{% call ui.confirm(base ~ "/" ~ acct.id ~ "/way", _("Make a link to set it"), title=_("Make the link?"), danger=False,
       facts=[_("With it they set the first way, once, on the device they are signed in on."), _("The link made before stops working.")], button=_("Make the link")) %}<label>{{ _("Why") }} <input name="why" required maxlength="500" autocomplete="off"></label>{% endcall %}{% endif %}

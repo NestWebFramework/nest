@@ -162,6 +162,8 @@ def entrust_from(
             ends = first or nothing_held(s, user_id)
             s.execute(update(Session).where(Session.user_id == user_id).values(opened_at=None, enrol_until=None))
             s.execute(delete(PasswordLink).where(PasswordLink.user_id == user_id))
+            if first and held:
+                user.ways_from = now
             if ends and user.email is None:
                 user.password_hash = None
             act = LEFT if left else GIVEN if not was else CHANGED if held else ENDED

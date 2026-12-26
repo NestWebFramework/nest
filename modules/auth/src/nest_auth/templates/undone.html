@@ -1,0 +1,15 @@
+{% extends "layout.html" %}
+{% block title %}{{ _("Not saved") }} · {{ app.title }}{% endblock %}
+{% block head %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block content %}
+{# A form of the panel sent after its step had ended on this device (nest_auth.step.panel_undone): what was written in it, to keep;
+   the step in a tab of its own, so that it stays in sight here. #}
+<section class="card narrow stack panel-step">
+  <h1>{{ _("Not saved") }}</h1>
+  <p class="notice danger" role="alert">{{ _("The panel had closed on this device meanwhile, so what you sent was not done.") }}</p>
+  <p>{{ _("Here is what you had written. Copy it, open the panel again, then send it once more.") }}</p>
+  {% for text in written %}<textarea readonly rows="{{ 8 if text | length > 200 else 3 }}" aria-label="{{ _('What you had written') }}">{{ text }}</textarea>
+  {% endfor %}
+  <p><a class="button" href="{{ step }}" target="_blank" rel="noopener">{{ _("Open the panel again") }}</a></p>
+</section>
+{% endblock %}

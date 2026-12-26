@@ -76,7 +76,7 @@ def key_link(request: Request, code: str) -> str:
 
 def _device(request: Request, response: Response, user: Any, via: str = "", opened: bool = False) -> None:
     """Sign this browser in as ``user`` (a device's session, sliding for a year); ``via``: "key"
-    when the key alone did it; ``opened``: a passkey did, which is also the panel's step."""
+    when the key alone did it; ``opened``: a passkey did that is also the panel's step (passkeys.opens)."""
     sign_in(request, response, user, days=int(_st(request)["device_days"] or 365), via=via, opened=opened)
 
 
@@ -280,6 +280,7 @@ def account(request: Request, db: Database = bound(Database)):
         with_email=bool(getattr(user, "email", None)),  # an account with an email and a password (one made by hand)
         may_key=keeps,
         entrusted=trusted,  # it gets no key (but where the panel has its step); one of before still signs in, till stopped here
+        opens_panel=step and trusted and not user.asleep,  # (the way to its own ways into the panel)
         asleep=user.asleep,  # its role waits for the panel's step on this device
         may_add=not user.asleep or may_add(request, user),  # (so does another way into it)
         key_stops=trusted and not keeps and key is not None and other_way_in(request.app.state.nest, db, user.id),
@@ -612,14 +613,14 @@ async def passkey_enter(request: Request, db: Database = bound(Database)):
     rp_id, origin = _party(request)
     body = await _json(request)
     try:
-        user = await run_in_threadpool(
+        user, opens = await run_in_threadpool(
             passkeys.enter, db, str(body.get("ticket") or ""), body.get("credential"), rp_id, origin
         )
     except passkeys.PasskeyError as e:
         _failed(request)
         return _fail(e)
     response = JSONResponse({"ok": True, "go": _after(request)})
-    _device(request, response, user, opened=True)
+    _device(request, response, user, opened=opens)
     return response
 
 
