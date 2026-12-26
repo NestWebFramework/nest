@@ -518,11 +518,15 @@ def take_away(s: Any, ids: list[int]) -> None:
 
 
 def erase(db: Any, user_id: int, title: str) -> tuple[list[int], list[str]]:
-    """All a member wrote, on every board: their posts, those posts' earlier versions and pictures. A
+    """All a member wrote, on every board: their posts, those posts' earlier versions and pictures, and what else they
+    left (leaving.leave: votes, thanks, follows, notices, reports). A
     topic of theirs nobody else wrote in goes whole; one with others' replies keeps those under ``title``,
     with neither their poll nor their name. The posts' ids and the pictures' keys, for whoever keeps a
     search index and the files (``nest_forum.erase`` does all of it)."""
+    from nest_forum import leaving  # noqa: PLC0415
+
     with db.session() as s, s.begin():
+        leaving.leave(s, user_id)
         mine = {i: t for i, t in s.execute(select(Post.id, Post.topic_id).where(Post.author_id == user_id))}
         started = set(s.scalars(select(Topic.id).where(Topic.author_id == user_id)))
         ids, keys = list(mine), []

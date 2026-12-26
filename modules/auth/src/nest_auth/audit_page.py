@@ -430,6 +430,7 @@ ACTS: dict[str, Any] = {
     "auth.suspend": ("Account suspended", _in_words),
     "auth.let_in": ("Account let in again", _in_words),
     "auth.sign_out": "Signed out everywhere",
+    "auth.copy": "Copy of an account's data made",
     "auth.grant": ("Role given in a part only", _in_words),
     "auth.ungrant": ("Role taken away in a part", _in_words),
     "auth.staff": ("Staff account", _staff_words),

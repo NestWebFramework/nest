@@ -295,6 +295,34 @@ def forget(db: Any, user_id: int) -> None:
         s.execute(update(Shown).where(Shown.reporter_id == user_id).values(reporter_id=0))
 
 
+def export(db: Any, user_id: int, default: str = ANYONE) -> dict[str, Any]:
+    """account.export: one's own copies of the conversations (what one had deleted from them is not there), the choice, whom
+    one blocked, and what one showed the moderators. The other of the two is a number: the page of theirs says who it is."""
+
+    def at(when: datetime | None) -> str | None:
+        return when.isoformat(timespec="seconds") + "Z" if when else None
+
+    with db.session() as s:
+        two: dict[int, int] = dict(s.execute(select(Participant.conversation_id, Participant.user_id).where(
+            Participant.user_id != user_id, Participant.conversation_id.in_(select(Participant.conversation_id).where(Participant.user_id == user_id)))).all())  # fmt: skip
+        mine = (select(Message).join(Participant, _mine(user_id)).join(Conversation, Conversation.id == Message.conversation_id)
+                .where(Conversation.pair.is_not(None)).order_by(Message.conversation_id, Message.id))  # fmt: skip
+        talks_: dict[int, list[dict[str, Any]]] = {}
+        for m in s.scalars(mine):
+            # (one a moderator has hidden is not shown to the one it was sent to, here either)
+            words = m.body if not m.hidden or m.sender_id == user_id else ""
+            talks_.setdefault(m.conversation_id, []).append({"at": at(m.created_at), "yours": m.sender_id == user_id, "text": words, "hidden": m.hidden})
+        return {
+            "conversations": [{"with": two.get(number), "messages": said} for number, said in talks_.items()],
+            "who_may_write": s.scalar(select(Choice.who).where(Choice.user_id == user_id)) or default,
+            "blocked": list(s.scalars(select(Block.blocked_id).where(Block.user_id == user_id).order_by(Block.blocked_id))),
+            "shown_to_the_moderators": [
+                {"at": at(x.created_at), "reason": x.reason, "judged_at": at(x.judged_at)}
+                for x in s.scalars(select(Shown).where(Shown.reporter_id == user_id).order_by(Shown.id))
+            ],
+        }
+
+
 def forget_gone(db: Any) -> int:
     """What is kept of accounts there are no more, gone as in ``forget``: one written to in the moment it went, or
     removed without this module being told. How many."""

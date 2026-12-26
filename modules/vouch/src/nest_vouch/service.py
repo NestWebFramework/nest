@@ -24,6 +24,12 @@ def use(db: Any, nonce: str) -> bool:
     return True
 
 
+def drop_used(db: Any) -> int:
+    """The notes used more than a day ago. How many."""
+    with db.session() as s, s.begin():
+        return s.execute(delete(Used).where(Used.at < utcnow() - timedelta(days=1))).rowcount
+
+
 def account_of(db: Any, iss: str, sub: str) -> int | None:
     """The account a member of another site is here (barred or not). An identity whose account is
     gone, removed without this module being told, is nobody's: it goes too."""

@@ -21,7 +21,7 @@ from typing import Any
 
 from sqlalchemy import delete, func, select, update
 
-from nest_auth.models import HeldName, PasswordLink, Session, User, utcnow
+from nest_auth.models import Grant, HeldName, PasswordLink, RolePermission, Session, User, utcnow
 from nest_auth.passwords import (
     MAX_PASSWORD,
     dummy_hash,
@@ -505,6 +505,8 @@ def remove_account(db: Any, user_id: int) -> None:
         account_gone(s, user_id, s.scalar(select(User.name).where(User.id == user_id)) or "")
         s.execute(delete(Session).where(Session.user_id == user_id))
         s.execute(delete(HeldName).where(HeldName.user_id == user_id))
+        for column in (Grant.by, PasswordLink.by, RolePermission.changed_by):  # what it gave others holds, given by nobody
+            s.execute(update(column.class_).where(column == user_id).values({column: None}))
         s.execute(delete(User).where(User.id == user_id))
 
 
@@ -522,8 +524,24 @@ def rename(db: Any, user_id: int, name: str, *, hold_days: int = 0) -> None:
 
 
 def no_longer_held(s: Any) -> None:
-    """The names held long enough (HeldName) forgotten: at each start, and whenever someone's name changes."""
+    """The names held long enough (HeldName) forgotten: at each start, daily, and whenever someone's name changes."""
     s.execute(delete(HeldName).where(HeldName.until <= utcnow()))
+
+
+def tidy(db: Any) -> int:
+    """What this module keeps for a time, past it: the sessions that ended (of those who never came back too), the links for
+    a password, the hand-offs' and the failures' marks, the names held. How many sessions."""
+    from nest_auth.models import Handoff  # noqa: PLC0415
+    from nest_auth.throttle import drop_old  # noqa: PLC0415
+
+    now = utcnow()
+    with db.session() as s, s.begin():
+        ended = s.execute(delete(Session).where(Session.expires_at <= now)).rowcount
+        s.execute(delete(PasswordLink).where(PasswordLink.expires_at <= now))
+        s.execute(delete(Handoff).where(Handoff.at < now - timedelta(days=1)))
+        drop_old(s)
+        no_longer_held(s)
+    return ended
 
 
 def rename_alone(db: Any, user_id: int, name: str, *, nest: Any = None) -> bool:

@@ -23,11 +23,21 @@ from dataclasses import dataclass
 from typing import Any
 
 from markupsafe import Markup
-from nest_auth import current_user, users_by_ids, with_permissions
+from nest_auth import current_user, users_by_ids
 from sqlalchemy import func, select
 
 from nest import translator
-from nest_forum import community, finding, judging, moderation, notify, places, reading, service, web
+from nest_forum import (
+    community,
+    finding,
+    judging,
+    moderation,
+    notify,
+    places,
+    reading,
+    service,
+    web,
+)
 from nest_forum.models import Board, Post, Topic
 from nest_forum.service import ForumError
 
@@ -87,11 +97,12 @@ def may(request: Any, b: Board | None) -> May:
 # --- begun, answered -----------------------------------------------------------------------------
 
 
-def open_one(nest: Any, b: Board, title: str, body: str, *, author_id: int = 0, per_minute: int | None = None) -> Topic:
+def open_one(asker: Any, b: Board, title: str, body: str, *, author_id: int = 0, per_minute: int | None = None) -> Topic:
     """A topic opened by no request (what another site told of); ``author_id`` 0: nobody here wrote it."""
-    db = nest.bindings.get("nest.db")
+    forum = _forum(asker)
+    db = forum.bound("nest.db")
     t, p = service.start_topic(db, b, author_id, title, body, part=OPENING, per_minute=per_minute)
-    finding.index_posts(_index(nest), db, nest.module_state["forum"]["base"], [p.id])
+    finding.index_posts(_index(forum), db, forum.state["base"], [p.id])
     return t
 
 
@@ -190,10 +201,11 @@ def stepped(request: Any, topic_id: int, what: str, actor_id: int = 0) -> None:
     told_of_step(request.app.state.nest, topic_id, what, actor_id)
 
 
-def told_of_step(nest: Any, topic_id: int, what: str, actor_id: int = 0) -> None:
+def told_of_step(asker: Any, topic_id: int, what: str, actor_id: int = 0) -> None:
     """What the topic is about came to a step (``what``: "module:Word", translated for each reader): its author and its
     followers are told, those who may still read it."""
-    db = nest.bindings.get("nest.db")
+    forum = _forum(asker)
+    db = forum.bound("nest.db")
     t = service.topic(db, topic_id)
     b = service.board_by_id(db, t.board_id) if t is not None else None
     if b is None:
@@ -201,16 +213,17 @@ def told_of_step(nest: Any, topic_id: int, what: str, actor_id: int = 0) -> None
 
     def reads(uid: int) -> bool:
         u = users_by_ids(db, [uid]).get(uid)
-        u = with_permissions(nest.app, u) if u is not None else None
-        ask = lambda key: nest.lookup("forum.access", key)  # noqa: E731
-        return u is not None and web.access(ask, u, b, nest.module_state["forum"]["public_read"], places.may(nest, db, b, u))[0]
+        u = (forum.lookup("auth.rights", u) or u) if u is not None else None
+        ask = lambda key: forum.lookup("forum.access", key)  # noqa: E731
+        return u is not None and web.access(ask, u, b, forum.state["public_read"], places.may(forum, db, b, u))[0]
 
     notify.step_told(db, topic_id, what, actor_id=actor_id, may_read=reads)
 
 
-def retitle(nest: Any, topic_id: int, title: str, body: str | None = None) -> None:
+def retitle(asker: Any, topic_id: int, title: str, body: str | None = None) -> None:
     """The topic's title (and its opening's words) as the thing has them now."""
-    db = nest.bindings.get("nest.db")
+    forum = _forum(asker)
+    db = forum.bound("nest.db")
     with db.session() as s, s.begin():
         t = s.get(Topic, topic_id)
         if t is None:
@@ -220,41 +233,47 @@ def retitle(nest: Any, topic_id: int, title: str, body: str | None = None) -> No
             p = s.scalar(select(Post).where(Post.topic_id == topic_id, Post.part == OPENING).limit(1))
             if p is not None:
                 p.body = body
-    finding.index_topic(_index(nest), db, nest.module_state["forum"]["base"], topic_id)
+    finding.index_topic(_index(forum), db, forum.state["base"], topic_id)
 
 
-def drop(nest: Any, topic_id: int) -> None:
+def drop(asker: Any, topic_id: int) -> None:
     """The topic with all that was said in it, gone."""
-    db = nest.bindings.get("nest.db")
+    forum = _forum(asker)
+    db = forum.bound("nest.db")
     ids = finding.posts_in(db, topic_id=topic_id)
     service.delete_topic(db, topic_id)
-    finding.forget_posts(_index(nest), ids)
+    finding.forget_posts(_index(forum), ids)
 
 
-def take_away(nest: Any, s: Any, post_ids: Collection[int]) -> Callable[[], None] | None:
+def take_away(asker: Any, s: Any, post_ids: Collection[int]) -> Callable[[], None] | None:
     """These posts deleted in the session given, with what hangs from them (account.join, where a member had said the same
     thing twice); what is returned is to be done once that is kept: the search forgets them."""
     ids = list(post_ids)
     if not ids:
         return None
     service.take_away(s, ids)
-    return lambda: finding.forget_posts(_index(nest), ids)
+    index = _index(_forum(asker))
+    return lambda: finding.forget_posts(index, ids)
 
 
-def hide(nest: Any, topic_id: int, hidden: bool = True) -> None:
+def hide(asker: Any, topic_id: int, hidden: bool = True) -> None:
     """The topic, and so the thing, seen by its moderators alone (it was withdrawn where it came from), or by all again."""
-    db = nest.bindings.get("nest.db")
+    forum = _forum(asker)
+    db = forum.bound("nest.db")
     service.moderate_topic(db, topic_id, "hide" if hidden else "show")
-    finding.index_topic(_index(nest), db, nest.module_state["forum"]["base"], topic_id)
-    if nest.answered("place.access"):
-        nest.gather("place.changed", None)
+    finding.index_topic(_index(forum), db, forum.state["base"], topic_id)
+    if forum.answered("place.access"):
+        forum.gather("place.changed", None)
 
 
-def _index(nest: Any) -> Any:
-    try:
-        return nest.bindings.get("nest.search")
-    except LookupError:
-        return None
+def _forum(asker: Any) -> Any:
+    """The forum's own host. ``asker``, wherever it is asked for here: the host of the module whose things these are, or the
+    application (``request.app.state.nest``)."""
+    return asker.host_of("forum") if hasattr(asker, "host_of") else asker.module_state["forum"]["host"]
+
+
+def _index(forum: Any) -> Any:
+    return forum.bound_if("nest.search")
 
 
 # --- shown ----------------------------------------------------------------------------------------

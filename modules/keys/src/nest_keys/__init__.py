@@ -10,8 +10,11 @@ A site's own first step (a game naming a character) makes the account through
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 from urllib.parse import quote
+
+from starlette.concurrency import run_in_threadpool
 
 from nest import ModuleHost, translator
 from nest_keys.web import Closed, TooMany, key_link, start_account
@@ -72,6 +75,20 @@ def setup(host: ModuleHost) -> None:
     host.answer("keys.starter", lambda _key=None: starter)
     host.answer("keys.discard", lambda uid: service.discard(db(), int(uid)))
     host.answer("account.join", lambda ask: service.join(ask["s"], ask["old"], ask["new"]))
+    host.answer("account.forget", lambda uid: service.forget_ways_in(db(), int(uid)) or True)
+    host.answer("account.export", lambda uid: service.ways_in(db(), int(uid)))
+
+    @host.background(single=True)
+    async def _daily() -> None:
+        """The passkey ceremonies nobody finished, also where no other is begun."""
+        await asyncio.sleep(60)
+        while True:
+            try:
+                await run_in_threadpool(service.drop_ended, db())
+            except Exception:  # noqa: BLE001 - tried again later
+                host.log.exception("keys: the ended ceremonies were not deleted")
+            await asyncio.sleep(24 * 3600)
+
     host.answer("keys.protected", lambda uid: service.protected(db(), int(uid)))
     host.answer("auth.way_in", lambda uid: service.has_passkey(db(), int(uid)))  # (a way in beside the key)
     host.answer("auth.ways_in_end", lambda uid: service.end_passkeys(db(), int(uid)))  # (a new password by a link)

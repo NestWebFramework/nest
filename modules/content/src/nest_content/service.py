@@ -16,7 +16,7 @@ from datetime import datetime
 from typing import Any
 
 from nest_search import Document
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, func, or_, select, update
 
 from nest.text import slugify
 from nest_content import translated
@@ -1189,3 +1189,31 @@ def menu_tree(db: Any, slug: str, locale: str = "") -> list[MenuNode]:
         parent = nodes.get(item.parent_id) if item.parent_id else None
         (parent.children if parent else roots).append(node)
     return roots
+
+
+# --- the accounts behind the entries ---------------------------------------------------------------
+
+
+def _accounts() -> tuple[Any, ...]:
+    return Entry.author_id, Revision.author_id, Media.uploaded_by
+
+
+def forget_account(db: Any, user_id: int) -> None:
+    """account.forget: what an editor wrote is the site's and stays, with no account behind it."""
+    with db.session() as s, s.begin():
+        for column in _accounts():
+            s.execute(update(column.class_).where(column == user_id).values({column: None}))
+
+
+def join_accounts(s: Any, old: int, new: int) -> None:
+    """account.join, in its session: what either wrote is by the one that stays."""
+    for column in _accounts():
+        s.execute(update(column.class_).where(column == old).values({column: new}).execution_options(synchronize_session=False))
+
+
+def export_account(db: Any, user_id: int) -> dict[str, Any] | None:
+    """account.export: which entries and pictures are this account's, by their address."""
+    with db.session() as s:
+        wrote = [{"title": e.title, "path": e.path} for e in s.scalars(select(Entry).where(Entry.author_id == user_id).order_by(Entry.id))]
+        files = list(s.scalars(select(Media.key).where(Media.uploaded_by == user_id).order_by(Media.id)))
+    return {"entries": wrote, "files": files} if wrote or files else None

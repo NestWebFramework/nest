@@ -37,7 +37,8 @@ def join(ask: dict[str, Any], db: Any, storage: Any = None) -> Callable[[], None
     s, old, new = ask["s"], ask["old"], ask["new"]
     if s.scalar(select(func.count()).select_from(Moderator).where(Moderator.user_id.in_([old, new]))):
         raise JoinRefused("entrusted")  # a board is in the care of one of them
-    for column in (Post.author_id, Topic.author_id, Topic.last_author_id, PostEdit.editor_id, Notice.user_id, Notice.actor_id):
+    for column in (Post.author_id, Topic.author_id, Topic.last_author_id, PostEdit.editor_id, Notice.user_id, Notice.actor_id,
+                   Mute.by_id, MuteIn.by_id):
         s.execute(update(column.class_).where(column == old).values({column: new}).execution_options(synchronize_session=False))
     s.execute(delete(Notice).where(Notice.user_id == new, Notice.actor_id == new))  # nobody is told of their own
     move_rows(s, Thanks.user_id, old, new, Thanks.post_id)

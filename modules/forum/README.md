@@ -134,3 +134,9 @@ changed or merged away stays beside the row, under its writer's account, and goe
 title and its writer's first post; of a deleted board, only its name and how much was in it. On a site that asks reasons
 (`audit_reasons`) the forum's own pages ask for one, except for a moderator's own writing; a mute's reason is the one its
 member is told.
+
+**An account that goes** (`account.forget`): what it wrote stays under a deleted account, and all else of its goes: votes, thanks and
+support, what it followed, notices, what it had read, choices, mutes, the reports it sent. A report nobody judged yet stays to be judged,
+without who sent it. `nest_forum.erase(request, user_id)`, all a member wrote, takes the same first and empties their posts; a topic
+others wrote in stays, and is no longer found by its old title. Once a day the mutes that ended go, with their reasons.
+`account.export` gives a member's part for the copy of their data.

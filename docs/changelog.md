@@ -15,6 +15,19 @@ This documentation is for **Nest %NEST_VERSION%**.
   whose account has them.
 - **A board's name in the page's language (forum).** A site's catalog may give a board's name and line in another language, by the words they
   are written in: `"board@Our history": "Istoria noastră"`. Without it they show as they are written, as before.
+- **What a deleted account leaves (auth 0.13.0, forum 0.13.0, chat 0.5.0, keys 0.8.0, content 0.3.3, proposals, track).** Every module with rows of an
+  account's now answers `account.forget` for all of them: in the forum the votes, the thanks and support, the topics and boards followed, the notices, what was
+  read, the reports sent (one nobody judged yet stays, without who sent it), the choices, the mutes; the chat answers it by itself (blocks, mutes,
+  reports sent); keys lets go of the passkeys and of the number on an invitation whoever removes the account; content keeps an editor's pages without
+  the account behind them; what a moderator or an administrator gave others holds, given by nobody. `nest_forum.erase` (all a member wrote) takes the
+  first of these too, `nest_proposals.erase` the support, and a topic others wrote in is no longer found by the title it had. A review goes with its
+  words. `tests/test_account_rows.py` has the answer for every column that holds an account's number, and fails for a new one without.
+- **Kept for a time, then gone, whoever comes or not.** Once a day: the sessions that ended (until now deleted only as their member signed in again), the links
+  for a password, the marks of the failed sign-ins and the hand-offs, the names held; in the forum and the chat the mutes that ended, with their
+  reasons; in keys the passkey ceremonies nobody finished; in vouch the notes used.
+- **A copy of an account's data, for whoever asks for theirs (auth 0.13.0).** On the account's page in the panel, for an administrator alone, and in the audit
+  log (`auth.copy`): one JSON file with the account, its devices, what was decided about it, and each module's part (`account.export`), which the
+  forum, the chat, the hub, the messages between two, track, content and keys give now too. Of what others wrote about the member it says at most that they did.
 - **A topic's status is a right of its own (forum 0.13.0): `forum.status`**, the moderators' by default as before, so a site may leave it to others
   than those who judge what is written. The words of a thing no member wrote (another module's) are not reported: that module's page hides it.
 - **Private messages reported, by rank (messages 0.10.0).** Where auth's `judge_by_rank` is on, what is about somebody above a moderator is neither

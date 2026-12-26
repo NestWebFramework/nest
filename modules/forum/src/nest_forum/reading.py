@@ -153,10 +153,3 @@ def first_unread(db: Any, user_id: int, t: Topic) -> int | None:
             .order_by(Post.created_at, Post.id)
             .limit(1)
         )
-
-
-def forget_member(db: Any, user_id: int) -> None:
-    """A member gone: what they read goes too."""
-    with db.session() as s, s.begin():
-        s.execute(delete(Read).where(Read.user_id == user_id))
-        s.execute(delete(Mark).where(Mark.user_id == user_id))

@@ -287,7 +287,7 @@ def move(host: Any, p: Proposal, step: str, *, by: int | None = None, note: str 
         return False
     change(db, p.id, step=step, release=version_, **({"by_hand": True} if by else {}))
     if p.topic_id and not quietly and p.step != step:
-        talk.told_of_step(host._nest, p.topic_id, f"proposals:{LABELS[step]}", by or 0)
+        talk.told_of_step(host, p.topic_id, f"proposals:{LABELS[step]}", by or 0)
     return True
 
 
@@ -425,18 +425,18 @@ def take(host: Any, told: Any) -> int | None:
         return p.id
     day, since = _day_of(told.get("day")), _day_of(told.get("since"))
     if p is None:
-        t = talk.open_one(host._nest, board(host, shelf), title, text)
+        t = talk.open_one(host, board(host, shelf), title, text)
         try:
             p = add_idea(db, shelf, title, t.id, at=day, source=key)
         except Exception as e:  # its topic alone would be an idea nobody could take back (adopt)
-            talk.drop(host._nest, t.id)
+            talk.drop(host, t.id)
             if isinstance(e, IntegrityError):  # another process took it at the same moment
                 return None
             raise
     else:
-        talk.retitle(host._nest, p.topic_id, title, text)
+        talk.retitle(host, p.topic_id, title, text)
         if (p.withdrawn or not p.title) and not p.kept_hidden:
-            talk.hide(host._nest, p.topic_id, False)
+            talk.hide(host, p.topic_id, False)
     change(db, p.id, title=title, withdrawn=False, answers=json.dumps(_answers(told.get("answers")), ensure_ascii=False))
     step, reason = TOLD.get(str(told.get("step") or "")), str(told.get("reason") or "")
     if step == NOT_NOW and not reason.strip():
@@ -486,14 +486,14 @@ def withdraw(host: Any, told: Any) -> int:
     gone = [p for p in rows if p.source not in keep and not p.source.startswith(under)]
     for p in gone:  # marked so last: one cut short is withdrawn again
         change(db, p.id, title="", told="", answers="[]", **({"kept_hidden": talk.is_hidden(db, p.topic_id)} if p.title else {}))
-        talk.hide(host._nest, p.topic_id)
+        talk.hide(host, p.topic_id)
         track.hush(db, KIND, p.id)
         was = track.duplicates(db, KIND, p.id)
         for n in (p.id, *was):
             track.part(db, KIND, n)
         for other in many(db, was).values():
             talk.lock(db, other.topic_id, False)
-        talk.retitle(host._nest, p.topic_id, "-", "-")
+        talk.retitle(host, p.topic_id, "-", "-")
         change(db, p.id, withdrawn=True)
     return len(gone)
 
@@ -503,11 +503,12 @@ def withdraw(host: Any, told: Any) -> int:
 
 def erase(host: Any, user_id: int) -> None:
     """After the forum has erased a member's words (nest_forum.erase): their ideas go where the discussion went, else (others
-    had answered) stay without their title and name; their reviews go."""
+    had answered) stay without their title and name; their reviews and support go."""
     db = host.bound("nest.db")
     with db.session() as s, s.begin():
         s.execute(delete(Review).where(Review.user_id == user_id))
         mine = list(s.scalars(select(Proposal).where(Proposal.author_id == user_id)))
+    track.erase_support(db, KIND, user_id)
     left = talk.titles(db, [p.topic_id for p in mine if p.topic_id])
     for p in mine:
         if p.topic_id not in left:
@@ -517,12 +518,17 @@ def erase(host: Any, user_id: int) -> None:
 
 
 def forget(host: Any, user_id: int) -> bool:
-    """account.forget: they support and review nothing any more, and no step or idea is theirs."""
+    """account.forget: they support and review nothing any more (a review's words, that no page would show without its stars,
+    go too), and no step or idea is theirs."""
     db = host.bound("nest.db")
     track.forget_member(db, user_id)
     with db.session() as s, s.begin():
+        words = select(Post.id).where(Post.author_id == user_id, Post.id.in_(select(Review.post_id).where(Review.user_id == user_id)))
+        done = talk.take_away(host, s, list(s.scalars(words)))
         s.execute(delete(Review).where(Review.user_id == user_id))
         s.execute(update(Proposal).where(Proposal.author_id == user_id).values(author_id=0))
+    if done is not None:
+        done()
     return True
 
 
@@ -538,7 +544,7 @@ def join_members(host: Any, s: Any, old: int, new: int) -> Callable[[], None] | 
     posts = list(s.scalars(select(Review.post_id).where(going)))
     s.execute(delete(Review).where(going))
     move_rows(s, Review.user_id, old, new)
-    return talk.take_away(host._nest, s, posts)
+    return talk.take_away(host, s, posts)
 
 
 def export(db: Any, user_id: int) -> dict[str, Any]:

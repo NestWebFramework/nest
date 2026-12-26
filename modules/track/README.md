@@ -40,6 +40,6 @@ A step outside the list given to `life` ("not now") stands at the end, after tho
 column on a phone) and `track/_support.html` is the button. Who may move, tag or join, and the audit log, are the other module's;
 a discussion under it is the forum's (`nest_forum.talk`).
 
-The module answers `account.forget` (a member's support goes, the steps stay without a name) and `account.join`: of two accounts made one, what
+The module answers `account.forget` (a member's support goes, the steps stay without a name), `account.export` and `account.join`: of two accounts made one, what
 either supported is supported once. `withdrawn_support(s, kind, user_ids, items)` takes back, in a session of yours, the support of
-one's own things.
+one's own things; `erase_support(db, kind, user_id)`, all that a member gave to a kind.

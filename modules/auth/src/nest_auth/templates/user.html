@@ -45,5 +45,10 @@
   </form>
 </section>
 <form method="post" action="{{ base }}/{{ acct.id }}/sign-out" class="danger-zone">{{ csrf_field }}{{ ui.why() }}<button class="secondary">{{ _("Sign out everywhere") }}</button></form>
+{% if "admin" in user.roles %}<section class="card">
+  <h2>{{ _("A copy of their data") }}</h2>
+  <p>{{ _("For the person who asked for theirs: all the site keeps of this account, in one file. It holds their private messages too: send it to nobody else.") }}</p>
+  <form method="post" action="{{ base }}/{{ acct.id }}/copy">{{ csrf_field }}{{ ui.why() }}<button class="secondary">{{ _("Make the copy") }}</button></form>
+</section>{% endif %}
 <p class="muted">{{ _("Since") }} {{ acct.created_at|local("%d.%m.%Y") }}{% if acct.last_login_at %} · {{ _("last sign-in") }} {{ acct.last_login_at|local("%d.%m.%Y %H:%M") }}{% endif %}</p>
 {% endblock %}

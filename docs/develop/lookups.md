@@ -131,6 +131,20 @@ this member ("": everywhere); `held`: until when this member may not write there
 name, at the writing box, under its name); `open`: anyone reads it. No answer, or one that fails, is a closed place. `nest_auth.place_access` asks it,
 for a module with places of its own. Tell the modules when it changed for a member: `gather("place.changed", user_id)`.
 
+## An account deleted, and the copy of its data
+
+A module with a column that holds an account's number answers three questions about it, all of them or none:
+
+- `account.forget` (the number): the account is about to be deleted. Delete what is the member's alone (choices, votes, follows, what they had read), and
+  take the number off what is others' too (a mute they gave, a page they edited). What they wrote for everyone may stay as written: an application
+  that promises more deletes it first (`nest_forum.erase`, `nest_hub.erase`, then `nest_proposals.erase`, `nest_contact.erase`). It may be asked
+  again after a failure, so it does no harm twice.
+- `account.export` (the number) → a dict, or None: all of theirs, for the copy they download (keys) or an administrator makes for them
+  (`nest_auth.export.copy_of`). Of what others wrote about them, at most that they did, never the words or who.
+- `account.join`: below.
+
+`tests/test_account_rows.py` lists what becomes of every such column of Nest's modules, looks at every table, and fails for a column that is not in its lists.
+
 ## Two accounts made one
 
 A person with two accounts may make them one (`nest_auth.join_accounts`; the vouch module has the pages). A module with rows of an
@@ -172,6 +186,9 @@ host.answer("account.join", join)
 | `maps.element` | maps | any module showing a map on its pages | `{request, data, lat, lng, zoom, title, fit}` → a map's HTML |
 | `map.points` | content | maps (gather) | `{locale}` → places to show on a map |
 | `comments.may_write` | an application | comments (gather) | `{"user_id", "subject"}` → `False`, a message or `(message, params)` when this member may not write now; none otherwise |
+| `account.forget` | every module with an account's rows | whoever deletes an account (gather) | an account's number: its rows go, or are nobody's |
+| `account.join` | the same | `nest_auth.join_accounts` (gather) | `{s, old, new, name}` → a function to call once all is kept, or None |
+| `account.export` | the same | keys, and an administrator's copy (`gather_named`) | an account's number → a dict, or None |
 | `people.icons` | avatars | `nest_auth.icons_of(request, ids)`, `icons_beside(nest, ids)` (lookup) | account numbers → `{number: {box, colour, path}}`: an svg's viewBox, its ground (`#rrggbb`) and what a pen one unit wide draws on it in white. `auth/icon.html` draws it |
 | `avatars.stays` | an application | avatars (gather) | an account's number → `True` when this member may not take another icon now (kept from writing, say) |
 | `chat.said` | any module that shows the chat's rooms on pages of its own (hub) | chat (gather) | a message as `service.say` gives it: it was just written. Talks between two are told as well: answer for your rooms only |

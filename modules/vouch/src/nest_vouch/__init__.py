@@ -10,7 +10,10 @@ same person, for what holds it goes with it (nest_auth.joining).
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
+
+from starlette.concurrency import run_in_threadpool
 
 from nest import ModuleHost
 from nest.host import HostError
@@ -134,6 +137,17 @@ def setup(host: ModuleHost) -> None:
     host.answer("account.forget", lambda uid: service.forget(db, int(uid)))
     host.answer("account.join", lambda ask: service.join(ask["s"], ask["old"], ask["new"]))
     host.answer("account.export", lambda uid: service.export(db, int(uid)))
+
+    @host.background(single=True)
+    async def _daily() -> None:
+        """The notes used go after their day, also where no other comes."""
+        await asyncio.sleep(60)
+        while True:
+            try:
+                await run_in_threadpool(service.drop_used, db)
+            except Exception:  # noqa: BLE001 - tried again later
+                host.log.exception("vouch: the notes used were not deleted")
+            await asyncio.sleep(24 * 3600)
 
 
 def _open(found: dict[str, sites.Site]) -> list[str]:

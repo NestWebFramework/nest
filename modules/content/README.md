@@ -40,3 +40,6 @@ What each does: the reference page, or the admin panel's Settings.
 **The audit log.** What the editors do is in auth's audit log: pages and articles written, changed (which fields; of a long text
 only its length), put in the trash, brought back or deleted for good, categories and tags, pictures, menus and
 their links. No reason is asked for them.
+
+**An editor's account deleted** (`account.forget`): the pages and pictures stay, with no account behind them. `account.join` gives
+them to the account that stays, and `account.export` lists them.

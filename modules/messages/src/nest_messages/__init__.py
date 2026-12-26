@@ -151,6 +151,7 @@ def _pairs(host: ModuleHost, db: Any, base: str, own_channel: Any) -> None:
 
     host.answer("people.write", lambda user_id: f"{base}/with/{int(user_id)}")
     host.answer("account.forget", forget)
+    host.answer("account.export", lambda uid: pairs.export(db, int(uid), host.state["who_default"]))
     host.answer("admin.waiting", waiting)
     host.answer("audit.acts", lambda _key=None: ACTS)
     host.answer("audit.names", numbered("messages", KINDS))

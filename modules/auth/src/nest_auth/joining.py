@@ -39,6 +39,7 @@ from nest_auth.models import (
     Grant,
     HeldName,
     PasswordLink,
+    RolePermission,
     Session,
     User,
     utcnow,
@@ -136,6 +137,8 @@ def join_accounts(nest: Any, db: Any, old: int, new: int, *, still: Callable[[An
         now, name = utcnow(), s.scalar(select(User.name).where(User.id == old))
         move_rows(s, AuditWords.account, old, new)  # (erased with the account that is left)
         move_rows(s, HeldName.user_id, old, new)
+        for given in (Grant.by, PasswordLink.by, RolePermission.changed_by):
+            move_rows(s, given, old, new)
         if name:
             s.add(HeldName(name=name, user_id=new, until=now + timedelta(days=HELD_DAYS)))
         for model in (Session, PasswordLink, Grant):

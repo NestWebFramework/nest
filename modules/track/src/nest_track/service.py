@@ -281,6 +281,19 @@ def forget_member(db: Any, user_id: int) -> None:
         s.execute(update(Step).where(Step.by_id == user_id).values(by_id=None))
 
 
+def erase_support(db: Any, kind: str, user_id: int) -> None:
+    """All a member left is deleted: they support nothing of this kind any more."""
+    with db.session() as s, s.begin():
+        s.execute(delete(Support).where(Support.kind == kind, Support.user_id == user_id))
+
+
+def export(db: Any, user_id: int) -> dict[str, Any]:
+    """account.export: the things a member supports, by kind and number."""
+    with db.session() as s:
+        rows = s.scalars(select(Support).where(Support.user_id == user_id).order_by(Support.kind, Support.item))
+        return {"supports": [{"kind": r.kind, "number": r.item, "at": r.at.isoformat(timespec="seconds") + "Z"} for r in rows]}
+
+
 def withdrawn_support(s: Any, kind: str, user_ids: Collection[int], items: Any) -> None:
     """In the session given: these members support none of these things any more (``items``: numbers, or a question for them)."""
     s.execute(delete(Support).where(Support.kind == kind, Support.user_id.in_(list(user_ids)), Support.item.in_(items)).execution_options(synchronize_session=False))

@@ -4,15 +4,17 @@ module (nest_auth.audit_page), among these pages."""
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, Response
 from nest_db import Database
 
 from nest import admin_url, bound, render, toast, translator
 from nest_auth import audit_page, staff
 from nest_auth.audit import act
+from nest_auth.export import copy_of
 from nest_auth.models import utcnow
 from nest_auth.permissions import (
     covers_account,
@@ -166,6 +168,20 @@ def sign_out(
     with act(request, user, "auth.sign_out", f"account:{user_id}", level="danger"):
         close_all_sessions(db, user_id)
     return RedirectResponse(admin_url(request, "auth", f"{user_id}?signed_out=1"), status_code=303)
+
+
+@admin.post("/{user_id:int}/copy")
+def copy(request: Request, user_id: int, user: CurrentUser = Depends(administrator), db: Database = bound(Database)):
+    """All the site keeps of an account, as a JSON file for whoever asked for theirs (nest_auth.export). The administrator's
+    alone: it holds what no page shows, private messages among it. That it was made is in the log, before it is."""
+    if not user.has("admin"):
+        raise HTTPException(403, "Only an administrator makes the copy of an account's data.")
+    if account(db, user_id) is None:
+        raise HTTPException(404)
+    with act(request, user, "auth.copy", f"account:{user_id}", level="danger"):
+        said = json.dumps(copy_of(request.app.state.nest, db, user_id), ensure_ascii=False, indent=1, default=str)
+    return Response(said, media_type="application/json; charset=utf-8", headers={
+        "Content-Disposition": f'attachment; filename="account-{user_id}.json"', "Cache-Control": "no-store"})  # fmt: skip
 
 
 # --- the team, and its staff accounts ----------------------------------------------------------

@@ -66,6 +66,7 @@ and groups are not for it (`send_letter` and `send_dispatch` refuse).
 - **A copy for each.** Who deletes theirs does not touch the other's; what is in nobody's copy is gone from the database. When an account
   goes (`account.forget`) so do its copies, and the other's stays under *deleted account*. What was written in the very moment it went is
   found and treated alike within hours.
+- **A member's copy of their data** (`account.export`): their own copies, with what the other wrote to them there, and their choices.
 - **Two accounts made one** (`account.join`): the conversations of both go on with the one that stays. Two with the same member become one,
   in the order it was written; what either of the two had deleted from their copy does not come back, and nothing unread is taken for
   read. What the two accounts wrote to each other is deleted. All blocks stay, and the narrower of the two choices.
