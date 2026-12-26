@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from fastapi import Request
 from fastapi.testclient import TestClient
+from nest_auth import sessions
 from nest_auth.models import User
 from nest_auth.sessions import create_user, update_account
 from nest_vouch import notes, service, sites
@@ -169,6 +170,13 @@ def test_a_member_comes_in_chooses_a_name_and_comes_back(two):
     asked = north.post("/account/login", email="ana@example.org", password=PASSWORD, next=back_to)
     question = north.get(asked.headers["location"])
     assert question.status_code == 200 and "Go to The Club?" in question.text and "your email address" in question.text
+    with north.db.session() as s, s.begin():  # a member who has no email is not told of one
+        s.execute(update(User).where(User.email == "ana@example.org").values(email=None))
+    sessions._forget()
+    assert "your email address" not in north.get(asked.headers["location"]).text
+    with north.db.session() as s, s.begin():
+        s.execute(update(User).values(email="ana@example.org"))
+    sessions._forget()
     assert question.headers["cache-control"] == "no-store" and question.headers["referrer-policy"] == "no-referrer"
     # the form's answer may lead to that one site, by the page's policy too
     assert "form-action 'self' https://club.example;" in question.headers["content-security-policy"]

@@ -12,7 +12,7 @@
   </div>
   <div>
     <h2>{{ _("{site} does not learn", site=site.title) }}</h2>
-    <ul>{% block learns_not %}<li>{{ _("your email address or your password") }}</li>
+    <ul>{% block learns_not %}{% if user is defined and user and user.email %}<li>{{ _("your email address or your password") }}</li>{% endif %}
       <li>{{ _("your name here, or what you do here") }}</li>{% endblock %}</ul>
   </div>
   <form method="post" action="{{ base }}/ask" class="vouch-acts">

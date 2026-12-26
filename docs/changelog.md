@@ -11,6 +11,8 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **What another site does not learn (vouch).** The question before going there speaks of an email address and a password only to a member
+  whose account has them.
 - **A board's name in the page's language (forum).** A site's catalog may give a board's name and line in another language, by the words they
   are written in: `"board@Our history": "Istoria noastră"`. Without it they show as they are written, as before.
 - **A topic's status is a right of its own (forum 0.13.0): `forum.status`**, the moderators' by default as before, so a site may leave it to others
