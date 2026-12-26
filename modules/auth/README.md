@@ -125,7 +125,8 @@ themselves: they are the step. An account that comes in by another site's word (
 
 While the panel is not open, a session gives none of the rights of the account's roles, on any road: pages, JSON, live
 pages, the moderation in the rooms and the forum. `CurrentUser.asleep` says so (`roles` still tells what is held). An
-account with no role finds no panel at all: its addresses answer as pages that are not there.
+account with no role finds no panel at all: its addresses answer as pages that are not there. So does, to a helper, a page of
+the panel that is not theirs (elsewhere 403); a module's own page of the panel raises `not_theirs(request)` for the same.
 
 One who has neither passkey nor password sets the first way in only in the session that took up the role
 (`let_enrol(db, token)`, seven days), and only while the account has none; more are added from an open panel. The

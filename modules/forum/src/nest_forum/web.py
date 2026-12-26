@@ -1154,7 +1154,7 @@ def reports_page(request: Request, user: CurrentUser = Depends(require_user), db
         return RedirectResponse(theirs["href"], status_code=303)
     mine = _looked_after(request, db, user)
     if mine is not None and not mine:
-        raise HTTPException(403)
+        raise HTTPException(404 if request.app.state.nest.answered("reports.open") else 403)
     scopes = _mute_scopes(request, db, user)
     mutes = [] if not scopes else moderation.mutes(db, None if "" in scopes else scopes)
     rows = moderation.open_reports(db, mine)

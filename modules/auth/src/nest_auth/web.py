@@ -223,6 +223,15 @@ def require_user(request: Request) -> CurrentUser:
     return user
 
 
+def not_theirs(request: Request) -> HTTPException:
+    """What is raised to a signed-in user whose role does not reach something: 403; and where the panel opens apart
+    (``panel_step``), for one of the panel's pages, 404: a helper finds their own part, and nothing says there is more."""
+    nest = request.app.state.nest
+    if step.on(nest) and _in_panel(nest, request.url.path):
+        return HTTPException(404)
+    return HTTPException(403, "not allowed")
+
+
 def with_permissions(app: Any, user: CurrentUser) -> CurrentUser:
     """The user with the permissions its roles hold (the app's matrix, read again when old)."""
     nest = getattr(getattr(app, "state", None), "nest", None)
@@ -245,9 +254,9 @@ def with_rights(matrix: Any, db: Any, user: CurrentUser) -> CurrentUser:
 def require(*permissions: str) -> Any:
     """A dependency: a signed-in user holding one of ``permissions`` (the matrix's word)."""
 
-    def check(user: CurrentUser = Depends(require_user)) -> CurrentUser:
+    def check(request: Request, user: CurrentUser = Depends(require_user)) -> CurrentUser:
         if not user.can(*permissions):
-            raise HTTPException(403, "not allowed")
+            raise not_theirs(request)
         return user
 
     return check
@@ -263,7 +272,7 @@ def require_in(permission: str, scopes_of: Any) -> Any:
         scopes = scopes_of(request)
         if scopes and user.can_in(scopes, permission):
             return user
-        raise HTTPException(403, "not allowed")
+        raise not_theirs(request)
 
     return check
 
@@ -272,9 +281,9 @@ def require_somewhere(*permissions: str) -> Any:
     """A dependency: a signed-in user holding one of ``permissions`` everywhere or in any scope
     (a list it then sees only its part of)."""
 
-    def check(user: CurrentUser = Depends(require_user)) -> CurrentUser:
+    def check(request: Request, user: CurrentUser = Depends(require_user)) -> CurrentUser:
         if not user.can_anywhere(*permissions):
-            raise HTTPException(403, "not allowed")
+            raise not_theirs(request)
         return user
 
     return check
@@ -295,7 +304,7 @@ def guard_page(page: Any) -> Any:
         held = set(user.perms).union(*(p for _sc, p in user.scoped_perms))  # (anywhere: a scope's too)
         if any(spec.get("module") == module for name, spec in declared.items() if name in held):
             return user
-        raise HTTPException(403, "not allowed")
+        raise not_theirs(request)
 
     return check
 
@@ -303,9 +312,9 @@ def guard_page(page: Any) -> Any:
 def require_role(*roles: str) -> Any:
     """A dependency: a signed-in user with one of ``roles`` (admin has every role)."""
 
-    def check(user: CurrentUser = Depends(require_user)) -> CurrentUser:
+    def check(request: Request, user: CurrentUser = Depends(require_user)) -> CurrentUser:
         if not user.has(*roles):
-            raise HTTPException(403, "not allowed")
+            raise not_theirs(request)
         return user
 
     return check

@@ -110,6 +110,15 @@ def reported(app, by, number):
 # --- the step ----------------------------------------------------------------------------------------------
 
 
+def test_what_is_not_a_helpers_is_not_found_in_the_panel(app):
+    mod = opened(app, member(app, "Mara", ("moderator", CHESS)))
+    assert mod.get("/admin/").status_code == 200
+    for path in ("/admin/settings", "/admin/settings/auth", "/admin/modules", "/admin/themes", "/admin/languages", "/admin/auth/",
+                 "/admin/auth/matrix", "/admin/auth/audit", "/admin/chat/", "/admin/forum/"):  # fmt: skip
+        assert mod.get(path, follow_redirects=False).status_code == 404, path
+    assert post(mod, "/admin/settings/auth").status_code == post(mod, "/admin/auth/new").status_code == 404
+
+
 def test_a_role_gives_nothing_on_any_road_until_the_step(app):
     plain, mod = member(app, "Ana"), member(app, "Mara", ("moderator", CHESS))
     m = said_in(app, plain)

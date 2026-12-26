@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
-from nest_auth import CurrentUser, act, current_user, known_as, require_somewhere
+from nest_auth import CurrentUser, act, current_user, known_as, not_theirs, require_somewhere
 from nest_db import Database
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
@@ -27,7 +27,7 @@ may_read = require_somewhere(subjects.MANAGE, subjects.PRIVATE)
 def reader(request: Request, user: CurrentUser = Depends(may_read)) -> CurrentUser:
     """Who reads some of the messages: each page then shows those on their subjects."""
     if not _reach(request, user):
-        raise HTTPException(403, "not allowed")
+        raise not_theirs(request)
     return user
 
 

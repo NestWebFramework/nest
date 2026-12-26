@@ -49,7 +49,7 @@ requires:
 
 deps:
   db: ">=0.2,<1"
-  auth: ">=0.12.4,<1"
+  auth: ">=0.13,<1"
 
 db:
   migrations: migrations
