@@ -748,6 +748,5 @@ def test_no_row_of_the_account_is_left_anywhere(club, three):
             for c in columns:
                 if conn.execute(select(func.count()).select_from(meta.tables[name]).where(meta.tables[name].c[c] == old)).scalar():
                     left.append(f"{name}.{c}")
-    # who muted, a moderator's number: theirs were never a member's (an account with a role is not joined)
-    assert set(left) <= {"chat_mute.by_user_id", "chat_mute_in.by_user_id", "forum_mute.by_id", "forum_mute_in.by_id"}, left
+    assert left == []
     assert inspect(engine).has_table("auth_held_name")

@@ -218,15 +218,39 @@ def remove(db: Any, user_id: int, forget: Any = None) -> None:
     """An account gone, the way every removal does it: ``forget(user_id)`` first (the modules
     holding its data hear account.forget), then its key, passkeys and ceremonies here, the
     invitation that made it no longer naming it, and the account with its sessions."""
-    from nest_keys.models import Challenge, Invite, Passkey
-
     if forget is not None:
         forget(user_id)
+    forget_ways_in(db, user_id)
+    remove_account(db, user_id)
+
+
+def forget_ways_in(db: Any, user_id: int) -> None:
+    """account.forget, whoever removes the account: its key, passkeys and ceremonies, and its number on the invitation
+    that made it."""
+    from nest_keys.models import Challenge, Invite, Passkey
+
     with db.session() as s, s.begin():
         for model in (AccountKey, Passkey, Challenge):
             s.execute(delete(model).where(model.user_id == user_id))
         s.execute(update(Invite).where(Invite.used_by == user_id).values(used_by=None))
-    remove_account(db, user_id)
+        _made(s, user_id)
+
+
+def _made(s: Any, old: int, new: int | None = None) -> None:
+    """An account taken off the lists of those the invitations made, or another put in its place."""
+    from nest_keys.models import Invite
+
+    for row in s.scalars(select(Invite).where((" " + Invite.accounts + " ").like(f"% {int(old)} %"))):
+        now = [str(new) if x == str(old) else x for x in row.accounts.split() if new is not None or x != str(old)]
+        row.accounts = " ".join(dict.fromkeys(now))
+
+
+def drop_ended(db: Any) -> int:
+    """The ceremonies nobody finished in time. How many."""
+    from nest_keys.models import Challenge
+
+    with db.session() as s, s.begin():
+        return s.execute(delete(Challenge).where(Challenge.expires_at < utcnow())).rowcount
 
 
 def join(s: Any, old: int, new: int) -> None:
@@ -237,6 +261,7 @@ def join(s: Any, old: int, new: int) -> None:
     for model in (AccountKey, Passkey, Challenge):
         s.execute(delete(model).where(model.user_id == old))
     s.execute(update(Invite).where(Invite.used_by == old).values(used_by=new))
+    _made(s, old, new)
 
 
 def discard(db: Any, user_id: int) -> None:
@@ -270,8 +295,6 @@ def export(db: Any, user_id: int, parts: list[tuple[str, Any]] = ()) -> dict[str
     from nest_auth import sessions_of
     from nest_auth.models import User
 
-    from nest_keys.passkeys import of
-
     with db.session() as s:
         u = s.get(User, user_id)
         if u is None:
@@ -279,21 +302,30 @@ def export(db: Any, user_id: int, parts: list[tuple[str, Any]] = ()) -> dict[str
         account = {"id": u.id, "email": u.email, "name": u.name, "active": bool(u.active),
                    "roles": [r for r in (u.roles or "").split(",") if r],
                    "created_at": _when(u.created_at), "last_login_at": _when(u.last_login_at)}
-    key = key_of(db, user_id)
     out: dict[str, Any] = {
         "account": account,
         "devices": [{"device": device_name(x.user_agent) or x.user_agent, "user_agent": x.user_agent,
                      "signed_in_at": _when(x.created_at), "last_seen_at": _when(x.last_seen_at)}
                     for x in sessions_of(db, user_id)],
+        **ways_in(db, user_id),
+    }
+    for owner, part in parts:
+        if isinstance(part, dict) and owner not in ("account", "devices", "passkeys", "key", "keys"):
+            out.setdefault(owner, {}).update(part)
+    return out
+
+
+def ways_in(db: Any, user_id: int) -> dict[str, Any]:
+    """account.export, this module's part: the passkeys (never their keys) and the account's key (never its hash)."""
+    from nest_keys.passkeys import of
+
+    key = key_of(db, user_id)
+    return {
         "passkeys": [{"name": p.name, "synced": bool(p.synced), "created_at": _when(p.created_at),
                       "last_used_at": _when(p.last_used_at)} for p in of(db, user_id)],
         "key": {"created_at": _when(key.created_at), "last_used_at": _when(key.used_at),
                 "saved": bool(key.saved)} if key else None,
     }
-    for owner, part in parts:
-        if isinstance(part, dict) and owner not in ("account", "devices", "passkeys", "key"):
-            out.setdefault(owner, {}).update(part)
-    return out
 
 
 # words that confirm an account's deletion, as typed in either language

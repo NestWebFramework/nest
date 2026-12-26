@@ -13,7 +13,10 @@ Other modules protect a route with a dependency and never touch a password::
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
+
+from starlette.concurrency import run_in_threadpool
 
 from nest import ModuleHost
 from nest_auth import audit_guard, audit_page, handoff, sessions, staff, step  # noqa: E402
@@ -348,6 +351,17 @@ def setup(host: ModuleHost) -> None:
     host.answer("auth.rights", lambda user: with_rights(matrix, db, user))
     host.guard_admin(guard_page)
     host.answer("audit.acts", lambda _key=None: ACTS)
+
+    @host.background(single=True)
+    async def _daily() -> None:
+        """What is kept for a time goes when it is over, whoever comes or does not (sessions.tidy)."""
+        await asyncio.sleep(60)
+        while True:
+            try:
+                await run_in_threadpool(sessions.tidy, db)
+            except Exception:  # noqa: BLE001 - tried again later
+                host.log.exception("auth: the ended sessions were not deleted")
+            await asyncio.sleep(24 * 3600)
 
     @host.on_startup
     def _guard() -> None:  # the audit log only grows: looked at each start, after the migrations

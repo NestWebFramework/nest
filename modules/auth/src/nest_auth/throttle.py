@@ -27,6 +27,12 @@ log = logging.getLogger("nest.auth")
 
 
 KEEP_S = 2 * 86400  # failures older than this go (longer than any throttle's window)
+_longest = KEEP_S  # (or than the longest there is, of an application's own)
+
+
+def drop_old(s: Any) -> None:
+    """The failures no throttle counts any more, whoever's: now and then as one is written, and daily (sessions.tidy)."""
+    s.execute(delete(Failure).where(Failure.at <= utcnow() - timedelta(seconds=_longest)))
 
 
 def _digest(key: str) -> str:
@@ -37,7 +43,9 @@ class DbThrottle:
     """A sliding window over the failures in the auth_failure table."""
 
     def __init__(self, db: Any, limit: int, window_s: int):
+        global _longest  # noqa: PLW0603
         self.db, self.limit, self.window = db, limit, window_s
+        _longest = max(_longest, window_s)  # every throttle shares the table: a short one never wipes a long one's counts
 
     def _since(self):
         return utcnow() - timedelta(seconds=self.window)
@@ -55,10 +63,7 @@ class DbThrottle:
         with self.db.session() as s, s.begin():
             s.add(Failure(key=_digest(key), at=utcnow()))
             if random.random() < 0.05:  # now and then, forget the old failures  # noqa: S311
-                # every throttle shares the table: past the longest window any keeps (a day's
-                # new accounts), not this one's, or a short one would wipe a long one's counts
-                keep = max(self.window, KEEP_S)
-                s.execute(delete(Failure).where(Failure.at <= utcnow() - timedelta(seconds=keep)))
+                drop_old(s)
 
     def clear(self, key: str) -> None:
         with self.db.session() as s, s.begin():

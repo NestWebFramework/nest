@@ -20,7 +20,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from nest_auth import ONE, move_rows
 from nest_db import Database
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, or_, select, update
 
 from nest_chat.models import (
     ChatBlock,
@@ -146,23 +146,64 @@ def waiting_about(db: Database, user_id: int) -> list[datetime]:
 
 
 def erase(db: Database, user_id: int, prefix: str) -> dict[str, list[int]]:
-    """All an account wrote in the rooms whose key begins with ``prefix`` deleted: the messages'
-    numbers, by room (for the pages that show them)."""
-    mine = (ChatMessage.user_id == user_id, ChatMessage.room.startswith(prefix, autoescape=True))
+    """All an account wrote in the rooms whose key begins with ``prefix`` deleted, and the reports it sent
+    (one not judged yet stays, without who sent it): the messages' numbers, by room (for the pages that show them)."""
+    # (by its speaker too: ``forget`` may have been first, and taken its number off them)
+    mine = (or_(ChatMessage.user_id == user_id, ChatMessage.speaker == f"u{user_id}"), ChatMessage.room.startswith(prefix, autoescape=True))
     out: dict[str, list[int]] = {}
     with db.session() as s, s.begin():
         for number, room in s.execute(select(ChatMessage.id, ChatMessage.room).where(*mine)):
             out.setdefault(room, []).append(number)
         s.execute(delete(ChatMessage).where(*mine))
+        _no_reports(s, user_id)
     return out
 
 
+def _no_reports(s: Any, user_id: int) -> None:
+    s.execute(delete(ChatReport).where(ChatReport.user_id == user_id, ChatReport.resolved.is_(True)))
+    s.execute(update(ChatReport).where(ChatReport.user_id == user_id).values(user_id=0))
+
+
 def forget(db: Database, user_id: int) -> None:
-    """An account goes: whom it blocked, and its mute."""
+    """account.forget: whom it blocked and who blocked it, its mutes, the reports it sent (one not judged yet stays, without
+    who sent it) go. What it said stays under the name it had, unless the application deletes it (``erase``), with no
+    account behind it; the mutes it gave hold, given by nobody."""
     with db.session() as s, s.begin():
-        s.execute(delete(ChatBlock).where(ChatBlock.user_id == user_id))
-        s.execute(delete(ChatMute).where(ChatMute.user_id == user_id))
-        s.execute(delete(ChatMuteIn).where(ChatMuteIn.user_id == user_id))
+        s.execute(delete(ChatBlock).where(or_(ChatBlock.user_id == user_id, ChatBlock.speaker == f"u{user_id}")))
+        _no_reports(s, user_id)
+        s.execute(update(ChatMessage).where(ChatMessage.user_id == user_id).values(user_id=None))
+        for table in (ChatMute, ChatMuteIn):
+            s.execute(delete(table).where(table.user_id == user_id))
+            s.execute(update(table).where(table.by_user_id == user_id).values(by_user_id=None))
+
+
+def no_longer_kept(db: Database, now: datetime | None = None) -> int:
+    """The mutes that ended, with their reasons, and the judged reports whose sender is gone. How many went."""
+    now = now or utcnow()
+    with db.session() as s, s.begin():
+        n = sum(s.execute(delete(table).where(table.until <= now)).rowcount for table in (ChatMute, ChatMuteIn))
+        return n + s.execute(delete(ChatReport).where(ChatReport.user_id == 0, ChatReport.resolved.is_(True))).rowcount
+
+
+def export(db: Database, user_id: int) -> dict[str, Any]:
+    """account.export: what it said, whom it blocked, the reports it sent, what keeps it from writing."""
+
+    def at(when: datetime | None) -> str | None:
+        return when.isoformat(timespec="seconds") + "Z" if when else None
+
+    with db.session() as s:
+        said = s.scalars(select(ChatMessage).where(ChatMessage.user_id == user_id).order_by(ChatMessage.id))
+        reported = select(ChatReport, ChatMessage.room).join(ChatMessage, ChatMessage.id == ChatReport.message_id)
+        mutes = [m for table in (ChatMute, ChatMuteIn) for m in s.scalars(select(table).where(table.user_id == user_id))]
+        return {
+            "messages": [{"room": m.room, "at": at(m.created_at), "name": m.name, "text": m.body, "hidden": m.hidden} for m in said],
+            "blocked": list(s.scalars(select(ChatBlock.speaker).where(ChatBlock.user_id == user_id).order_by(ChatBlock.speaker))),
+            "reports_sent": [
+                {"room": room, "message": r.message_id, "reason": r.reason, "at": at(r.created_at), "judged": r.resolved}
+                for r, room in s.execute(reported.where(ChatReport.user_id == user_id).order_by(ChatReport.id))
+            ],
+            "kept_from_writing": [{"until": at(m.until), "reason": m.reason, "where": getattr(m, "scope", "")} for m in mutes],
+        }
 
 
 def join(s: Any, old: int, new: int, name: str) -> list[tuple[int, str]]:
@@ -181,6 +222,8 @@ def join(s: Any, old: int, new: int, name: str) -> list[tuple[int, str]]:
     move_rows(s, ChatReport.user_id, old, new, ChatReport.message_id)
     move_rows(s, ChatMute.user_id, old, new, ONE, later=ChatMute.until)
     move_rows(s, ChatMuteIn.user_id, old, new, ChatMuteIn.scope, later=ChatMuteIn.until)
+    for table in (ChatMute, ChatMuteIn):
+        s.execute(update(table).where(table.by_user_id == old).values(by_user_id=new))
     blocks = select(ChatBlock.user_id, ChatBlock.speaker).where((ChatBlock.user_id == new) | (ChatBlock.speaker == now))
     return [(user_id, speaker) for user_id, speaker in s.execute(blocks)]
 

@@ -131,15 +131,15 @@ def setup(host: ModuleHost) -> None:
         return sum(len(ids) for ids in gone.values())
 
     def forget(user_id: Any) -> bool:
-        """account.forget: what a member wrote here goes with them, what they read, whom they blocked."""
+        """account.forget: what a member wrote here goes with them, and what they read (whom they blocked: the chat)."""
         live.close(int(user_id))
         wipe(int(user_id))
-        chat.forget(db, int(user_id))
         marks.forget(int(user_id))
         return True
 
     host.answer("account.forget", forget)
     host.answer("account.join", lambda ask: marks.join(ask["s"], ask["old"], ask["new"]))  # (what was said: the chat)
+    host.answer("account.export", lambda uid: {"read_until_message": marks.of(int(uid))})
     host.answer("hub.latest", lambda request: latest(request))
 
     # --- the pages' live connection -------------------------------------------------------
@@ -225,6 +225,7 @@ def setup(host: ModuleHost) -> None:
         while True:
             try:
                 await run_in_threadpool(chat.tidy, db, PREFIX, host.state["keep_days"])
+                await run_in_threadpool(marks.forget_gone)
             except Exception:  # noqa: BLE001 - tried again later
                 host.log.exception("hub: old messages were not deleted")
             await asyncio.sleep(6 * 3600)

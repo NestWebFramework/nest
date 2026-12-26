@@ -8,7 +8,7 @@ from __future__ import annotations
 import threading
 from typing import Any
 
-from nest_auth import move_rows
+from nest_auth import move_rows, users_by_ids
 from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 
@@ -89,3 +89,12 @@ class Marks:
                 del self._waiting[key]
         with self._db.session() as s, s.begin():
             s.execute(delete(HubRead).where(HubRead.user_id == user_id))
+
+    def forget_gone(self) -> None:
+        """What a page left open in another worker wrote after its account was gone."""
+        with self._db.session() as s:
+            ids = list(s.scalars(select(HubRead.user_id).distinct()))
+        for at in range(0, len(ids), 500):
+            some = ids[at : at + 500]
+            for user_id in set(some) - users_by_ids(self._db, some).keys():
+                self.forget(user_id)

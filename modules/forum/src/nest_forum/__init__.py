@@ -24,6 +24,7 @@ from nest_auth import current_user
 from starlette.concurrency import run_in_threadpool
 
 from nest import ModuleHost
+from nest.host import module_state
 from nest.text import render_plain
 from nest_forum import places
 from nest_forum.web import router
@@ -34,16 +35,24 @@ __all__ = ["erase"]
 
 
 def erase(request: Any, user_id: int) -> int:
-    """All a member wrote in the forum, gone (service.erase), from its search and its files too. How
-    many posts. What others quoted of them stays in the others' posts."""
+    """All a member wrote in the forum, gone (service.erase), from its search and its files too, with their votes, thanks,
+    follows and reports. How many posts. What others quoted of them stays in the others' posts."""
+    from sqlalchemy import select  # noqa: PLC0415
+
     from nest.i18n import translator  # noqa: PLC0415
     from nest_forum import finding, service  # noqa: PLC0415
+    from nest_forum.models import Topic  # noqa: PLC0415
     from nest_forum.web import search_index, storage_of  # noqa: PLC0415
 
     nest = request.app.state.nest
+    db, index = nest.bindings.get("nest.db"), search_index(request)
+    with db.session() as s:
+        started = list(s.scalars(select(Topic.id).where(Topic.author_id == int(user_id))))
     title = translator(request).scoped("forum")[0]("A topic whose opening was deleted")
-    ids, keys = service.erase(nest.bindings.get("nest.db"), int(user_id), title)
-    finding.forget_posts(search_index(request), ids)
+    ids, keys = service.erase(db, int(user_id), title)
+    finding.forget_posts(index, ids)
+    for topic_id in started:  # the others' replies are no longer found by the title it had
+        finding.index_topic(index, db, module_state(request, "forum")["base"], topic_id)
     storage = storage_of(request)
     for key in keys if storage is not None else ():
         try:
@@ -118,13 +127,11 @@ def setup(host: ModuleHost) -> None:
         return {"slug": b.slug, "url": f"{host.state['base']}/{b.slug}/"}
 
     def forget(user_id: Any) -> bool:
-        """account.forget: what a member had read goes with them (their posts stay, as written)."""
-        from nest_forum import (
-            community,  # noqa: PLC0415
-            reading,  # noqa: PLC0415
-        )
+        """account.forget: all of theirs goes with them (leaving.gone); their posts stay as written, unless the
+        application deletes them first (``erase``)."""
+        from nest_forum import community, leaving  # noqa: PLC0415
 
-        reading.forget_member(host.bound("nest.db"), int(user_id))
+        leaving.gone(host.bound("nest.db"), int(user_id))
         community.forget_member(host.bound("nest.db"), int(user_id), host.bound_if("nest.storage"))
         return True
 
@@ -135,6 +142,13 @@ def setup(host: ModuleHost) -> None:
 
     host.answer("account.forget", forget)
     host.answer("account.join", join)
+
+    def copy(user_id: Any) -> dict[str, Any]:
+        from nest_forum import leaving  # noqa: PLC0415
+
+        return leaving.copy(host.bound("nest.db"), int(user_id), host.state["base"])
+
+    host.answer("account.export", copy)
 
     def waiting_about(user_id: Any) -> list[Any]:
         from nest_forum import moderation  # noqa: PLC0415
@@ -161,6 +175,19 @@ def setup(host: ModuleHost) -> None:
                     await run_in_threadpool(followers.look)
                 except Exception:  # noqa: BLE001 - the database is away: again in a minute
                     log.exception("forum: the open pages were not looked at")
+
+    @host.background(single=True)
+    async def _daily() -> None:
+        """The mutes that ended go with their reasons, also where nobody asks after them."""
+        from nest_forum import leaving  # noqa: PLC0415
+
+        await asyncio.sleep(60)
+        while True:
+            try:
+                await run_in_threadpool(leaving.tidy, host.bound("nest.db"))
+            except Exception:  # noqa: BLE001 - tried again later
+                log.exception("forum: the ended mutes were not deleted")
+            await asyncio.sleep(24 * 3600)
 
     host.answer("forum.board", board_for)
     host.state.update(

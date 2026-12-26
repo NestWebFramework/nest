@@ -8,9 +8,11 @@ calls ``service`` from its own routes and delivers on its own live topics.
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from nest_auth import in_words, numbered
+from starlette.concurrency import run_in_threadpool
 
 from nest import ModuleHost
 from nest_chat import service
@@ -100,7 +102,24 @@ def setup(host: ModuleHost) -> None:
 
         return tell
 
+    def forget(user_id: Any) -> bool:
+        service.forget(db, int(user_id))
+        return True
+
+    @host.background(single=True)
+    async def _daily() -> None:
+        """The mutes that ended go with their reasons, also where nobody asks after them."""
+        await asyncio.sleep(60)
+        while True:
+            try:
+                await run_in_threadpool(service.no_longer_kept, db)
+            except Exception:  # noqa: BLE001 - tried again later
+                host.log.exception("chat: the ended mutes were not deleted")
+            await asyncio.sleep(24 * 3600)
+
+    host.answer("account.forget", forget)
     host.answer("account.join", join)
+    host.answer("account.export", lambda uid: service.export(db, int(uid)))
     host.answer("admin.waiting", waiting)
     host.answer("reports.waiting", lambda uid: service.waiting_about(db, int(uid)))
     host.answer("audit.acts", lambda _key=None: ACTS)

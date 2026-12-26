@@ -503,11 +503,12 @@ def withdraw(host: Any, told: Any) -> int:
 
 def erase(host: Any, user_id: int) -> None:
     """After the forum has erased a member's words (nest_forum.erase): their ideas go where the discussion went, else (others
-    had answered) stay without their title and name; their reviews go."""
+    had answered) stay without their title and name; their reviews and support go."""
     db = host.bound("nest.db")
     with db.session() as s, s.begin():
         s.execute(delete(Review).where(Review.user_id == user_id))
         mine = list(s.scalars(select(Proposal).where(Proposal.author_id == user_id)))
+    track.erase_support(db, KIND, user_id)
     left = talk.titles(db, [p.topic_id for p in mine if p.topic_id])
     for p in mine:
         if p.topic_id not in left:
@@ -517,12 +518,17 @@ def erase(host: Any, user_id: int) -> None:
 
 
 def forget(host: Any, user_id: int) -> bool:
-    """account.forget: they support and review nothing any more, and no step or idea is theirs."""
+    """account.forget: they support and review nothing any more (a review's words, that no page would show without its stars,
+    go too), and no step or idea is theirs."""
     db = host.bound("nest.db")
     track.forget_member(db, user_id)
     with db.session() as s, s.begin():
+        words = select(Post.id).where(Post.author_id == user_id, Post.id.in_(select(Review.post_id).where(Review.user_id == user_id)))
+        done = talk.take_away(host._nest, s, list(s.scalars(words)))
         s.execute(delete(Review).where(Review.user_id == user_id))
         s.execute(update(Proposal).where(Proposal.author_id == user_id).values(author_id=0))
+    if done is not None:
+        done()
     return True
 
 
