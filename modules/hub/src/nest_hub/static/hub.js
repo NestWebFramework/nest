@@ -49,7 +49,7 @@
     return li;
   }
 
-  const lines = () => [...list.querySelectorAll(".hub-line")];
+  const lines = () => (list ? [...list.querySelectorAll(".hub-line")] : []); // the list of rooms has none
   const last = () => Number(lines().at(-1)?.dataset.id || 0);
   const low = () => scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 80;
   const down = () => { scroll.scrollTop = scroll.scrollHeight; };
