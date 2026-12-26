@@ -34,7 +34,7 @@ requires:
   interfaces: [nest.db]
 
 deps:
-  auth: ">=0.12.5,<1"
+  auth: ">=0.12.6,<1"
   db: ">=0.2,<1"
 
 db:

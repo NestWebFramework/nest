@@ -8,6 +8,7 @@ from __future__ import annotations
 import threading
 from typing import Any
 
+from nest_auth import move_rows
 from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 
@@ -69,6 +70,18 @@ class Marks:
                         .where(HubRead.user_id == user_id, HubRead.room == room, HubRead.last_read < last)
                         .values(last_read=last)
                     )
+
+    def join(self, s: Any, old: int, new: int) -> Any:
+        """account.join: what either had read is read."""
+        move_rows(s, HubRead.user_id, old, new, HubRead.room, later=HubRead.last_read)
+
+        def those_waiting() -> None:
+            with self._lock:
+                theirs = {room: self._waiting.pop((who, room)) for who, room in list(self._waiting) if who == old}
+            for room, last in theirs.items():
+                self.note(new, room, last)
+
+        return those_waiting
 
     def forget(self, user_id: int) -> None:
         with self._lock:

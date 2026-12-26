@@ -566,15 +566,16 @@ class Nest:
         self.csp = build_csp([*self._csp_sections, *extra])  # CspError if not allowed
         self._csp_runtime = runtime
 
-    def gather(self, name: str, key: Any = None) -> list[Any]:
+    def gather(self, name: str, key: Any = None, *, strict: bool = False) -> list[Any]:
         """Every module's answer to ``name`` (those that answered), in the plan's order.
 
         Where ``lookup`` wants one record, ``gather`` collects from all: the maps
         module gathers "map.points" from every module that has places to show.
+        ``strict``: an answer that fails is raised, not passed over (work done whole or not at all).
         """
-        return [answer for _owner, answer in self.gather_named(name, key)]
+        return [answer for _owner, answer in self.gather_named(name, key, strict=strict)]
 
-    def gather_named(self, name: str, key: Any = None) -> list[tuple[str, Any]]:
+    def gather_named(self, name: str, key: Any = None, *, strict: bool = False) -> list[tuple[str, Any]]:
         """As ``gather``, each answer with the name of the module that gave it: what a module
         keeps apart by its owner (the keys module's export of an account, a part per module)."""
         found = []
@@ -582,6 +583,8 @@ class Nest:
             try:
                 answer = fn(key)
             except Exception:
+                if strict:
+                    raise
                 log.exception("%s failed to answer %s", owner, name)
                 continue
             if answer is not None:
@@ -611,6 +614,10 @@ class Nest:
     def answered(self, name: str) -> bool:
         """Whether any module answers ``name`` (so another may rely on it instead of its own way)."""
         return bool(self._lookups.get(name))
+
+    def answering(self, name: str) -> list[str]:
+        """The modules that answer ``name``, in the plan's order."""
+        return list(dict.fromkeys(owner for owner, _fn in self._lookups.get(name, [])))
 
     def render_block(self, name: str, block: str, **context: Any) -> str:
         """A fragment rendered outside a request, for an SSE event."""

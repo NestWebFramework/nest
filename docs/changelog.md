@@ -11,6 +11,12 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **Two accounts of one person made one (auth 0.12.6, vouch 0.1.0).** One who came in from two sites and made an account from each opens *I have
+  another account here*, shows the other by its site, and after a page that names both and asks once more has one. What the other wrote,
+  followed and read, its reports, votes and sites go on with the one that stays; a mute or a block of either holds; its sessions end. One
+  vote a member, no thanks to oneself. The name left is held 180 days for its owner (migration `auth_0011`), and `name_taken` counts it. An account
+  with a role or suspended is refused. Each module moves its own rows by answering `account.join`, all in one transaction: the chat, the hub, the forum, the keys,
+  the comments (0.2.4) and the issues (0.4.4) do. nest-core: `gather(..., strict=True)` raises what an answer raises, and `answering(name)` names the modules that answer.
 - **A migration on SQLite no longer deletes what hangs from the table it changes (the db interface).** SQLite changes a table by making it
   anew, and dropping the old one with the foreign keys on deleted every row that pointed at it: `forum_0010` would have emptied a forum
   of its topics. The foreign keys are off while a module's migrations run, and on again after.

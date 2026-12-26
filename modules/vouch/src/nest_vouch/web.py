@@ -11,6 +11,8 @@ The site that asked (vouch_from):
 /have             "I already have a name here": the member never seen, linked to the account another site opens
 /link             another site linked to the account signed in, after asking
 /linked           the account's sites, each to unlink but the last way in
+/join             "I have another account here": to the site that opens the other one, asked by a form
+/join/sure        both accounts named and what happens said; at the yes the other is made one with this one
 
 One cookie carries the way from step to step, signed by this site: which step (``p``), until when
 (``x``) and its values. Another holds the step of the name, for one may go to a second site from
@@ -31,19 +33,26 @@ from urllib.parse import quote, urlencode
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 from nest_auth import (
+    HELD_DAYS,
     NAME_MAX,
     NAME_MIN,
     AccountError,
     CurrentUser,
+    JoinRefused,
     active_user,
     current_user,
+    join_accounts,
+    join_problem,
     name_problem,
     other_way_in,
     remove_account,
     rename_alone,
     require_user,
+    session_token,
     sign_in,
     tidy_name,
+    token_id,
+    unjoined,
     users_by_ids,
 )
 from nest_db import Database
@@ -252,15 +261,19 @@ def start(request: Request, slug: str, next: str = "/", have: str = "", db: Data
     unnamed = _unnamed(request, db) if have else None
     if have and (unnamed is None or slug not in {s.slug for s in _others(request, db, *unnamed)}):
         return _to(f"{st['base']}/name")
-    counted = f"vouch-start|{_client(request)}"
+    return _ask_there(request, site, next, have=bool(have))
+
+
+def _ask_there(request: Request, site: Site, next: str, **values: Any) -> Response:
+    """To the other site's question, with a state this browser keeps."""
+    st, counted = _st(request), f"vouch-start|{_client(request)}"
     if st["starts"].blocked(counted):
         return _too_many(request, st["starts"])
     st["starts"].fail(counted)
     state = secrets.token_urlsafe(24)
     response = _to(f"{site.address}?{urlencode({'to': st['slug'], 'state': state})}")
     target = local_path(next)
-    return _keep(request, response, "state", iss=slug, state=state, next=target if len(target) <= 500 else "/",
-                 have=bool(have))
+    return _keep(request, response, "state", iss=site.slug, state=state, next=target if len(target) <= 500 else "/", **values)
 
 
 def _may_link(request: Request, user: CurrentUser) -> bool:
@@ -296,6 +309,14 @@ def back(request: Request, t: str = "", db: Database = bound(Database)):
     known = service.account_of(db, iss, sub)
     if began.get("have") and (user is None or user.id == known):
         return _has_a_name(request, db, site, sub, known)
+    if "join" in began:
+        if user is None or not _of_this_session(request, user, began["join"]):
+            return _drop(_refused(request, "invalid"))
+        if known == user.id:
+            return _drop(_refused(request, "same", 409, site=site))
+        if known is not None and not _free(request, db, known):
+            return _other_account(request, db, user, known, iss, sub, target)
+        # (no account there to be joined: the site alone is linked, after the usual question)
     if user is not None:
         if known == user.id:
             return _drop(_to(target))
@@ -579,3 +600,135 @@ def unlink(
         nest.gather("place.changed", user.id)  # what was open to them through that site closes at once
         toast(request, translator(request).scoped("vouch")[0]("The link is gone."))
     return _to(f"{_st(request)['base']}/linked")
+
+
+# --- "I have another account here": two accounts of one person made one ------------------------------
+
+
+def joins(request: Request) -> bool:
+    """Whether a member may make two accounts one here: a site's word is taken, and every module moves its part."""
+    return bool(_st(request)["issuers"]()) and not unjoined(request.app.state.nest)
+
+
+def _joins(request: Request) -> None:
+    if not joins(request):
+        raise HTTPException(404)
+
+
+JOINS = [Depends(_joins)]
+
+
+def _bound(request: Request, user: CurrentUser) -> str:
+    """This account in this very sign-in: what is begun in it is finished in it. (Not the session's own id.)"""
+    return token_id(f"nest-vouch-join|{user.id}|{token_id(session_token(request) or '')}")
+
+
+def _of_this_session(request: Request, user: CurrentUser, said: Any) -> bool:
+    return bool(session_token(request)) and isinstance(said, str) and notes.same(said, _bound(request, user))
+
+
+def _why_not(request: Request, db: Any, old: int, new: int) -> str:
+    """refused.html's word for why the two are not made one, "" when they may be."""
+    nest = request.app.state.nest
+    barred = any(nest.lookup("vouch.refused", uid) for uid in (old, new))
+    return _said("closed" if barred else join_problem(nest, db, old, new))
+
+
+def _said(code: str) -> str:
+    return {"": "", "same": "same", "closed": "join-closed", "entrusted": "join-entrusted", "gone": "invalid"}.get(code, "join-failed")
+
+
+def _named(user: CurrentUser) -> str:
+    return user.name or f"#{user.id}"
+
+
+@router.get("/join", dependencies=JOINS)
+def join_page(request: Request, next: str = "", user: CurrentUser = Depends(require_user)):
+    found = {slug: s for slug, s in _st(request)["issuers"]().items() if s.usable}
+    page = _page(request, "join", me=_named(user), sites=listed(_st(request)["base"], found), next=local_path(next, ""),
+                 allowed=_may_link(request, user))
+    # a browser holds a form's answer to the page's policy too: it leads to one of those sites
+    away = " ".join(["form-action 'self'", *dict.fromkeys(s.origin for s in found.values())])
+    page.headers["Content-Security-Policy"] = request.app.state.nest.csp.replace("form-action 'self'", away)
+    return page
+
+
+@router.post("/join", dependencies=JOINS)
+def join_begun(request: Request, site: str = Form(""), next: str = Form(""), user: CurrentUser = Depends(require_user)):
+    """Begun by a form of this site's alone: no link leads into it."""
+    asked = _issuers(request).get(site)
+    if asked is None or not asked.usable:
+        raise HTTPException(404)
+    if not _may_link(request, user):
+        return _refused(request, "join-entrusted")
+    return _ask_there(request, asked, local_path(next, "") or f"{_st(request)['base']}/linked", join=_bound(request, user))
+
+
+def _other_account(request: Request, db: Any, user: CurrentUser, other: int, iss: str, sub: str, target: str) -> Response:
+    """Back from the site that opens the other account: on to the question, when the two may be made one."""
+    if why := _why_not(request, db, other, user.id):
+        return _drop(_refused(request, why))
+    return _keep(request, _to(f"{_st(request)['base']}/join/sure"), "join", by=_bound(request, user), other=other,
+                 iss=iss, sub=sub, next=target, j=secrets.token_urlsafe(16))
+
+
+def _joining(request: Request, db: Any, user: CurrentUser) -> tuple[dict[str, Any], CurrentUser, Site] | None:
+    """The question asked in this sign-in, while what it was asked about holds: the site's member is still the
+    other account's, and the site is open."""
+    kept = _kept(request, "join")
+    site = _st(request)["issuers"]().get(kept["iss"]) if kept else None
+    if kept is None or site is None or not site.usable or not _of_this_session(request, user, kept["by"]):
+        return None
+    if service.account_of(db, site.slug, kept["sub"]) != kept["other"]:
+        return None
+    other = users_by_ids(db, [kept["other"]]).get(kept["other"])
+    return (kept, other, site) if other is not None and other.id != user.id else None
+
+
+def _sure_page(request: Request, db: Any, user: CurrentUser, asked: tuple[dict[str, Any], CurrentUser, Site], status: int = 200) -> Response:
+    kept, other, site = asked
+    nest = request.app.state.nest
+    keyed = other_way_in(nest, db, other.id) or bool(nest.lookup("keys.protected", other.id))
+    return _page(request, "sure", status, me=_named(user), other=_named(other), site=_called(request, site), word=kept["j"],
+                 days=HELD_DAYS, keyed=keyed, unsure=status != 200)
+
+
+@router.get("/join/sure", dependencies=JOINS)
+def sure_page(request: Request, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
+    asked = _joining(request, db, user)
+    return _sure_page(request, db, user, asked) if asked else _to(f"{_st(request)['base']}/join")
+
+
+@router.post("/join/sure", dependencies=JOINS)
+def sure(
+    request: Request, answer: str = Form(""), both: str = Form(""), word: str = Form(""),
+    user: CurrentUser = Depends(require_user), db: Database = bound(Database)
+):  # fmt: skip
+    asked = _joining(request, db, user)
+    if asked is None and (done := _kept(request, "join")) and _of_this_session(request, user, done["by"]) \
+            and service.account_of(db, done["iss"], done["sub"]) == user.id:  # pressed twice: it is done
+        return _drop(_to(local_path(done["next"])))
+    # (the word: the answer is to the question this page asked, not to a later one of another tab)
+    if asked is None or not notes.same(word, asked[0]["j"]):
+        return _refused(request, "invalid", 400)
+    kept, other, site = asked
+    target, nest = local_path(kept["next"]), request.app.state.nest
+    if answer == "yes" and both != "yes":
+        return _sure_page(request, db, user, asked, 400)
+    if not service.use(db, kept["j"]):
+        return _drop(_refused(request, "used"))
+    if answer != "yes":
+        return _drop(_to(target))
+    if why := _why_not(request, db, other.id, user.id):  # (since the question was asked)
+        return _drop(_refused(request, why))
+    try:
+        join_accounts(nest, db, other.id, user.id, still=lambda s: service.held_by(s, site.slug, kept["sub"], other.id))
+    except JoinRefused as e:
+        return _drop(_refused(request, _said(e.code)))
+    except Exception:  # noqa: BLE001 - whatever failed, nothing was changed: said so, and it may be tried again
+        log.exception("account %s was not made one with %s", other.id, user.id)
+        return _drop(_refused(request, "join-failed", 503))
+    for uid in (other.id, user.id):  # the pages of the one gone close, and what is newly open to the other opens
+        nest.gather("place.changed", uid)
+    toast(request, translator(request).scoped("vouch")[0]("You now have one account here: {name}.", name=_named(user)))
+    return _drop(_to(target))

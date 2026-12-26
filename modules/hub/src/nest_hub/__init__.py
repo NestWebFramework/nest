@@ -121,6 +121,7 @@ def setup(host: ModuleHost) -> None:
         return True
 
     host.answer("account.forget", forget)
+    host.answer("account.join", lambda ask: marks.join(ask["s"], ask["old"], ask["new"]))  # (what was said: the chat)
     host.answer("hub.latest", lambda request: latest(request))
 
     # --- the pages' live connection -------------------------------------------------------

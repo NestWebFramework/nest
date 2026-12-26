@@ -88,6 +88,17 @@ def setup(host: ModuleHost) -> None:
         n = service.waiting(db, lambda room: judges(request, room))
         return {"chat": n} if n else None
 
+    def join(ask: dict[str, Any]) -> Any:
+        """account.join: see service.join; the open pages then hear whose words they no longer show."""
+        blocks = service.join(ask["s"], ask["old"], ask["new"], ask["name"])
+
+        def tell() -> None:
+            for user_id, speaker in blocks:
+                host.gather("chat.blocked", {"user_id": user_id, "speaker": speaker, "on": True})
+
+        return tell
+
+    host.answer("account.join", join)
     host.answer("admin.waiting", waiting)
     host.answer("audit.acts", lambda _key=None: ACTS)
     host.answer("audit.names", numbered("chat", {"chat.message": "Chat message {n}"}))

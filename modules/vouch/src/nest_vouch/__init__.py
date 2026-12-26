@@ -4,7 +4,8 @@ An application restyles the pages by its own ``templates/vouch/*.html`` and rewo
 catalogs (``"vouch::Yes, go": "…"``). It may refuse to vouch for a member it has barred in its own
 way: answer ``vouch.refused`` (an account's id) with True, else None. ``vouch.stays``
 (an account's id) True: its links are not taken off now (it is kept from writing, say, and the
-site taken off would open a new account that is not).
+site taken off would open a new account that is not); it may still be made one with another account of the
+same person, for what holds it goes with it (nest_auth.joining).
 """
 
 from __future__ import annotations
@@ -98,6 +99,7 @@ def setup(host: ModuleHost) -> None:
     def _vouch(request: Any) -> dict[str, Any]:
         """``vouch``: the module's pages, the sites one may sign in from, and the one waiting."""
         return {"vouch": {
+            "join": f"{base}/join" if web.joins(request) else "",
             "enter": f"{base}/", "name": f"{base}/name", "linked": f"{base}/linked",
             "sites": lambda: web.shown(request), "waiting": lambda: web.waiting(request)}}
 
@@ -105,6 +107,7 @@ def setup(host: ModuleHost) -> None:
     host.answer("vouch.identities", lambda uid: service.identities(db, int(uid)))
     host.answer("keys.kept", lambda _key=None: service.accounts_with(db, _open(issuers())))  # not left unprotected
     host.answer("account.forget", lambda uid: service.forget(db, int(uid)))
+    host.answer("account.join", lambda ask: service.join(ask["s"], ask["old"], ask["new"]))
     host.answer("account.export", lambda uid: service.export(db, int(uid)))
 
 
