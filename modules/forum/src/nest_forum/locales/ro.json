@@ -287,5 +287,18 @@
  "I support it": "Susțin",
  "Group": "Grup",
  "A line above the form for a new topic": "Un rând deasupra formularului de subiect nou",
- "Its topics gather supporters": "Subiectele ei strâng susținători"
+ "Its topics gather supporters": "Subiectele ei strâng susținători",
+ "Poll": "Sondaj",
+ "Poll, ended": "Sondaj încheiat",
+ "New poll": "Sondaj nou",
+ "Something about it (optional)": "Câteva cuvinte despre el (dacă vrei)",
+ "Start the poll": "Pornește sondajul",
+ "Its last day (optional)": "Ultima zi (dacă vrei)",
+ "your choice": "alegerea ta",
+ "Vote": "Votează",
+ "The poll has ended": "Sondajul s-a încheiat",
+ "until {when}": "până la {when}",
+ "More people read that board: what was written here is not moved there.": "Acolo citește mai multă lume: ce s-a scris aici nu se mută acolo.",
+ "Give the poll's last day as a date.": "Scrie ultima zi a sondajului ca dată.",
+ "A poll's last day is from today to a year from now.": "Ultima zi a sondajului este între azi și un an de acum."
 }

@@ -280,5 +280,18 @@
  "I support it": "I support it",
  "Group": "Group",
  "A line above the form for a new topic": "A line above the form for a new topic",
- "Its topics gather supporters": "Its topics gather supporters"
+ "Its topics gather supporters": "Its topics gather supporters",
+ "Poll": "Poll",
+ "Poll, ended": "Poll, ended",
+ "New poll": "New poll",
+ "Something about it (optional)": "Something about it (optional)",
+ "Start the poll": "Start the poll",
+ "Its last day (optional)": "Its last day (optional)",
+ "your choice": "your choice",
+ "Vote": "Vote",
+ "The poll has ended": "The poll has ended",
+ "until {when}": "until {when}",
+ "More people read that board: what was written here is not moved there.": "More people read that board: what was written here is not moved there.",
+ "Give the poll's last day as a date.": "Give the poll's last day as a date.",
+ "A poll's last day is from today to a year from now.": "A poll's last day is from today to a year from now."
 }

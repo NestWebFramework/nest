@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from datetime import UTC
 from typing import Any
 
@@ -87,13 +87,14 @@ def follow_board(db: Any, user_id: int, board_id: int, on: bool = True) -> None:
             s.delete(row)
 
 
-def followed(db: Any, user_id: int) -> tuple[list[Topic], list[Board]]:
-    """The topics and boards a member follows (their settings page)."""
+def followed(db: Any, user_id: int, without: Collection[int] = ()) -> tuple[list[Topic], list[Board]]:
+    """The topics and boards a member follows (their settings page), but those of ``without``."""
+    shut = list(without) or [-1]
     with db.session() as s:
         topics = list(s.scalars(select(Topic).join(TopicFollow, TopicFollow.topic_id == Topic.id)
-                                .where(TopicFollow.user_id == user_id).order_by(Topic.last_post_at.desc()).limit(200)))
+                                .where(TopicFollow.user_id == user_id, Topic.board_id.not_in(shut)).order_by(Topic.last_post_at.desc()).limit(200)))
         boards = list(s.scalars(select(Board).join(BoardFollow, BoardFollow.board_id == Board.id)
-                                .where(BoardFollow.user_id == user_id).order_by(Board.title)))
+                                .where(BoardFollow.user_id == user_id, Board.id.not_in(shut)).order_by(Board.title)))
         return topics, boards
 
 
@@ -174,16 +175,19 @@ def _push_wanted(db: Any, ids: list[int]) -> set[int]:
 # --- notices -----------------------------------------------------------------------------------
 
 
-def unread_count(db: Any, user_id: int) -> int:
+def unread_count(db: Any, user_id: int, without: Collection[int] = ()) -> int:
     with db.session() as s:
-        return s.scalar(select(func.count()).select_from(Notice).where(Notice.user_id == user_id, Notice.read.is_(False))) or 0
+        q = select(func.count()).select_from(Notice).where(Notice.user_id == user_id, Notice.read.is_(False))
+        if without:  # (nothing is told of the boards they may read no more)
+            q = q.join(Post, Post.id == Notice.post_id).join(Topic, Topic.id == Post.topic_id).where(Topic.board_id.not_in(list(without)))
+        return s.scalar(q) or 0
 
 
-def notices(db: Any, user_id: int, limit: int = 60) -> list[tuple[Notice, Post, Topic]]:
+def notices(db: Any, user_id: int, limit: int = 60, without: Collection[int] = ()) -> list[tuple[Notice, Post, Topic]]:
     with db.session() as s:
         rows = s.execute(
             select(Notice, Post, Topic).join(Post, Post.id == Notice.post_id).join(Topic, Topic.id == Post.topic_id)
-            .where(Notice.user_id == user_id, Post.hidden.is_(False), Topic.hidden.is_(False))
+            .where(Notice.user_id == user_id, Post.hidden.is_(False), Topic.hidden.is_(False), Topic.board_id.not_in(list(without) or [-1]))
             .order_by(Notice.created_at.desc(), Notice.id.desc()).limit(limit)
         ).all()
         return [(n, p, t) for n, p, t in rows]
@@ -254,9 +258,11 @@ def endpoints(db: Any, user_id: int) -> list[str]:
 
 
 def daily(db: Any, *, emails: Callable[[list[int]], dict[int, str]], send: Callable[[str, str, str], bool],
-          words: Callable[[int, list[tuple[Notice, Post, Topic]]], tuple[str, str]]) -> int:
+          words: Callable[[int, list[tuple[Notice, Post, Topic]]], tuple[str, str]],
+          without: Callable[[int], Collection[int]] = lambda _uid: ()) -> int:
     """The day's mail to each member who asked for it: their notices not yet read nor mailed, in
-    one message (``words``: its subject and text); how many were sent."""
+    one message (``words``: its subject and text; ``without``: the boards one may not read); how many
+    were sent."""
     with db.session() as s:
         wanting = list(s.scalars(select(Prefs.user_id).where(Prefs.email_daily.is_(True))))
     if not wanting:
@@ -267,7 +273,7 @@ def daily(db: Any, *, emails: Callable[[list[int]], dict[int, str]], send: Calla
     sent = 0
     addresses = emails(sorted(waiting))
     for uid in sorted(waiting):
-        rows = [r for r in notices(db, uid) if not r[0].read and not r[0].mailed]
+        rows = [r for r in notices(db, uid, without=without(uid)) if not r[0].read and not r[0].mailed]
         if not rows or not addresses.get(uid):
             continue
         subject, text = words(uid, rows)

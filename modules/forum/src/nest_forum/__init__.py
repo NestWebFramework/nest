@@ -10,18 +10,22 @@ has it. Moderators (the "moderator" role) pin, lock and hide; authors edit their
 edit_minutes. Members see what is new to them (reading), quote a post into their reply, and
 search the public boards (finding: through nest.search when the application has it). The
 application may put the boards in groups, each with its colour (groups), and small marks
-beside the members' names (its answer to people.marks).
+beside the members' names (its answer to people.marks); and it may say who reads, writes and
+moderates each public board (place.access, see places).
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
 
 from nest_auth import current_user
+from starlette.concurrency import run_in_threadpool
 
 from nest import ModuleHost
 from nest.text import render_plain
+from nest_forum import places
 from nest_forum.web import router
 
 log = logging.getLogger("nest.forum")
@@ -61,6 +65,7 @@ def setup(host: ModuleHost) -> None:
     @host.context
     def _forum_block(request: Any) -> dict[str, Any]:
         from nest_forum import service  # noqa: PLC0415
+        from nest_forum.web import closed  # noqa: PLC0415
 
         def forum_latest(n: Any = 5) -> list[Any]:
             """The newest public topics (the forum's block): [(topic, board)]."""
@@ -68,11 +73,14 @@ def setup(host: ModuleHost) -> None:
                 count = int(n or 5)
             except (TypeError, ValueError):
                 count = 5
-            return service.latest_topics(host.bound("nest.db"), count)
+            return service.latest_topics(host.bound("nest.db"), count, without=closed(request))
 
         return {"forum_latest": forum_latest}
 
     def may_follow(request: Any, name: str) -> bool:
+        return reads(current_user(request), name)
+
+    def reads(user: Any, name: str) -> bool:
         """A topic's live replies, to those who may read its board."""
         from nest_forum import service  # noqa: PLC0415
         from nest_forum.web import access  # noqa: PLC0415
@@ -84,10 +92,13 @@ def setup(host: ModuleHost) -> None:
         db = host.bound("nest.db")
         t = service.topic(db, topic_id)
         b = service.board_by_id(db, t.board_id) if t is not None else None
-        if b is None:
+        if t is None or b is None:
+            return False
+        place = places.may(host, db, b, user)
+        if place is not None and t.hidden and not place.judge:
             return False
         ask = lambda key: host.lookup("forum.access", key)  # noqa: E731
-        return access(ask, current_user(request), b, host.state["public_read"])[0]
+        return access(ask, user, b, host.state["public_read"], place)[0]
 
     def board_for(key: Any) -> dict[str, str] | None:
         """forum.board: a board with this scope, made if missing, and its address."""
@@ -118,7 +129,24 @@ def setup(host: ModuleHost) -> None:
     host.answer("account.forget", forget)
     host.answer("audit.acts", lambda _key=None: ACTS)  # what the moderators did, in the audit log
     host.answer("audit.names", names)
-    host.realtime.topic("forum.topic.*", authorize=may_follow)
+    # the topics' pages kept open: closed when their member may read them no more, at once when told
+    # (place.changed: a member's id, None for all), within the minute for what nobody told
+    followers = places.Followers(reads, host, host.bound("nest.db"))
+    host.realtime.topic(
+        "forum.topic.*", authorize=may_follow, connect=followers.connect, disconnect=followers.open.discard
+    )
+    host.answer("place.changed", lambda user_id: followers.look(user_id))
+
+    @host.background
+    async def _look() -> None:
+        while True:
+            await asyncio.sleep(60)
+            if host.answered("place.access"):
+                try:
+                    await run_in_threadpool(followers.look)
+                except Exception:  # noqa: BLE001 - the database is away: again in a minute
+                    log.exception("forum: the open pages were not looked at")
+
     host.answer("forum.board", board_for)
     host.state.update(
         base="" if host.route in (None, "/") else host.route,

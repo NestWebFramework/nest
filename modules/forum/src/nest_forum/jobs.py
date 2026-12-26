@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from nest_forum import notify
+from nest_forum import notify, places
 
 
 def daily(ctx: Any) -> str:
@@ -41,5 +41,12 @@ def daily(ctx: Any) -> str:
                 f"\n\nNo more of these? Choose at {site}{base}/settings"
         return subject, text
 
-    sent = notify.daily(db, emails=emails, send=lambda to, subject, text: mail.send(to, subject, text), words=words)
+    def without(uid: int) -> Any:
+        from nest_auth import active_user  # noqa: PLC0415
+
+        user = active_user(db, uid)
+        return places.closed(host, db, host.lookup("auth.rights", user) if user is not None else None)
+
+    sent = notify.daily(db, emails=emails, send=lambda to, subject, text: mail.send(to, subject, text), words=words,
+                        without=without)
     return f"{sent} mails"

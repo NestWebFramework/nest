@@ -4,9 +4,11 @@
 {% block nav %}{% if theme_setting is defined and theme_setting("menu") %}{{ super() }}{% elif menu is defined %}{% include "content/menu.html" %}{% endif %}{% include "auth/status.html" %}{% endblock %}
 {% block content %}<script src="{{ asset('forum', 'forum.js') }}" defer></script>
 {% if editor_on is defined %}{% include "editor/script.html" %}{% endif %}
+{% from "auth/place.html" import readers %}
 <p class="muted forum-trail">{% if not board.scope %}<a href="{{ base }}/">{{ _("Forum") }}</a> › {% endif %}{% if group is defined and group %}<a class="forum-in forum-c-{{ group.colour }}" href="{{ base }}/#group-{{ group.key }}">{{ group.title }}</a> › {% endif %}{% for p in trail %}<a href="{{ base }}/{{ p.slug }}/">{{ p.title }}</a> › {% endfor %}<a href="{{ base }}/{{ board.slug }}/">{{ board.title }}</a></p>
 {% include "forum/_bar.html" %}
 <h1>{{ topic.title }}{% if topic.status %} <span class="badge forum-status">{{ _(topic.status) }}</span>{% endif %}{% if topic.archived %} <span class="badge">{{ _("Archived") }}</span>{% elif topic.locked %} <span class="badge">{{ _("Closed") }}</span>{% endif %}</h1>
+{% if place %}<p class="muted">{{ readers(place) }}</p>{% endif %}
 {% if support is defined and support %}{% if support.may %}<form class="forum-support" method="post" action="{{ base }}/t/{{ topic.id }}/support">{{ csrf_field }}<input type="hidden" name="on" value="{{ '0' if support.mine else '1' }}"><button class="{{ 'on' if support.mine else 'secondary' }}" aria-pressed="{{ 'true' if support.mine else 'false' }}">{{ _("I support it") }}{% if support.n %} · {{ support.n }}{% endif %}</button></form>
 {% else %}<p class="forum-support muted">{{ _("Supporters") }}: {{ support.n }}</p>{% endif %}{% endif %}
 {% if moderating %}
@@ -30,13 +32,9 @@
 </details>
 {% endif %}
 {% if poll %}<section class="card forum-poll"><h2>{{ poll.question }}</h2>
-  {% if user and not poll.closed and may_post %}<form method="post" action="{{ base }}/t/{{ topic.id }}/vote">{{ csrf_field }}
-    {% for o in poll.options %}<label class="forum-poll-option"><input type="radio" name="option" value="{{ o.id }}"{% if o.id == poll.mine %} checked{% endif %} required> {{ o.text }} <span class="muted">· {{ o.votes }}</span>
-      <progress class="forum-poll-bar" max="100" value="{{ o.share }}"></progress></label>{% endfor %}
-    <button class="secondary">{{ _("Change my choice") if poll.mine else _("Choose") }}</button></form>
-  {% else %}{% for o in poll.options %}<p class="forum-poll-option">{{ o.text }} <span class="muted">· {{ o.votes }} ({{ o.share }}%)</span><progress class="forum-poll-bar" max="100" value="{{ o.share }}"></progress></p>{% endfor %}{% endif %}
-  <p class="muted">{{ _("{n} votes", n=poll.total) }}{% if poll.closed %} · {{ _("Closed") }}{% endif %}</p>
+  {% with may_vote = user and may_post, back = "" %}{% include "forum/_poll.html" %}{% endwith %}
   {% if may_close_poll %}<form class="inline" method="post" action="{{ base }}/t/{{ topic.id }}/poll">{{ csrf_field }}<input type="hidden" name="closed" value="{{ '0' if poll.closed else '1' }}"><button class="forum-act">{{ _("Open the poll again") if poll.closed else _("Close the poll") }}</button></form> <a class="forum-act" href="{{ base }}/t/{{ topic.id }}/poll/edit">{{ _("Edit the poll") }}</a>{% endif %}
+  {% include "forum/_poll_more.html" ignore missing %}
 </section>{% endif %}
 {% if user %}<form class="inline forum-follow" method="post" action="{{ base }}/t/{{ topic.id }}/follow">{{ csrf_field }}<input type="hidden" name="on" value="{{ '0' if following else '1' }}"><button class="forum-act">{{ _("Stop following") if following else _("Follow this topic") }}</button></form>{% endif %}
 <div{% if live %} hx-ext="sse" sse-connect="/_nest/events?topic=forum.topic.{{ topic.id }}"{% endif %}>
@@ -78,6 +76,7 @@
 </nav>{% endif %}
 {% if user and may_post and not topic.locked and not topic.archived %}
 {% block reply %}
+{% from "auth/place.html" import readers %}
 <form id="reply" class="stack" method="post" action="{{ base }}/t/{{ topic.id }}/reply" enctype="multipart/form-data"
       hx-post="{{ base }}/t/{{ topic.id }}/reply" hx-target="#reply" hx-swap="outerHTML" hx-encoding="multipart/form-data">
   {{ csrf_field }}
@@ -85,6 +84,7 @@
   {% include "forum/_name.html" %}
   <div class="field"><label for="reply-body">{{ _("Reply") }}</label><textarea id="reply-body" name="body" rows="5" required{% if editor_on is defined %} data-rich{% endif %}>{{ body }}</textarea></div>
   {% if pictures is defined and pictures %}<div class="field"><label for="reply-images">{{ _("Pictures (at most {n}, {mb} MB each)", n=limits.per_post, mb=limits.most_bytes // 1048576) }}</label><input id="reply-images" name="images" type="file" accept="{{ limits.types|map("lower")|map("replace", "jpeg", "image/jpeg")|map("replace", "png", "image/png")|map("replace", "webp", "image/webp")|map("replace", "gif", "image/gif")|join(",") }}" multiple></div>{% endif %}
+  {% if place is defined and place %}<p class="muted">{{ readers(place) }}{% if place.note %} {{ place.note }}{% endif %}</p>{% endif %}
   <button type="submit">{{ _("Send") }}</button>
 </form>
 {% if sent is defined and sent %}<div hx-swap-oob="beforeend:#posts">{{ sent }}</div>{% endif %}

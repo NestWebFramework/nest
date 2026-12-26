@@ -13,11 +13,12 @@ import hashlib
 import io
 import logging
 import threading
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 
 from nest_forum.models import (
@@ -30,6 +31,7 @@ from nest_forum.models import (
     Profile,
     Thanks,
     Topic,
+    utcnow,
 )
 from nest_forum.service import ForumError
 
@@ -93,15 +95,18 @@ def _drop_avatar(db: Any, storage: Any, key: str) -> None:
         log.warning("a profile's old picture could not be deleted: %s", key, exc_info=True)
 
 
-def stats(db: Any, user_id: int) -> dict[str, Any]:
-    """What a profile tells: posts and topics written (visible), thanks received, the last post."""
+def stats(db: Any, user_id: int, without: Collection[int] = ()) -> dict[str, Any]:
+    """What a profile tells: posts and topics written (visible), thanks received, the last post; nothing
+    of what was written on the boards of ``without``."""
+    shut = list(without) or [-1]
+    seen = Post.topic_id.in_(select(Topic.id).where(Topic.board_id.not_in(shut)))
     with db.session() as s:
-        posts = s.scalar(select(func.count()).select_from(Post).where(Post.author_id == user_id, Post.hidden.is_(False))) or 0
-        topics = s.scalar(select(func.count()).select_from(Topic).where(Topic.author_id == user_id, Topic.hidden.is_(False))) or 0
+        posts = s.scalar(select(func.count()).select_from(Post).where(Post.author_id == user_id, Post.hidden.is_(False), seen)) or 0
+        topics = s.scalar(select(func.count()).select_from(Topic).where(Topic.author_id == user_id, Topic.hidden.is_(False), Topic.board_id.not_in(shut))) or 0
         thanked = s.scalar(select(func.count()).select_from(Thanks).join(Post, Post.id == Thanks.post_id)
-                           .where(Post.author_id == user_id)) or 0
-        first = s.scalar(select(func.min(Post.created_at)).where(Post.author_id == user_id))
-        last = s.scalar(select(func.max(Post.created_at)).where(Post.author_id == user_id, Post.hidden.is_(False)))
+                           .where(Post.author_id == user_id, seen)) or 0
+        first = s.scalar(select(func.min(Post.created_at)).where(Post.author_id == user_id, seen))
+        last = s.scalar(select(func.max(Post.created_at)).where(Post.author_id == user_id, Post.hidden.is_(False), seen))
         return {"posts": posts, "topics": topics, "thanked": thanked, "first": first, "last": last}
 
 
@@ -352,7 +357,8 @@ def may_try_avatar(db: Any, user_id: int, per_hour: int) -> None:
 # --- polls -------------------------------------------------------------------------------------
 
 
-def open_poll(db: Any, topic_id: int, question: str, options: list[str]) -> None:
+def open_poll(db: Any, topic_id: int, question: str, options: list[str], ends_at: datetime | None = None) -> None:
+    """A topic's poll; ``ends_at`` (UTC): when it ends by itself."""
     question = " ".join((question or "").split())[:300]
     options = [" ".join(o.split())[:200] for o in options if o.strip()]
     if not question:
@@ -360,14 +366,53 @@ def open_poll(db: Any, topic_id: int, question: str, options: list[str]) -> None
     if not 2 <= len(options) <= OPTIONS_MOST:
         raise ForumError("A poll has from 2 to {n} choices.", n=OPTIONS_MOST)
     with db.session() as s, s.begin():
-        s.add(Poll(topic_id=topic_id, question=question, closed=False))
+        s.add(Poll(topic_id=topic_id, question=question, closed=False, ends_at=ends_at))
         s.flush()
         for i, o in enumerate(options):
             s.add(PollOption(topic_id=topic_id, text=o, position=i))
 
 
+def _over(p: Poll) -> bool:
+    return p.closed or (p.ends_at is not None and p.ends_at <= utcnow())
+
+
+def polls_of(db: Any, topic_ids: Collection[int]) -> dict[int, bool]:
+    """Of these topics, those with a poll, and whether it is still open."""
+    if not topic_ids:
+        return {}
+    with db.session() as s:
+        return {p.topic_id: not _over(p) for p in s.scalars(select(Poll).where(Poll.topic_id.in_(list(topic_ids))))}
+
+
+def open_polls(db: Any, board_ids: Collection[int], n: int = 1, user_id: int | None = None) -> list[dict[str, Any]]:
+    """The polls one may still vote in, of these boards (a board's own topics: ``service.subtree`` gives
+    those in it), the newest first: each as ``poll`` gives it, with its ``topic`` and its ``board``. For a
+    page of the application's; whether the reader may see these boards is for it to ask first."""
+    if not board_ids:
+        return []
+    with db.session() as s:
+        rows = s.execute(
+            select(Topic, Board)
+            .join(Poll, Poll.topic_id == Topic.id)
+            .join(Board, Board.id == Topic.board_id)
+            .where(
+                Topic.board_id.in_(list(board_ids)),
+                Topic.hidden.is_(False),
+                Topic.archived.is_(False),
+                Topic.locked.is_(False),
+                Board.archived.is_(False),
+                Poll.closed.is_(False),
+                or_(Poll.ends_at.is_(None), Poll.ends_at > utcnow()),
+            )
+            .order_by(Topic.created_at.desc(), Topic.id.desc())
+            .limit(max(1, min(n, 20)))
+        ).all()
+    return [{**p, "topic": t, "board": b} for t, b in rows if (p := poll(db, t.id, user_id)) is not None]
+
+
 def poll(db: Any, topic_id: int, user_id: int | None) -> dict[str, Any] | None:
-    """A topic's poll: its question, choices with their votes, this member's choice."""
+    """A topic's poll: its question, choices with their votes, this member's choice, whether it is over
+    (``closed``: closed by hand, or past its last day, ``ends_at``)."""
     with db.session() as s:
         p = s.get(Poll, topic_id)
         if p is None:
@@ -377,7 +422,9 @@ def poll(db: Any, topic_id: int, user_id: int | None) -> dict[str, Any] | None:
                                .group_by(PollVote.option_id)).all())
         mine = s.scalar(select(PollVote.option_id).where(PollVote.topic_id == topic_id, PollVote.user_id == user_id)) if user_id else None
         total = sum(votes.values())
-        return {"question": p.question, "closed": p.closed, "total": total, "mine": mine,
+        return {"topic_id": p.topic_id, "question": p.question, "closed": _over(p), "ends_at": p.ends_at,
+                "last": p.ends_at - timedelta(seconds=1) if p.ends_at else None,  # its last moment: the day a page names
+                "total": total, "mine": mine,
                 "options": [{"id": o.id, "text": o.text, "votes": int(votes.get(o.id, 0)),
                              "share": round(100 * votes.get(o.id, 0) / total) if total else 0} for o in opts]}
 
@@ -389,12 +436,21 @@ def poll_words(db: Any, topic_id: int) -> str:
 
 
 def vote(db: Any, topic_id: int, user_id: int, option_id: int) -> None:
+    """A member's choice, one however quickly it is sent twice; changed while the poll is open."""
+    try:
+        _vote(db, topic_id, user_id, option_id)
+    except IntegrityError:  # their other vote came in between: this one changes it
+        _vote(db, topic_id, user_id, option_id)
+
+
+def _vote(db: Any, topic_id: int, user_id: int, option_id: int) -> None:
     with db.session() as s, s.begin():
         p = s.get(Poll, topic_id)
         o = s.get(PollOption, option_id)
         if p is None or o is None or o.topic_id != topic_id:
             raise ForumError("No such choice.")
-        if p.closed:
+        t = s.get(Topic, topic_id)
+        if _over(p) or t is None or t.locked or t.archived:
             raise ForumError("This poll is closed.")
         row = s.get(PollVote, (topic_id, user_id))
         if row is None:
@@ -403,9 +459,11 @@ def vote(db: Any, topic_id: int, user_id: int, option_id: int) -> None:
             row.option_id = option_id
 
 
-def edit_poll(db: Any, topic_id: int, question: str, texts: dict[int, str], removed: set[int], added: list[str]) -> None:
+def edit_poll(db: Any, topic_id: int, question: str, texts: dict[int, str], removed: set[int], added: list[str],
+              ends_at: datetime | None | bool = False) -> None:
     """A poll edited by its topic's author or a moderator: its question and its choices' words changed,
-    choices added; a choice removed only while no one chose it (a vote is never moved or lost)."""
+    choices added; a choice removed only while no one chose it (a vote is never moved or lost). ``ends_at``:
+    its end, None for none; False: as it was."""
     question = " ".join((question or "").split())[:300]
     if not question:
         raise ForumError("A poll needs its question.")
@@ -428,6 +486,8 @@ def edit_poll(db: Any, topic_id: int, question: str, texts: dict[int, str], remo
         if not 2 <= len(kept) + len(added) <= OPTIONS_MOST:
             raise ForumError("A poll has from 2 to {n} choices.", n=OPTIONS_MOST)
         p.question = question
+        if ends_at is not False:
+            p.ends_at = ends_at
         for o in opts:
             if all(o is not k for k, _ in kept):
                 s.delete(o)
@@ -442,6 +502,8 @@ def close_poll(db: Any, topic_id: int, closed: bool = True) -> None:
         p = s.get(Poll, topic_id)
         if p is not None:
             p.closed = closed
+            if not closed and p.ends_at is not None and p.ends_at <= utcnow():
+                p.ends_at = None  # opened again after its last day: it has none now
 
 
 def forget_member(db: Any, user_id: int, storage: Any = None) -> None:

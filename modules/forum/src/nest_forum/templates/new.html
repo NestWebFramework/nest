@@ -2,21 +2,28 @@
 {% block title %}{{ _("New topic") }} · {{ board.title }}{% endblock %}
 {% block nav %}{% if theme_setting is defined and theme_setting("menu") %}{{ super() }}{% elif menu is defined %}{% include "content/menu.html" %}{% endif %}{% include "auth/status.html" %}{% endblock %}
 {% block content %}
+{% from "auth/place.html" import readers %}
 {% if editor_on is defined %}{% include "editor/script.html" %}{% endif %}
+{% macro poll_fields() %}
+    <div class="field"><label for="poll-q">{{ _("The question") }}</label><input id="poll-q" name="poll_question" maxlength="300"{% if asks %} required{% endif %} value="{{ values.get('poll_question', '') }}"></div>
+    <div class="field"><label for="poll-o">{{ _("The choices, one on each line (2 to 8)") }}</label><textarea id="poll-o" name="poll_options" rows="4"{% if asks %} required{% endif %}>{{ values.get('poll_options', '') }}</textarea></div>
+    <div class="field"><label for="poll-e">{{ _("Its last day (optional)") }}</label><input id="poll-e" name="poll_ends" type="date" min="{{ today }}" value="{{ values.get('poll_ends', '') }}"></div>
+{% endmacro %}
 <p class="muted forum-trail">{% if not board.scope %}<a href="{{ base }}/">{{ _("Forum") }}</a> › {% endif %}{% if group is defined and group %}<a class="forum-in forum-c-{{ group.colour }}" href="{{ base }}/#group-{{ group.key }}">{{ group.title }}</a> › {% endif %}{% for p in trail %}<a href="{{ base }}/{{ p.slug }}/">{{ p.title }}</a> › {% endfor %}<a href="{{ base }}/{{ board.slug }}/">{{ board.title }}</a></p>
-<h1>{{ _("New topic") }}</h1>
+<h1>{{ _("New poll") if asks else _("New topic") }}</h1>
 {% if board.notice %}<p class="notice forum-notice">{{ _(board.notice) }}</p>{% endif %}
 <form class="stack" method="post" action="{{ base }}/{{ board.slug }}/new" enctype="multipart/form-data">
   {{ csrf_field }}
   {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
   {% with forum_name = values.get('forum_name', '') %}{% include "forum/_name.html" %}{% endwith %}
-  <div class="field"><label for="title">{{ _("Title") }}</label><input id="title" name="title" required maxlength="200" value="{{ values.get('title', '') }}"></div>
-  <div class="field"><label for="body">{{ _("Message") }}</label><textarea id="body" name="body" rows="10" required{% if editor_on is defined %} data-rich{% endif %}>{{ values.get('body', '') }}</textarea></div>
+  {% if asks %}<input type="hidden" name="poll" value="1">{{ poll_fields() }}{% else %}
+  <div class="field"><label for="title">{{ _("Title") }}</label><input id="title" name="title" required maxlength="200" value="{{ values.get('title', '') }}"></div>{% endif %}
+  <div class="field"><label for="body">{{ _("Something about it (optional)") if asks else _("Message") }}</label><textarea id="body" name="body" rows="{{ 4 if asks else 10 }}"{% if not asks %} required{% endif %}{% if editor_on is defined %} data-rich{% endif %}>{{ values.get('body', '') }}</textarea></div>
   {% if pictures %}<div class="field"><label for="images">{{ _("Pictures (at most {n}, {mb} MB each)", n=limits.per_post, mb=limits.most_bytes // 1048576) }}</label><input id="images" name="images" type="file" accept="{{ limits.types|map("lower")|map("replace", "jpeg", "image/jpeg")|map("replace", "png", "image/png")|map("replace", "webp", "image/webp")|map("replace", "gif", "image/gif")|join(",") }}" multiple></div>{% endif %}
-  <details class="forum-newpoll"{% if values.get('poll_question') %} open{% endif %}><summary>{{ _("A poll with it") }}</summary>
-    <div class="field"><label for="poll-q">{{ _("The question") }}</label><input id="poll-q" name="poll_question" maxlength="300" value="{{ values.get('poll_question', '') }}"></div>
-    <div class="field"><label for="poll-o">{{ _("The choices, one on each line (2 to 8)") }}</label><textarea id="poll-o" name="poll_options" rows="4">{{ values.get('poll_options', '') }}</textarea></div>
-  </details>
-  <button type="submit">{{ _("Start the topic") }}</button>
+  {% if not asks %}<details class="forum-newpoll"{% if values.get('poll_question') %} open{% endif %}><summary>{{ _("A poll with it") }}</summary>
+    {{ poll_fields() }}
+  </details>{% endif %}
+  {% if place %}<p class="muted">{{ readers(place) }}{% if place.note %} {{ place.note }}{% endif %}</p>{% endif %}
+  <button type="submit">{{ _("Start the poll") if asks else _("Start the topic") }}</button>
 </form>
 {% endblock %}

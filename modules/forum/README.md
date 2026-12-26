@@ -85,6 +85,27 @@ ordered by them; a closed topic's stay as they were; a topic merged into another
 each language) is read by screen readers and shown under the pointer. Asked once for a page; never on a private board, which
 shows characters and does not say whose. The hub asks the same.
 
+**Who reads each board, said by the application.** One that answers `place.access` (see
+[lookups](../../docs/develop/lookups.md#who-may-read-a-place)) decides for every road to a public board and the boards in it: a board one
+may not read is nowhere (its address, the index, the latest, the search and its count, new posts, notices and the mail, profiles, live
+replies, the JSON addresses). Who reads a board stands beside its name and where one writes. Visitors see names alone: no profile, picture or
+mark. Those who judge a place hide and mute there and see its reports; where the place is a part of the site (`scope`), their mutes
+hold there alone. A topic is not moved or merged where more people would read it (`place.wider`). When what a member may read
+changes, `gather("place.changed", user_id)` closes their open topics at once (on the other workers, within the minute).
+
+**Polls.** *Poll* stands beside *New topic*: a question, 2 to 8 choices, a last day if one likes (or a poll with any topic). One vote a
+member, changed until it ends; everyone who reads the topic sees the counts; none from a member kept from writing. The lists
+mark the topics with a poll. For a page of the application's own:
+
+```python
+from nest_forum import community
+
+community.open_polls(db, board_ids, 1, user_id)  # the newest open polls of those boards, each with its topic and its board
+```
+
+and `forum/_poll.html` shows one, to vote in on that page (`poll`, `base`, `may_vote`, `back`: where the vote returns to). An application's
+`forum/_poll_more.html` stands under a topic's poll.
+
 **The audit log.** What the moderators and the keepers of the boards do is in auth's audit log: posts hidden, shown again,
 kept, or edited by another than their writer, topics, polls, mutes, boards and their moderators. The text of what is hidden,
 changed or merged away stays beside the row, under its writer's account, and goes with it; of a deleted topic, its

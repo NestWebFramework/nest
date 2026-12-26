@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
@@ -333,10 +334,11 @@ def edit(db: Any, post_id: int, body: str, by: int | None = None) -> Post:
         return p
 
 
-def may_edit(p: Post, user: Any, minutes: int) -> bool:
+def may_edit(p: Post, user: Any, minutes: int, moderating: bool | None = None) -> bool:
+    """An author, for a while; a moderator (``moderating``: of its board, as the page knows it)."""
     if user is None:
         return False
-    if user.can("forum.moderate"):
+    if user.can("forum.moderate") if moderating is None else moderating:
         return True
     return p.author_id == user.id and utcnow() - p.created_at < timedelta(minutes=minutes)
 
@@ -513,15 +515,17 @@ def erase(db: Any, user_id: int, title: str) -> tuple[list[int], list[str]]:
     return ids, keys
 
 
-def latest_topics(db: Any, n: int = 5, *, group: str | None = None) -> list[tuple[Topic, Board]]:
+def latest_topics(
+    db: Any, n: int = 5, *, group: str | None = None, without: Collection[int] = ()
+) -> list[tuple[Topic, Board]]:
     """The public topics with the newest replies (none of a private, archived or hidden
     board or topic): what the forum's block shows anywhere on the site. ``group``: of the
-    boards in one of the application's groups, and in them."""
+    boards in one of the application's groups, and in them; ``without``: but these boards'."""
     with db.session() as s:
-        within = []
+        within = [Topic.board_id.not_in(list(without))] if without else []
         if group is not None:
             tops = s.scalars(select(Board.id).where(Board.group_key == group, Board.parent_id.is_(None), Board.scope.is_(None)))
-            within = [Topic.board_id.in_([i for top in tops.all() for i in _subtree(s, top)])]
+            within += [Topic.board_id.in_([i for top in tops.all() for i in _subtree(s, top)])]
         rows = s.execute(
             select(Topic, Board)
             .join(Board, Board.id == Topic.board_id)

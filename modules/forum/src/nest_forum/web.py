@@ -25,6 +25,9 @@ from nest_auth import (
     known_as,
     marks_beside,
     name_problem,
+    place_memo,
+    place_shown,
+    place_wider,
     rename_alone,
     require,
     require_user,
@@ -35,9 +38,9 @@ from nest_auth import (
 from nest_db import Database
 from starlette.concurrency import run_in_threadpool
 
-from nest import admin_url, bound, is_htmx, render, translator
+from nest import admin_url, bound, is_htmx, local_path, render, translator
 from nest.host import module_state
-from nest_forum import community, finding, groups, moderation, notify, reading, service
+from nest_forum import community, finding, groups, moderation, notify, places, reading, service
 from nest_forum.acts import Asking, on_writing, opening
 from nest_forum.service import ForumError
 
@@ -63,11 +66,14 @@ def _readable(request: Request) -> None:
         raise HTTPException(404)
 
 
-def access(ask: Any, user: CurrentUser | None, b: Any, public_read: bool) -> tuple[bool, bool]:
+def access(ask: Any, user: CurrentUser | None, b: Any, public_read: bool, place: Any = None) -> tuple[bool, bool]:
     """(may read, may post) on this board. A public board: anyone reads (unless public_read
     is off), members post. A board with a scope: those the application lets in (its answer
     to forum.access, {"read": .., "post": ..}, asked through ``ask``); no one else.
-    Moderators: everywhere."""
+    Moderators: everywhere. ``place``: what the application says of a public board (places.may):
+    then that is the rule."""
+    if place is not None:
+        return place.read, place.write
     if user is not None and user.can("forum.moderate"):
         return True, True
     if b.scope is None:
@@ -86,10 +92,30 @@ def _may(request: Request, b: Any) -> tuple[bool, bool]:
         current_user(request),
         b,
         _state(request)["public_read"],
+        place_of(request, b),
     )
     if write and service.archived_in(nest.bindings.get("nest.db"), b):
         write = False
     return read, write
+
+
+def place_of(request: Request, b: Any) -> Any:
+    """What the application says this visitor may do on a public board (nest_auth.Place), asked once a
+    request; None: the forum's own rules hold."""
+    nest = request.app.state.nest
+    return places.may(nest, nest.bindings.get("nest.db"), b, current_user(request), place_memo(request)) if b is not None else None
+
+
+def closed(request: Request) -> frozenset[int]:
+    """The public boards this visitor may not read: in no list, count or search of theirs."""
+    nest = request.app.state.nest
+    return places.closed(nest, nest.bindings.get("nest.db"), current_user(request), place_memo(request))
+
+
+def names_only(request: Request) -> bool:
+    """Whether this visitor sees members' names and nothing else of them (no profile, no picture, no
+    mark): one without an account, where the application says who reads each place."""
+    return current_user(request) is None and request.app.state.nest.answered("place.access")
 
 
 def _admin(request: Request) -> str | None:
@@ -139,7 +165,7 @@ def _person(nest: Any, db: Any, user_id: int) -> str:
 
 def _marked(request: Request, user: Any) -> bool:
     """Whether this account's posts on public boards bear the mark of those who moderate."""
-    return bool(_state(request).get("staff_mark")) and user.can("forum.moderate")
+    return bool(_state(request).get("staff_mark")) and user.can_anywhere("forum.moderate")
 
 
 def own_name(nest: Any, db: Any, user: Any) -> bool:
@@ -203,11 +229,19 @@ def bar(request: Request, db: Any) -> dict[str, Any]:
     user = current_user(request)
     reports = None
     if user is not None:
-        mine = None if user.can("forum.moderate") else moderation.moderated_boards(db, user.id)
+        mine = _looked_after(request, db, user)
         if mine is None or mine:
             reports = moderation.count_open(db, mine)
-    return {"bar": True, "new_count": len(reading.new_topics(db, user.id)) if user else 0, "reports": reports,
-            "notices": notify.unread_count(db, user.id) if user else 0}
+    shut = closed(request)
+    return {"bar": True, "new_count": len(reading.new_topics(db, user.id, without=shut)) if user else 0, "reports": reports,
+            "notices": notify.unread_count(db, user.id, without=shut) if user else 0}
+
+
+def _looked_after(request: Request, db: Any, user: CurrentUser) -> list[int] | None:
+    """The boards whose reports this member sees to; None: all of them."""
+    if not request.app.state.nest.answered("place.access"):
+        return None if user.can("forum.moderate") else moderation.moderated_boards(db, user.id)
+    return [r.board.id for r in service.boards(db, scoped=True) if _moderates(request, db, r.board)]
 
 
 def tell(request: Request, db: Any, p: Any, t: Any, b: Any, *, new_topic: bool) -> None:
@@ -222,7 +256,12 @@ def tell(request: Request, db: Any, p: Any, t: Any, b: Any, *, new_topic: bool) 
     def may_read(uid: int) -> bool:
         if uid not in readers:
             u = users_by_ids(db, [uid]).get(uid)
-            readers[uid] = u is not None and access(lambda key: nest.lookup("forum.access", key), u, b, state["public_read"])[0]
+            place = None
+            if u is not None and b.scope is None and nest.answered("place.access"):
+                u = with_permissions(request.app, u)
+                place = places.may(nest, db, b, u)
+            readers[uid] = u is not None and access(
+                lambda key: nest.lookup("forum.access", key), u, b, state["public_read"], place)[0]
         return readers[uid]
 
     who = names_for(request, db, b, [p.author_id]).get(p.author_id)
@@ -291,7 +330,7 @@ async def _pictures(request: Request, form: Any, field: str = "images", *, allow
 def profiles_shown(request: Request, b: Any) -> bool:
     """Whether the board's posts show members' profiles (their pictures, a line, a link): a
     public board of the accounts' own names (never a scoped one: there they are characters)."""
-    return (b is None or b.scope is None) and _state(request).get("public_names") == "account"
+    return (b is None or b.scope is None) and _state(request).get("public_names") == "account" and not names_only(request)
 
 
 def staff_of(request: Request, b: Any, names: dict[int, Any]) -> set[int]:
@@ -304,8 +343,11 @@ def staff_of(request: Request, b: Any, names: dict[int, Any]) -> set[int]:
     nest = request.app.state.nest
     db = nest.bindings.get("nest.db")
     out = set()
+    entrusted: Any = ()
+    if names and nest.answered("place.access"):  # a part of the site has its own: theirs is a role in it alone
+        entrusted = nest.lookup("auth.entrusted", None) or ()
     for uid, shown in names.items():  # (few hold a role: the others are asked nothing more)
-        if not shown.roles or not with_permissions(request.app, shown).can("forum.moderate"):
+        if not (shown.roles or uid in entrusted) or not with_permissions(request.app, shown).can_anywhere("forum.moderate"):
             continue
         its = active_user(db, uid)  # none: no longer active, so it moderates nothing
         if its is not None and shown.name.strip() == its.name.strip() and own_name(nest, db, its):
@@ -316,15 +358,25 @@ def staff_of(request: Request, b: Any, names: dict[int, Any]) -> set[int]:
 def marks_of(request: Request, b: Any, ids: list[int]) -> dict[int, list[dict[str, str]]]:
     """The marks the application puts beside these members' names (people.marks), in the page's
     language; none on a scoped board, which never says whose its characters are."""
-    if b is not None and b.scope is not None:
+    if (b is not None and b.scope is not None) or names_only(request):
         return {}
     found = marks_beside(request.app.state.nest, ids)
     return {uid: [{"text": groups.words(request, m["text"]), "colour": m["colour"]} for m in marks] for uid, marks in found.items()}
 
 
 def _moderates(request: Request, db: Any, b: Any) -> bool:
-    """Whether the visitor moderates this board (the forum's moderators, or the board's own)."""
-    return moderation.moderates(db, current_user(request), b)
+    """Whether the visitor moderates this board (the forum's moderators, or the board's own; where the
+    application says who judges each place: those, and the board's own)."""
+    user, place = current_user(request), place_of(request, b)
+    if place is not None:
+        return user is not None and place.read and (place.judge or moderation.named(db, user.id, b))
+    return moderation.moderates(db, user, b)
+
+
+def _scope(request: Request, b: Any) -> str:
+    """The part of the site where a mute given on this board by this visitor holds ("": everywhere)."""
+    place = place_of(request, b)
+    return place.scope if place is not None else ""
 
 
 def _local(request: Request, when: Any) -> str:
@@ -336,9 +388,13 @@ def _local(request: Request, when: Any) -> str:
     return (at.astimezone(tz) if tz is not None else at).strftime("%d.%m.%Y %H:%M")
 
 
-def _not_muted(request: Request, db: Any, user: Any) -> None:
-    """A member a moderator kept from writing: told until when (ForumError)."""
-    until = moderation.muted_until(db, user.id)
+def _not_muted(request: Request, db: Any, user: Any, b: Any = None) -> None:
+    """A member a moderator kept from writing (everywhere, or in the board's part of the site): told until
+    when (ForumError)."""
+    place, scope = place_of(request, b), _scope(request, b)
+    ends = [moderation.muted_until(db, user.id), moderation.muted_until(db, user.id, scope) if scope else None,
+            place.held if place is not None else None]
+    until = max((x for x in ends if x is not None), default=None)
     if until is not None:
         raise ForumError("A moderator has kept you from writing in the forum until {until}.", until=_local(request, until))
 
@@ -351,10 +407,25 @@ def _topic_and_board(db: Any, topic_id: int) -> tuple[Any, Any]:
     return t, b
 
 
-def _sibling_boards(db: Any, b: Any) -> list[Any]:
-    """The boards a topic of this one may be moved to: those of the same scope, not archived."""
+def _sibling_boards(request: Request, db: Any, b: Any) -> list[Any]:
+    """The boards a topic of this one may be moved to: those of the same scope, not archived, that this
+    moderator moderates and nobody reads who may not read this one."""
     return [r.board for r in service.boards(db, scoped=True)
-            if r.board.scope == b.scope and not r.board.archived and r.board.id != b.id]
+            if r.board.scope == b.scope and not r.board.archived and r.board.id != b.id
+            and (not request.app.state.nest.answered("place.access") or _moderates(request, db, r.board))
+            and not _wider(request, db, b, r.board)]
+
+
+def _wider(request: Request, db: Any, b: Any, to: Any) -> bool:
+    """Whether what was written on ``b`` would be read by more people on ``to``."""
+    if b.scope is not None or to.scope is not None:
+        return False  # (their members: the application's word, the same for one scope)
+    return place_wider(request.app.state.nest, places.name_of(db, b), places.name_of(db, to))
+
+
+def _not_wider(request: Request, db: Any, b: Any, to: Any) -> None:
+    if _wider(request, db, b, to):
+        raise HTTPException(400, translator(request)("More people read that board: what was written here is not moved there."))
 
 
 def topic_url(base: str, t: Any) -> str:
@@ -378,9 +449,9 @@ def recent(request: Request, db: Database = bound(Database)):
     if show not in finding.SHOWS or (show in ("new", "mine") and user is None):
         show = "latest"
     page, per_page = _page(request), _state(request)["topics_per_page"]
-    new_ids = reading.new_topics(db, user.id) if user else []
+    new_ids = reading.new_topics(db, user.id, without=closed(request)) if user else []
     rows, total = finding.activity(
-        db, show, user_id=user.id if user else None, page=page, per_page=per_page, new_ids=new_ids
+        db, show, user_id=user.id if user else None, page=page, per_page=per_page, new_ids=new_ids, without=closed(request)
     )
     topics = [t for t, _b in rows]
     names = names_for(
@@ -395,6 +466,7 @@ def recent(request: Request, db: Database = bound(Database)):
         show=show,
         shows=finding.SHOWS,
         unread=set(new_ids) & {t.id for t in topics},
+        polls=community.polls_of(db, [t.id for t in topics]),
         page=page,
         pages=max(1, math.ceil(total / per_page)),
         base=_state(request)["base"],
@@ -409,7 +481,7 @@ def search(request: Request, db: Database = bound(Database)):
     q = request.query_params.get("q", "").strip()[:200]
     page, per_page = _page(request), 20
     found, total = finding.search(
-        search_index(request), db, _state(request)["base"], q, page=page, per_page=per_page
+        search_index(request), db, _state(request)["base"], q, page=page, per_page=per_page, without=closed(request)
     )
     names = names_for(request, db, None, [f.author_id for f in found])
     return render(
@@ -430,10 +502,9 @@ def search(request: Request, db: Database = bound(Database)):
 def permalink(request: Request, post_id: int, db: Database = bound(Database)):
     """A post's own address: its topic, at the page it is on."""
     state = _state(request)
-    user = current_user(request)
     p = service.post(db, post_id)
     t = service.topic(db, p.topic_id) if p is not None else None
-    moderating = moderation.moderates(db, user, service.board_by_id(db, t.board_id) if t is not None else None)
+    moderating = t is not None and _moderates(request, db, service.board_by_id(db, t.board_id))
     if t is None or ((t.hidden or p.hidden) and not moderating):
         raise HTTPException(404)
     _board_or_404(request, service.board_by_id(db, t.board_id))
@@ -473,7 +544,7 @@ def _ours(request: Request, url: str) -> bool:
 @router.get("/")
 def index(request: Request, db: Database = bound(Database)):
     _readable(request)
-    rows = service.boards(db)
+    rows = [r for r in service.boards(db) if r.board.id not in closed(request)]
     names = names_for(
         request, db, None, [r.last.last_author_id for r in rows if r.last and r.last.last_author_id]
     )
@@ -487,6 +558,7 @@ def index(request: Request, db: Database = bound(Database)):
         rows=rows,
         loose=loose,
         groups=in_groups,
+        places={r.board.id: place_shown(request, place_of(request, r.board)) for r in rows},
         names=names,
         new_boards=new_boards,
         base=_state(request)["base"],
@@ -535,6 +607,8 @@ def board_page(request: Request, slug: str, db: Database = bound(Database)):
         unread=reading.unread(db, user.id, rows) if user else set(),
         moderating=moderating,
         may_start=_may(request, b)[1] and (not b.staff_topics or moderating),
+        place=place_shown(request, place_of(request, b)),
+        polls=community.polls_of(db, [t.id for t in rows]),
         statuses=statuses,
         status=status,
         following=notify.follows_board(db, user.id, b.id) if user else False,
@@ -607,6 +681,9 @@ def new_topic(
         "forum/new.html",
         board=b,
         values={},
+        asks=request.query_params.get("poll") == "1",
+        place=place_shown(request, place_of(request, b)),
+        today=_today(request),
         error=None,
         need_name=needs_name(request, b, user),
         trail=trail,
@@ -632,18 +709,26 @@ async def create_topic(
         "title": str(form.get("title", "")),
         "body": _body(request, str(form.get("body", ""))),
         "forum_name": str(form.get("forum_name", "")),
+        **{k: str(form.get(k, "")) for k in ("poll_question", "poll_options", "poll_ends")},
     }
+    asks = form.get("poll") == "1"  # a poll and nothing else: its question is the topic's title too
+    if asks:
+        values["title"] = values["title"].strip() or " ".join(values["poll_question"].split())[:200]
+        values["body"] = values["body"] if values["body"].strip() else values["poll_question"]
     state = _state(request)
     need_name = needs_name(request, b, user)
     try:
         if await run_in_threadpool(service.recent_posts, db, user.id) >= state["posts_per_minute"]:
             raise ForumError("Slow down a little; try again in a minute.")
-        await run_in_threadpool(_not_muted, request, db, user)
+        await run_in_threadpool(_not_muted, request, db, user, b)
         pictures = await _pictures(request, form, allowed=pictures_on(request))
         question = str(form.get("poll_question", "")).strip()
         options = [o for o in str(form.get("poll_options", "")).splitlines() if o.strip()]
+        if asks and not question:
+            raise ForumError("A poll needs its question.")
         if question and not 2 <= len(options) <= community.OPTIONS_MOST:
             raise ForumError("A poll has from 2 to {n} choices.", n=community.OPTIONS_MOST)
+        ends_at = _ends(request, values["poll_ends"]) if question else None
         if need_name:
             await run_in_threadpool(lambda: take_name(db, user, values["forum_name"],
                                                       nest=request.app.state.nest, marked=_marked(request, user)))
@@ -654,7 +739,7 @@ async def create_topic(
         if pictures:
             await run_in_threadpool(community.add_images, db, storage_of(request), p.id, pictures, limits_of(request))
         if question:
-            await run_in_threadpool(community.open_poll, db, t.id, question, options)
+            await run_in_threadpool(community.open_poll, db, t.id, question, options, ends_at)
     except ForumError as e:
         trail = await run_in_threadpool(service.trail, db, b)
         return render(
@@ -662,6 +747,9 @@ async def create_topic(
             "forum/new.html",
             board=b,
             values=values,
+            asks=asks,
+            place=place_shown(request, place_of(request, b)),
+            today=_today(request),
             need_name=need_name,
             pictures=pictures_on(request), limits=limits_of(request),
             trail=trail,
@@ -675,6 +763,31 @@ async def create_topic(
     return RedirectResponse(topic_url(state["base"], t), status_code=303)
 
 
+def _today(request: Request) -> str:
+    """The site's day (the first a poll may end on)."""
+    from datetime import UTC, datetime  # noqa: PLC0415
+
+    return datetime.now(getattr(request.app.state.nest, "timezone", None) or UTC).date().isoformat()
+
+
+def _ends(request: Request, text: str) -> Any:
+    """A poll's last day (2026-12-31) as the moment it ends, in UTC: that day's end by the site's clock;
+    None: no day given."""
+    from datetime import UTC, date, datetime, time, timedelta  # noqa: PLC0415
+
+    text = (text or "").strip()
+    if not text:
+        return None
+    try:
+        day = date.fromisoformat(text)
+    except ValueError:
+        raise ForumError("Give the poll's last day as a date.") from None
+    if not _today(request) <= day.isoformat() <= (date.fromisoformat(_today(request)) + timedelta(days=366)).isoformat():
+        raise ForumError("A poll's last day is from today to a year from now.")
+    zone = getattr(request.app.state.nest, "timezone", None) or UTC
+    return datetime.combine(day + timedelta(days=1), time(), zone).astimezone(UTC).replace(tzinfo=None)
+
+
 @router.get("/t/{topic_id:int}")
 @router.get("/t/{topic_id:int}/{slug}")
 def topic_page(request: Request, topic_id: int, slug: str = "", db: Database = bound(Database)):
@@ -682,7 +795,7 @@ def topic_page(request: Request, topic_id: int, slug: str = "", db: Database = b
     user = current_user(request)
     t = service.topic(db, topic_id)
     b0 = service.board_by_id(db, t.board_id) if t is not None else None
-    moderating = moderation.moderates(db, user, b0)
+    moderating = b0 is not None and _moderates(request, db, b0)
     if t is None or (t.hidden and not moderating):
         raise HTTPException(404)
     b = _board_or_404(request, b0)
@@ -726,7 +839,8 @@ def topic_page(request: Request, topic_id: int, slug: str = "", db: Database = b
         first_n=(page - 1) * per_page,
         need_name=needs_name(request, b, user),
         statuses=moderation.statuses_of(b),
-        move_to=_sibling_boards(db, b) if moderating else [],
+        move_to=_sibling_boards(request, db, b) if moderating else [],
+        place=place_shown(request, place_of(request, b)),
         mute_hours=moderation.hour_choices(state.get("mute_hours", "")),
         may_report=user is not None,
         following=notify.follows_topic(db, user.id, t.id) if user else False,
@@ -744,7 +858,7 @@ def topic_page(request: Request, topic_id: int, slug: str = "", db: Database = b
         base=state["base"],
         live=page == pages,
         edit_minutes=state["edit_minutes"],
-        may_edit=lambda p: service.may_edit(p, user, state["edit_minutes"]),
+        may_edit=lambda p: service.may_edit(p, user, state["edit_minutes"], moderating),
         moderating=moderating,
         may_post=may_post,
         support=support,
@@ -757,14 +871,14 @@ def topic_page(request: Request, topic_id: int, slug: str = "", db: Database = b
     )
 
 
-def _post_extras(request: Request, db: Any, b: Any, rows: list[Any], user: Any) -> dict[str, Any]:
+def _post_extras(request: Request, db: Any, b: Any, rows: list[Any], user: Any, *, plain: bool = False) -> dict[str, Any]:
     """What a page of posts shows beside them: their pictures, their thanks (those
-    of an opening that gathers supporters stand by the topic's title), their authors' profiles and marks."""
+    of an opening that gathers supporters stand by the topic's title), their authors' profiles and marks (``plain``: not these two)."""
     ids = [p.id for p in rows]
     counts, mine = community.thanks_of(db, ids, user.id if user else None)
-    shown = profiles_shown(request, b)
+    shown = profiles_shown(request, b) and not plain
     opening = community.opening_of(db, rows[0].topic_id) if rows and b is not None and b.support else 0
-    return {"opening": opening, "marks": marks_of(request, b, [p.author_id for p in rows]), "images": community.images_of(db, ids), "thanks": counts, "thanked": mine, "profiles_shown": shown,
+    return {"opening": opening, "marks": {} if plain else marks_of(request, b, [p.author_id for p in rows]), "images": community.images_of(db, ids), "thanks": counts, "thanked": mine, "profiles_shown": shown,
             "profiles": community.profiles(db, [p.author_id for p in rows]) if shown else {}}
 
 
@@ -772,7 +886,7 @@ def post_html(request: Request, p: Any, *, controls: bool, board: Any = None, n:
     nest = request.app.state.nest
     names = names_for(request, nest.bindings.get("nest.db"), board, [p.author_id])
     user = current_user(request) if controls else None
-    state = _state(request)
+    state, place = _state(request), place_of(request, board)
     return nest.render_block(
         "forum/topic.html",
         "post",
@@ -781,10 +895,11 @@ def post_html(request: Request, p: Any, *, controls: bool, board: Any = None, n:
         staff=staff_of(request, board, names),
         base=state["base"],
         csrf_field="",
-        may_edit=lambda x: service.may_edit(x, user, state["edit_minutes"]) if controls else False,
+        may_edit=lambda x: controls and service.may_edit(x, user, state["edit_minutes"], _moderates(request, nest.bindings.get("nest.db"), board)),
         moderating=False,
         n=n,
-        **_post_extras(request, nest.bindings.get("nest.db"), board, [p], None),
+        **_post_extras(request, nest.bindings.get("nest.db"), board, [p], None,
+                       plain=not controls and place is not None and place.open),  # (visitors follow it live too)
     )
 
 
@@ -807,7 +922,7 @@ async def reply(
     try:
         if await run_in_threadpool(service.recent_posts, db, user.id) >= state["posts_per_minute"]:
             raise ForumError("Slow down a little; try again in a minute.")
-        await run_in_threadpool(_not_muted, request, db, user)
+        await run_in_threadpool(_not_muted, request, db, user, b)
         pictures = await _pictures(request, form, allowed=pictures_on(request))
         if need_name:
             await run_in_threadpool(lambda: take_name(db, user, str(form.get("forum_name", "")),
@@ -863,12 +978,12 @@ def edit_form(
 ):
     p = service.post(db, post_id)
     state = _state(request)
-    if p is None or not service.may_edit(p, user, state["edit_minutes"]):
-        raise HTTPException(404)
-    t = service.topic(db, p.topic_id)
+    t = service.topic(db, p.topic_id) if p is not None else None
     if t is None or t.archived:
         raise HTTPException(404)
-    _board_or_404(request, service.board_by_id(db, t.board_id), post=True)
+    b = _board_or_404(request, service.board_by_id(db, t.board_id), post=True)
+    if not service.may_edit(p, user, state["edit_minutes"], _moderates(request, db, b)):
+        raise HTTPException(404)
     return render(request, "forum/edit.html", fragment="edit", p=p, base=state["base"],
                   asks_why=p.author_id != user.id and asks_why(request.app.state.nest))
 
@@ -882,17 +997,20 @@ async def save_edit(
 ):
     state = _state(request)
     p = await run_in_threadpool(service.post, db, post_id)
-    if p is None or not service.may_edit(p, user, state["edit_minutes"]):
+    if p is None:
         raise HTTPException(404)
 
     def board_of() -> Any:
         t = service.topic(db, p.topic_id)
-        return _board_or_404(request, service.board_by_id(db, t.board_id) if t else None, post=True)
+        b = _board_or_404(request, service.board_by_id(db, t.board_id) if t else None, post=True)
+        if not service.may_edit(p, user, state["edit_minutes"], _moderates(request, db, b)):
+            raise HTTPException(404)
+        return b
 
     b = await run_in_threadpool(board_of)
     form = await request.form()
     try:
-        await run_in_threadpool(_not_muted, request, db, user)
+        await run_in_threadpool(_not_muted, request, db, user, b)
         body = _body(request, str(form.get("body", "")))
 
         def edited() -> Any:
@@ -999,13 +1117,15 @@ async def report_post(
 @router.get("/reports")
 def reports_page(request: Request, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
     """The posts reported, for the moderators (a board's own see their boards')."""
-    mine = None if user.can("forum.moderate") else moderation.moderated_boards(db, user.id)
+    mine = _looked_after(request, db, user)
     if mine is not None and not mine:
         raise HTTPException(403)
+    scopes = _mute_scopes(request, db, user)
+    mutes = [] if not scopes else moderation.mutes(db, None if "" in scopes else scopes)
     rows = moderation.open_reports(db, mine)
     names = names_for(request, db, None, [r["post"].author_id for r in rows])
-    return render(request, "forum/reports.html", rows=rows, names=names, mutes=moderation.mutes(db),
-                  mute_names=users_by_ids(db, [m.user_id for m in moderation.mutes(db)]),
+    return render(request, "forum/reports.html", rows=rows, names=names, mutes=mutes,
+                  mute_names=users_by_ids(db, [m.user_id for m in mutes]),
                   asks_why=asks_why(request.app.state.nest), judged=JUDGED,
                   base=_state(request)["base"], **bar(request, db))
 
@@ -1057,6 +1177,7 @@ async def topic_move(
         raise HTTPException(400, translator(request)("Choose a board to move it to."))
     if not (await run_in_threadpool(_moderates, request, db, b) and await run_in_threadpool(_moderates, request, db, to)):
         raise HTTPException(403)
+    await run_in_threadpool(_not_wider, request, db, b, to)
     async with on_writing(request, user, "forum.topic_move", f"forum.topic:{topic_id}", was.author_id, form,
                           asks=False, before=b.title, after=to.title):
         t = await run_in_threadpool(moderation.move, db, topic_id, to.id)
@@ -1081,6 +1202,7 @@ async def topic_merge(
         raise HTTPException(400, translator(request)("A topic is merged only into one of the same kind of board."))
     if not (await run_in_threadpool(_moderates, request, db, b) and await run_in_threadpool(_moderates, request, db, to)):
         raise HTTPException(403)
+    await run_in_threadpool(_not_wider, request, db, b, to)
     try:
         async with on_writing(request, user, "forum.topic_merge", f"forum.topic:{topic_id}", was.author_id, form,
                               before=was.posts, after=into.id, words=(was.title, "")):
@@ -1098,6 +1220,16 @@ def _may_act_on(request: Request, db: Any, who: int, by: CurrentUser) -> None:
         raise HTTPException(
             403, translator(request)("This account holds a role you do not have: only an administrator may act on it.")
         )
+
+
+def _mute_scopes(request: Request, db: Any, user: CurrentUser) -> set[str]:
+    """The parts of the site whose mutes this member sees and lifts ("": every one)."""
+    if user.can("forum.mute"):
+        return {""}
+    if not request.app.state.nest.answered("place.access"):
+        return set()
+    found = [place_of(request, r.board) for r in service.boards(db, scoped=True)]
+    return {p.scope for p in found if p is not None and p.judge}
 
 
 @router.post("/u/{user_id:int}/mute")
@@ -1121,21 +1253,28 @@ async def mute_member(
     if hours not in moderation.hour_choices(_state(request).get("mute_hours", "")):
         raise HTTPException(400, translator(request)("Choose how long."))
     reason = str(form.get("why") or form.get("reason") or "")  # told to them, and kept in the log
+    scope = await run_in_threadpool(_scope, request, b)
     async with act(request, user, "forum.member_mute", f"account:{user_id}", judges=True, reason=reason, judged=str(form.get("judged") or ""),
-                   after=hours):
-        await run_in_threadpool(moderation.mute, db, user_id, hours, user.id, reason)
+                   after=hours, scope=scope):
+        await run_in_threadpool(moderation.mute, db, user_id, hours, user.id, reason, scope)
     back = f"{_state(request)['base']}/p/{p.id}" if p is not None else f"{_state(request)['base']}/reports"
     return RedirectResponse(back, status_code=303)
 
 
 @router.post("/u/{user_id:int}/unmute")
 async def unmute_member(
-    request: Request, user_id: int, user: CurrentUser = Depends(require("forum.mute")), db: Database = bound(Database)
+    request: Request, user_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)
 ):
-    await run_in_threadpool(_may_act_on, request, db, user_id, user)
+    """A mute lifted (``scope``: the one that holds in that part of the site)."""
     form = await request.form()
-    async with act(request, user, "forum.member_unmute", f"account:{user_id}", judges=True, judged=str(form.get("judged") or "")):
-        await run_in_threadpool(moderation.unmute, db, user_id)
+    scope = str(form.get("scope", ""))
+    scopes = await run_in_threadpool(_mute_scopes, request, db, user)
+    if scope not in scopes and "" not in scopes:
+        raise HTTPException(403)
+    await run_in_threadpool(_may_act_on, request, db, user_id, user)
+    async with act(request, user, "forum.member_unmute", f"account:{user_id}", judges=True, judged=str(form.get("judged") or ""),
+                   scope=scope):
+        await run_in_threadpool(moderation.unmute, db, user_id, scope)
     return RedirectResponse(f"{_state(request)['base']}/reports", status_code=303)
 
 
@@ -1176,7 +1315,7 @@ async def follow_board(request: Request, slug: str, user: CurrentUser = Depends(
 @router.get("/notices")
 def notices_page(request: Request, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
     """A member's notices, the newest first (those not read marked)."""
-    rows = notify.notices(db, user.id)
+    rows = notify.notices(db, user.id, without=closed(request))
     names = names_for(request, db, None, [n.actor_id for n, _p, _t in rows])
     return render(request, "forum/notices.html", rows=rows, names=names, base=_state(request)["base"], **bar(request, db))
 
@@ -1190,7 +1329,7 @@ async def notices_read(request: Request, user: CurrentUser = Depends(require_use
 @router.get("/settings")
 def settings_page(request: Request, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
     """A member's choices (topics followed by writing in them, the daily mail, the device) and what they follow."""
-    topics, boards = notify.followed(db, user.id)
+    topics, boards = notify.followed(db, user.id, closed(request))
     push_base = (request.app.state.nest.module_state.get("push") or {}).get("base")
     return render(request, "forum/settings.html", prefs=notify.prefs(db, user.id), topics=topics, boards=boards,
                   profile=community.profile(db, user.id), pictures=avatars_on(request), limits=limits_of(request),
@@ -1248,6 +1387,8 @@ async def thank_post(request: Request, post_id: int, user: CurrentUser = Depends
         raise HTTPException(404)
     _t, b = await run_in_threadpool(_topic_and_board, db, p.topic_id)
     await run_in_threadpool(lambda: _board_or_404(request, b))
+    if _t.hidden or p.hidden:
+        raise HTTPException(404)
     try:
         now = await run_in_threadpool(community.thank, db, post_id, user.id)
     except ForumError as e:
@@ -1268,6 +1409,7 @@ async def support_topic(request: Request, topic_id: int, user: CurrentUser = Dep
         raise HTTPException(404)
     form = await request.form()
     try:
+        await run_in_threadpool(_not_muted, request, db, user, b)
         await run_in_threadpool(community.support, db, topic_id, user.id, str(form.get("on", "1")) == "1")
     except ForumError as e:
         raise HTTPException(400, translator(request)(e.message, **e.params)) from None
@@ -1278,13 +1420,17 @@ async def support_topic(request: Request, topic_id: int, user: CurrentUser = Dep
 async def poll_vote(request: Request, topic_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
     t, b = await run_in_threadpool(_topic_and_board, db, topic_id)
     await run_in_threadpool(lambda: _board_or_404(request, b, post=True))
+    if t.hidden:
+        raise HTTPException(404)
     form = await request.form()
     try:
+        await run_in_threadpool(_not_muted, request, db, user, b)
         await run_in_threadpool(community.vote, db, topic_id, user.id, int(str(form.get("option", "0")) or 0))
     except (ForumError, ValueError) as e:
         said = translator(request)(e.message, **e.params) if isinstance(e, ForumError) else "?"
         raise HTTPException(400, said) from None
-    return RedirectResponse(topic_url(_state(request)["base"], t), status_code=303)
+    # (voted on another page of the site: back to it)
+    return RedirectResponse(local_path(str(form.get("back") or ""), topic_url(_state(request)["base"], t)), status_code=303)
 
 
 @router.post("/t/{topic_id:int}/poll")
@@ -1304,6 +1450,16 @@ async def poll_close(request: Request, topic_id: int, user: CurrentUser = Depend
     return RedirectResponse(topic_url(_state(request)["base"], t), status_code=303)
 
 
+def _last_day(request: Request, p: Any) -> str:
+    """The last day of a poll, by the site's clock ("" when it has none)."""
+    from datetime import UTC, timedelta  # noqa: PLC0415
+
+    if not p or p["ends_at"] is None:
+        return ""
+    zone = getattr(request.app.state.nest, "timezone", None) or UTC
+    return ((p["ends_at"] - timedelta(seconds=1)).replace(tzinfo=UTC).astimezone(zone)).date().isoformat()
+
+
 @router.get("/t/{topic_id:int}/poll/edit")
 def poll_edit_page(request: Request, topic_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
     """The poll's question and choices, to edit (its topic's author or a moderator)."""
@@ -1313,7 +1469,7 @@ def poll_edit_page(request: Request, topic_id: int, user: CurrentUser = Depends(
     p = community.poll(db, topic_id, None)
     if p is None:
         raise HTTPException(404)
-    return render(request, "forum/poll_edit.html", topic=t, poll=p, base=_state(request)["base"],
+    return render(request, "forum/poll_edit.html", topic=t, poll=p, base=_state(request)["base"], ends=_last_day(request, p),
                   free=max(0, community.OPTIONS_MOST - len(p["options"])), most=community.OPTIONS_MOST,
                   asks_why=t.author_id != user.id and asks_why(request.app.state.nest))
 
@@ -1327,9 +1483,12 @@ async def poll_edit(request: Request, topic_id: int, user: CurrentUser = Depends
     form = await request.form()
     texts = {int(k[7:]): str(v) for k, v in form.items() if k.startswith("option_") and k[7:].isdigit()}
     removed = {int(str(v)) for v in form.getlist("remove") if str(v).isdigit()}
-    edited = (community.edit_poll, db, topic_id, str(form.get("question", "")), texts, removed,
-              [str(x) for x in form.getlist("new_option")])
     try:
+        was_on = await run_in_threadpool(community.poll, db, topic_id, None)
+        day = str(form.get("ends") or "")
+        ends = False if "ends" not in form or day == _last_day(request, was_on) else _ends(request, day)
+        edited = (community.edit_poll, db, topic_id, str(form.get("question", "")), texts, removed,
+                  [str(x) for x in form.getlist("new_option")], ends)
         if t.author_id == user.id:
             await run_in_threadpool(*edited)
         else:
@@ -1339,7 +1498,7 @@ async def poll_edit(request: Request, topic_id: int, user: CurrentUser = Depends
                 await run_in_threadpool(*edited)
     except ForumError as e:
         p = await run_in_threadpool(community.poll, db, topic_id, None)
-        return render(request, "forum/poll_edit.html", status_code=400, topic=t, poll=p, base=_state(request)["base"],
+        return render(request, "forum/poll_edit.html", status_code=400, topic=t, poll=p, base=_state(request)["base"], ends=str(form.get("ends") or ""),
                       free=max(0, community.OPTIONS_MOST - len((p or {}).get("options") or [])), most=community.OPTIONS_MOST,
                       asks_why=t.author_id != user.id and asks_why(request.app.state.nest),
                       problem=translator(request)(e.message, **e.params))
@@ -1351,14 +1510,14 @@ def member_page(request: Request, user_id: int, db: Database = bound(Database)):
     """A member's profile on the forum (where posts show the accounts' own names): their name,
     picture and line, what they wrote, the thanks they had, their latest topics."""
     _readable(request)
-    if _state(request).get("public_names") != "account":
+    if _state(request).get("public_names") != "account" or names_only(request):
         raise HTTPException(404)
     found = names_for(request, db, None, [user_id])
     if user_id not in found:
         raise HTTPException(404)
-    topics = [t for t, _b in finding.activity(db, "mine", user_id=user_id, page=1, per_page=10)[0]]
+    topics = [t for t, _b in finding.activity(db, "mine", user_id=user_id, page=1, per_page=10, without=closed(request))[0]]
     return render(request, "forum/profile.html", member=found[user_id], marks=marks_of(request, None, [user_id]), profile=community.profile(db, user_id),
-                  stats=community.stats(db, user_id), topics=topics, base=_state(request)["base"], **bar(request, db))
+                  stats=community.stats(db, user_id, closed(request)), topics=topics, base=_state(request)["base"], **bar(request, db))
 
 
 # --- a JSON face, for an application drawing the forum its own way (F5: a game's assemblies) ---
@@ -1406,7 +1565,7 @@ def api_topic(request: Request, topic_id: int, db: Database = bound(Database)):
     state = _state(request)
     user = current_user(request)
     t, b0 = _topic_and_board(db, topic_id)
-    moderating = moderation.moderates(db, user, b0)
+    moderating = _moderates(request, db, b0)
     if t.hidden and not moderating:
         raise HTTPException(404)
     b = _board_or_404(request, b0)
@@ -1463,7 +1622,7 @@ async def api_reply(request: Request, topic_id: int, user: CurrentUser = Depends
             raise ForumError("Choose the name you post under first.")
         if await run_in_threadpool(service.recent_posts, db, user.id) >= state["posts_per_minute"]:
             raise ForumError("Slow down a little; try again in a minute.")
-        await run_in_threadpool(_not_muted, request, db, user)
+        await run_in_threadpool(_not_muted, request, db, user, b)
         p = await run_in_threadpool(service.reply, db, topic_id, user.id, _body(request, str(data.get("body", ""))))
     except ForumError as e:
         return _api_error(request, e)
@@ -1491,7 +1650,7 @@ async def api_new_topic(request: Request, slug: str, user: CurrentUser = Depends
             raise ForumError("Choose the name you post under first.")
         if await run_in_threadpool(service.recent_posts, db, user.id) >= state["posts_per_minute"]:
             raise ForumError("Slow down a little; try again in a minute.")
-        await run_in_threadpool(_not_muted, request, db, user)
+        await run_in_threadpool(_not_muted, request, db, user, b)
         t, p = await run_in_threadpool(service.start_topic, db, b, user.id, str(data.get("title", "")),
                                        _body(request, str(data.get("body", ""))))
     except ForumError as e:
@@ -1510,6 +1669,8 @@ async def api_thanks(request: Request, post_id: int, user: CurrentUser = Depends
         raise HTTPException(404)
     _t, b = await run_in_threadpool(_topic_and_board, db, p.topic_id)
     await run_in_threadpool(lambda: _board_or_404(request, b))
+    if _t.hidden or p.hidden:
+        raise HTTPException(404)
     try:
         now = await run_in_threadpool(community.thank, db, post_id, user.id)
     except ForumError as e:

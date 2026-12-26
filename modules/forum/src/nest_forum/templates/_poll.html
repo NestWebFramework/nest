@@ -1,0 +1,8 @@
+{#- A poll's choices as bars, to vote in (may_vote) or to read; an application's page may show one of
+    community.open_polls with it: poll, base (the forum's address), may_vote, back (where to return). -#}
+{% if may_vote and not poll.closed %}<form method="post" action="{{ base }}/t/{{ poll.topic_id }}/vote">{{ csrf_field }}{% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+  {% for o in poll.options %}<label class="forum-poll-option{% if o.id == poll.mine %} mine{% endif %}"><input type="radio" name="option" value="{{ o.id }}"{% if o.id == poll.mine %} checked{% endif %} required> <span dir="auto">{{ o.text }}</span> <span class="muted">· {{ o.votes }}{% if o.id == poll.mine %} · ✓ {{ _("your choice") }}{% endif %}</span>
+    <progress class="forum-poll-bar" max="100" value="{{ o.share }}" aria-hidden="true"></progress></label>{% endfor %}
+  <button class="secondary">{{ _("Change my choice") if poll.mine else _("Vote") }}</button></form>
+{% else %}{% for o in poll.options %}<p class="forum-poll-option{% if o.id == poll.mine %} mine{% endif %}"><span dir="auto">{{ o.text }}</span> <span class="muted">· {{ o.votes }} ({{ o.share }}%){% if o.id == poll.mine %} · ✓ {{ _("your choice") }}{% endif %}</span><progress class="forum-poll-bar" max="100" value="{{ o.share }}" aria-hidden="true"></progress></p>{% endfor %}{% endif %}
+<p class="muted">{{ _("{n} votes", n=poll.total) }}{% if poll.closed %} · <strong>{{ _("The poll has ended") }}</strong>{% elif poll.ends_at %} · {{ _("until {when}", when=poll.last|local("%d.%m.%Y")) }}{% endif %}</p>

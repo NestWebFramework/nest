@@ -8,6 +8,7 @@ come, change, hide or go. Without an index, the words are looked for in the post
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -19,6 +20,8 @@ from nest_forum.models import Board, Post, State, Topic
 
 KIND = "forum.post"
 INDEXED = "search-v1"  # the forum_state key saying the index holds every post (this way)
+STEP = 200  # hits an index gives at once
+MOST = 1000  # the hits looked through when some of the boards are not the reader's to see
 PUBLIC = "public"  # the scope of a public board's posts in the index
 
 
@@ -67,16 +70,19 @@ SHOWS = ("latest", "new", "unanswered", "mine")
 
 
 def activity(
-    db: Any, show: str, *, user_id: int | None, page: int, per_page: int, new_ids: list[int] | None = None
+    db: Any, show: str, *, user_id: int | None, page: int, per_page: int, new_ids: list[int] | None = None,
+    without: Collection[int] = (),
 ) -> tuple[list[tuple[Topic, Board]], int]:
     """The public topics, the newest activity first: all of them (latest), those new to this
-    member (new: their ids given), those nobody has answered, those this member wrote in."""
+    member (new: their ids given), those nobody has answered, those this member wrote in; ``without``: but these boards'."""
     with db.session() as s:
         q = (
             select(Topic, Board)
             .join(Board, Board.id == Topic.board_id)
             .where(Board.scope.is_(None), Topic.hidden.is_(False))
         )
+        if without:
+            q = q.where(Board.id.not_in(list(without)))
         if show == "new":
             q = q.where(Topic.id.in_(new_ids or [-1]))
         elif show == "unanswered":
@@ -196,20 +202,32 @@ def ensure_indexed(index: Any, db: Any, base: str) -> None:
 
 
 def search(
-    index: Any, db: Any, base: str, text: str, *, scope: str = PUBLIC, page: int = 1, per_page: int = 20
+    index: Any, db: Any, base: str, text: str, *, scope: str = PUBLIC, page: int = 1, per_page: int = 20,
+    without: Collection[int] = (),
 ) -> tuple[list[Found], int]:
-    """The posts these words are in (every word; the last may be the start of one)."""
+    """The posts these words are in (every word; the last may be the start of one). ``without``: but these
+    boards'; then only the MOST best are looked through, and the count is of what may be read."""
     text = (text or "").strip()[:200]
     if not text:
         return [], 0
     if index is not None:
         ensure_indexed(index, db, base)
+        if without:
+            hits: list[Any] = []
+            while len(hits) < MOST:
+                hits += (more := index.query(text, kind=KIND, scope=scope, limit=STEP, offset=len(hits)))
+                if len(more) < STEP:
+                    break
+            snippets = {int(h.id): h.snippet_html() for h in hits if h.id.isdigit()}
+            found = [f for f in _rows(db, list(snippets), scope) if f.board.id not in without]
+            shown = found[(page - 1) * per_page : page * per_page]
+            return [replace_snippet(f, snippets.get(f.post_id)) for f in shown], len(found)
         total = index.count(text, kind=KIND, scope=scope)
         hits = index.query(text, kind=KIND, scope=scope, limit=per_page, offset=(page - 1) * per_page)
         snippets = {int(h.id): h.snippet_html() for h in hits if h.id.isdigit()}
         found = _rows(db, list(snippets), scope)
         return [replace_snippet(f, snippets.get(f.post_id)) for f in found], total
-    return _like(db, text, scope=scope, page=page, per_page=per_page)
+    return _like(db, text, scope=scope, page=page, per_page=per_page, without=without)
 
 
 def replace_snippet(f: Found, snippet: Markup | None) -> Found:
@@ -244,7 +262,9 @@ def _cut(text: str, n: int = 220) -> Markup:
     return escape(text if len(text) <= n else text[:n].rsplit(" ", 1)[0] + "…")
 
 
-def _like(db: Any, text: str, *, scope: str, page: int, per_page: int) -> tuple[list[Found], int]:
+def _like(
+    db: Any, text: str, *, scope: str, page: int, per_page: int, without: Collection[int] = ()
+) -> tuple[list[Found], int]:
     """Without an index: every word in the post or its topic's title (as written: no folding)."""
     words = [w for w in text.lower().split() if w][:8]
     with db.session() as s:
@@ -255,6 +275,8 @@ def _like(db: Any, text: str, *, scope: str, page: int, per_page: int) -> tuple[
             .where(Post.hidden.is_(False), Topic.hidden.is_(False))
         )
         q = q.where(Board.scope.is_(None)) if scope == PUBLIC else q.where(Board.scope == scope)
+        if without:
+            q = q.where(Board.id.not_in(list(without)))
         for w in words:
             like = f"%{w.replace('%', '').replace('_', '')}%"
             q = q.where(or_(func.lower(Post.body).like(like), func.lower(Topic.title).like(like)))

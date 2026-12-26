@@ -3,6 +3,7 @@ moved, merged and given a status, boards where only moderators start topics."""
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -13,6 +14,7 @@ from nest_forum.models import (
     Board,
     Moderator,
     Mute,
+    MuteIn,
     Post,
     PostEdit,
     Read,
@@ -34,16 +36,17 @@ def moderates(db: Any, user: Any, b: Board | None) -> bool:
     in it and in the boards it holds."""
     if user is None:
         return False
-    if user.can("forum.moderate"):
-        return True
-    if b is None:
-        return False
+    return user.can("forum.moderate") or (b is not None and named(db, user.id, b))
+
+
+def named(db: Any, user_id: int, b: Board) -> bool:
+    """Whether this member is one of the board's own moderators, or of a board it is in."""
     with db.session() as s:
         at: int | None = b.id
         for _ in range(32):  # the board, then those it is in (never a loop)
             if at is None:
                 return False
-            if s.get(Moderator, (at, user.id)) is not None:
+            if s.get(Moderator, (at, user_id)) is not None:
                 return True
             up = s.get(Board, at)
             at = up.parent_id if up is not None else None
@@ -130,34 +133,49 @@ def resolve(db: Any, post_id: int) -> None:
 # --- mutes -------------------------------------------------------------------------------------
 
 
-def muted_until(db: Any, user_id: int) -> datetime | None:
+def _mute_key(user_id: int, scope: str) -> tuple[Any, Any]:
+    return (MuteIn, (scope, user_id)) if scope else (Mute, user_id)
+
+
+def muted_until(db: Any, user_id: int, scope: str = "") -> datetime | None:
+    """Until when a mute holds this member: one for the whole forum, or (``scope``) one for that part of the site."""
     with db.session() as s:
-        m = s.get(Mute, user_id)
+        m = s.get(*_mute_key(user_id, scope))
         return m.until if m is not None and m.until > utcnow() else None
 
 
-def mute(db: Any, user_id: int, hours: int, by_id: int | None, reason: str = "") -> datetime:
-    """A member kept from writing for so many hours (a new mute replaces the older)."""
+def mute(db: Any, user_id: int, hours: int, by_id: int | None, reason: str = "", scope: str = "") -> datetime:
+    """A member kept from writing for so many hours (a new mute replaces the older); ``scope``: in that
+    part of the site alone."""
     if hours <= 0:
         raise ForumError("Choose how long.")
-    until = utcnow() + timedelta(hours=int(hours))
+    until, reason = utcnow() + timedelta(hours=int(hours)), " ".join((reason or "").split())[:REASON_MAX]
     with db.session() as s, s.begin():
-        m = s.get(Mute, user_id)
+        m = s.get(*_mute_key(user_id, scope))
         if m is None:
-            s.add(Mute(user_id=user_id, until=until, reason=" ".join((reason or "").split())[:REASON_MAX], by_id=by_id))
-        else:
-            m.until, m.reason, m.by_id = until, " ".join((reason or "").split())[:REASON_MAX], by_id
+            m = MuteIn(user_id=user_id, scope=scope) if scope else Mute(user_id=user_id)
+            s.add(m)
+        m.until, m.reason, m.by_id = until, reason, by_id
     return until
 
 
-def unmute(db: Any, user_id: int) -> None:
+def unmute(db: Any, user_id: int, scope: str = "") -> None:
     with db.session() as s, s.begin():
-        s.execute(delete(Mute).where(Mute.user_id == user_id))
+        m = s.get(*_mute_key(user_id, scope))
+        if m is not None:
+            s.delete(m)
 
 
-def mutes(db: Any) -> list[Mute]:
+def mutes(db: Any, scopes: Collection[str] | None = ()) -> list[Any]:
+    """The mutes that hold now: for the whole forum, or those of these parts of the site alone (None: all)."""
+    out: list[Any] = []
     with db.session() as s:
-        return list(s.scalars(select(Mute).where(Mute.until > utcnow()).order_by(Mute.until)))
+        if not scopes:
+            out += s.scalars(select(Mute).where(Mute.until > utcnow()))
+        if scopes is None or scopes:
+            q = select(MuteIn).where(MuteIn.until > utcnow())
+            out += s.scalars(q if scopes is None else q.where(MuteIn.scope.in_(list(scopes))))
+    return sorted(out, key=lambda m: m.until)
 
 
 def hour_choices(text: str) -> list[int]:

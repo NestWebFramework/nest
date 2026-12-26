@@ -8,6 +8,7 @@ set at their first visit, so a newcomer starts with nothing new rather than ever
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from datetime import datetime
 from typing import Any
 
@@ -65,9 +66,9 @@ def unread(db: Any, user_id: int, topics: list[Topic]) -> set[int]:
         return _new_in(s, user_id, [(t.id, t.board_id, t.last_post_at) for t in topics], base)
 
 
-def new_topics(db: Any, user_id: int, *, public: bool = True) -> list[int]:
-    """Every topic new to this member (of the public boards, unless told otherwise), the
-    newest first: what "new posts" lists and counts."""
+def new_topics(db: Any, user_id: int, *, public: bool = True, without: Collection[int] = ()) -> list[int]:
+    """Every topic new to this member (of the public boards, unless told otherwise, but those in
+    ``without``), the newest first: what "new posts" lists and counts."""
     with db.session() as s, s.begin():
         base = _base(s, user_id)
         q = (
@@ -79,6 +80,8 @@ def new_topics(db: Any, user_id: int, *, public: bool = True) -> list[int]:
         )
         if public:
             q = q.where(Board.scope.is_(None))
+        if without:
+            q = q.where(Board.id.not_in(list(without)))
         rows = [tuple(r) for r in s.execute(q).all()]
         new = _new_in(s, user_id, rows, base)
         return [r[0] for r in rows if r[0] in new]

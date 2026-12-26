@@ -64,3 +64,7 @@ details > summary.forum-act::-webkit-details-marker { display: none; }
 .forum-mark { display: inline-block; width: .6rem; height: .6rem; margin-left: .35rem; border-radius: 50%; background: var(--forum-c, var(--muted)); }
 .forum-support { margin: 0 0 1rem; } .forum-support button { min-height: 2.75rem; } .forum-notice { overflow-wrap: anywhere; }
 @media (max-width: 640px) { .forum-tabs a { display: inline-flex; align-items: center; min-height: 2.75rem; } }
+/* a poll's own choice marked by its edge too; who reads a place */
+.forum-poll-option.mine { border-left: 4px solid var(--accent); font-weight: 600; } .forum-poll-option { overflow-wrap: anywhere; }
+.forum-start { margin: 0; }
+.place { display: inline-flex; align-items: center; gap: .3rem; font-size: .85rem; font-weight: 600; white-space: nowrap; }

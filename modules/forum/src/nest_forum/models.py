@@ -140,6 +140,18 @@ class Mute(Base):
     by_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
+class MuteIn(Base):
+    """A member kept from writing in a part of the site alone (``scope``: the application's word for it)."""
+
+    __tablename__ = "forum_mute_in"
+
+    scope: Mapped[str] = mapped_column(String(120), primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    until: Mapped[datetime] = mapped_column(DateTime)
+    reason: Mapped[str] = mapped_column(String(300), default="")
+    by_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
 class Moderator(Base):
     """A member who moderates one board (and the boards in it), beside the forum's moderators."""
 
@@ -256,6 +268,7 @@ class Poll(Base):
     topic_id: Mapped[int] = mapped_column(ForeignKey("forum_topic.id", ondelete="CASCADE"), primary_key=True)
     question: Mapped[str] = mapped_column(String(300))
     closed: Mapped[bool] = mapped_column(Boolean, default=False)
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # then it ends by itself
 
 
 class PollOption(Base):
