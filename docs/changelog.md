@@ -11,6 +11,9 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **A migration on SQLite no longer deletes what hangs from the table it changes (the db interface).** SQLite changes a table by making it
+  anew, and dropping the old one with the foreign keys on deleted every row that pointed at it: `forum_0010` would have emptied a forum
+  of its topics. The foreign keys are off while a module's migrations run, and on again after.
 - **Who may read each place, said once by the application (auth 0.12.6, hub 0.1.0, forum 0.11.5, chat 0.4.0).** An application that answers
   `place.access` decides who reads, writes and moderates each room and each public board, for every road to it: pages, lists, counts, search,
   latest, notices, mail, live pages, JSON. What one may not read is not found, and is told nowhere. Each place says who reads it, beside its

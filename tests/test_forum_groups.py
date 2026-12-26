@@ -254,15 +254,26 @@ def test_a_board_s_supporters_are_counted_in_few_questions(app):
     assert len([q for q in said if q.lstrip().upper().startswith("SELECT")]) <= 3
 
 
-def test_the_new_columns_come_and_go_and_the_boards_stay(app):
+def test_the_new_columns_come_and_go_and_the_boards_stay_with_their_topics(app):
     db = app.db
     nest = app.state.nest
     mine = next(m for m in migrate.discover(nest.plan) if m.name == "forum")
-    forum.ensure_board(db, "Ideas", statuses="seen", support=True, notice="n", group="chess")
+    b = forum.ensure_board(db, "Ideas", statuses="seen", support=True, notice="n", group="chess")
+    ana = signed_in(app, "ana@example.org", name="Ana")
+    forum.start_topic(db, b, ana.uid, "Longer games", "x")
+
+    def kept(conn):  # SQLite makes the table anew: what hangs from it must not go with the old one
+        return [conn.execute(text(f"SELECT count(*) FROM forum_{t}")).scalar() for t in ("topic", "post")]
+
     migrate.downgrade(db, mine, "forum_0009")
     with db.engine().connect() as conn:
         assert "group_key" not in conn.execute(text("SELECT * FROM forum_board")).keys()  # noqa: SIM118
         assert conn.execute(text("SELECT title, statuses FROM forum_board")).all() == [("Ideas", "seen")]
+        assert kept(conn) == [1, 1]
     migrate.upgrade(db, mine)
+    with db.engine().connect() as conn:
+        assert kept(conn) == [1, 1]
+        assert conn.exec_driver_sql("PRAGMA foreign_keys").scalar() == 1  # on again
+        assert conn.exec_driver_sql("PRAGMA foreign_key_check").all() == []
     b = forum.board(db, "ideas")
     assert (b.title, b.group_key, b.notice, b.support) == ("Ideas", "", "", False)

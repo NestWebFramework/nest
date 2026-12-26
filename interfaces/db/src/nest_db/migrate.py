@@ -24,6 +24,8 @@ from __future__ import annotations
 import logging
 import re
 import shutil
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -146,13 +148,31 @@ def pending_migrations(nest: Any) -> list[str]:
     return [m.name for m in discover(nest.plan) if pending(db, m)]
 
 
+@contextmanager
+def _connection(db: Any) -> Iterator[Any]:
+    """A transaction to migrate in. SQLite changes most of a table by making it anew and dropping
+    the old one, and with the foreign keys on that drop deletes every row hanging from it (a board's
+    topics): they are off meanwhile, which SQLite hears only outside a transaction."""
+    with db.engine().connect() as conn:
+        raw = conn.connection.driver_connection if conn.dialect.name == "sqlite" else None
+        enforced = raw is not None and raw.execute("PRAGMA foreign_keys").fetchone()[0]
+        if enforced:
+            raw.execute("PRAGMA foreign_keys=OFF")
+        try:
+            with conn.begin():
+                yield conn
+        finally:
+            if enforced:
+                raw.execute("PRAGMA foreign_keys=ON")
+
+
 def upgrade(db: Any, m: ModuleMigrations, target: str = "heads") -> None:
     script = m.script()
 
     def step(rev: Any, _context: Any) -> Any:
         return script._upgrade_revs(target, rev)
 
-    with db.engine().begin() as conn, EnvironmentContext(m.config(), script, fn=step) as env:
+    with _connection(db) as conn, EnvironmentContext(m.config(), script, fn=step) as env:
         _configure(env, conn, m)
         with env.begin_transaction():
             env.run_migrations()
@@ -164,7 +184,7 @@ def downgrade(db: Any, m: ModuleMigrations, target: str) -> None:
     def step(rev: Any, _context: Any) -> Any:
         return script._downgrade_revs(target, rev)
 
-    with db.engine().begin() as conn, EnvironmentContext(m.config(), script, fn=step) as env:
+    with _connection(db) as conn, EnvironmentContext(m.config(), script, fn=step) as env:
         _configure(env, conn, m)
         with env.begin_transaction():
             env.run_migrations()
