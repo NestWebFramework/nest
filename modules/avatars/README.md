@@ -72,13 +72,17 @@ whose they are. No address gives an icon for an account's number, so nobody lear
 - **Never the same motif**, whatever the colour: the motif is the table's key.
 - **Never two alike in one colour.** Alike means that fewer than 16 of the 121 stitches differ. A stitch is under two pixels at 24 px, so
   one moved in all the eight directions (at most 8) is overlooked; two of them, an eighth of the motif, are seen side by side at that size.
+- **Nor in different colours, while there is room.** The first 12 draws must be unlike every other motif, whatever its colour, so that
+  who does not see colours tells members apart too. In a count nearly all are so up to 2,000 members; past that, more and more have one like
+  theirs in another colour.
 - There are only 572 ways to be alike, so a new motif is looked up under each of them by the key, in one question, however many there are.
 - Who gives a motif takes the turn first (one row, changed), so two given at the same moment see each other.
 
 **How many fit**: over 1.3 million motifs have between two and three stitches in five sewn. Filled one after the other by the
 rule above, one colour alone takes 7,000 (84,000 for the twelve) while a new one needs fewer than 30 draws. In a test, 25,000
-members are given theirs with hardly a draw refused, and one more costs a few questions of the database. If none were found, the member keeps
-the letter, and the log says so.
+members are given theirs with hardly a draw refused by it, and one more costs a few questions of the database. If none is found (each
+icon given up takes a place while it is held), the one held longest is given before its time; with none held, the member keeps the letter.
+The log says so in both cases.
 
 ## What is kept
 

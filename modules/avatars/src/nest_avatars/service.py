@@ -17,6 +17,8 @@ from nest_avatars.models import Motif, Turn
 
 log = logging.getLogger("nest.avatars")
 TRIES = 200  # motifs tried for one member; far more than are needed with tens of thousands given
+UNLIKE = 12  # the first of them must be unlike every other motif, whatever its colour: with up to some two thousand
+# members any two are told apart without seeing colours; with more, those of one colour always are
 AT_ONCE = 200  # members given their first in one page; the others at the next
 
 
@@ -38,11 +40,14 @@ def _turn(s: Any) -> None:
         s.flush()
 
 
-def _give(s: Any, user_id: int, **more: Any) -> Motif | None:
-    """A motif nobody has or lately had, in a colour where none is like it. In one's turn."""
-    for _ in range(TRIES):
+def _give(s: Any, user_id: int, but: int | None = None, **more: Any) -> Motif | None:
+    """A motif nobody has or lately had, in a colour where none is like it. In one's turn. ``but``: the one just given
+    up, not to be given back."""
+    for n in range(TRIES):
         motif = draw.new()
         near = s.execute(select(Motif.motif, Motif.colour).where(Motif.motif.in_(draw.alike(motif)))).all()
+        if near and n < UNLIKE:
+            continue
         free = sorted(set(range(len(draw.COLOURS))) - {colour for _m, colour in near})
         if not free or any(m == motif for m, _colour in near):
             continue
@@ -50,8 +55,14 @@ def _give(s: Any, user_id: int, **more: Any) -> Motif | None:
         s.add(row)
         s.flush()
         return row
-    log.warning("no motif unlike the others was found: icons run out (%s tries)", TRIES)
-    return None
+    # so many are held that none is found: the one held longest is let go now, unlike all the others as it is
+    ask = select(Motif).where(Motif.user_id.is_(None), Motif.motif != (-1 if but is None else but))
+    row = s.scalar(ask.order_by(Motif.until, Motif.motif).limit(1))
+    log.warning("icons run out: %s", "none to give" if row is None else "one was given before its time held was over")
+    if row is not None:
+        row.user_id, row.until, row.changed_on, row.changes = user_id, None, more.get("changed_on"), more.get("changes", 0)
+        s.flush()
+    return row
 
 
 def icons(db: Any, ids: Iterable[int]) -> dict[int, dict[str, str]]:
@@ -108,7 +119,7 @@ def another(db: Any, user_id: int, hold_days: int, a_day: int | None = None) -> 
         if row is not None:
             _hold(row, hold_days)
             s.flush()
-        given = _give(s, user_id, changed_on=today() if taken else None, changes=taken)
+        given = _give(s, user_id, row.motif if row is not None else None, changed_on=today() if taken else None, changes=taken)
         if given is None:
             raise Refused("none")
         return draw.icon(given.motif, given.colour)
@@ -127,8 +138,7 @@ def forget(db: Any, user_id: int, hold_days: int) -> None:
 
 
 def tidy(db: Any, hold_days: int) -> None:
-    """The motifs held long enough may be given again. One whose account went without a word (a page being drawn
-    as it was deleted gave it a new one) is held too."""
+    """The motifs held long enough may be given again. One whose account went without a word is held too."""
     with db.session() as s, s.begin():
         s.execute(delete(Motif).where(Motif.until < today()))
     last = 0
@@ -138,5 +148,10 @@ def tidy(db: Any, hold_days: int) -> None:
         if not ids:
             return
         last = ids[-1]
-        for uid in set(ids) - set(users_by_ids(db, ids)):
-            forget(db, uid, hold_days)
+        unlink(db, ids, hold_days)
+
+
+def unlink(db: Any, ids: Collection[int], hold_days: int) -> None:
+    """No motif keeps the number of an account that is gone, of these."""
+    for uid in set(ids) - set(users_by_ids(db, list(ids))):
+        forget(db, uid, hold_days)

@@ -6,6 +6,7 @@ import re
 import secrets
 import textwrap
 import threading
+import time
 from datetime import timedelta
 
 import pytest
@@ -175,6 +176,7 @@ def test_never_the_same_nor_alike_in_one_colour(db, monkeypatch):
     close = next(m for m in draw.alike(motif) if m != motif)
     drawn = iter([motif, motif, close, close])
     monkeypatch.setattr(draw, "new", lambda: next(drawn))
+    monkeypatch.setattr(service, "UNLIKE", 0)
     colours = iter([3])
     chosen = []
 
@@ -189,6 +191,22 @@ def test_never_the_same_nor_alike_in_one_colour(db, monkeypatch):
     assert chosen == [list(range(12)), [c for c in range(12) if c != 3]]
     monkeypatch.setattr(draw, "new", lambda: close)
     assert service.icons(db, [dan]) == {}  # none to be found: they keep the letter, and nothing breaks
+
+
+def test_told_apart_without_seeing_colours_while_there_is_room(db, monkeypatch):
+    """The first draws must be unlike all the others, not only those of the same colour."""
+    ids = [member(db, f"C{i}") for i in range(3)]
+    motif = draw.new()
+    close = next(m for m in draw.alike(motif) if m != motif)
+    far = next(m for m in iter(draw.new, None) if m not in draw.alike(motif))
+    drawn = iter([motif, close, close, far])
+    monkeypatch.setattr(draw, "new", lambda: next(drawn, close))
+    service.icons(db, ids[:1])
+    service.icons(db, ids[1:2])
+    assert set(rows(db)) == {motif, far}
+    service.icons(db, ids[2:])  # no room: in another colour, sooner than none
+    had = rows(db)
+    assert close in had and had[close][0] != had[motif][0]
 
 
 def test_the_database_refuses_a_motif_to_a_second_member(db):
@@ -235,7 +253,7 @@ def test_tens_of_thousands_fit_and_one_more_is_as_quick(db):
     ana = member(db, "Ana")
     with Asked(db) as said:
         icon = service.icons(db, [ana])[ana]
-    assert icon and len(said) < 12
+    assert icon and len(said) < 12 + service.UNLIKE
 
 
 # --- another -----------------------------------------------------------------------------------
@@ -313,6 +331,25 @@ def test_nothing_changes_when_there_is_none_to_give(db, monkeypatch):
     assert service.icons(db, [ana]) == before and service.left(db, ana, 3) == 3
 
 
+def test_when_icons_run_out_the_one_held_longest_is_given(db, monkeypatch):
+    ana, ion, dan = (member(db, n) for n in ("Ana", "Ion", "Dan"))
+    for days in (9, 5, 7):  # Ana's first three, given up; the second would be let go first
+        service.another(db, ana, days)
+    service.another(db, ana, 8)
+    with db.session() as s:
+        order = list(s.scalars(select(Motif.motif).where(Motif.user_id.is_(None)).order_by(Motif.until)))
+    used = next(m for m, (_c, uid) in rows(db).items() if uid == ana)
+    monkeypatch.setattr(draw, "new", lambda: used)  # nothing else can be found
+    assert service.icons(db, [ion])[ion]["path"] == draw.path(order[0])
+    service.another(db, dan, 8, 3)
+    kept = rows(db)
+    assert kept[order[0]][1] == ion and kept[order[1]][1] == dan and service.left(db, dan, 3) == 2
+    service.another(db, ion, 0)  # never the one just given up, though it is held the shortest
+    assert rows(db)[order[0]][1] is None and rows(db)[order[2]][1] == ion
+    with db.session() as s:
+        assert s.scalar(select(Motif.until).where(Motif.motif == order[2])) is None
+
+
 def test_kept_from_writing_the_icon_stays(app, db):
     ana = member(db, "Ana")
     app.state.nest._lookups["avatars.stays"] = [("club", lambda uid: uid == ana or None)]
@@ -333,6 +370,22 @@ def test_a_visitor_has_none_and_no_address_answers_for_a_number(app, db):
     c = signed_in(app, "Ana")
     c.headers.pop("x-csrf-token", None)
     assert c.post("/icon/another").status_code == 403
+
+
+def test_a_page_drawn_as_the_account_goes_leaves_no_link_to_it(app, db, monkeypatch):
+    import nest_avatars
+
+    monkeypatch.setattr(nest_avatars, "AGAIN", 1)
+    ana, ion = member(db, "Ana"), member(db, "Ion")
+    with TestClient(app):  # (its background work runs)
+        service.icons(db, [ion])
+        app.state.nest.gather("account.forget", ana)
+        service.another(db, ana, 10, 3)  # pressed just then
+        remove_account(db, ana)
+        until = time.monotonic() + 10
+        while time.monotonic() < until and any(uid == ana for _c, uid in rows(db).values()):
+            time.sleep(0.05)
+        assert [uid for _c, uid in rows(db).values() if uid] == [ion]
 
 
 def test_the_account_goes_and_its_icon_with_it(app, db):
