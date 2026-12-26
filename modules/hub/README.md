@@ -3,7 +3,7 @@
 
 A community's rooms over the chat: spaces, unread marks, who is here, live messages.
 
-**Version 0.2.0** · module · works with Nest `>=0.5,<1` · licence MIT
+**Version 0.3.0** · module · works with Nest `>=0.5,<1` · licence MIT
 
 | | |
 |---|---|
@@ -27,6 +27,9 @@ modules:
 | setting | kind | default |
 |---|---|---|
 | `keep_days` | int | `90` |
+| `title_most` | int | `40` |
+| `about_most` | int | `100` |
+| `rooms_most` | int | `20` |
 | `sign_in` | str |  |
 
 What each does: the reference page, or the admin panel's Settings.
@@ -51,11 +54,54 @@ hub:
 | `colour` | a name: `slate` (the default), `blue`, `green`, `orange`, `red`, `purple`, `teal`, `brown`, or one the application's stylesheet gives (`.hub-c-<name> { --hub-c: ... }`) |
 | `read` | `members` (the default), `everyone`: visitors too, or `staff`: those with the permission `hub.team` (moderators and editors); for the others there is no such room |
 | `write` | `everyone` (each member who reads it, the default), or `staff`: those with the permission `hub.announce` (moderators and editors) |
+| `keep` | `true`: never closed while the site runs ([below](#rooms-made-while-the-site-runs)) |
 
 A space with `apart: true` has a world of its own: beside one of its rooms the list shows it and the spaces that are not
-apart, never the others that are. The list's own page has them all.
+apart, never the others that are. The list's own page has them all. In the list of the last messages, in the reports and in the browser's
+tab its rooms go by both names, "The club · General talk": each space may have a room called so.
+
+A space with a `key` (small letters, digits and `-`, never changed after) may be given rooms while the site runs.
 
 A room written wrong stops the start and says why.
+
+## Rooms made while the site runs
+
+An application with a page for it may make, rename, move, close and open again rooms, without a new version. The hub itself has no such
+page, and a site that calls none of this has its rooms as written.
+
+```python
+from nest_hub import RoomError, keeping
+
+nest = request.app.state.nest
+room = keeping.make(nest, "club", {"en": "The garden", "ro": "Grădina"}, {"en": "Flowers and trees."}, audience="space")
+keeping.change(nest, room.slug, title={"en": "The orchard"})   # about=...; what is not given stays
+keeping.move(nest, room.slug, "up")                            # or "down"; False: there is no further
+keeping.close(nest, room.slug)
+keeping.reopen(nest, room.slug)
+keeping.may(nest, room.slug)       # up, down, close, reopen: for the page's buttons; why: what keeps it from being closed
+keeping.spaces(nest)               # the spaces with their rooms, the closed ones last
+keeping.texts(nest, room.title)    # by language, as a form to change it is filled
+keeping.gone_at(nest, room)        # until when a closed one is there
+```
+
+- **Nobody's rights are asked there**: whoever calls has asked whether this member may, and writes the audit log. They ask the database: call
+  them from a plain route, not from an async one.
+- A `RoomError` says why not: `code`, and `key` with `params` to translate (`translator(request).scoped("hub")[0](e.key, **e.params)`).
+- **A name** is one line of at most `title_most` characters, needed in the site's own language, a description of at most `about_most`; nothing invisible stays in them, nor
+  what turns the direction of a text. Two rooms of a space are not called the same in any language. A space holds `rooms_most` rooms.
+- **The address** is made of the name and stays when the name changes. No room is ever given the address of another, though that one is long gone: rows of
+  `hub_room` are never deleted. A second room of the same name gets a number, which tells that there is, or was, another: where the rooms of one part are
+  not to be known in the others, give each part a beginning of its own (`make(..., under="club")`: `/club-the-garden`).
+- **Who reads it** is chosen as it is made, for good: `space`, the members, or `team`, those with `hub.team`. An application that answers `place.access` decides for
+  these rooms as for all; `host.lookup("hub.place", "hub:<slug>")` tells it `{space, audience, made, closed, gone}` of any room there ever was.
+- **Closed**: nobody writes, by any road; the room stays in the list, marked so, for `keep_days` more, and may be opened again. What was said in it is read,
+  reported and hidden meanwhile, each message until it is deleted, `keep_days` after it was written, as in every room. Then the room is
+  gone: in no list, and its address answers as one that never was. Never closed: a room `keep: true`, and the last open one of a space in which its
+  members write (one with `write: staff` does not stand for it).
+- One of the `module.yml` may be changed, moved and closed too: only what was changed is kept, the rest follows the file. Once a room is made or moved in a space, the
+  order of its rooms is the kept one; one written in the file later stands after the one before it there.
+- The pages open at that time hear of a new room's messages at once; those of a room closed or opened again are loaded again. The other workers are told over
+  `nest.pubsub`, or see it within a few seconds.
 
 ## How it works
 
@@ -105,19 +151,20 @@ own pages: a message is live, a hidden one goes and a member is "here" only for 
 others see it right when they next load the room. One worker needs nothing.
 
 **What is kept.** The messages, `keep_days` (90), deleted by the day whether or not anyone writes; the marks. When an account goes
-(`account.forget`) so do its messages here and its marks; its blocks are the chat's, which answers too. When it is made one with another (`account.join`), what either had
+(`account.forget`) so do its messages here and its marks; the copy of its data (`account.export`) has how far it read in the rooms it may read then, and names no other; its blocks are the chat's, which answers too. When it is made one with another (`account.join`), what either had
 read is read.
 
 ## For the application
 
 ```python
-from nest_hub import erase, latest
+from nest_hub import day_said, erase, latest
 
-latest(request)          # the last line of each room the reader may read, newest first: slug, title, colour, href, name, time, text
+latest(request)          # the last line of each room the reader may read, newest first: slug, title, space, called, colour, href, closed, name, time, text
 erase(request, user.id)  # all a member wrote in the rooms, gone from the open pages too
+day_said(request, at)    # a day (at: a moment in UTC) as a closed room says it: "26 March"
 ```
 
-- `host.lookup("hub.latest", request)`: the same without importing.
+- `host.lookup("hub.latest", request)`: the same without importing. `called` is the name to show: with the space's before it where the space is apart.
 - Answer `hub.card` (`{"url", "room"}`: a web address found in a message, and the room it is in) with `{title, note, colour}` and
   the message shows it as a card. Everyone who reads the room sees it: say nothing of what some of them may not read. Answer only for addresses of your own, from memory: it is asked whenever the message is shown. The hub fetches nothing.
 - With the `avatars` module (or another that answers `people.icons`) a member's icon stands beside what they said and among who is here,

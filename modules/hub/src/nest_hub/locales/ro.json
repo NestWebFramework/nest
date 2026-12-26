@@ -58,5 +58,35 @@
     "semnalat de {n} de ori"
   ],
   "Write, report, block…": "Scrie, semnalează, blochează…",
-  "Write to {name}": "Trimite mesaj către {name}"
+  "Write to {name}": "Trimite mesaj către {name}",
+  "The room is closed. It stays in the list until {day}, and each message is deleted {n} day after it was written.": [
+    "Camera e închisă. Rămâne în listă până pe {day}, iar fiecare mesaj se șterge la {n} zi după ce a fost scris.",
+    "Camera e închisă. Rămâne în listă până pe {day}, iar fiecare mesaj se șterge la {n} zile după ce a fost scris.",
+    "Camera e închisă. Rămâne în listă până pe {day}, iar fiecare mesaj se șterge la {n} de zile după ce a fost scris."
+  ],
+  "closed": "închisă",
+  "January": "ianuarie",
+  "February": "februarie",
+  "March": "martie",
+  "April": "aprilie",
+  "May": "mai",
+  "June": "iunie",
+  "July": "iulie",
+  "August": "august",
+  "September": "septembrie",
+  "October": "octombrie",
+  "November": "noiembrie",
+  "December": "decembrie",
+  "No room can be made there.": "Acolo nu se poate face nicio cameră.",
+  "This room is no longer here.": "Camera aceasta nu mai există.",
+  "Give the room a name.": "Dă camerei un nume.",
+  "The name is too long ({n} characters at most).": "Numele e prea lung (cel mult {n} de caractere).",
+  "The description is too long ({n} characters at most).": "Descrierea e prea lungă (cel mult {n} de caractere).",
+  "There is already a room with this name here.": "Aici este deja o cameră cu numele acesta.",
+  "No more rooms fit here ({n} at most).": "Nu mai încap camere aici (cel mult {n}).",
+  "Choose who reads the room.": "Alege cine citește camera.",
+  "This room always stays open.": "Camera aceasta rămâne mereu deschisă.",
+  "The last open room here cannot be closed.": "Ultima cameră deschisă de aici nu se poate închide.",
+  "The room is closed.": "Camera e închisă.",
+  "The room is open.": "Camera e deschisă."
 }
