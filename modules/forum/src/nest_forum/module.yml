@@ -32,7 +32,7 @@ styles: [forum.css]  # its base look; an application restyles it
 
 provides:
   import: nest_forum
-  exports: [erase]
+  exports: [erase, moderation, service]
 
 requires:
   host: [realtime]

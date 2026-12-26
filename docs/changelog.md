@@ -28,6 +28,8 @@ This documentation is for **Nest %NEST_VERSION%**.
 - **Everything a member wrote in the forum, deleted (forum 0.11.5).** `nest_forum.erase(request, user_id)` for a page where members
   delete what they wrote: their posts, those posts' earlier versions and pictures, the topics nobody else wrote in. A topic with
   others' replies keeps them, without its title and its author.
+- **For a site's own pages (content 0.3.3, forum 0.11.5).** Both modules' manifests export their `service` (the forum its `moderation` too),
+  as the chat's does: an application's own module may read the latest topics or put its first pages in place.
 - **Where members sign in (auth 0.12.6).** The setting `sign_in`: a page of the site a visitor is sent to when one needs an account,
   for sites whose members come in from another site or with a key. The admin panel keeps the module's own sign-in page.
 - **How a site runs, changed with an upgrade (deploy/site: nest-site, nest-host).** `nest-site retag SITE TAG` takes `MEMORY=4g`,

@@ -14,7 +14,7 @@ module:
   id: nest.module.content
   type: module
   title: Content
-  version: 0.3.2
+  version: 0.3.3
   description: >
     Pages, posts and any declared content type with custom fields; categories
     and tags; menus; media in nest.storage; revisions; search; a WordPress
@@ -31,7 +31,7 @@ styles: [content.css]  # its base look; an application restyles it
 
 provides:
   import: nest_content
-  exports: [KIND, EntryData, Registry, shortcode]
+  exports: [KIND, EntryData, Registry, service, shortcode]
 
 requires:
   interfaces: [nest.db, nest.search, nest.storage]
