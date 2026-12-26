@@ -10,4 +10,6 @@ button.link { background: none; border: 0; padding: 0; color: var(--link, inheri
 .keys-acts { display: flex; flex-wrap: wrap; gap: .5rem; }
 .keys-qr svg { display: block; max-width: 100%; height: auto; background: #fff; }
 .keys-in-app { border-left: 3px solid #b26a00; }
+.keys-others p { margin: 0 0 .5rem; }
+.keys-others p:last-child, .keys-others p:empty { margin-bottom: 0; }
 .keys-account [hidden], .keys-keep [hidden], .keys-start [hidden] { display: none !important; }

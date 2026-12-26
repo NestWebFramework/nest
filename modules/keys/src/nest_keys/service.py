@@ -79,6 +79,19 @@ def start(db: Any, name: str = "") -> tuple[CurrentUser, str]:
     return user, new_key(db, user.id)
 
 
+def first_key(db: Any, user_id: int) -> bool:
+    """Whether the key made next is the first its owner sees: there is none yet, or only the one made with the account,
+    which nobody kept nor used (so nobody can have learnt it)."""
+    from nest_auth.models import User
+
+    with db.session() as s:
+        key = s.scalar(select(AccountKey).where(AccountKey.user_id == user_id))
+        if key is None:
+            return True
+        user = s.get(User, user_id)
+        return not (key.saved or key.used_at or user is None or key.created_at - user.created_at > timedelta(minutes=1))
+
+
 def new_key(db: Any, user_id: int) -> str:
     """A new key for the account; the old one stops working. The code, to show once."""
     code = new_code()
@@ -278,6 +291,13 @@ def sign_out_others(db: Any, user_id: int, keep_token: str) -> None:
     from nest_auth import close_other_sessions
 
     close_other_sessions(db, user_id, keep_token)
+
+
+def others_in(db: Any, user_id: int, token: str) -> int:
+    """How many other browsers the account is signed in on now."""
+    from nest_auth import sessions_of, token_id
+
+    return sum(x.id != token_id(token) for x in sessions_of(db, user_id))
 
 
 # --- an account's own data, and its own end ------------------------------------------

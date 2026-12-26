@@ -6,7 +6,8 @@
                  sent in the address); the code typed or pasted
 /cheie/oprire    the key of an account that gets no new one (it has a role) stopped
 /cheie/noua.json a new key for the account page to show (link, QR code, code), then
-                 /cheie/salvata.json once its player kept it
+                 /cheie/salvata.json once its player kept it; beside it the other devices
+                 may be signed out (/dispozitive/iesire-toate.json)
 /nou             a new account, for a site without its own first step (a name)
 /cont            the account: how one comes back, a passkey, a new key, the other devices,
                  one's data downloaded (/cont/date), the account deleted (/cont/sterge)
@@ -416,13 +417,17 @@ def new_key_json(request: Request, db: Database = bound(Database)):
     the code; a file to download besides); the old one stops working. It counts as kept only
     once its player says so (/cheie/salvata.json: "I kept it", or the link copied, sent or
     downloaded), not by being made. Only for the signed-in owner, behind the form token; for an
-    account with an email only where the site allows it (else it comes back by its email and password)."""
+    account with an email only where the site allows it (else it comes back by its email and password).
+    ``others``: on how many other devices the account stays signed in, for the page to offer to sign them out
+    (somebody may have learnt the old key); 0 with the first key, for there was none to learn."""
     user = current_user(request)
     if user is None or not may_key(request, user):
         raise HTTPException(403)
+    first = service.first_key(db, user.id)
     code = service.new_key(db, user.id)
     link = key_link(request, code)
-    return JSONResponse({"code": code, "link": link, "qr": service.qr_svg(link)},
+    others = 0 if first else service.others_in(db, user.id, session_token(request))
+    return JSONResponse({"code": code, "link": link, "qr": service.qr_svg(link), "others": others},
                         headers={"Cache-Control": "no-store"})
 
 
@@ -469,6 +474,20 @@ def sign_out_others(request: Request, db: Database = bound(Database)):
         raise HTTPException(403)
     service.sign_out_others(db, user.id, session_token(request))
     return RedirectResponse(f"{_base(request)}/cont?iesit=1", status_code=303)
+
+
+@router.post("/dispozitive/iesire-toate.json")
+def sign_out_others_json(request: Request, db: Database = bound(Database)):
+    """The same, for the page that shows a new key and must keep it shown. ``passkeys``: the devices the account's
+    passkeys were set on, which still come in by them."""
+    from nest_keys import passkeys
+
+    user = current_user(request)
+    if user is None:
+        raise HTTPException(403)
+    service.sign_out_others(db, user.id, session_token(request))
+    return JSONResponse({"ok": True, "passkeys": [p.name for p in passkeys.of(db, user.id)]},
+                        headers={"Cache-Control": "no-store"})
 
 
 # --- passkeys (WebAuthn): JSON for the page's script -------------------------------------

@@ -132,5 +132,11 @@
  "Set this device: fingerprint, face or PIN": "Pune acest aparat: amprentă, față sau PIN",
  "For the fingerprint, face or PIN, the browser must know passkeys and run scripts.": "Pentru amprentă, față sau PIN, browserul trebuie să știe de chei de acces și să ruleze scripturi.",
  "Open it": "Deschide",
- "Your role in the site's team rests on this device until you confirm that it is you.": "Rolul tău în echipa site-ului stă oprit pe acest aparat până confirmi că ești tu."
+ "Your role in the site's team rests on this device until you confirm that it is you.": "Rolul tău în echipa site-ului stă oprit pe acest aparat până confirmi că ești tu.",
+ "Did you make a new key because someone else knows the old one?": "Ai făcut o cheie nouă pentru că altcineva o știe pe cea veche?",
+ "The devices already signed in are still in the account.": "Dispozitivele deja intrate sunt încă în cont.",
+ "Your other phone or computer is signed out too: there you come back with the new key. This device stays in.": "Iese și celălalt telefon sau calculator al tău: acolo revii cu cheia nouă. Dispozitivul acesta rămâne în cont.",
+ "Every other device is signed out; this one stays in. On your other devices, come back with the new key.": "Toate celelalte dispozitive au ieșit din cont; acesta a rămas. Pe celelalte ale tale revii cu cheia nouă.",
+ "A fingerprint, face or PIN already set on a device still opens the account": "Amprenta, fața sau PIN-ul puse deja pe un dispozitiv deschid contul în continuare",
+ "The other devices could not be signed out. Try again.": "Celelalte dispozitive nu au putut fi scoase din cont. Încearcă din nou."
 }

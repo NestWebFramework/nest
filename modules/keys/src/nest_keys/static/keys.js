@@ -3,7 +3,9 @@
      is sent once;
    - the key shown (data-key-panel: right after an account is made, or a new one made on the
      account's page): its link copied or sent, a QR code of it, a small file; kept (told to the
-     server) once its player says so or has copied, sent or downloaded it;
+     server) once its player says so or has copied, sent or downloaded it; after a key that
+     replaced another, the other devices signed out if its player presses so (data-key-others),
+     the key staying on the page;
    - the account: "Make a new key" (a word first when a kept one would stop working) shows it;
    - passkeys: sign in (data-passkey-enter) or keep the account with this device
      (data-passkey-register); the box (data-passkeys) carries the module's address, the
@@ -124,6 +126,21 @@
     });
   }
 
+  // the other devices signed out, offered beside a new key; the key stays where it is
+  var others = panel && panel.querySelector("[data-key-others]");
+  if (others) others.querySelector("[data-key-out]").addEventListener("click", function (e) {
+    var b = e.currentTarget, words = others.querySelector("[data-key-out-said]");
+    b.disabled = true;
+    words.textContent = "";
+    post("/dispozitive/iesire-toate.json").then(function (r) {
+      if (!r || !r.ok) throw new Error("refused");
+      var on = r.passkeys.filter(function (n, i, all) { return n && all.indexOf(n) === i; }).join(", ");
+      others.querySelector("[data-key-others-ask]").hidden = true;
+      words.textContent = others.dataset.msgOut
+        + (r.passkeys.length ? " " + others.dataset.msgPasskeys + (on ? " (" + on + ")" : "") + "." : "");
+    }).catch(function () { b.disabled = false; words.textContent = others.dataset.msgFailed; });
+  });
+
   // the account: a new key made (after a word that the kept one stops working), then shown
   var confirmBox = document.querySelector("[data-key-confirm]");
   function makeKey(b) {
@@ -135,6 +152,10 @@
       panel.querySelector("[data-key-code]").textContent = k.code;
       panel.querySelector("[data-key-qr]").innerHTML = k.qr || ""; // the server's own SVG
       panel.dataset.keptSaid = "";
+      if (others) others.hidden = !k.others;
+      // (the page's own signing out opens the page again, without the key: gone while it is shown)
+      var away = document.querySelector('form[action$="/dispozitive/iesire-toate"]');
+      if (away) away.hidden = true;
       panel.hidden = false;
       b.hidden = true;
       panel.scrollIntoView({ block: "start", behavior: "smooth" });

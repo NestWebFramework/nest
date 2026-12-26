@@ -56,6 +56,13 @@ player says *I kept it* or has copied, sent or downloaded it. A page embedded el
 game's book, `[data-keys-own]`) drives the same markup (`data-key-panel`) itself. In a social
 app's own browser (`service.in_app`: Facebook, Instagram, Messenger, TikTok…), the start and
 account pages say that files do not download there and the account stays in that app.
+
+A new key does not sign out the devices already in. So the answer also says on how many others the account is signed in (`others`; 0 with the
+first key its owner sees, which nobody can have learnt), and the panel then offers to sign them out (`data-key-others`), never by itself:
+`POST <route>/dispozitive/iesire-toate.json` ends every other session, this one stays, the key stays on the page. It answers
+`{ok, passkeys}`: the devices the account's passkeys were set on, for a passkey still comes in, and the page says so. A page that
+drives the markup itself should do the same.
+
 ## Accounts with a role
 
 A key is a link, good on any device that opens it. So an account with a role that gives rights

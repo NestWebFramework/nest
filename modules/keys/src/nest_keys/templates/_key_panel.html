@@ -15,6 +15,17 @@
     <button type="button" class="secondary" data-key-share hidden>{{ _("Send it") }}</button>
   </p>
   <p class="small" data-key-said role="status" hidden></p>
+  {% if not kept_form|default(false) %}{# shown by the script after a key that replaced another, while other devices are signed in #}
+  <div class="notice keys-others" data-key-others hidden data-msg-out="{{ _('Every other device is signed out; this one stays in. On your other devices, come back with the new key.') }}"
+       data-msg-passkeys="{{ _('A fingerprint, face or PIN already set on a device still opens the account') }}"
+       data-msg-failed="{{ _('The other devices could not be signed out. Try again.') }}">
+    <div data-key-others-ask>
+      <p><b>{{ _("Did you make a new key because someone else knows the old one?") }}</b> {{ _("The devices already signed in are still in the account.") }}</p>
+      <p><button type="button" data-key-out>{{ _("Sign out every other device") }}</button></p>
+      <p class="small">{{ _("Your other phone or computer is signed out too: there you come back with the new key. This device stays in.") }}</p>
+    </div>
+    <p data-key-out-said role="status"></p>
+  </div>{% endif %}
   <p class="muted small">{{ _("Or scan this code with the other device's camera:") }}</p>
   <div class="keys-qr" data-key-qr role="img" aria-label="{{ _('The key\'s link as a QR code') }}">{{ qr|default('')|safe }}</div>
   <p class="keys-code">{{ _("The code, to type by hand:") }} <code data-key-code>{{ code|default('') }}</code></p>

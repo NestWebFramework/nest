@@ -131,5 +131,11 @@
  "Set this device: fingerprint, face or PIN": "Set this device: fingerprint, face or PIN",
  "For the fingerprint, face or PIN, the browser must know passkeys and run scripts.": "For the fingerprint, face or PIN, the browser must know passkeys and run scripts.",
  "Open it": "Open it",
- "Your role in the site's team rests on this device until you confirm that it is you.": "Your role in the site's team rests on this device until you confirm that it is you."
+ "Your role in the site's team rests on this device until you confirm that it is you.": "Your role in the site's team rests on this device until you confirm that it is you.",
+ "Did you make a new key because someone else knows the old one?": "Did you make a new key because someone else knows the old one?",
+ "The devices already signed in are still in the account.": "The devices already signed in are still in the account.",
+ "Your other phone or computer is signed out too: there you come back with the new key. This device stays in.": "Your other phone or computer is signed out too: there you come back with the new key. This device stays in.",
+ "Every other device is signed out; this one stays in. On your other devices, come back with the new key.": "Every other device is signed out; this one stays in. On your other devices, come back with the new key.",
+ "A fingerprint, face or PIN already set on a device still opens the account": "A fingerprint, face or PIN already set on a device still opens the account",
+ "The other devices could not be signed out. Try again.": "The other devices could not be signed out. Try again."
 }
