@@ -26,7 +26,7 @@ styles: [hub.css]  # its base look; an application restyles it
 
 provides:
   import: nest_hub
-  exports: [latest, erase, keeping, RoomError]
+  exports: [latest, erase, day_said, keeping, RoomError]
 
 requires:
   host: [realtime]

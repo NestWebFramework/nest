@@ -31,11 +31,13 @@ from nest import bound, local_path, render, translator
 from nest.host import module_state
 from nest.templating import local_time, local_zone
 from nest_hub.lines import face
+from nest_hub.models import utcnow
 from nest_hub.rooms import Room, Space, gate, words
 
 router = APIRouter()
 MOST = 2**31 - 1  # a message's number, as the databases keep it
 UNREAD = 99  # beyond: "99+"
+MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
 
 
 def _state(request: Request) -> dict[str, Any]:
@@ -214,13 +216,25 @@ def _page(request: Request, db: Any, room: Room | None = None, *, status: int = 
     )
 
 
+def day_said(request: Request, at: Any) -> str:
+    """The day of a moment kept in UTC, with its month in words, where the site is: "26 March"; of another year, "26 March 2027"."""
+    zone, _ = local_zone(_state(request)["limits"]().timezone), translator(request).scoped("hub")[0]
+    day, month, year = (int(x) for x in local_time(at, zone, "%d %m %Y").split())
+    said = f"{day} {_(MONTHS[month - 1])}"
+    return said if str(year) == local_time(utcnow(), zone, "%Y") else f"{said} {year}"
+
+
 def _closed(request: Request, room: Room) -> str:
-    """That the room is closed, and until which day it is read; "" while it is open."""
+    """That the room is closed, until which day it is there, and that its messages go as everywhere, each in its turn; "" while
+    it is open."""
     gone = _state(request)["catalogue"].gone_at(room)
     if gone is None:
         return ""
-    day = local_time(gone, local_zone(_state(request)["limits"]().timezone), "%d.%m.%Y")
-    return translator(request).scoped("hub")[0]("The room is closed. What was written can be read until {day}.", day=day)
+    return translator(request).scoped("hub")[1](
+        "The room is closed. It stays in the list until {day}, and each message is deleted {n} day after it was written.",
+        "The room is closed. It stays in the list until {day}, and each message is deleted {n} days after it was written.",
+        _state(request)["keep_days"], day=day_said(request, gone),
+    )  # fmt: skip
 
 
 def _muted(request: Request, room: Room, user: CurrentUser) -> str:
@@ -505,7 +519,7 @@ def _act_on(request: Request, db: Any, room: Room, message_id: int, user: Curren
 
 def latest(request: Request) -> list[dict[str, Any]]:
     """The last line of each room the reader may read, the newest first: {slug, title, space (its title), called (the
-    two together where each space is apart: "The club · General talk"), colour, href, text (cut short), and the
+    two together where each space is apart: "The club · General talk"), colour, href, closed, text (cut short), and the
     line as a page shows it (name, letter, tone, time, ...)}."""
     state, user, say = _state(request), current_user(request), _words(request)
     db = request.app.state.nest.bindings.get("nest.db")
@@ -524,6 +538,7 @@ def latest(request: Request) -> list[dict[str, Any]]:
                     "called": called,
                     "colour": room.colour,
                     "href": f"{state['base']}/{room.slug}",
+                    "closed": room.closed_at is not None,
                     "text": text if len(text) <= 160 else f"{text[:159].rstrip()}…",
                 }
             )

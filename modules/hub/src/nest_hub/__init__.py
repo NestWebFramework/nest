@@ -31,6 +31,7 @@ from nest_auth import (
     session_rights,
     session_token,
     token_id,
+    users_by_ids,
     with_permissions,
 )
 from nest_chat import register
@@ -47,9 +48,9 @@ from nest_hub.lines import line
 from nest_hub.live import Live, Page
 from nest_hub.marks import Marks
 from nest_hub.rooms import PREFIX, HubPolicy, gate, parse, words
-from nest_hub.web import erase, latest, router
+from nest_hub.web import day_said, erase, latest, router
 
-__all__ = ["RoomError", "erase", "keeping", "latest"]
+__all__ = ["RoomError", "day_said", "erase", "keeping", "latest"]
 
 EVERY = 5  # seconds between two looks at who is here and at the rooms, and two writings of the marks
 STAFF_FOR = 60.0  # seconds the list of the team is believed
@@ -150,9 +151,16 @@ def setup(host: ModuleHost) -> None:
         marks.forget(int(user_id))
         return True
 
+    def copy(user_id: Any) -> dict[str, Any]:
+        """account.export: how far they read in each room they read now. A mark is kept of the others too, since their first
+        visit; its room's address is made of its name, which they are not to learn."""
+        user = users_by_ids(db, [int(user_id)]).get(int(user_id))
+        theirs = readable(host.lookup("auth.rights", user) or user, catalogue.rooms) if user else ()
+        return {"read_until_message": {room: last for room, last in marks.of(int(user_id)).items() if room in theirs}}
+
     host.answer("account.forget", forget)
     host.answer("account.join", lambda ask: marks.join(ask["s"], ask["old"], ask["new"]))  # (what was said: the chat)
-    host.answer("account.export", lambda uid: {"read_until_message": marks.of(int(uid))})
+    host.answer("account.export", copy)
     host.answer("hub.latest", lambda request: latest(request))
     host.answer("hub.place", catalogue.place)
 

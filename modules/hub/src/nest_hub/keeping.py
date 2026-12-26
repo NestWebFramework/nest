@@ -175,12 +175,13 @@ def _done(nest: Any, slug: str) -> Room:
 # --- the acts -------------------------------------------------------------------------------------
 
 
-def make(nest: Any, space: str, title: Text, about: Text = "", audience: str = "space", *, colour: str = "") -> Room:
+def make(nest: Any, space: str, title: Text, about: Text = "", audience: str = "space", *, colour: str = "", under: str = "") -> Room:
     """A new room in the space with this key, after its others (before those of the team, unless it is one).
 
     ``title``, ``about``: a string in the site's own language, or one for each. ``audience``: "space", those who read the rest of
     it (the members; or as the application answers ``place.access``), or "team"; it is never changed. Its address is made of its
-    name, and is that of no other room there ever was."""
+    name, and is that of no other room there ever was: a number after it tells that there is, or was, one so called. ``under``:
+    what the address begins with ("club": /club-the-garden); one for each part whose rooms the others are not to know of."""
     if audience not in AUDIENCES:
         raise RoomError("audience")
     if colour and not _COLOUR.fullmatch(colour):
@@ -189,7 +190,7 @@ def make(nest: Any, space: str, title: Text, about: Text = "", audience: str = "
         raise RoomError("no_space")
     called, said = _title(nest, title), _written(nest, about, "about")
     while True:
-        slug = _free(nest, called, space)
+        slug = _free(nest, called, space, under)
         with _alone(nest) as (s, rows, whole):
             home: Space = next(x for x in whole.spaces if x.key == space)
             order = [r for r in home.rooms if _state(nest)["catalogue"].there(r)]
@@ -209,10 +210,10 @@ def make(nest: Any, space: str, title: Text, about: Text = "", audience: str = "
         return _done(nest, slug)
 
 
-def _free(nest: Any, title: dict[str, str], space: str) -> str:
+def _free(nest: Any, title: dict[str, str], space: str, under: str) -> str:
     """An address no room has or had: none of the table or the module.yml, nor one taken out of it since and still remembered."""
     catalogue = _state(nest)["catalogue"]
-    base = slugify(next(iter(title.values())), max_length=SLUG_MOST, fallback=space[:SLUG_MOST])
+    base = slugify(f"{under} {next(iter(title.values()))}", max_length=SLUG_MOST, fallback=space[:SLUG_MOST])
     ever, n = {*catalogue.look().ever, *(r.slug for x in catalogue.written for r in x.rooms), *RESERVED}, 1
     while True:
         slug = base if n == 1 else f"{base}-{n}"
@@ -269,9 +270,9 @@ def _stays(room: Room, near: list[Room]) -> RoomError | None:
     """What keeps an open room from being closed."""
     if room.keep:
         return RoomError("keep")
-    if room.audience == "space" and not any(r.closed_at is None and r.audience == "space" and r.slug != room.slug for r in near):
-        return RoomError("last")
-    return None
+    talk = room.write == "everyone"  # then one where only the team writes does not stand for it
+    others = (r for r in near if r.closed_at is None and r.audience == "space" and r.slug != room.slug and (r.write == "everyone" or not talk))
+    return RoomError("last") if room.audience == "space" and not any(others) else None
 
 
 def close(nest: Any, slug: str) -> Room:

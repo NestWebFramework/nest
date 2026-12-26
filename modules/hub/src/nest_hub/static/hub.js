@@ -187,6 +187,8 @@
 
   // --- a room ---
   if (list) {
+    const rooms = $(".hub-rooms"), here = rooms.querySelector("[aria-current]"); // in sight in a long list
+    if (here) rooms.scrollTop = here.offsetTop + here.offsetHeight + 12 - rooms.offsetTop - rooms.clientHeight;
     const first = list.querySelector(".hub-new");
     if (live) first ? first.scrollIntoView({ block: "center" }) : down();
     let end = low(); // the last message stays in sight when a phone's keyboard opens

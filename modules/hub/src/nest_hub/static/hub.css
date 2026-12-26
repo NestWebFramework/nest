@@ -17,7 +17,8 @@
 .hub-rooms li a:hover, .hub-rooms li a[aria-current] { background: var(--surface); }
 .hub-room-name { min-width: 0; overflow-wrap: anywhere; }
 .hub-unread .hub-room-name { font-weight: 700; }
-.hub-shut .hub-room-name { color: var(--muted); }
+.hub-shut:not([aria-current]) .hub-room-name { color: var(--muted); } /* (an application may give the one you are in a ground of its own) */
+.hub-closed { flex: none; font-size: .8rem; }
 .hub-count { margin-left: auto; padding: 0 .5rem; border-radius: 1rem; background: var(--text); color: var(--bg); font-size: .8rem; line-height: 1.4rem; }
 .hub-enter { margin: 0 .6rem; }
 

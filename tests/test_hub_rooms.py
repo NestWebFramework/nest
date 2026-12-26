@@ -8,11 +8,12 @@ import re
 import textwrap
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
+from nest_auth.export import copy_of
 from nest_auth.models import User
 from nest_chat import service as chat
 from nest_chat.models import ChatMessage, utcnow
@@ -22,6 +23,7 @@ from nest_hub.catalogue import Catalogue
 from nest_hub.live import Page
 from nest_hub.models import HubRead, HubRoom
 from nest_hub.rooms import parse
+from nest_hub.web import day_said
 from sqlalchemy import event, func, inspect, select
 from test_hub import APP, client, csrf, kinds, opened, post, say, unread
 
@@ -219,6 +221,14 @@ def test_an_address_is_never_given_twice(nest, people):
     assert make(nest, "rest", "Vechea").slug == "vechea-2" and make(nest, "rest", "Citita").slug == "citita-2"
 
 
+def test_an_address_may_begin_with_what_the_application_says(nest):
+    """So that a number after it tells only of a room of the same part, never of one hidden in another."""
+    make = keeping.make
+    assert make(nest, "club", "Sfatul mic", audience="team", under="club").slug == "club-sfatul-mic"
+    assert make(nest, "rest", "Sfatul mic", under="rest").slug == "rest-sfatul-mic"
+    assert make(nest, "rest", "Грузия", under="rest").slug == "rest" and len(make(nest, "rest", "a" * 40, under="r" * 60).slug) <= 50
+
+
 def test_a_name_is_one_line_with_nothing_hidden_in_it(nest):
     tidy = keeping.make(nest, "club", "Sfat\u202eul\u200b \n\t bun\x07", "Vești\u2066 și… ş\u00a0²")
     assert tidy.title == {"ro": "Sfatul bun"} and tidy.about == {"ro": "Vești și… ș ²"}
@@ -320,15 +330,27 @@ def test_a_room_of_the_file_called_as_one_made_does_not_take_what_was_said_in_it
 # --- closed -----------------------------------------------------------------------------------------
 
 
-def test_in_a_closed_room_nobody_writes_by_any_road(nest, people):
+def test_a_day_is_said_with_its_month_in_words(app, nest, monkeypatch):
+    ro, en = (SimpleNamespace(app=app, state=SimpleNamespace(translator=nest.catalogs.translator(x))) for x in ("ro", "en"))
+    monkeypatch.setattr("nest_hub.web.utcnow", lambda: datetime(2026, 12, 31, 22, 30))  # 2027 already, where the site is
+    monkeypatch.setitem(nest.module_state["hub"], "limits", lambda: chat.Limits(timezone="Europe/Bucharest"))
+    assert (day_said(ro, datetime(2027, 3, 25, 22, 30)), day_said(en, datetime(2027, 3, 25, 22, 30))) == ("26 martie", "26 March")
+    assert (day_said(ro, datetime(2026, 5, 1, 12)), day_said(en, datetime(2028, 5, 1, 12))) == ("1 mai 2026", "1 May 2028")
+
+
+def test_in_a_closed_room_nobody_writes_by_any_road(app, nest, people):
     ana, ion, mod = people.ana, people.ion, people.mod
     keeping.make(nest, "club", "Iarna")
     m = say(ana, "A nins", "iarna")
     keeping.close(nest, "iarna")
     page = ion.get("/discutii/iarna").text
-    day = (utcnow() + timedelta(days=90)).strftime("%d.%m.%Y")
-    said = f"Camera e închisă. Ce s-a scris se mai poate citi până pe {day}."
+    day = day_said(SimpleNamespace(app=app, state=SimpleNamespace(translator=nest.catalogs.translator("ro"))), utcnow() + timedelta(days=90))
+    said = f"Camera e închisă. Rămâne în listă până pe {day}, iar fiecare mesaj se șterge la 90 de zile după ce a fost scris."
     assert "A nins" in page and said in page and "<textarea" not in page and "iarna" in listed(ion)
+    row = re.search(r'(?s)<a [^>]*data-room="iarna".*?</a>', page)[0]
+    assert '<small class="hub-closed">închisă</small>' in row and page.count("hub-closed") == 1  # said in the list too, not by a paler colour alone
+    assert [(x["slug"], x["closed"]) for x in nest.lookup("hub.latest", SimpleNamespace(app=app, cookies={}, state=SimpleNamespace(
+        user=SimpleNamespace(id=ion.uid, can=lambda _r: False), translator=nest.catalogs.translator("ro"))))] == [("iarna", True)]  # fmt: skip
     r = say(ion, "Și la noi", "iarna")
     assert r.status_code == 403 and r.json()["error"] == said
     r = post(ion, "iarna", body="Și la noi")
@@ -374,6 +396,8 @@ def test_a_room_closed_long_enough_is_gone(app, nest, people, monkeypatch):
 def test_what_is_never_closed(nest):
     refused("keep", keeping.close, nest, "news")
     refused("last", keeping.close, nest, "help")  # the team's room beside it is no room for the others
+    refused("last", keeping.close, nest, "lounge")  # nor is one where only the team writes a room to talk in
+    assert keeping.may(nest, "lounge").why.code == "last"
     assert keeping.may(nest, "help").why.code == "last" and keeping.may(nest, "office").why.code == "keep"
     keeping.make(nest, "rest", "Alta")
     keeping.close(nest, "help")  # one of the module.yml may be closed too
@@ -567,6 +591,18 @@ def test_what_is_kept_of_a_room_made_goes_as_of_the_others(app, nest, people):
     assert ("gone", f"[{mine['id']}]") in heard and "gradina" not in nest.module_state["hub"]["marks"].of(ana.uid)
     with ana.db.session() as s:
         assert s.scalar(select(func.count()).select_from(ChatMessage).where(ChatMessage.room == "hub.gradina")) == 0
+
+
+def test_the_copy_of_an_account_names_only_the_rooms_it_reads(nest, people):
+    """A room's address is made of its name, which those who may not read it do not learn."""
+    db, team = people.ana.db, keeping.make(nest, "club", "Lansare în martie", audience="team").slug
+    say(people.mod, "Între noi", team)
+    people.ana.get("/discutii/"), people.mod.get("/discutii/")  # a first visit notes how far each room had come
+    copy = lambda who: copy_of(nest, db, who.uid)["hub"]["read_until_message"]  # noqa: E731
+    assert set(copy(people.ana)) == {"news", "lounge", "help"} and copy(people.mod)[team] > 0 and "office" in copy(people.mod)
+    with db.session() as s, s.begin():  # no longer of the team; and one barred has theirs, of the members' rooms
+        s.get(User, people.mod.uid).roles, s.get(User, people.ana.uid).active = "", False
+    assert set(copy(people.mod)) == set(copy(people.ana)) == {"news", "lounge", "help"}
 
 
 def test_a_page_stays_by_what_its_reader_reads():

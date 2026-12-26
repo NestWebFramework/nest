@@ -13,7 +13,7 @@
     {% for s in spaces %}
     <h2>{{ s.title }}</h2>
     <ul>{% for r in s.rooms %}
-      <li><a class="hub-c-{{ r.colour }}{% if r.unread %} hub-unread{% endif %}{% if r.closed %} hub-shut{% endif %}" href="{{ r.href }}" data-room="{{ r.slug }}"{% if r.here %} aria-current="page"{% endif %}><span class="hub-room-name">{{ r.title }}</span>
+      <li><a class="hub-c-{{ r.colour }}{% if r.unread %} hub-unread{% endif %}{% if r.closed %} hub-shut{% endif %}" href="{{ r.href }}" data-room="{{ r.slug }}"{% if r.here %} aria-current="page"{% endif %}><span class="hub-room-name">{{ r.title }}</span>{% if r.closed %} <small class="hub-closed">{{ _("closed") }}</small>{% endif %}
         <span class="hub-count" title="{{ _('new messages') }}"{% if not r.unread %} hidden{% endif %}>{{ r.unread if r.unread <= most else most ~ "+" }}</span></a></li>{% endfor %}
     </ul>
     {% else %}<p class="muted">{{ _("There are no rooms yet.") }}</p>{% endfor %}
