@@ -25,7 +25,7 @@ OWN = "a member's own, not the team's"
 EXPLAINED = {
     "agent": {"__init__.action_run": "the keeper's, by its token: noted in the agent's events and in the keeper's own table"},
     "auth": dict.fromkeys(("web.account_name", "web.account_password", "web.account_sessions", "web.login", "web.logout",
-                           "web.password_set", "web.register", "step.panel_by_password"), OWN),
+                           "web.password_set", "web.register", "step.way_taken"), OWN),
     "avatars": {"web.another": OWN},
     "chat": dict.fromkeys(("web.block", "web.post", "web.report"), OWN),
     "comments": {"web.post": OWN},

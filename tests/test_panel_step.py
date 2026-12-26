@@ -131,7 +131,8 @@ def test_a_role_gives_nothing_on_any_road_until_the_step(app):
     r = mod.get("/admin/", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"].startswith("/auth/panel?next=")
     assert mod.get("/admin/", headers={"accept": "application/json"}, follow_redirects=False).status_code == 401
-    assert post(mod, "/admin/chat/1", do="hide").status_code == 401
+    r = post(mod, "/admin/chat/1", do="hide")
+    assert (r.status_code, r.headers["location"]) == (303, "/auth/panel?next=/admin/&undone=1")
     assert mod.get("/rooms/reports").status_code == 404
     assert post(mod, "/rooms/reports", hide=m, why="x").status_code == 404
     assert mod.get("/rooms/back").status_code == 404  # nor the team's own room

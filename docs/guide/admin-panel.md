@@ -203,6 +203,9 @@ their page in *Accounts*:
 - **Make a link to set it**, when they have no way into the panel yet: send it to them; signed in as they always are, they open it and choose.
 - **They lost their device**: signs them out everywhere, ends the ways they had, and gives you such a link. If they have no key left to
   sign in with, make them a new one in *Keys* first. An account with an email comes back with its password.
+- **Take this device off**, beside each device listed there: ask them whether they know it. One set before they had the role signs in, but does not open the panel.
+
+Your own devices are listed on *Your own ways into the panel* (in the panel's menu).
 
 **Roles and rights** (`/admin/auth/matrix`) shows what each role may do. **Change the rights** opens the
 ticks; saving asks why, and the reason is kept in the audit log.

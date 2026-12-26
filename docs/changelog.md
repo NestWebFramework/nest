@@ -20,6 +20,11 @@ This documentation is for **Nest %NEST_VERSION%**.
   locking anybody out. `panel_first_days` (0, off): helpers with nothing but a key set their first way in so many days, from the devices they were
   signed in on as it began. Afterwards an administrator makes them a link on the account's page (*The way into the panel*), which signs nobody in; *They lost
   their device* signs an account out everywhere, ends its passkeys and its panel's password, and gives such a link. *The team* marks who has no way in.
+- **What was set before the role opens nothing of it (auth 0.15.0, keys 0.9.0; migration `auth_0014`).** With `panel_step`, a passkey set before an account had a role that gives rights signs in, but is no way into the panel:
+  whoever had a member's key could have set one. Any role given, changed or taken away on the accounts' pages shuts the panel on the account's sessions, as `entrust` did. The account's page lists the passkeys, with
+  *Take this device off* beside each; one's own are on `<auth>/panel`, with the panel open. `nest auth set-password` ends the passkeys too. A module that keeps ways in answers `auth.passkeys` and `auth.passkey_end`.
+- **The panel's hours over while writing (auth 0.15.0).** A form sent then said one line in English. It says now that it was not done and shows what was written, to copy, or leads to the step and back; the step is asked in the
+  language the panel is read in. Wrong passwords of the panel are counted for each device, and for the whole account with a larger limit.
 - **A right that rests says so (auth, forum).** With `panel_leads` (off by default): `CurrentUser.sleeps(...)`, `refusal`, `to_the_step` and `by_browser`: outside the panel, a page or a form that needs a role whose
   step was not taken on this device leads to it and back, instead of a 403; a script still reads 403. The notice is `auth/asleep.html`; the forum shows it to its
   moderators alone. An account from a keeper is told to come in from there again. Nothing changes for members, nor where `panel_step` is off.

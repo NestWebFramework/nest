@@ -380,3 +380,210 @@ def test_with_the_step_off_all_is_as_it_was(make):
     assert "/auth/panel" not in mod.get("/forum/").text
     with app.db.session() as s:
         assert s.scalar(select(AuditEntry).where(AuditEntry.action == "auth.panel_step")) is None
+
+
+# --- what was set before the role ----------------------------------------------------------------------------------
+
+
+def give(root, uid, role="moderator", **more):
+    return post(root, f"/admin/auth/{uid}", **({"role": role} if role else {}), active="1", why="helps", **more)
+
+
+def test_who_had_the_key_before_the_role_opens_nothing_with_a_passkey_of_theirs(make):
+    app = make()
+    root, mara = boss(app), member(app, "Mara")
+    thief = on_device(app)
+    assert post(thief, "/in/cheie", cod=keys.new_key(app.db, mara.uid)).status_code == 303
+    planted = set_passkey(thief)
+    late = thief.post("/in/acces/inregistrare/optiuni", headers={"Origin": HUB, "X-CSRF-Token": thief.cookies["nest_csrf"]}).json()
+    inside, r = enter(app, planted)
+    assert r.json()["ok"]
+    assert give(root, mara.uid).status_code == 303
+    # neither the session open by it, nor a new one, nor the step itself, nor one begun before and ended after
+    assert not is_open(inside) and not is_open(enter(app, planted)[0])
+    assert enter(app, planted, "/in/acces/panou", inside)[1].json() == {"ok": False, "why": "unknown"}
+    head = {"Origin": HUB, "X-CSRF-Token": thief.cookies["nest_csrf"]}
+    assert thief.post("/in/acces/inregistrare", headers=head, json={"ticket": late["ticket"], "credential": SoftKey().create(late["options"])}).status_code == 403
+    assert "no way into the panel on this device" in inside.get("/auth/panel").text
+    # the helper sets theirs by the link, on a device that had one of before too; then the owner takes the other off
+    card = root.get(f"/admin/auth/{mara.uid}").text
+    assert "None yet" in card and "From before the role" in card
+    code = link_in(post(root, f"/admin/auth/{mara.uid}/way", why="first"))
+    assert post(mara, "/auth/panel/way", code=code).status_code == 303
+    mine = set_passkey(mara)
+    assert is_open(mara) and is_open(enter(app, mine)[0]) and not is_open(enter(app, planted)[0])
+    assert post(root, f"/admin/auth/{mara.uid}/passkey", id=planted.b64(planted.cred_id)).status_code == 400  # why?
+    assert post(mara, f"/admin/auth/{mara.uid}/passkey", id=planted.b64(planted.cred_id), why="x").status_code == 404
+    assert post(root, f"/admin/auth/{mara.uid}/passkey", id="another", why="x").status_code == 404
+    assert post(root, f"/admin/auth/{mara.uid}/passkey", id=planted.b64(planted.cred_id), why="not theirs").status_code == 303
+    assert enter(app, planted)[1].json()["ok"] is False and enter(app, mine)[1].json()["ok"]
+    assert not is_open(mara)  # (shut everywhere: which session it had opened is not known)
+    with app.db.session() as s:
+        row = s.scalar(select(AuditEntry).where(AuditEntry.action == "auth.passkey_end"))
+        assert (row.target, row.reason) == (f"account:{mara.uid}", "not theirs")
+
+
+def test_so_it_is_by_every_road_a_role_comes(make):
+    from nest_auth.permissions import grant
+    from nest_auth.sessions import update_account
+
+    app = make()
+    root, nest = boss(app), app.state.nest
+    roads = {
+        "in a part": lambda uid: grant(app.db, uid, "moderator", "club:chess"),
+        "by the lookups' own": lambda uid: entrust(nest, app.db, uid, {("moderator", "")}),
+        "beside one that gives nothing": lambda uid: (update_account(app.db, uid, roles=["tester"], active=True, by=0),
+                                                      give(root, uid, "tester", roles="moderator")),
+        "a role that gives something from now on": lambda uid: (
+            update_account(app.db, uid, roles=["friend"], active=True, by=0),
+            post(root, "/admin/auth/matrix", shown="friend|forum.moderate", cell="friend|forum.moderate", why="they help")),
+    }
+    for name, road in roads.items():
+        c = member(app, name)
+        device = set_passkey(c)
+        inside = enter(app, device)[0]
+        road(c.uid)
+        assert nest.lookup("auth.entrusted", c.uid), name
+        assert not is_open(inside) and not is_open(enter(app, device)[0]), name
+        assert step.ways(nest, app.db, c.uid) == {"passkey": False, "password": False}, name
+
+
+def test_a_role_more_keeps_the_ways_and_one_changed_or_given_back_asks_the_step(make):
+    app = make()
+    root, mod = boss(app), member(app, "Mara", "moderator")
+    let_enrol(app.db, mod.cookies["nest_session"])
+    device = set_passkey(mod)
+    assert is_open(mod)
+    assert post(root, f"/admin/auth/{mod.uid}", role=["moderator", "editor"], active="1", why="more").status_code == 303
+    assert not is_open(mod) and enter(app, device, "/in/acces/panou", mod)[1].json() == {"ok": True} and is_open(mod)
+    # taken away and given back: as one new to it
+    give(root, mod.uid, "")
+    give(root, mod.uid)
+    assert not is_open(mod) and not is_open(enter(app, device)[0])
+
+
+# --- one's own passkeys ----------------------------------------------------------------------------------------------
+
+
+def test_one_takes_off_a_passkey_of_their_own_only_with_the_panel_open(make):
+    app = make()
+    c = boss(app)
+    uid = sessions.session_user(app.db, sessions.token_id(c.cookies["nest_session"])).id
+    phone = set_passkey(c)
+    lost, r = enter(app, phone)
+    assert r.json()["ok"] and is_open(lost)
+    asleep, token = on_device(app, open_session(app.db, sessions.account(app.db, uid), days=9)), phone.b64(phone.cred_id)
+    assert post(asleep, "/auth/panel/passkey", id=token).status_code == 403 and "Take this device off" not in asleep.get("/auth/panel").text
+    assert c.post("/auth/panel/passkey", data={"id": token}, follow_redirects=False).status_code == 403  # no form token
+    page = c.get("/auth/panel").text
+    assert "Take this device off" in page and token in page and "/in/cont" in page
+    assert post(c, "/auth/panel/passkey", id="another").status_code == 404
+    assert post(c, "/auth/panel/passkey", id=token).status_code == 303
+    assert is_open(c) and not is_open(lost) and enter(app, phone)[1].json()["ok"] is False
+    with app.db.session() as s:
+        assert s.scalar(select(AuditEntry.user_id).where(AuditEntry.action == "auth.passkey_end")) == uid
+
+
+def test_the_only_way_in_of_one_with_no_email_is_not_taken_off(make):
+    app = make()
+    mod = member(app, "Mara", "moderator")
+    let_enrol(app.db, mod.cookies["nest_session"])
+    device = set_passkey(mod)
+    r = post(mod, "/auth/panel/passkey", id=device.b64(device.cred_id))
+    assert r.status_code == 400 and "only way into the panel" in r.text and enter(app, device)[1].json()["ok"]
+    # on another device: the way through is told, and it works
+    other = on_device(app, open_session(app.db, sessions.account(app.db, mod.uid), days=9))
+    assert "choose a password for the panel too" in other.get("/auth/panel").text
+    assert "Your own ways into the panel" in mod.get("/admin/").text and "Your own ways into the panel" in mod.get("/in/cont").text
+    assert "Your own ways into the panel" not in other.get("/in/cont").text
+    assert post(mod, "/auth/panel/password", new=PASSWORD, again=PASSWORD).status_code == 303
+    assert "choose a password for the panel too" not in other.get("/auth/panel").text
+    assert post(other, "/auth/panel", password=PASSWORD).status_code == 303 and is_open(other)
+    assert post(mod, "/auth/panel/passkey", id=device.b64(device.cred_id)).status_code == 303
+
+
+def test_a_password_set_from_the_server_ends_the_passkeys(make, tmp_path, monkeypatch, capsys):
+    import io
+    from argparse import Namespace
+
+    from nest_auth import cli
+
+    app = make()
+    device = set_passkey(boss(app))
+    monkeypatch.setenv("NEST_APP_WORKSPACE", str(tmp_path / "ws"))
+    monkeypatch.setattr("sys.stdin", io.StringIO("another horse battery\n"))
+    assert cli._set_password(Namespace(app=str(tmp_path / "club"), email="boss@example.ro", password_stdin=True)) == 0
+    assert "and its passkeys" in capsys.readouterr().out
+    assert enter(app, device)[1].json()["ok"] is False
+
+
+# --- the hours over, in the panel -------------------------------------------------------------------------------------
+
+
+def later(app):
+    with app.db.session() as s, s.begin():
+        s.execute(update(Session).values(opened_at=utcnow() - timedelta(hours=13)))
+    sessions._known.clear()
+
+
+def test_a_form_of_the_panel_after_the_hours_is_said_not_done_and_its_words_are_kept(make):
+    app = make()
+    root, ana = boss(app), member(app, "Ana")
+    later(app)
+    at = {"Referer": f"{HUB}/admin/auth/{ana.uid}?q=1"}
+    sent = {"csrf_token": root.cookies["nest_csrf"], "role": "moderator", "active": "1"}
+    r = root.post(f"/admin/auth/{ana.uid}", data={**sent, "why": "x"}, headers=at, follow_redirects=False)
+    step_at = f"/auth/panel?next=/admin/auth/{ana.uid}%3Fq%3D1&undone=1"
+    assert (r.status_code, r.headers["location"]) == (303, step_at)
+    assert "was not done" in root.get(step_at).text
+    why = "She answers <b>questions</b> on the forum"
+    r = root.post(f"/admin/auth/{ana.uid}", data={**sent, "why": why, "password": "my secret words"}, headers=at, follow_redirects=False)
+    assert r.status_code == 401 and r.headers["cache-control"] == "no-store" and "Not saved" in r.text
+    assert "She answers &lt;b&gt;questions" in r.text and "<b>questions" not in r.text and "my secret words" not in r.text
+    assert step_at.replace("&", "&amp;") in r.text and "admin-nav" not in r.text
+    assert not sessions.account(app.db, ana.uid).roles
+    # a forged one learns nothing; a script and htmx as before, htmx back to the page it stood on
+    assert root.post(f"/admin/auth/{ana.uid}", data={"why": why}, headers=at, follow_redirects=False).status_code == 403
+    r = root.post(f"/admin/auth/{ana.uid}", data=sent, headers={"Accept": "application/json"}, follow_redirects=False)
+    assert (r.status_code, r.text) == (401, step.SHUT)
+    r = root.post(f"/admin/auth/{ana.uid}", data=sent, headers={"HX-Request": "true", "HX-Current-URL": at["Referer"]}, follow_redirects=False)
+    assert (r.status_code, r.headers["hx-redirect"]) == (401, step_at)
+    # nobody else has such a page
+    assert post(ana, f"/admin/auth/{ana.uid}", why=why).status_code == post(ana, "/auth/panel/undone", why=why).status_code == 404
+
+
+def test_the_step_is_asked_in_the_language_the_panel_is_read_in(make, monkeypatch):
+    monkeypatch.setitem(globals(), "APP", APP.replace("languages: [en, ro]", "languages: [ro, en], default_language: ro, language_urls: prefix"))
+    app = make()
+    root = boss(app)
+    later(app)
+    r = root.get("/admin/auth/", follow_redirects=False)
+    assert r.headers["location"] == "/en/auth/panel?next=/admin/auth/"
+    assert "Being signed in on the site is not enough" in root.get(r.headers["location"]).text
+    root.cookies.set("nest_admin_locale", "ro", domain="testserver.local")
+    assert root.get("/admin/auth/", follow_redirects=False).headers["location"] == "/auth/panel?next=/admin/auth/"
+
+
+# --- wrong passwords ---------------------------------------------------------------------------------------------------
+
+
+def test_wrong_passwords_on_one_device_do_not_shut_the_helper_out_on_another(make, monkeypatch):
+    monkeypatch.setattr("nest_auth.web.FAIL_DELAY", 0)
+    app = make()
+    mod = member(app, "Mara", "moderator")
+    let_enrol(app.db, mod.cookies["nest_session"])
+    assert post(mod, "/auth/panel/password", new=PASSWORD, again=PASSWORD).status_code == 303
+
+    def another():
+        return on_device(app, open_session(app.db, sessions.account(app.db, mod.uid), days=9, via="key"))
+
+    thief, own = another(), another()
+    assert [post(thief, "/auth/panel", password="wrong").status_code for _ in range(4)] == [400, 400, 400, 429]
+    assert "not you who tried" not in post(thief, "/auth/panel", password=PASSWORD).text
+    assert post(own, "/auth/panel", password=PASSWORD).status_code == 303 and is_open(own)
+    # from many devices and addresses, the account itself is paused in the end, and says what to do
+    count = app.state.nest.module_state["auth"]["panel_throttle"]
+    for _ in range(count.limit):
+        count.fail(f"account|panel|{mod.uid}")
+    r = post(another(), "/auth/panel", password=PASSWORD)
+    assert r.status_code == 429 and "not you who tried" in r.text and 'href="/in/cont"' in r.text

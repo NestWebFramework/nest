@@ -513,7 +513,8 @@ def test_where_the_panel_asks_its_own_step_the_administrator_links_a_site_and_co
     assert there.get(vouched(north, there)).headers["location"] == "/" and who(there) == "Boss"
     r = there.get("/admin/")
     assert r.status_code == 303 and r.headers["location"].startswith("/account/panel?next=")
-    assert there.post("/admin/settings/auth").status_code == 401
+    r = there.post("/admin/settings/auth")
+    assert r.status_code == 303 and r.headers["location"].startswith("/account/panel?")
     # such a session gives itself no other way in, nor another site
     assert there.post("/account/panel/password", new="another horse battery", again="another horse battery").status_code == 403
     assert there.post("/keys/acces/inregistrare/optiuni").status_code == 403
