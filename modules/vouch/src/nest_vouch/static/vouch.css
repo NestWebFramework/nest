@@ -1,6 +1,7 @@
 /* the pages of signing in from another site; an application restyles them */
 .vouch h2 { font-size: 1.05rem; margin: 0 0 .25rem; }
 .vouch > h2 { margin-top: 1.5rem; }
+.vouch-have h1, .vouch-have p { overflow-wrap: anywhere; }
 .vouch div > ul { margin: 0; padding-left: 1.25rem; }
 .vouch-acts { display: flex; flex-wrap: wrap; gap: .6rem; }
 .vouch .vouch-sites { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: .6rem; }

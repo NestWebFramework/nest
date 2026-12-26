@@ -7,7 +7,8 @@ from datetime import timedelta
 from typing import Any
 
 from nest_auth import create_keyless, remove_account, users_by_ids
-from sqlalchemy import delete, select
+from nest_auth.models import User
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from nest_vouch.models import Identity, Used, utcnow
@@ -53,6 +54,44 @@ def new_account(db: Any, iss: str, sub: str) -> int:
         return user.id
     remove_account(db, user.id)
     return account_of(db, iss, sub) or 0
+
+
+def _unfinished(s: Any, user_id: int) -> bool:
+    """An account made for a member never seen here who has not come in yet: no name, no way in but
+    that one identity, never signed in to. Nothing is lost with it."""
+    u = s.scalar(select(User).where(User.id == user_id).with_for_update().execution_options(populate_existing=True))
+    return (
+        u is not None and u.active and not (u.name or u.email or u.password_hash or u.roles or u.staff)
+        and u.last_login_at is None
+        and s.scalar(select(func.count()).select_from(Identity).where(Identity.user_id == user_id)) == 1
+    )
+
+
+def unfinished(db: Any, user_id: int) -> bool:
+    with db.session() as s:
+        return _unfinished(s, user_id)
+
+
+class _Stays(Exception):
+    """The identity is not to be moved."""
+
+
+def take(db: Any, iss: str, sub: str, holder: int, user_id: int) -> bool:
+    """The identity moved from an account not come in to yet (``holder``) to ``user_id``; False, and
+    nothing changed, when it is not there any more or the holder has a name meanwhile. The holder is
+    left with nothing: whoever asked removes it."""
+    try:
+        with db.session() as s, s.begin():
+            # (written first: of two at once the second waits, then finds it gone)
+            held = Identity.iss == iss, Identity.sub == sub, Identity.user_id == holder
+            if holder == user_id or s.execute(update(Identity).where(*held).values(created_at=utcnow())).rowcount != 1:
+                raise _Stays
+            if not _unfinished(s, holder) or not s.scalar(select(User.active).where(User.id == user_id).with_for_update()):
+                raise _Stays
+            s.execute(update(Identity).where(*held).values(user_id=user_id))
+    except _Stays:
+        return False
+    return True
 
 
 def identities(db: Any, user_id: int) -> list[Identity]:

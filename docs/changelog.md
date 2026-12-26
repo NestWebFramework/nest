@@ -23,8 +23,9 @@ This documentation is for **Nest %NEST_VERSION%**.
   a page says what the other site learns (that they have an account) and what it does not, and at their yes a signed note, good
   once and for a minute, signs them in there. No email, password, name or role is told; the number they are known by means nothing
   anywhere else. The first time they choose the name others see; an account may be linked to several sites, and one taken off
-  unless it is the last way in. Both ends are the same module, off until configured. The keys module's cleanup leaves the accounts
-  another module gives a way back in (`keys.kept`) as it does those with a passkey.
+  unless it is the last way in. One new from a second site who has a name already says so on the page of the name, shows it by the
+  first site, and after a question both open the one account. Both ends are the same module, off until configured. The keys
+  module's cleanup leaves the accounts another module gives a way back in (`keys.kept`) as it does those with a passkey.
 - **Everything a member wrote in the forum, deleted (forum 0.11.5).** `nest_forum.erase(request, user_id)` for a page where members
   delete what they wrote: their posts, those posts' earlier versions and pictures, the topics nobody else wrote in. A topic with
   others' replies keeps them, without its title and its author.

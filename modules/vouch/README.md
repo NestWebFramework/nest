@@ -52,6 +52,13 @@ Two sites, each with this module: the **issuer**, where people have accounts, an
    email and no password, and asks for the name others will see (`<route>/name`, by the accounts module's rules: its
    `reserved_names`, and nobody else's name); they are signed in once they have one.
 
+**"I already have a name here."** The page of the name offers a new member the other sites that are open (none: no offer). They go
+to one as usual; if it knows them here by a name, a page asks whether to link the new site to that name (`<route>/have`). Yes: the
+new site opens that account, the one made for them a moment before is gone, and they are signed in. A no, a member unknown here, a
+closed account or one with a role, a quarter of an hour gone: nothing is linked and nobody signed in, and the page of the name waits
+as before (for its own quarter of an hour, never longer). The question is this browser's, and answered once. Only an account that
+was never come in to is given up so: one with a name, a password, another site or a session behind it stays as it is.
+
 Someone signed in already is asked whether to link the site to their account (`<route>/link`). `<route>/linked` lists an account's
 sites, each to unlink, except the last way in.
 
@@ -101,9 +108,10 @@ addresses are https. What does not hold stops the start; a site without a key is
 
 ## Its looks and words
 
-An application restyles a page with its own `templates/vouch/ask.html`, `name.html`, `enter.html`, `link.html`, `linked.html` or
-`refused.html`, and rewords any of them in its catalog (`"vouch::Yes, go": "…"`). `ask.html` has the blocks `learns` and
-`learns_not` (list items), `name.html` the blocks `about` and `after`. The titles and notes of the sites go through the catalog
+An application restyles a page with its own `templates/vouch/ask.html`, `name.html`, `have.html`, `enter.html`, `link.html`,
+`linked.html` or `refused.html`, and rewords any of them in its catalog (`"vouch::Yes, go": "…"`). `ask.html` has the blocks `learns` and
+`learns_not` (list items), `name.html` the blocks `about`, `have` and `after`. Two sites with one title are
+told apart by their notes where a page asks about one. The titles and notes of the sites go through the catalog
 too. Keep the form of `ask.html` as it is: `to`, `state`, `answer` and the token.
 
 Every template has `vouch`: `vouch.enter`, `vouch.name`, `vouch.linked` (addresses), `vouch.sites()` (`slug`, `title`, `note`,
@@ -115,7 +123,7 @@ they were sent to sign in (`title`, `url`, else none), for a way on where signin
 | lookup | |
 |---|---|
 | `vouch.refused` | **answered by the application**: an account's id → `True` when it is barred in the application's own way and must not be vouched for, else `None`. Asked at the *yes*, in the engine process where there is one |
-| `vouch.stays` | **answered by the application**: an account's id → `True` while its links may not be taken off, else `None`: one kept from writing would come back by the site taken off, as a new account |
+| `vouch.stays` | **answered by the application**: an account's id → `True` while its links may not be taken off (nor moved, see above), else `None`: one kept from writing would come back by the site taken off, as a new account |
 | `vouch.sites` | the sites one may sign in from, as `vouch.sites()` |
 | `vouch.identities` | an account's id → its linked sites (`id`, `iss`, `created_at`) |
 
