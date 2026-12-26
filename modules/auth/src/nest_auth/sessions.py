@@ -428,6 +428,19 @@ def close_session_id(db: Any, user_id: int, session_id: str) -> None:
         s.execute(delete(Session).where(Session.user_id == user_id, Session.id == session_id))
 
 
+def hold_account(s: Any, user_id: int) -> bool:
+    """Whether the account is active, and it stays so to the end of the transaction ``s`` (the caller's own)."""
+    return bool(s.scalar(select(User.active).where(User.id == user_id).with_for_update()))
+
+
+def never_used(s: Any, user_id: int) -> bool:
+    """An active account nobody ever came in to, nor gave anything to: no name, email, password or role. It is
+    held so to the end of the transaction ``s`` (the caller's own)."""
+    u = s.scalar(select(User).where(User.id == user_id).with_for_update().execution_options(populate_existing=True))
+    return (u is not None and u.active and u.last_login_at is None
+            and not (u.name or u.email or u.password_hash or u.roles or u.staff))
+
+
 def keyless_accounts(db: Any) -> list[tuple[int, datetime, datetime | None]]:
     """The accounts with no email: (id, made, last seen by any of their sessions)."""
     with db.session() as s:

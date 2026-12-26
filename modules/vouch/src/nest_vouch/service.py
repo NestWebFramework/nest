@@ -6,8 +6,7 @@ from collections.abc import Collection
 from datetime import timedelta
 from typing import Any
 
-from nest_auth import create_keyless, remove_account, users_by_ids
-from nest_auth.models import User
+from nest_auth import create_keyless, hold_account, never_used, remove_account, users_by_ids
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 
@@ -59,11 +58,8 @@ def new_account(db: Any, iss: str, sub: str) -> int:
 def _unfinished(s: Any, user_id: int) -> bool:
     """An account made for a member never seen here who has not come in yet: no name, no way in but
     that one identity, never signed in to. Nothing is lost with it."""
-    u = s.scalar(select(User).where(User.id == user_id).with_for_update().execution_options(populate_existing=True))
-    return (
-        u is not None and u.active and not (u.name or u.email or u.password_hash or u.roles or u.staff)
-        and u.last_login_at is None
-        and s.scalar(select(func.count()).select_from(Identity).where(Identity.user_id == user_id)) == 1
+    return never_used(s, user_id) and (
+        s.scalar(select(func.count()).select_from(Identity).where(Identity.user_id == user_id)) == 1
     )
 
 
@@ -86,7 +82,7 @@ def take(db: Any, iss: str, sub: str, holder: int, user_id: int) -> bool:
             held = Identity.iss == iss, Identity.sub == sub, Identity.user_id == holder
             if holder == user_id or s.execute(update(Identity).where(*held).values(created_at=utcnow())).rowcount != 1:
                 raise _Stays
-            if not _unfinished(s, holder) or not s.scalar(select(User.active).where(User.id == user_id).with_for_update()):
+            if not _unfinished(s, holder) or not hold_account(s, user_id):
                 raise _Stays
             s.execute(update(Identity).where(*held).values(user_id=user_id))
     except _Stays:
