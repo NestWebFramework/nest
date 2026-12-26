@@ -11,6 +11,14 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **A community's rooms: the new module hub (0.1.0), over the chat (0.4.0).** The application writes its spaces and rooms in its
+  own `module.yml` (`hub:`): who reads each (members, or everyone), who writes (everyone, or the team). The hub has the list of
+  rooms with what each member has not read, a room with its older messages, who is here (in memory only), a message's menu
+  (report, block; for moderators hide and mute) and the members one blocked. All of it works without scripts; with them,
+  messages come live, and each page is sent only what its reader may see: nothing of whom they blocked, and a hidden message
+  goes at once. Several workers need `nest.pubsub` for that. Rooms keep 90 days. For the chat: its route is optional, a
+  policy may say how long its rooms keep their messages (`keep_days`), other modules hear `chat.said`, `chat.judged` and
+  `chat.blocked`, and the service has `message`, `unread`, `tidy`, `erase` and `forget`. Nothing changes for who uses it already.
 - **How a site runs, changed with an upgrade (deploy/site: nest-site, nest-host).** `nest-site retag SITE TAG` takes `MEMORY=4g`,
   `CPUS=3`, `NEST_ENGINE_MIRRORS=2`, `NEST_WORKERS=3`: applied in the upgrade's own restart; if the release does not hold, the
   old one starts again with the old values. nest-host's retag takes `memory`, `cpus` and `env` as `/resources` does (only where

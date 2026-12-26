@@ -1,0 +1,98 @@
+<!-- nest:readme -->
+# Hub
+
+A community's rooms over the chat: spaces, unread marks, who is here, live messages.
+
+**Version 0.1.0** · module · works with Nest `>=0.5,<1` · licence MIT
+
+| | |
+|---|---|
+| package | `nest-hub` |
+| name in a manifest | `hub` |
+| category | community |
+| reference | https://nest-framework.org/docs/reference/modules/hub |
+
+## Using it
+
+In an application's `module.yml`:
+
+```yaml
+modules:
+  - name: hub
+    route: /hub
+```
+
+## Settings
+
+| setting | kind | default |
+|---|---|---|
+| `keep_days` | int | `90` |
+| `sign_in` | str |  |
+
+What each does: the reference page, or the admin panel's Settings.
+<!-- /nest:readme -->
+## The rooms
+
+Written in the application's own `module.yml`, in the order they are shown:
+
+```yaml
+hub:
+  spaces:
+    - title: {ro: Clubul, en: The club}
+      rooms:
+        - {slug: news, title: {ro: Noutăți, en: News}, about: What is new., colour: blue, write: staff, read: everyone}
+        - {slug: lounge, title: Lounge, about: Talk about anything.}
+```
+
+| key | |
+|---|---|
+| `slug` | its address, `/<route>/lounge`, and its key in the chat, `hub.lounge`: changing it leaves the messages behind |
+| `title`, `about` | a string, translated by the application's catalogs, or one for each language |
+| `colour` | a name: `slate` (the default), `blue`, `green`, `orange`, `red`, `purple`, `teal`, `brown`, or one the application's stylesheet gives (`.hub-c-<name> { --hub-c: ... }`) |
+| `read` | `members` (the default), or `everyone`: visitors too |
+| `write` | `everyone` (each member, the default), or `staff`: those with the permission `hub.announce` (moderators and editors) |
+
+A room written wrong stops the start and says why.
+
+## How it works
+
+The messages are the chat module's: its limits, blocks, reports and mutes, and its *Chat* page in the admin panel.
+Include it too; a route is optional (`- name: chat`). `timezone`, `history`, `max_length`, `per_minute` and
+`mute_hours` are its settings.
+
+**Pages.** `/<route>/` lists the rooms (with the last line of each beside, on a computer), `/<route>/<slug>` is a room: rooms,
+messages, who is here. On a phone the list and the room are pages of their own. Everything is done by links and forms;
+`hub.js` adds what comes live.
+
+**Unread.** For each account and room, the last message read. Opening a room moves its mark; while it stays open the page says
+now and then how far it was read, and these are written together every five seconds, only where they moved. Another
+worker counts them after that.
+
+**Live.** One connection a page (`hub.live.<slug>`). What a page is sent is chosen on the server, for its reader: other rooms'
+messages only as "one more", nothing of whom they blocked, and a hidden or erased message is taken off. An account
+barred while its page is open hears nothing more within a minute.
+
+**Who is here**: the members with a page open, or loaded in the last 75 seconds. Names only, no times, in memory, never in the
+database; visitors neither see it nor are in it.
+
+**Several workers** (`nest serve`) tell each other through `nest.pubsub`: bind it to redis. Without it each worker knows its
+own pages: a message is live, a hidden one goes and a member is "here" only for the pages the same worker holds; the
+others see it right when they next load the room. One worker needs nothing.
+
+**What is kept.** The messages, `keep_days` (90), deleted by the day whether or not anyone writes; the marks. When an account goes
+(`account.forget`) so do its messages here, its marks and its blocks.
+
+## For the application
+
+```python
+from nest_hub import erase, latest
+
+latest(request)          # the last line of each room the reader may read, newest first: slug, title, colour, href, name, time, text
+erase(request, user.id)  # all a member wrote in the rooms, gone from the open pages too
+```
+
+- `host.lookup("hub.latest", request)`: the same without importing.
+- Answer `hub.card` (a web address found in a message) with `{title, note, colour}` and the message shows it as a card. Answer
+  only for addresses of your own, from memory: it is asked whenever the message is shown. The hub fetches nothing.
+- Restyle: the theme's tokens, `--hub-around` (the height the page needs above and below the hub), the classes `hub-*`.
+  The markup of one message is in `hub/_line.html`; the script fills the same one.

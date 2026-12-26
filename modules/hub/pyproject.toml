@@ -1,0 +1,14 @@
+[project]
+name = "nest-hub"
+version = "0.1.0"
+description = "A community's rooms over the chat: spaces, unread marks, who is here, live messages."
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = ["nest-core", "nest-db", "nest-auth", "nest-chat>=0.4"]
+
+[project.entry-points."nest.modules"]
+hub = "nest_hub"
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"

@@ -1,0 +1,367 @@
+"""The hub's pages: the rooms, a room, a message's menu, the members one blocked. All work without
+scripts; hub.js asks the same addresses for JSON (Accept) or for a page's content (X-Nest-Embed)."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from typing import Any
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import JSONResponse, RedirectResponse
+from nest_auth import ActRefused, CurrentUser, asks_why, current_user, require_user
+from nest_chat import ChatError, judge_message, mute_author
+from nest_chat import service as chat
+from nest_db import Database
+from starlette.concurrency import run_in_threadpool
+
+from nest import bound, local_path, render, translator
+from nest.host import module_state
+from nest_hub.rooms import Room, reads, words
+
+router = APIRouter()
+MOST = 2**31 - 1  # a message's number, as the databases keep it
+UNREAD = 99  # beyond: "99+"
+
+
+def _state(request: Request) -> dict[str, Any]:
+    return module_state(request, "hub")
+
+
+def _number(text: Any) -> int:
+    """A form's whole number, 0 when it is none (or longer than any here)."""
+    text = str(text or "")
+    return int(text) if text.isascii() and text.isdigit() and len(text) <= 10 else 0
+
+
+def _words(request: Request) -> Any:
+    """A room's text in the page's language."""
+    t = translator(request)
+    _ = t.scoped("hub")[0]
+    return lambda text: words(text, _, t.locale)
+
+
+def _wants_json(request: Request) -> bool:
+    return "application/json" in request.headers.get("accept", "")
+
+
+def _json(data: Any, status: int = 200) -> JSONResponse:
+    return JSONResponse(data, status_code=status, headers={"Cache-Control": "no-store"})
+
+
+def _sign_in(request: Request) -> str:
+    """Where a visitor signs in: the application's page, or the accounts' (and back here after)."""
+    own = local_path(_state(request)["sign_in"], "")
+    if own:
+        return own
+    nest = request.app.state.nest
+    return f"{nest.module_url('auth', 'login') or '/login'}?next={quote(request.url.path)}"
+
+
+def _room(request: Request, slug: str) -> Room:
+    """The room, if its reader may read it; a visitor is sent to sign in for the members' ones."""
+    room = _state(request)["rooms"].get(slug)
+    if room is None:
+        raise HTTPException(404)
+    if not reads(room, current_user(request)):
+        if request.method == "GET" and not _wants_json(request):
+            raise HTTPException(303, headers={"Location": _sign_in(request)})
+        raise HTTPException(401, "sign in required")
+    return room
+
+
+def _lines(request: Request, db: Any, room: Room, before: int = 0) -> tuple[list[dict[str, Any]], bool]:
+    """The room's last messages (before one), as shown to this reader; whether there are older."""
+    user, state = current_user(request), _state(request)
+    most = max(1, min(state["limits"]().history, 199))
+    found = chat.history(
+        db, room.key, before=before or None, limit=most + 1, user_id=user.id if user else None
+    )
+    me = f"u{user.id}" if user else ""
+    shown = [{**state["show"](m), "mine": m["speaker"] == me} for m in found[-most:]]
+    return shown, len(found) > most
+
+
+def _spaces(request: Request, db: Any, marks: dict[str, int], here: Room | None) -> list[dict[str, Any]]:
+    """The rooms this reader may read, by space, with how many messages wait in each."""
+    user, state, say = current_user(request), _state(request), _words(request)
+    waiting: dict[str, int] = {}
+    if user is not None:
+        after = {r.key: marks.get(r.slug, 0) for r in state["rooms"].values() if r is not here}
+        waiting = chat.unread(db, after, user_id=user.id, most=UNREAD + 1)
+    out = []
+    for space in state["spaces"]:
+        rooms = [
+            {
+                "slug": r.slug,
+                "title": say(r.title),
+                "colour": r.colour,
+                "href": f"{state['base']}/{r.slug}",
+                "unread": waiting.get(r.key, 0),
+                "here": r is here,
+            }
+            for r in space.rooms
+            if reads(r, user)
+        ]
+        if rooms:
+            out.append({"title": say(space.title), "rooms": rooms})
+    return out
+
+
+def _marks(request: Request, db: Any) -> dict[str, int]:
+    """How far the reader has read each room. At their first visit all that was said before it
+    counts as read; a room added later is new to them from its first message."""
+    user, state = current_user(request), _state(request)
+    if user is None:
+        return {}
+    found = state["marks"].of(user.id)
+    if not found:
+        for r in state["rooms"].values():
+            last = chat.history(db, r.key, limit=1)
+            found[r.slug] = last[0]["id"] if last else 0
+        state["marks"].write({(user.id, slug): last for slug, last in found.items()})
+    return found
+
+
+def _page(request: Request, db: Any, room: Room | None = None, *, status: int = 200, **more: Any) -> Any:
+    user, state, say = current_user(request), _state(request), _words(request)
+    marks = more.pop("marks", None)
+    if marks is None:
+        marks = _marks(request, db)
+    people = None
+    if user is not None:
+        state["live"].seen(user.id, state["names"](request, [user.id]).get(user.id, ""))
+        people = state["live"].people(chat.blocked(db, user.id))
+    values = {
+        "room": None,
+        "latest": latest(request) if room is None else [],
+        "hidden_rooms": user is None and any(not reads(r, None) for r in state["rooms"].values()),
+        **more,
+    }
+    if room is not None:
+        values["room"] = {"slug": room.slug, "title": say(room.title), "about": say(room.about), "colour": room.colour}
+    return render(
+        request,
+        "hub/hub.html",
+        status_code=status,
+        base=state["base"],
+        spaces=_spaces(request, db, marks, room),
+        most=UNREAD,
+        people=people,
+        sign_in=None if user else _sign_in(request),
+        **values,
+    )
+
+
+def _muted(request: Request, db: Any, user: CurrentUser) -> str:
+    """Until when a moderator keeps the reader from writing; "" when nobody does."""
+    until = chat.muted_until(db, user.id)
+    return chat.told(until, _state(request)["limits"]().timezone)["until"] if until else ""
+
+
+def _room_page(request: Request, db: Any, room: Room, *, before: int = 0, status: int = 200, **more: Any) -> Any:
+    user, state = current_user(request), _state(request)
+    shown, older = _lines(request, db, room, before)
+    marks = _marks(request, db)
+    read, new = marks.get(room.slug, 0), None
+    if user is not None and shown and not before:
+        new = next((m["id"] for m in shown if m["id"] > read and not m["mine"]), None)  # where they had stopped
+        if shown[-1]["id"] > read:
+            state["marks"].write({(user.id, room.slug): shown[-1]["id"]})
+    return _page(
+        request, db, room, status=status, marks=marks, lines=shown, older=older, before=before, new=new,
+        write=user is not None and (room.write == "everyone" or user.can("hub.announce")),
+        muted=_muted(request, db, user) if user else "",
+        max_length=state["limits"]().max_length,
+        **{"error": "", "typed": "", **more},
+    )  # fmt: skip
+
+
+@router.get("/")
+def rooms(request: Request, db: Database = bound(Database)):
+    return _page(request, db)
+
+
+# --- the members one blocked (before /{slug}: no room may be called so) ----------------------
+
+
+@router.get("/blocked")
+def blocked(request: Request, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
+    ids = [int(s[1:]) for s in chat.blocked(db, user.id) if s[:1] == "u" and s[1:].isdigit()]
+    names = _state(request)["names"](request, ids)
+    rows = sorted(((i, names[i]) for i in ids if i in names), key=lambda x: x[1].casefold())
+    return render(request, "hub/blocked.html", base=_state(request)["base"], rows=rows)
+
+
+@router.post("/blocked")
+async def unblock(request: Request, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
+    who = _number((await request.form(max_files=0, max_fields=5)).get("who"))
+    if not who:
+        raise HTTPException(400)
+    await run_in_threadpool(_block, request, db, user, f"u{who}", False)
+    return RedirectResponse(f"{_state(request)['base']}/blocked", status_code=303)
+
+
+def _block(request: Request, db: Any, user: CurrentUser, speaker: str, on: bool) -> None:
+    chat.block(db, user.id, speaker, on)
+    request.app.state.nest.gather("chat.blocked", {"user_id": user.id, "speaker": speaker, "on": on})
+
+
+# --- a room ----------------------------------------------------------------------------------
+
+
+@router.get("/{slug}")
+def room_page(request: Request, slug: str, before: int = Query(0, ge=0, le=MOST), db: Database = bound(Database)):
+    return _room_page(request, db, _room(request, slug), before=before)
+
+
+@router.get("/{slug}/lines")
+def lines(request: Request, slug: str, before: int = Query(0, ge=0, le=MOST), db: Database = bound(Database)):
+    """For the script: older messages, or what the room holds now."""
+    room = _state(request)["rooms"].get(slug)
+    if room is None or not reads(room, current_user(request)):
+        raise HTTPException(404)
+    shown, older = _lines(request, db, room, before)
+    return _json({"lines": shown, "older": older})
+
+
+@router.post("/{slug}")
+async def say(request: Request, slug: str, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
+    form = await request.form(max_files=0, max_fields=5)
+    return await run_in_threadpool(_say, request, db, _room(request, slug), user, str(form.get("body", "")))
+
+
+def _say(request: Request, db: Any, room: Room, user: CurrentUser, body: str) -> Any:
+    state = _state(request)
+    if room.write != "everyone" and not user.can("hub.announce"):
+        raise HTTPException(403)
+    name = state["names"](request, [user.id]).get(user.id, f"u{user.id}")
+    try:
+        m = chat.say(
+            db, room.key, f"u{user.id}", name, body, user_id=user.id,
+            limits=replace(state["limits"](), keep_days=state["keep_days"]),
+        )  # fmt: skip
+    except ChatError as e:
+        said = translator(request).scoped("hub")[0](e.key, **e.params)
+        if _wants_json(request):
+            return _json({"error": said}, 400)
+        return _room_page(request, db, room, status=400, error=said, typed=body)
+    request.app.state.nest.gather("chat.said", m)  # the hub's own pages hear it so too
+    if _wants_json(request):
+        return _json({**state["show"](m), "mine": True})
+    return RedirectResponse(f"{state['base']}/{room.slug}#last", status_code=303)
+
+
+@router.post("/{slug}/read")
+async def read(request: Request, slug: str, user: CurrentUser = Depends(require_user)):
+    """The room's page, open and looked at, has shown its messages so far."""
+    room = _room(request, slug)
+    upto = _number((await request.form(max_files=0, max_fields=5)).get("upto"))
+    if not 0 < upto <= MOST:
+        raise HTTPException(400)
+    _state(request)["marks"].note(user.id, room.slug, upto)
+    return _json({})
+
+
+# --- a message's menu ------------------------------------------------------------------------
+
+
+@router.get("/{slug}/m/{message_id:int}")
+def menu(
+    request: Request, slug: str, message_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)
+):
+    room = _room(request, slug)
+    return _menu(request, db, room, _message(db, room, message_id), user)
+
+
+def _message(db: Any, room: Room, message_id: int) -> Any:
+    m = chat.message(db, room.key, message_id) if message_id <= MOST else None
+    if m is None:
+        raise HTTPException(404)
+    return m
+
+
+def _menu(request: Request, db: Any, room: Room, m: Any, user: CurrentUser, *, status: int = 200, done: str = "", error: str = "") -> Any:
+    state = _state(request)
+    moderates, mine = user.can("chat.moderate"), m.user_id == user.id
+    return render(
+        request,
+        "hub/menu.html",
+        status_code=status,
+        action=f"{state['base']}/{room.slug}/m/{m.id}",
+        back=f"{state['base']}/{room.slug}",
+        line=state["show"](chat.as_dict(m)),
+        mine=mine,
+        moderates=moderates,
+        choices=request.app.state.nest.lookup("chat.mute_hours", None) or [] if moderates and m.user_id and not mine else [],
+        must_say=asks_why(request.app.state.nest),
+        done=done,
+        error=error,
+    )
+
+
+@router.post("/{slug}/m/{message_id:int}")
+async def act_on(
+    request: Request, slug: str, message_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)
+):
+    form = await request.form(max_files=0, max_fields=10)
+    return await run_in_threadpool(_act_on, request, db, _room(request, slug), message_id, user, form)
+
+
+def _act_on(request: Request, db: Any, room: Room, message_id: int, user: CurrentUser, form: Any) -> Any:
+    m, do = _message(db, room, message_id), str(form.get("do", ""))
+    why = str(form.get("why", "")).strip()
+    if do in ("hide", "mute"):
+        if not user.can("chat.moderate"):
+            raise HTTPException(403)
+    elif do not in ("report", "block"):
+        raise HTTPException(400)
+    elif m.user_id == user.id:
+        raise HTTPException(400, "not one's own")
+    try:
+        if do == "report":
+            chat.report(db, m.id, user.id, why)
+        elif do == "block":
+            _block(request, db, user, m.speaker, True)
+        elif do == "hide":
+            judge_message(request, db, m, True, user, reason=why)
+        else:
+            mute_author(request, db, m.id, _number(form.get("hours")), user, why)
+    except ActRefused as e:
+        said = translator(request).scoped("auth")[0](e.message, **e.params)
+        return _menu(request, db, room, m, user, status=e.status_code, error=said)
+    except HTTPException as e:  # its writer holds a role the moderator does not: said on the page
+        return _menu(request, db, room, m, user, status=e.status_code, error=str(e.detail))
+    return _menu(request, db, room, m, user, done=do)
+
+
+# --- for the application -----------------------------------------------------------------------
+
+
+def latest(request: Request) -> list[dict[str, Any]]:
+    """The last line of each room the reader may read, the newest first: {slug, title, colour,
+    href, text (cut short), and the line as a page shows it (name, letter, tone, time, ...)}."""
+    state, user, say = _state(request), current_user(request), _words(request)
+    db = request.app.state.nest.bindings.get("nest.db")
+    out = []
+    for room in state["rooms"].values():
+        if not reads(room, user):
+            continue
+        for m in chat.history(db, room.key, limit=1, user_id=user.id if user else None):
+            text = " ".join(m["body"].split())
+            out.append(
+                {
+                    **state["show"](m),
+                    "slug": room.slug,
+                    "title": say(room.title),
+                    "colour": room.colour,
+                    "href": f"{state['base']}/{room.slug}",
+                    "text": text if len(text) <= 160 else f"{text[:159].rstrip()}…",
+                }
+            )
+    return sorted(out, key=lambda x: x["id"], reverse=True)
+
+
+def erase(request: Request, user_id: int) -> int:
+    """All a member wrote in the rooms, deleted; it goes from the open pages too. How many messages."""
+    return _state(request)["erase"](user_id)

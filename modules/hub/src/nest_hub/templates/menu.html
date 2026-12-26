@@ -1,0 +1,35 @@
+{% extends "layout.html" %}
+{#- What may be done about one message: a page of its own; hub.js shows its content over the room. -#}
+{% macro span(h) %}{% if h % 24 == 0 %}{{ ngettext("{n} day", "{n} days", h // 24) }}{% else %}{{ ngettext("{n} hour", "{n} hours", h) }}{% endif %}{% endmacro %}
+{% block title %}{{ _("Message") }} · {{ app.title }}{% endblock %}
+{% block content %}
+<section class="hub-menu">
+  <blockquote><b dir="auto">{{ line.name }}</b> <time class="hub-time" datetime="{{ line.at }}">{{ line.time }}</time>
+    <p class="hub-body" dir="auto">{% for p in line.parts %}{{ p.text }}{% endfor %}</p></blockquote>
+  {% if error %}<p class="hub-error" role="alert">{{ error }}</p>{% endif %}
+  {% if done %}<p class="hub-done" role="status">
+    {%- if done == "report" %}{{ _("Thank you. The moderators will look at it.") }}
+    {%- elif done == "block" %}{{ _("You no longer see what {name} writes. You can change this under Members you blocked.", name=line.name) }}
+    {%- elif done == "hide" %}{{ _("The message is hidden from everyone.") }}
+    {%- else %}{{ _("{name} can no longer write until the time you chose has passed.", name=line.name) }}{% endif %}</p>
+  {% else %}
+  {% if not mine %}
+  <form method="post" action="{{ action }}">{{ csrf_field }}
+    <label>{{ _("What is wrong with it (optional)") }} <input name="why" maxlength="200" autocomplete="off"></label>
+    <button name="do" value="report">{{ _("Report to the moderators") }}</button></form>
+  <form method="post" action="{{ action }}">{{ csrf_field }}
+    <button class="secondary" name="do" value="block">{{ _("Block {name}", name=line.name) }}</button>
+    <small class="muted">{{ _("You will no longer see their messages; they are not told.") }}</small></form>
+  {% endif %}
+  {% if moderates %}
+  <form method="post" action="{{ action }}"><h2>{{ _("For moderators") }}</h2>{{ csrf_field }}
+    <label>{{ _("Why") }} <input name="why" maxlength="500" autocomplete="off"{% if must_say %} required{% endif %}></label>
+    <p class="row"><button class="secondary" name="do" value="hide">{{ _("Hide the message") }}</button></p>
+    {% if choices %}<p class="row"><label>{{ _("Keep {name} from writing for", name=line.name) }} <select name="hours">{% for h in choices %}<option value="{{ h }}">{{ span(h) }}</option>{% endfor %}</select></label>
+      <button class="secondary" name="do" value="mute">{{ _("Keep from writing") }}</button></p>{% endif %}
+  </form>
+  {% endif %}
+  {% endif %}
+  <p><a class="hub-close" href="{{ back }}">{{ _("Back to the room") }}</a></p>
+</section>
+{% endblock %}

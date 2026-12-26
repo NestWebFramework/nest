@@ -1,0 +1,13 @@
+{% extends "layout.html" %}
+{#- The members the reader blocked, each to take back. -#}
+{% block title %}{{ _("Members you blocked") }} · {{ app.title }}{% endblock %}
+{% block content %}
+<section class="hub-menu">
+  <h1>{{ _("Members you blocked") }}</h1>
+  <ul>{% for number, name in rows %}
+    <li><form class="row" method="post" action="{{ base }}/blocked">{{ csrf_field }}<input type="hidden" name="who" value="{{ number }}">
+      <b dir="auto">{{ name }}</b> <button class="secondary">{{ _("Show their messages again") }}</button></form></li>
+    {% else %}<li class="muted">{{ _("You have not blocked anyone.") }}</li>{% endfor %}</ul>
+  <p><a href="{{ base }}/">{{ _("All rooms") }}</a></p>
+</section>
+{% endblock %}

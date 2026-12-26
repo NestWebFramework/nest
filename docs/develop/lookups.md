@@ -121,6 +121,11 @@ refreshing its addresses and search index. Nobody has to know who listens.
 | `maps.element` | maps | any module showing a map on its pages | `{request, data, lat, lng, zoom, title, fit}` → a map's HTML |
 | `map.points` | content | maps (gather) | `{locale}` → places to show on a map |
 | `comments.may_write` | an application | comments (gather) | `{"user_id", "subject"}` → `False`, a message or `(message, params)` when this member may not write now; none otherwise |
+| `chat.said` | any module that shows the chat's rooms on pages of its own (hub) | chat (gather) | a message as `service.say` gives it: it was just written. Talks between two are told as well: answer for your rooms only |
+| `chat.judged` | the same | chat (gather) | `{id, room, hidden}`: a moderator hid a message, or kept it |
+| `chat.blocked` | the same | chat (gather) | `{user_id, speaker, on}`: a member blocked a speaker, or took it back |
+| `hub.latest` | hub | an application's home page (lookup) | a request → the last line of each room its reader may read |
+| `hub.card` | an application | hub (lookup) | a web address in a message → `{title, note, colour}` to show under it, or `None` |
 | `admin.waiting` | comments | admin (gather) | a request → `{module: count}` of what waits for the one who asks (a count for everyone may ignore it) |
 | `admin.trail` | any module with pages in the panel | admin | a request → `[(words, address or None), ...]`, the breadcrumb below the menu's link |
 | `admin.bottom` | any module | admin | a request → up to four `{href, title, here, count, icon, trouble}`, the phone's bottom bar |

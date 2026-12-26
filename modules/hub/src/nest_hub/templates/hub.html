@@ -1,0 +1,69 @@
+{% extends "layout.html" %}
+{% import "hub/_line.html" as x with context %}
+{#- The rooms on the left, a room's messages in the middle (the last ones of each, on the list's own
+    page), who is here on the right. On a phone the list and the room are pages of their own. -#}
+{% block title %}{{ room.title if room else _("Discussions") }} · {{ app.title }}{% endblock %}
+{% block head %}<script src="{{ asset('hub', 'hub.js') }}" defer></script>{% endblock %}
+{% block content %}
+{% set at = base ~ "/" ~ room.slug if room else "" %}
+<div class="hub{{ ' hub-in-room' if room else ' hub-in-list' }}" data-hub="{{ at }}" data-topic="hub.live.{{ room.slug if room else '-' }}" data-most="{{ most }}"{% if before is defined and before %} data-older{% endif %}{% if user %} data-csrf="{{ csrf_token }}"{% endif %}>
+  <nav class="hub-rooms" aria-label="{{ _('Rooms') }}">
+    {% for s in spaces %}
+    <h2>{{ s.title }}</h2>
+    <ul>{% for r in s.rooms %}
+      <li><a class="hub-c-{{ r.colour }}{% if r.unread %} hub-unread{% endif %}" href="{{ r.href }}" data-room="{{ r.slug }}"{% if r.here %} aria-current="page"{% endif %}><span class="hub-room-name">{{ r.title }}</span>
+        <span class="hub-count" title="{{ _('new messages') }}"{% if not r.unread %} hidden{% endif %}>{{ r.unread if r.unread <= most else most ~ "+" }}</span></a></li>{% endfor %}
+    </ul>
+    {% else %}<p class="muted">{{ _("There are no rooms yet.") }}</p>{% endfor %}
+    {% if hidden_rooms %}<p class="hub-enter"><a href="{{ sign_in }}">{{ _("Sign in") }}</a> {{ _("to see the other rooms too.") }}</p>{% endif %}
+  </nav>
+  {% if room %}
+  <section class="hub-room hub-c-{{ room.colour }}">
+    <header class="hub-top">
+      <h1><a class="hub-back" href="{{ base }}/" aria-label="{{ _('All rooms') }}">‹</a>{{ room.title }}</h1>
+      {% if room.about %}<p>{{ room.about }}</p>{% endif %}
+    </header>
+    <div class="hub-scroll" tabindex="0" role="region" aria-label="{{ _('Messages') }}">
+      {% if older %}<a class="hub-older" href="{{ at }}?before={{ lines[0].id }}">{{ _("Older messages") }}</a>{% endif %}
+      <ol class="hub-lines" role="log">
+        {% for m in lines %}{% if m.id == new %}{{ x.new() }}{% endif %}{{ x.line(m, at ~ "/m" if user and (not m.mine or user.can("chat.moderate")) else "") }}{% endfor %}
+      </ol>
+      <p class="hub-empty muted"{% if lines %} hidden{% endif %}>{{ _("Nothing written here yet.") }}</p>
+      {% if before %}<p><a href="{{ at }}">{{ _("To the latest messages") }}</a></p>{% endif %}
+      <span id="last"></span>
+    </div>
+    <p class="hub-error" role="alert"{% if not error %} hidden{% endif %}>{{ error }}</p>
+    {% if muted and not error %}<p class="hub-note">{{ _("A moderator has kept you from writing in the chat until {until}.", until=muted) }}</p>
+    {% elif write %}
+    <form class="hub-say" method="post" action="{{ at }}">{{ csrf_field }}
+      <textarea name="body" rows="1" maxlength="{{ max_length }}" required autocomplete="off" enterkeyhint="send" aria-label="{{ _('Your message') }}" placeholder="{{ _('Write in {room}…', room=room.title) }}">{{ typed }}</textarea>
+      <button>{{ _("Send") }}</button>
+    </form>
+    {% elif user %}<p class="hub-note">{{ _("Only the team writes here.") }}</p>
+    {% else %}<p class="hub-note"><a href="{{ sign_in }}">{{ _("Sign in") }}</a> {{ _("to write with the others.") }}</p>{% endif %}
+  </section>
+  {% else %}
+  <section class="hub-room hub-latest">
+    <header class="hub-top"><h1>{{ _("Discussions") }}</h1><p>{{ _("The last word in each room.") }}</p></header>
+    <ul>{% for m in latest %}
+      <li><a class="hub-c-{{ m.colour }}" href="{{ m.href }}"><b>{{ m.title }}</b> <time class="hub-time" datetime="{{ m.at }}">{{ m.time }}</time><span dir="auto">{{ m.name }}: {{ m.text }}</span></a></li>
+      {% else %}<li class="muted">{{ _("Nothing written here yet.") }}</li>{% endfor %}</ul>
+  </section>
+  {% endif %}
+  {% if people %}
+  <aside class="hub-here">
+    <h2>{{ _("Here now") }}</h2>
+    <ul>{% for p in people.people %}{{ x.face(p) }}{% endfor %}</ul>
+    <p class="hub-rest muted"{% if not people.more %} hidden{% endif %}>+<span>{{ people.more }}</span></p>
+    <p class="hub-blocked"><a href="{{ base }}/blocked">{{ _("Members you blocked") }}</a></p>
+  </aside>
+  {% endif %}
+  {#- what hub.js fills for a live message, a card and a member who came -#}
+  <template data-of="line">{{ x.line({"id": 0, "mine": false, "tone": 0, "letter": "", "name": "", "staff": false, "at": "", "time": "", "parts": [], "cards": []}, at ~ "/m" if user else "") }}</template>
+  <template data-of="card">{{ x.card({"colour": "slate", "href": "", "title": "", "note": ""}) }}</template>
+  <template data-of="face">{{ x.face({"tone": 0, "letter": "", "name": ""}) }}</template>
+  <template data-of="new">{{ x.new() }}</template>
+  <dialog class="hub-dialog" aria-label="{{ _('Message') }}"></dialog>
+  <p class="hub-offline" role="status" hidden>{{ _("The connection was lost; trying again…") }}</p>
+</div>
+{% endblock %}

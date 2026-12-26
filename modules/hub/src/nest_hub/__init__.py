@@ -1,0 +1,182 @@
+"""A community's rooms over the chat: spaces, unread marks, who is here, live messages.
+
+    from nest_hub import erase, latest
+    latest(request)              # the last line of each room the reader may read, for a home page
+    erase(request, user.id)      # all a member wrote in the rooms, deleted
+
+Without importing: ``host.lookup("hub.latest", request)``. An application that knows some web
+addresses (a page of its guide) answers ``hub.card`` (an address) with {title, note, colour}, and
+a message with such a link shows it as a card. Another module hears each message by answering the
+chat's ``chat.said``.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from typing import Any
+
+from nest_auth import active_user, current_user, known_as
+from nest_chat import register
+from nest_chat import service as chat
+from starlette.concurrency import run_in_threadpool
+
+from nest import ModuleHost
+from nest.templating import local_zone
+from nest_hub.lines import line
+from nest_hub.live import Live, Page
+from nest_hub.marks import Marks
+from nest_hub.rooms import PREFIX, HubPolicy, parse, reads
+from nest_hub.web import erase, latest, router
+
+__all__ = ["erase", "latest"]
+
+EVERY = 5  # seconds between two looks at who is here and two writings of the marks
+STAFF_FOR = 60.0  # seconds the list of the team is believed
+
+
+def setup(host: ModuleHost) -> None:
+    db = host.bound("nest.db")
+    spaces = parse(host.sections("hub"))
+    rooms = {r.slug: r for space in spaces for r in space.rooms}
+    live = Live(host.bound_if("nest.pubsub"), f"hub:{host.app_name}")
+    marks = Marks(db)
+    team: dict[str, Any] = {"at": None, "ids": set()}
+
+    def names(request: Any, ids: list[int]) -> dict[int, str]:
+        found = known_as(request.app.state.nest, db, ids)  # the names shown; never an email
+        return {i: (u.name or f"#{i}") for i, u in found.items()}
+
+    def staff() -> set[int]:
+        now = time.monotonic()
+        if team["at"] is None or now - team["at"] > STAFF_FOR:
+            team.update(at=now, ids=host.lookup("auth.entrusted") or set())
+        return team["ids"]
+
+    def limits() -> chat.Limits:
+        return host.lookup("chat.limits") or chat.Limits()
+
+    def card(url: str) -> Any:
+        try:
+            return host.lookup("hub.card", url)
+        except Exception:  # noqa: BLE001 - the message is shown without it
+            host.log.exception("hub.card failed")
+            return None
+
+    def show(m: dict[str, Any]) -> dict[str, Any]:
+        return line(m, zone=local_zone(limits().timezone), staff=staff(), ask=card)
+
+    # --- what happens in the chat, told to the open pages ---------------------------------
+
+    def slug_of(key: str) -> str | None:
+        slug = str(key).removeprefix(PREFIX)
+        return slug if slug != key and slug in rooms else None
+
+    def said(m: Any) -> None:
+        if slug := slug_of(m["room"]):
+            live.tell({"kind": "said", "room": slug, "speaker": m["speaker"], "line": show(m)})
+
+    def judged(what: Any) -> None:
+        if what["hidden"] and (slug := slug_of(what["room"])):
+            live.tell({"kind": "gone", "room": slug, "ids": [what["id"]]})
+
+    def blocked(what: Any) -> None:
+        live.tell({"kind": "block", **{k: what[k] for k in ("user_id", "speaker", "on")}})
+
+    host.answer("chat.said", said)
+    host.answer("chat.judged", judged)
+    host.answer("chat.blocked", blocked)
+
+    # --- an account's own words, and its end ----------------------------------------------
+
+    def wipe(user_id: int) -> int:
+        gone = chat.erase(db, user_id, PREFIX)
+        for key, ids in gone.items():
+            if slug := slug_of(key):
+                live.tell({"kind": "gone", "room": slug, "ids": ids})
+        return sum(len(ids) for ids in gone.values())
+
+    def forget(user_id: Any) -> bool:
+        """account.forget: what a member wrote here goes with them, what they read, whom they blocked."""
+        live.close(int(user_id))
+        wipe(int(user_id))
+        chat.forget(db, int(user_id))
+        marks.forget(int(user_id))
+        return True
+
+    host.answer("account.forget", forget)
+    host.answer("hub.latest", lambda request: latest(request))
+
+    # --- the pages' live connection -------------------------------------------------------
+
+    def may_follow(request: Any, name: str) -> bool:  # "-": the list of rooms, of what one may read
+        room = rooms.get(name.removeprefix("hub.live."))
+        return name == "hub.live.-" or (room is not None and reads(room, current_user(request)))
+
+    async def connect(request: Any, name: str, send: Any) -> Page:
+        user, slug = current_user(request), name.removeprefix("hub.live.")
+        page = Page(
+            user.id if user else None,
+            "" if slug == "-" else slug,
+            frozenset(r.slug for r in rooms.values() if reads(r, user)),
+            send,
+        )
+        called = ""
+        if user is not None:
+            page.blocked = await run_in_threadpool(chat.blocked, db, user.id)
+            called = (await run_in_threadpool(names, request, [user.id])).get(user.id, "")
+        live.join(page, called)
+        return page
+
+    host.realtime.topic(
+        "hub.live.*", authorize=may_follow, connect=connect, disconnect=live.pages.discard
+    )
+
+    def gone_accounts() -> list[int]:
+        held = {p.user_id for p in list(live.pages)} - {None}
+        return [i for i in held if active_user(db, i) is None]
+
+    @host.background
+    async def _often() -> None:
+        live.loop, n = asyncio.get_running_loop(), 0
+        while True:
+            await asyncio.sleep(EVERY)
+            n += 1
+            try:
+                live.refresh(relay=n % 5 == 0)
+                await run_in_threadpool(marks.flush)
+                if n % 12 == 0:  # an account barred while its page is open
+                    for user_id in await run_in_threadpool(gone_accounts):
+                        live.close(user_id)
+            except Exception:  # noqa: BLE001 - the database is away: again in a moment
+                host.log.exception("hub: the marks were not written")
+
+    host.background(live.listen)
+
+    @host.background(single=True)
+    async def _old_messages() -> None:
+        """Also in the rooms where nobody writes any more, and in those taken out of the list."""
+        await asyncio.sleep(60)
+        while True:
+            try:
+                await run_in_threadpool(chat.tidy, db, PREFIX, host.state["keep_days"])
+            except Exception:  # noqa: BLE001 - tried again later
+                host.log.exception("hub: old messages were not deleted")
+            await asyncio.sleep(6 * 3600)
+
+    host.on_shutdown(marks.flush)
+    host.state.update(
+        base="" if host.route in (None, "/") else host.route,
+        keep_days=host.live("keep_days", int),
+        sign_in=host.live("sign_in", str),
+        spaces=spaces,
+        rooms=rooms,
+        live=live,
+        marks=marks,
+        names=names,
+        limits=limits,
+        show=show,
+        erase=wipe,
+    )
+    register(PREFIX, HubPolicy(names))
+    host.mount(router)
