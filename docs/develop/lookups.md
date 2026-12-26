@@ -163,6 +163,7 @@ for a module with places of its own. Tell the modules when it changed for a memb
 | `admin.error` | admin | the host | `(request, exception)` → the panel's answer to a refused browser request, or `None` |
 | `audit.acts` | any module whose acts are in the audit log | auth (gather) | none → `{code: "Words"}`, or `{code: ("Words", say)}` ([the audit log](audit-log.md#in-words)) |
 | `audit.names` | any module with such things | auth (gather) | `(request, {(target, scope)})` → `{(target, scope): {name, href}}` |
+| `audit.may_not` | an application | auth (lookup), as an act that judges begins | `(request, user, target, scope)` → why this one does not decide about that thing (a report passed to somebody above), in English, or `None` |
 | `audit.find` | the same | auth (gather) | `(request, text)` → the targets a name typed may mean |
 | `translations.save`, `translations.states`, `translations.check`, `translations.kinds` | translations | content, gallery | the editors' side of translated text |
 | `translations.changed` | content | translations (gather) | `{subject, ids, locales}`: a translation was written |

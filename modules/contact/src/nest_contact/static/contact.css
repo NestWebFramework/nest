@@ -12,6 +12,7 @@
 /* the list of messages: a table where it has the room, else a block for each, its words first */
 .contact-list { container: contact-list / inline-size; }
 .contact-list tbody td.muted[data-label] { min-width: 6em; }
+.contact-list tbody td.muted[data-label] + td { min-width: 10em; }
 @container contact-list (max-width: 30em) {
   .contact-list thead { display: none; }
   .contact-list table, .contact-list tbody { display: block; }
@@ -21,3 +22,4 @@
   .contact-list td[data-label]::before { content: attr(data-label) ": "; }
   .contact-list td.cell-title { order: -1; }
 }
+.contact-acts { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .5rem; }

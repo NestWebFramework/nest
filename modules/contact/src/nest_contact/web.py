@@ -187,7 +187,8 @@ def _forwarding(request: Request, db: Any, message_id: int) -> BackgroundTask | 
     if nest.admin_root is not None:
         link = f"{str(request.base_url).rstrip('/')}{admin_url(request, 'contact')}/{message_id}"
     t = nest.catalogs.translator(nest.catalogs.default)  # the site's language: its admins'
-    return BackgroundTask(forward.send, nest.environ, to, m, t=t, site=nest.title, label=label, link=link)
+    return BackgroundTask(forward.send, nest.environ, to, m, t=t, site=nest.title, label=label, link=link,
+                          signs=bool(settings.get("member_name")))
 
 
 # --- the admin's messages ------------------------------------------------------------------
@@ -205,6 +206,7 @@ def inbox(request: Request, status: str = "new", user: CurrentUser = Depends(rea
         messages=service.with_photos(db, reach=reach) if status == "photos" else service.listing(db, status, reach=reach),
         counts=counts,
         status=status,
+        photos=int(_state(request)["settings"].get("photos") or 0) > 0 or counts["photos"] > 0,
         topics=dict(service.topics(_state(request)["settings"].get("topics"))),
         action=admin_url(request, "contact"),
     )

@@ -83,6 +83,8 @@ def of_message(db: Any, message_id: int) -> list[Photo]:
 
 
 def one(db: Any, message_id: int, photo_id: int) -> Photo | None:
+    if not (0 < message_id < 2**31 and 0 < photo_id < 2**31):
+        return None
     with db.session() as s:
         return s.scalar(select(Photo).where(Photo.id == photo_id, Photo.message_id == message_id))
 

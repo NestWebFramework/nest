@@ -101,7 +101,8 @@ A handler that takes JSON gives `reason=` itself. Where there is no reason the a
 a member stopped from writing or let write again. The application may keep one of the team from judging their own case: it
 answers the lookup `auth.may_not_judge`, asked `(request, user, account)`, with the reason in English (translated when shown),
 or None. Then the act is not done, the answer is an `ActRefused` (403) and the log has its *refused* row. An answer
-that fails stops the act too. With nobody answering, nothing changes.
+that fails stops the act too. With nobody answering, nothing changes. Where it is the thing itself that waits for somebody else (a
+report passed to a higher step), the application answers `audit.may_not`, asked `(request, user, target, scope)`, in the same way.
 
 ## What members wrote
 

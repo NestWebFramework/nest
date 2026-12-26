@@ -1,4 +1,5 @@
 {% extends "admin/layout.html" %}
+{% import "admin/ui.html" as ui with context %}
 {% block title %}{{ _("Message") }} · {{ _("Contact") }} · {{ app.title }}{% endblock %}
 {% block admin_content %}
 <p><a href="{{ action }}/">← {{ _("Contact") }}</a></p>
@@ -6,7 +7,7 @@
 <dl class="stats contact-facts">
   <div><dt>{{ _("When") }}</dt><dd>{{ m.created_at|local("%d.%m.%Y %H:%M") }}</dd></div>
   <div><dt>{{ _("From") }}</dt><dd>{{ m.name or "—" }}{% if m.user_id %} <span class="muted">({{ _("signed with their account") }})</span>{% endif %}</dd></div>
-  <div><dt>{{ _("Email") }}</dt><dd>{% if m.email %}<a href="mailto:{{ m.email }}?subject={{ (_(topics.get(m.topic, m.topic)) ~ ' · ' ~ app.title)|urlencode }}">{{ m.email }}</a>{% else %}—{% endif %}</dd></div>
+  <div><dt>{{ _("Email") }}</dt><dd>{% if m.email %}<a href="mailto:{{ m.email|urlencode|replace("%40", "@") }}?subject={{ (_(topics.get(m.topic, m.topic)) ~ ' · ' ~ app.title)|urlencode }}">{{ m.email }}</a>{% else %}—{% endif %}</dd></div>
   {% if m.about %}<div><dt>{{ _("About the page") }}</dt><dd><a href="{{ m.about }}" target="_blank" rel="noopener">{{ m.about }}</a></dd></div>{% endif %}
 </dl>
 <div class="card contact-body">{{ m.body }}</div>
@@ -39,10 +40,10 @@
   {% else %}<p class="muted">{{ _("Rejected; its file is deleted.") }}</p>{% endif %}
   </div>{% endfor %}
 </div>{% endif %}
-<form method="post" action="{{ action }}/{{ m.id }}/status" class="row">{{ csrf_field }}
+<div class="contact-acts"><form method="post" action="{{ action }}/{{ m.id }}/status" class="row">{{ csrf_field }}
   {% if m.status != "archived" %}<button name="status" value="archived">{{ _("Archive") }}</button>{% endif %}
   {% if m.status != "new" %}<button class="secondary" name="status" value="new">{{ _("Mark as new") }}</button>{% endif %}
   {% if m.status != "spam" %}<button class="secondary" name="status" value="spam">{{ _("Spam") }}</button>{% endif %}
-  <button class="danger" name="status" value="delete">{{ _("Delete") }}</button>
 </form>
+{{ ui.confirm(action ~ "/" ~ m.id ~ "/status", _("Delete"), _("Delete this message? It cannot be brought back."), look="danger", name="status", value="delete") }}</div>
 {% endblock %}

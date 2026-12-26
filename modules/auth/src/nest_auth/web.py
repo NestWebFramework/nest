@@ -74,6 +74,7 @@ class AuthMiddleware:
                         return
                     if inside and not user.entrusted:  # to them there is no panel: the site's own page of what is not there
                         scope = {**scope, "path": "/_nest/none", "raw_path": b"/_nest/none"}
+                        scope.setdefault("state", {})["in_admin"] = False  # (said already, by its address)
                 if user.via == "key" and inside and await run_in_threadpool(key_refused, nest, user):
                     user = None  # sent to sign in, where it reads why
             scope.setdefault("state", {})["user"] = user
@@ -615,6 +616,8 @@ def account_password(
     user: CurrentUser = Depends(require_user),
     db: Database = bound(Database),
 ):
+    if not user.email:  # who comes in by another site has no password for this one (the panel's is changed there)
+        raise HTTPException(404)
     t = translator(request)
     if new != again:
         return _account_again(request, user, t("The two new passwords differ."))

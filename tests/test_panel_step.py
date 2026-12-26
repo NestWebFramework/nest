@@ -124,6 +124,8 @@ def test_a_role_gives_nothing_on_any_road_until_the_step(app):
     m = said_in(app, plain)
     reported(app, mod, m)
     assert plain.get("/admin/", follow_redirects=False).status_code == 404  # no panel, for one with no role
+    html = {"accept": "text/html"}  # the site's own words for a page that is not there, not the panel's
+    assert "/admin/" not in plain.get("/admin/", headers=html).text and "admin-nav" not in plain.get("/admin/chat/", headers=html).text
     assert plain.get("/auth/panel").status_code == 404
     r = mod.get("/admin/", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"].startswith("/auth/panel?next=")
@@ -291,6 +293,63 @@ def test_the_forum_keeps_to_the_same_rule(app):
                        (f"/forum/reports/{p}/keep", {}), (f"/forum/u/{chief.uid}/mute", {"post": p, "hours": 24})):
         assert post(mod, path, why="so", **data).status_code == 403, path
     assert not forum.topic(app.db, t).hidden and not moderation.mutes(app.db, None)
+
+
+def test_what_waits_for_somebody_else_is_not_decided_on_any_road(app):
+    """audit.may_not: a report the application passed to a higher step, asked about by every act that judges."""
+    mod, ana = opened(app, member(app, "Mara", ("moderator", CHESS))), member(app, "Ana")
+    n, free = said_in(app, ana, text="one line"), said_in(app, ana, text="another line")
+    r = post(ana, "/forum/chess/new", title="A word", body="for all of you")
+    t = int(r.headers["location"].split("/t/")[1].split("/")[0])
+    with app.db.session() as s:
+        p = s.scalar(select(Post.id).where(Post.topic_id == t))
+    for number in (n, free):
+        reported(app, member(app, f"Reader {number}"), number)
+    asked, up = [], {f"chat.message:{n}", f"forum.post:{p}"}
+
+    def may_not(what):
+        _request, user, target, scope = what
+        asked.append((user.id, scope))
+        return "It waits for somebody above." if target in up else None
+
+    app.state.nest._lookups["audit.may_not"] = [("club", may_not)]
+    for path, data in (("/rooms/reports", {"keep": n}), ("/rooms/reports", {"hide": n}), (f"/forum/reports/{p}/keep", {}),
+                       (f"/forum/p/{p}/hide", {"hidden": 1}), (f"/forum/p/{p}/edit", {"body": "other words"})):  # fmt: skip
+        assert post(mod, path, why="so", **data).status_code == 403, path
+    assert set(asked) == {(mod.uid, CHESS)}
+    assert {r["message"]["id"] for r in chat.reports(app.db)} == {n, free}
+    assert post(mod, "/rooms/reports", keep=free, why="so").status_code == 303
+
+
+def test_a_moderator_s_acts_on_a_poll_and_a_post_belong_to_their_part(app):
+    from nest_forum import community  # noqa: PLC0415
+
+    mod, ana = opened(app, member(app, "Mara", ("moderator", CHESS))), member(app, "Ana")
+    t = int(post(ana, "/forum/chess/new", title="A word", body="for all").headers["location"].split("/t/")[1].split("/")[0])
+    community.open_poll(app.db, t, "Yes or no?", ["Yes", "No"])
+    with app.db.session() as s:
+        p = s.scalar(select(Post.id).where(Post.topic_id == t))
+    for path, data in ((f"/forum/t/{t}/poll", {"closed": "1"}), (f"/forum/t/{t}/poll/edit", {"question": "Well?"}),
+                       (f"/forum/p/{p}/edit", {"body": "other words"})):  # fmt: skip
+        assert post(mod, path, why="so", **data).status_code == 303, path
+    with app.db.session() as s:
+        rows = s.execute(select(AuditEntry.action, AuditEntry.scope).where(AuditEntry.user_id == mod.uid, AuditEntry.action.like("forum.%"))).all()
+    assert sorted(map(tuple, rows)) == [("forum.poll_close", CHESS), ("forum.poll_edit", CHESS), ("forum.post_edit", CHESS)]
+
+
+def test_the_panel_s_password_is_not_guessed_on_the_account_s_page(app):
+    """An account with no email has no password there: neither the form, nor a road beside the panel's few tries."""
+    mod = opened(app, member(app, "Mara", ("moderator", CHESS)))
+    assert "/auth/account/password" not in mod.get("/auth/account").text
+    for current in ("wrong", PASSWORD):
+        assert post(mod, "/auth/account/password", current=current, new=PASSWORD + "2", again=PASSWORD + "2").status_code == 404
+    from nest_auth.sessions import create_user  # noqa: PLC0415
+
+    own = create_user(app.db, "own@example.org", PASSWORD, name="Own")
+    c = TestClient(app, headers={"Accept-Language": "en"})
+    c.cookies.set("nest_session", open_session(app.db, own, days=14), domain="testserver.local")
+    assert "/auth/account/password" in c.get("/auth/account").text
+    assert post(c, "/auth/account/password", current=PASSWORD, new=PASSWORD + "2", again=PASSWORD + "2").status_code == 303
 
 
 def test_a_moderator_stops_for_a_week_at_most_however_it_is_repeated(app):

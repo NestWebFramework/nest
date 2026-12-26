@@ -1052,7 +1052,7 @@ async def save_edit(
             p = await run_in_threadpool(edited)
         else:  # a moderator, in another's words
             async with on_writing(request, user, "forum.post_edit", f"forum.post:{p.id}", p.author_id, form,
-                                  words=(finding.plain(p.body), finding.plain(body))):
+                                  words=(finding.plain(p.body), finding.plain(body)), scope=await run_in_threadpool(_scope, request, b)):
                 p = await run_in_threadpool(edited)
         await run_in_threadpool(reading.see, db, user.id, p.topic_id, p.edited_at)  # one's own edit is read
     except ForumError as e:
@@ -1473,6 +1473,11 @@ def _poll_of(request: Request, db: Any, user: CurrentUser, topic_id: int) -> Any
     return t
 
 
+def _scope_of(request: Request, db: Any, t: Any) -> str:
+    """The part of the site a topic's board is in, for the log (``_scope``)."""
+    return _scope(request, service.board_by_id(db, t.board_id))
+
+
 @router.post("/t/{topic_id:int}/poll")
 async def poll_close(request: Request, topic_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
     """A poll closed (or opened again) by its topic's author or a moderator."""
@@ -1483,7 +1488,7 @@ async def poll_close(request: Request, topic_id: int, user: CurrentUser = Depend
         await run_in_threadpool(community.close_poll, db, topic_id, closed)
     else:
         async with on_writing(request, user, "forum.poll_close" if closed else "forum.poll_open", f"forum.topic:{t.id}",
-                              t.author_id, form, asks=False):
+                              t.author_id, form, asks=False, scope=await run_in_threadpool(_scope_of, request, db, t)):
             await run_in_threadpool(community.close_poll, db, topic_id, closed)
     return RedirectResponse(topic_url(_state(request)["base"], t), status_code=303)
 
@@ -1528,7 +1533,7 @@ async def poll_edit(request: Request, topic_id: int, user: CurrentUser = Depends
         else:
             was = await run_in_threadpool(community.poll_words, db, topic_id)
             async with on_writing(request, user, "forum.poll_edit", f"forum.topic:{t.id}", t.author_id, form,
-                                  words=(was, "")):
+                                  words=(was, ""), scope=await run_in_threadpool(_scope_of, request, db, t)):
                 await run_in_threadpool(*edited)
     except ForumError as e:
         p = await run_in_threadpool(community.poll, db, topic_id, None)

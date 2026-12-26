@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import re
 import smtplib
 import ssl
 from collections.abc import Mapping
@@ -30,6 +31,7 @@ log = logging.getLogger("nest.mail")
 
 TIMEOUT = 20.0  # seconds a mail server may take to answer (NEST_SMTP_TIMEOUT), then it is given up
 PORTS = {"smtp": 587, "smtps": 465}
+ADDRESS = re.compile(r"[^\s'\"<>(){}\[\],;:]+@[^\s'\"<>(){}\[\],;:]+")  # what a server says back names whom it refused: not for the log
 
 
 def _environ(environ: Mapping[str, str] | None) -> Mapping[str, str]:
@@ -113,7 +115,7 @@ def send(
             with contextlib.suppress(smtplib.SMTPException, OSError):
                 server.quit()
     except (smtplib.SMTPException, OSError, ValueError) as e:
-        log.warning("mail not sent: %s (%s)", subject, e)
+        log.warning("mail not sent: %s (%s: %s)", subject, type(e).__name__, ADDRESS.sub("(address)", str(e)))
         return False
     log.info("mail sent: %s", subject)
     return True

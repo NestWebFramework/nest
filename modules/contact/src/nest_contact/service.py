@@ -12,14 +12,17 @@ import hashlib
 import hmac
 import re
 import time
+import unicodedata
 from datetime import timedelta
+from ipaddress import ip_address, ip_network
 from typing import Any
 
 from sqlalchemy import delete, func, select, update
 
 from nest_contact.models import STATUSES, Message, utcnow
 
-EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,24}$")
+# (one address alone: what would be a name, a list or a second header in a mail is none)
+EMAIL = re.compile(r"""[^@\s<>()\[\]\\,;:"]{1,64}@(?:[\w-]{1,63}\.)+[\w-]{2,24}""")
 LINK = re.compile(r"(https?://|www\.)", re.I)
 CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 ABOUT = re.compile(r"^/[\w\-./%]{0,290}$")
@@ -43,13 +46,23 @@ def stamp(secret: str, now: float | None = None) -> str:
 
 def stamp_age(secret: str, value: str, now: float | None = None) -> float | None:
     """How long ago a form was shown; None for a stamp not ours."""
-    t, _, sig = str(value).partition(".")
-    if not t.isdigit() or not hmac.compare_digest(sig, stamp(secret, int(t)).partition(".")[2]):
+    value = str(value)
+    t, _, sig = value.partition(".")
+    if not (t.isdigit() and value.isascii() and len(t) < 13):
+        return None
+    if not hmac.compare_digest(sig, stamp(secret, int(t)).partition(".")[2]):
         return None
     return (now if now is not None else time.time()) - int(t)
 
 
 def address_hash(secret: str, address: str) -> str:
+    """Of an IPv6 address, its network: a home has all of it, and would write from another each time."""
+    try:
+        ip = ip_address(address)
+        if ip.version == 6 and ip.ipv4_mapped is None:
+            address = str(ip_network((int(ip), 64), strict=False))
+    except ValueError:
+        pass
     return hmac.new(secret.encode(), f"contact-ip:{address}".encode(), hashlib.sha256).hexdigest()
 
 
@@ -58,6 +71,11 @@ def clean(text: str) -> str:
     text = CONTROL.sub("", str(text or "").replace("\r\n", "\n").replace("\r", "\n"))
     text = "\n".join(line.rstrip() for line in text.split("\n"))
     return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
+def is_email(value: str) -> bool:
+    """One address, written with nothing unseen in it."""
+    return EMAIL.fullmatch(value) is not None and not any(unicodedata.category(c)[0] == "C" for c in value)
 
 
 def topics(raw: Any) -> list[tuple[str, str]]:
@@ -84,7 +102,7 @@ def check(*, email: str, body: str, max_length: int, max_links: int) -> str:
         raise ContactError("Please write a little more.")
     if len(body) > max_length:
         raise ContactError("The message is too long.")
-    if email and not EMAIL.match(email):
+    if email and not is_email(email):
         raise ContactError("That email address does not look right.")
     if len(LINK.findall(body)) > max_links:
         raise ContactError("Too many links in the message.")
@@ -211,6 +229,8 @@ def counts(db: Any, reach: Any = None) -> dict[str, int]:
 
 def one(db: Any, message_id: int, *, read: bool = False, reach: Any = None) -> Message | None:
     """A message, marked read when it is opened (``read``); None too when its subject is not in ``reach``."""
+    if not 0 < message_id < 2**31:
+        return None
     with db.session() as s, s.begin():
         row = s.get(Message, message_id)
         if row is not None and reach is not None and row.topic not in reach:

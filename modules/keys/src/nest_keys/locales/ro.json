@@ -128,7 +128,7 @@
  "The device did not confirm. Try again.": "Aparatul nu a confirmat. Încearcă din nou.",
  "This is not your account's passkey, or it was removed.": "Cheia de acces nu este a contului tău sau a fost scoasă.",
  "This device is set already.": "Aparatul acesta este deja pus.",
- "Open with the fingerprint, face or PIN": "Deschide cu amprenta, fața sau PIN-ul",
+ "Open with the fingerprint, face or PIN": "Deschide cu amprentă, față sau PIN",
  "Set this device: fingerprint, face or PIN": "Pune acest aparat: amprentă, față sau PIN",
  "For the fingerprint, face or PIN, the browser must know passkeys and run scripts.": "Pentru amprentă, față sau PIN, browserul trebuie să știe de chei de acces și să ruleze scripturi."
 }

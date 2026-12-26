@@ -44,5 +44,8 @@
     </form>
   </details>
   {% endif %}
+  {% if asleep and not may_add and not own_password and (ways.passkey or ways.password) %}
+  <p class="muted">{{ _("If you lost that device or forgot the password, ask whoever gave you the role to let you set it again.") }}</p>
+  {% endif %}
 </section>
 {% endblock %}

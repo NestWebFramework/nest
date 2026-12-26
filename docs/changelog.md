@@ -18,6 +18,13 @@ This documentation is for **Nest %NEST_VERSION%**.
   `entrust` gives an account its roles and takes them, with everything they opened. The keys module can be for the panel alone (`panel_only`). An
   application may have one page for all reports (`reports.open`) and say whose names carry the team's mark (`place.team`). All off by default.
 
+- **Doors tried on the team's pages, and closed (auth 0.13.0, contact 0.5.0, forum 0.12.0, nest-core).** `audit.may_not` lets an application keep an act that
+  judges from one for whom the thing does not wait (a report passed to a higher step), on every road. The account page's password form is gone
+  for an account with no email, whose only password is the panel's: it was a second place to guess it. A moderator's changes to a poll and to another's
+  post are logged with the part of the site they are in. The contact form takes one address and nothing else (no name, list or unseen character), the
+  panel's link to it adds nothing hidden, its hourly limit counts an IPv6 network as one place, the mail says whether a name is an account's, and an odd stamp or a number
+  too large is refused instead of an error. The log of a mail that was refused no longer names whom it was for.
+
 - **A contact form for several teams (contact 0.5.0).** Each subject may have its own address (`topic_addresses`; the others go to
   `forward_to`), may belong to a part of the site (`topic_scopes`: read by who holds `contact.manage` there) or be private
   (`private_topics`: read only with the new right `contact.private`). With `member_name` a signed-in member is asked whether to sign

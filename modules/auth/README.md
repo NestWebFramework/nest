@@ -130,8 +130,8 @@ the panel that is not theirs (elsewhere 403); a module's own page of the panel r
 
 One who has neither passkey nor password sets the first way in only in the session that took up the role
 (`let_enrol(db, token)`, seven days), and only while the account has none; more are added from an open panel. The
-password set there opens the panel alone: the account has no email, so nobody signs in with it. Three wrong tries stop it
-for a quarter of an hour.
+password set there opens the panel alone: the account has no email, so nobody signs in with it, nor is it changed on
+the account's own page, only from an open panel. Three wrong tries stop it for a quarter of an hour.
 
 For an application's own page of the team:
 
@@ -148,7 +148,8 @@ entrust(nest, db, uid, set(), by=me)                        # none: the panel sh
 ## Whom one may judge
 
 `judge_by_rank` (off by default): no moderator hides, keeps, or stops a member of a higher role than theirs, nor judges
-what concerns themselves; a role held in a part of the site counts there. `stop_most_days` (0: no limit) is the
+what concerns themselves; a role held in a part of the site counts there. An application that passes reports from one step to
+the next answers `audit.may_not`: what waits for somebody above is then decided by nobody below, on any road. `stop_most_days` (0: no limit) is the
 longest a moderator without the right `auth.stop_longer` keeps somebody from writing: counted from the first of the stops that follow one another,
 so none is made longer by giving it again, by lifting and giving it anew, from another module, or for what was written before it ended. One stop
 is not shortened or lifted by a moderator when somebody of a higher role gave it.

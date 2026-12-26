@@ -79,6 +79,44 @@ def test_robots_and_floods_are_turned_away(site):
     assert bad.status_code == 400  # a stamp not ours
 
 
+def test_an_address_is_one_address_and_nothing_else(site, monkeypatch):
+    """What would be a name, a list, a header, or a hidden copy in the answer's link, is no address."""
+    for bad in ("Team <evil@example.ro>", "Team<evil@example.ro>", "a,b@example.ro", "a;b@example.ro", '"a"@example.ro', "a:b@example.ro",
+                "a\x00b@example.ro", "a\u202eb@example.ro", "a\u200bb@example.ro", "a@b@example.ro", "a@example.ro\nBcc: x@example.ro",
+                "a@example", "a@.ro", "a@exa/mple.ro"):  # fmt: skip
+        assert send(site, email=bad).status_code == 400, bad
+    assert not service.is_email("a\ud800@example.ro") and service.is_email("ana.maria+sat@posta.example.ro")
+    assert service.listing(site.db) == []
+    assert send(site, email="x?bcc=evil%40evil.example&a=@example.ro").status_code == 303  # odd, but one address
+    (m,) = service.listing(site.db)
+    create_user(site.db, "root@example.ro", PASSWORD, roles=("admin",))
+    site.post("/cont/login", data={"csrf_token": site.cookies["nest_csrf"], "email": "root@example.ro", "password": PASSWORD})
+    (link,) = re.findall(r'href="mailto:([^"]*)"', site.get(f"/admin/contact/{m.id}").text)
+    assert link.startswith("x%3Fbcc%3Devil%2540evil.example%26a%3D@example.ro?subject=") and link.count("?") == 1
+
+
+def test_odd_stamps_and_numbers_are_refused_not_errors(site):
+    for bad in ("9" * 5000 + ".aa", "\u00b2.aa", "\u0663.aa", "1.\u0103", ".", ""):
+        assert send(site, stamp=bad).status_code == 400
+    create_user(site.db, "root@example.ro", PASSWORD, roles=("admin",))
+    site.post("/cont/login", data={"csrf_token": site.cookies["nest_csrf"], "email": "root@example.ro", "password": PASSWORD})
+    data = {"csrf_token": site.cookies["nest_csrf"], "status": "delete", "do": "reject"}
+    for n in (0, 2**31, 2**63, 10**40):
+        assert site.get(f"/admin/contact/{n}").status_code == 404
+        assert site.get(f"/admin/contact/{n}/photos/{n}").status_code == 404
+        for path in (f"{n}/status", f"{n}/photos/1", f"1/photos/{n}"):
+            assert site.post(f"/admin/contact/{path}", data=data).status_code == 404
+
+
+def test_a_home_s_network_is_one_place():
+    def place(address):
+        return service.address_hash("secret", address)
+
+    assert place("2001:db8:1:2::1") == place("2001:db8:1:2:ffff::9") != place("2001:db8:1:3::1")
+    assert place("192.0.2.1") != place("192.0.2.2") and place("::ffff:192.0.2.1") != place("::ffff:192.0.2.2")
+    assert place("testclient") and place("")
+
+
 def test_the_admins_read_archive_and_delete(site):
     send(site, body="Satul Nepos are o moară veche pe pârâu, la capătul satului.")
     create_user(site.db, "root@example.ro", PASSWORD, roles=("admin",))
@@ -418,6 +456,17 @@ def test_a_member_signs_only_if_they_say_so(clubs):
     assert erase(Request, ana.id) == 1 and len(service.listing(clubs.db)) == 2
     nobody = signed_in(clubs, "bob@example.ro")  # no name of their own: their email is not offered
     assert "bob@example.ro" not in nobody.get("/contact/").text
+
+
+def test_the_mail_says_whose_name_it_is(clubs, monkeypatch):
+    from nest import mail  # noqa: PLC0415
+
+    mailed = []
+    monkeypatch.setattr(mail, "send", lambda to, subject, text, **_: mailed.append(text) or True)
+    ana = signed_in(clubs, "ana@example.ro", name="Ana B.")
+    send(ana, sign="1", body="A question with my name.")
+    send(clubs, name="Ana B.", body="Signed with their account. A visitor who says a name.")
+    assert [text.split("\n")[1] for text in mailed] == ["Signed with their account.", "The name is as they typed it, with no account."]
 
 
 def test_what_is_said_of_subjects_that_are_not_there():

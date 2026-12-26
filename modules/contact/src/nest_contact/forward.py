@@ -23,12 +23,15 @@ def subject(t: Any, site: str, label: str) -> str:
     return f"[{site}] {t('Contact')}: {label}" if label else f"[{site}] {t('Contact')}"
 
 
-def text(t: Any, m: Any, label: str, link: str) -> str:
-    """The mail's words, in the site's language: the message and what came with it, plain."""
+def text(t: Any, m: Any, label: str, link: str, *, signs: bool = False) -> str:
+    """The mail's words, in the site's language: the message and what came with it, plain. ``signs``: the site's
+    members may sign with their account, so it says whether this name is an account's or only typed."""
     lines = [
         f"{t('From')}: {m.name or '-'}" + (f" <{m.email}>" if m.email else ""),
         f"{t('About')}: {label or m.topic or '-'}",
     ]
+    if signs:
+        lines.insert(1, t("Signed with their account.") if m.user_id else t("The name is as they typed it, with no account."))
     if m.about:
         lines.append(f"{t('Page')}: {m.about}")
     lines += ["", m.body]
@@ -37,12 +40,12 @@ def text(t: Any, m: Any, label: str, link: str) -> str:
     return "\n".join(lines)
 
 
-def send(environ: Mapping[str, str], to: str, m: Any, *, t: Any, site: str, label: str, link: str) -> bool:
+def send(environ: Mapping[str, str], to: str, m: Any, *, t: Any, site: str, label: str, link: str, signs: bool = False) -> bool:
     """Mail message ``m`` to ``to`` (in a thread: a background task); True when it went."""
     return mail.send(
         to.strip(),
         subject(t, site, t(label) if label else ""),
-        text(t, m, t(label) if label else "", link),
+        text(t, m, t(label) if label else "", link, signs=signs),
         reply_to=m.email or None,
         environ=environ,
     )

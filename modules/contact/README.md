@@ -68,7 +68,8 @@ A subject without its own goes to the general one; no page of the site shows any
 
 **Who wrote.** Nobody signed in is named without being asked. One who signs is known by number too: the message goes with
 their account, is in what they download, and `nest_contact.erase(request, user_id)` deletes it. A message without a name stays
-until its time has passed. What is older than `keep_days` is deleted once a day; a copy that was mailed is the mailbox's to delete.
+until its time has passed. Where members may sign (`member_name`), the panel and the mail
+say of each name whether it is an account's or only typed. What is older than `keep_days` is deleted once a day; a copy that was mailed is the mailbox's to delete.
 
 **The audit log.** What the administrators do with the messages is in auth's audit log, by number only: nothing a visitor wrote,
 nor their name, is kept there. A subject of one part of the site is logged with that part.
