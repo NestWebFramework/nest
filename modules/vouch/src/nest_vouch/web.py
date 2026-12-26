@@ -297,6 +297,7 @@ def back(request: Request, t: str = "", db: Database = bound(Database)):
     site = _issuers(request).get(began["iss"]) if began else None
     note = notes.read(site.key, t, iss=site.slug, aud=st["slug"]) if site is not None and site.usable else None
     if note is None or not notes.same(note["state"], began["state"]):
+        _spent(request, db, t)
         if began:  # (without a sign-in begun here nothing was tried: another site's page may send such requests)
             st["refusals"].fail(counted)
         log.warning("a note was refused: %s", "not this browser's" if note or not began else "not signed, or ended")
@@ -341,6 +342,14 @@ def back(request: Request, t: str = "", db: Database = bound(Database)):
         return _keep(request, _drop(_to(f"{st['base']}/name")), "name", NAMING, uid=known, iss=iss, sub=sub, next=target)
     log.info("account %s signed in on the word of %s", known, iss)
     return _come_in(request, account, target)
+
+
+def _spent(request: Request, db: Any, t: str) -> None:
+    """A note that came to a browser it is not for, good no more: whoever had its address from them could still end with it
+    what they had begun themselves."""
+    for site in _issuers(request).values():
+        if site.usable and (note := notes.read(site.key, t, iss=site.slug, aud=_st(request)["slug"])):
+            service.use(db, note["j"])
 
 
 def _come_in(request: Request, account: CurrentUser, target: str) -> Response:

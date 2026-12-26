@@ -48,7 +48,7 @@ Two sites, each with this module: the **issuer**, where people have accounts, an
 3. The browser goes back, only ever to the address written in the issuer's settings, with a signed note: who vouches, to whom, a
    number for the member, the state, an end a minute away, a nonce. Nothing else.
 4. The receiver (`<route>/back`) checks the signature with the key of the site this browser went to, both names, the end, the state
-   against the cookie, and that the note was not used. A member it knows is signed in. For a new one it makes an account with no
+   against the cookie, and that the note was not used. One that came to another browser is used up by it. A member it knows is signed in. For a new one it makes an account with no
    email and no password, and asks for the name others will see (`<route>/name`, by the accounts module's rules: its
    `reserved_names`, and nobody else's name); they are signed in once they have one.
 

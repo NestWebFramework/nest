@@ -11,6 +11,11 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **Tried on conversations and accounts, and closed (auth 0.12.6, messages 0.10.0, vouch 0.1.0).** Where names are unique, one that reads like
+  another's is taken too: letters and digits alone are compared, without accents, so "Stefan", "Ana-Maria" and "Ana Maria." are not free beside "Ștefan" and
+  "Ana Maria"; a letter or digit of another alphabet among Latin ones is refused. Names already given stay. A message hidden by a
+  moderator is shown neither by the page that reports it nor beside another reported. What was written to or by an account in the moment it went is deleted
+  within hours. A note of another site that comes to a browser it is not for is good no more.
 - **Conversations of two (messages 0.10.0, `pairs`, off by default).** One for each two members, whoever begins, with a copy for each: deleting
   one's own leaves the other's, and what is in nobody's copy is gone. A member says who may write to them (anyone, those the application says they
   have something in common with, nobody) and blocks; one refused reads the same words whatever the reason. A report shows the moderators one

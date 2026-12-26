@@ -291,6 +291,18 @@ def test_a_note_got_by_another_browser_opens_nothing_here(club, pair):
     two_still(club)
 
 
+@pytest.mark.parametrize("begun", [False, True])
+def test_a_note_that_went_to_another_browser_is_good_no_more(club, pair, begun):
+    """One sends to another a link to their site's question with a state of one's own, then asks for the address it led to."""
+    thief, victim = pair
+    t = note(begin(thief), iss="south", sub=S, key=KEY2)
+    if begun:
+        begin(victim, "north")
+    assert "begun in another browser" in refused(victim.get(f"/enter/back?t={t}"))
+    assert "already used" in refused(thief.get(f"/enter/back?t={t}"))
+    two_still(club)
+
+
 def test_a_note_is_good_once_and_for_a_minute(club, pair):
     state = begin(pair[0])
     kept = dict(pair[0].c.cookies)
@@ -404,7 +416,7 @@ def test_the_name_left_is_nobody_elses_for_a_while(club, pair):
     arrive(other, "north", "x" * 43)
     for like in ("Ileana", "ILEANA", "ileana ", "Ileаna", "lleana"):  # also by letters that look the same
         assert refused(other.post("/enter/name", name=like), 400)
-    assert name_taken(club.db, "Ileana") and not name_taken(club.db, "Ileana", but=ilinca.id)
+    assert all(name_taken(club.db, n) for n in ("Ileana", "Ileana.", "Ileană", "I-leana")) and not name_taken(club.db, "Ileana", but=ilinca.id)
     assert ilinca.post("/enter/name", name="Ileana").status_code == 303 and who(ilinca) == "Ileana"  # theirs still
     assert ilinca.post("/enter/name", name="Ilinca").status_code == 303
     with club.db.session() as s, s.begin():
