@@ -69,6 +69,7 @@ releases:
   title: {ro: Târgul de iarnă, en: The winter fair}
   text: {ro: "…", en: "…"}       # plain text; an empty line parts two paragraphs
   url: /blog/winter/             # optional: a page of this site, or an address
+  proposals: [12, 40]            # optional: the proposals it brings, by their numbers where they are made (the module proposals)
   pictures:
   - file: 1.2/fair               # fair.webp whole, fair.thumb.webp small (or .png, .jpg)
     caption: {ro: Târgul, en: The fair}
@@ -121,7 +122,7 @@ Every template has `releases`:
 | `releases.names()` | `{"my-game": "My Game", …}` |
 | `releases.page`, `releases.feed` | their addresses, or none |
 
-A release has `version`, `date`, `title`, `text`, `paragraphs`, `url`, `name`, `key`, `source`, `anchor` and `pictures` (`src`,
+A release has `version`, `date`, `title`, `text`, `paragraphs`, `url`, `name`, `key`, `source`, `anchor`, `proposals` and `pictures` (`src`,
 `thumb`, `caption`), in the reader's language, else in the site's first.
 
 ```jinja
@@ -143,4 +144,4 @@ name="My Game"]`. In a theme's region: the block *What's new*. In Python: `nest_
    "pictures": [{"src": "https://game.example/…webp", "thumb": "https://game.example/…webp", "caption": {"en": "The fair"}}]}]}
 ```
 
-Newest first. `text` and `url` may be missing. A release of another product than the feed's `name` says its own `name`.
+Newest first. `text`, `url` and `proposals` (a list of numbers) may be missing. A release of another product than the feed's `name` says its own `name`.

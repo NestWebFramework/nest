@@ -16,6 +16,12 @@ This documentation is for **Nest %NEST_VERSION%**.
   module may own a board of the forum (`nest_forum.talk`): its topics are the discussions under that module's things, shown on its pages, with the
   forum's reports, mutes, notices and search; the forum's index does not list the board, and every link to a post leads to the module's
   page (`forum.home`). Followers are told of a step (migrations `track_0001`, `forum_0012`). Nothing changes for the other boards.
+- **Ideas and design documents: the new module proposals (0.1.0).** Shelves (one for each game, product or part) with the members' ideas and
+  the team's documents (an uploaded HTML file or a text, drafts until published, older versions kept), their dated steps from proposed to
+  released, one support a member, reviews with stars, a discussion (the forum's), tags, links, duplicates joined, a list and a board. An
+  uploaded file is shown in a closed frame by an answer of its own that can do nothing as the site. A release may name the proposals it
+  brings (`proposals: [12, 40]`, releases): they are marked released by themselves. A forum board of a shelf's name is taken over with its topics
+  (migration `proposals_0001`).
 - **The writer says who may see a report (issues 0.5.0).** Off by default (`writer_choice`). The form takes a short title and asks: the
   team alone, or the other members too. An admin reads the second kind first, then shows it with its text, or keeps it private with a word
   to its writer, who may make it private again at any time. A kind in `private_kinds` (`abuse`) is never offered it. Reports keep the day

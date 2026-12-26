@@ -1,0 +1,21 @@
+{% extends "layout.html" %}
+{% block title %}{{ p.title if p else _("New document") }} · {{ shelf_title }}{% endblock %}
+{% block content %}
+<h1>{{ _("The document") if p else _("New document for {shelf}", shelf=shelf_title) }}</h1>
+{% if not p or not p.published_at %}<p class="muted">{{ _("Only the {shelf} team sees it until you publish it.", shelf=shelf_title) }}</p>
+{% else %}<p class="muted">{{ _("A file or a text put in now is a new version; the older ones stay to be read.") }}</p>{% endif %}
+{% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
+<form class="proposal-form" method="post" action="{{ base }}{{ p.id ~ '/' if p }}document" enctype="multipart/form-data">{{ csrf_field }}
+  <label>{{ _("Title") }}<input name="title" required minlength="4" maxlength="200" value="{{ values.title }}"></label>
+  <label class="proposal-drop"><b>{{ _("Drop the HTML file here, or choose it") }}</b>
+    <input type="file" name="file" accept=".html,.htm,text/html">
+    <span class="muted">{{ _("One file with everything in it, at most {n} KB: it can ask nothing from the internet.", n=most) }}{% if values.html %} {{ _("Left empty, the file it has stays.") }}{% endif %}</span></label>
+  <details{% if values.text %} open{% endif %}><summary>{{ _("Or write the text here") }}</summary><label><span class="visually-hidden">{{ _("The text") }}</span><textarea name="text" rows="12">{{ values.text }}</textarea></label></details>
+  <label>{{ _("What would you like to hear from those who read it") }}<input name="question" maxlength="500" value="{{ values.question }}"></label>
+  <label class="check"><input type="checkbox" name="reviews" value="1"{% if values.reviews %} checked{% endif %}> {{ _("Ask for reviews with stars") }}</label>
+  {% if members %}<label>{{ _("Who reads it once published") }}<select name="who"><option value="">{{ _("Those who read the proposals") }}</option><option value="all"{% if values.open %} selected{% endif %}>{{ _("Anyone, without an account too") }}</option></select>
+    <span class="muted">{{ _("The reviews and the discussion stay with those who read the proposals, whatever you choose here.") }}</span></label>{% elif values.open %}<input type="hidden" name="who" value="all">{% endif %}
+  <p class="row">{% if p and p.published_at %}<button>{{ _("Save") }}</button> <a class="button secondary" href="{{ base }}{{ p.id }}/">{{ _("Cancel") }}</a>
+    {% else %}<button name="then" value="look">{{ _("See how it looks") }}</button> <button class="secondary">{{ _("Keep the draft") }}</button>{% endif %}</p>
+</form>
+{% endblock %}

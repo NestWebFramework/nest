@@ -1,0 +1,11 @@
+{% extends "layout.html" %}
+{% from "auth/place.html" import readers %}
+{% block title %}{{ _("What becomes of the ideas") }} · {{ shelf_title }}{% endblock %}
+{% block content %}
+{% with heading = _("What becomes of the ideas"), other = ('<a class="button secondary" href="' ~ (base|e) ~ '">' ~ (_("As a list")|e) ~ '</a>')|safe %}{% include "proposals/_top.html" %}{% endwith %}
+{% set many = {"discussed": _("In discussion"), "accepted": _("Accepted ones"), "started": _("In the works"), "released": _("Released ones")} %}
+<div class="proposal-board">{% for c in columns %}<section><h2>{{ many[c.step] }} <span class="muted">{{ c.total }}</span></h2>
+  {% for x in c.rows %}<a class="proposal-card" href="{{ base }}{{ x.p.id }}/"><b dir="auto">{{ x.p.title }}</b><span>{% with tags = x.tags %}{% include "proposals/_tags.html" %}{% endwith %}<span>{{ ngettext("{n} supports", "{n} support", x.n) }}</span>{% if x.p.release %} <span class="proposal-step proposal-is-released">{{ x.p.release }}</span>{% endif %}</span></a>
+  {% else %}<p class="muted">{{ _("None now.") }}</p>{% endfor %}
+  {% if c.total > c.rows|length %}<p><a href="{{ base }}?step={{ c.step }}">{{ _("All of them") }}</a></p>{% endif %}</section>{% endfor %}</div>
+{% endblock %}

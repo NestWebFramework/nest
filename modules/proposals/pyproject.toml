@@ -1,0 +1,14 @@
+[project]
+name = "nest-proposals"
+version = "0.1.0"
+description = "Ideas and design documents of a site's members and team, from proposed to released."
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = ["nest-core", "nest-db", "nest-auth", "nest-forum", "nest-track"]
+
+[project.entry-points."nest.modules"]
+proposals = "nest_proposals"
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"

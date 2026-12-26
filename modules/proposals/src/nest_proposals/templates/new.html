@@ -1,0 +1,15 @@
+{% extends "layout.html" %}
+{% from "auth/place.html" import readers %}
+{% block title %}{{ _("Propose something") }} · {{ shelf_title }}{% endblock %}
+{% block content %}
+<h1>{{ _("Propose something for {shelf}", shelf=shelf_title) }}</h1>
+{% if place %}<p class="muted">{{ readers(place) }}</p>{% endif %}
+{% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
+<form class="proposal-form" method="post" action="{{ base }}new">{{ csrf_field }}
+  <label>{{ _("In short") }}<input name="title" required minlength="4" maxlength="200" value="{{ values.title }}" hx-get="{{ base }}alike" hx-trigger="input changed delay:600ms" hx-target="#alike" hx-sync="this:replace" autocomplete="off"></label>
+  <div id="alike" aria-live="polite">{% with asked = near|length > 0 %}{% include "proposals/_alike.html" %}{% endwith %}</div>
+  <label>{{ _("Tell us about it") }}<textarea name="body" rows="7" required maxlength="20000">{{ values.body }}</textarea></label>
+  {% if all_tags %}<fieldset><legend>{{ ngettext("A tag, at most {n}", "Tags, at most {n}", tags_most) }}</legend>{% for n, name in all_tags %}<label class="check"><input type="checkbox" name="tags" value="{{ n }}"{% if n in values.tags %} checked{% endif %}> {{ name }}</label>{% endfor %}</fieldset>{% endif %}
+  <p class="row">{% if near %}<button name="anyway" value="1">{{ _("Send it all the same") }}</button>{% else %}<button>{{ _("Send the proposal") }}</button>{% endif %} <a class="button secondary" href="{{ base }}">{{ _("Cancel") }}</a></p>
+</form>
+{% endblock %}

@@ -6,7 +6,8 @@ have. What does not hold is left out, with a word on why; nothing here raises fo
       "title": {"en": "…"}, "text": {"en": "…"}, "url": "https://…",
       "pictures": [{"src": "https://…", "thumb": "https://…", "caption": {"en": "…"}}]}]}
 
-A release may carry a "name" of its own, where a feed tells of several products.
+A release may carry a "name" of its own, where a feed tells of several products, and "proposals": the numbers of the
+proposals it brings ([12, 40]), as the site where the product's proposals are made knows them (the proposals module).
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 FORMAT = 1
-RELEASES_MAX, PICTURES_MAX, LANGUAGES_MAX = 500, 12, 12
+RELEASES_MAX, PICTURES_MAX, LANGUAGES_MAX, PROPOSALS_MAX = 500, 12, 12, 100
 NAME_MAX, TITLE_MAX, CAPTION_MAX, TEXT_MAX = 60, 200, 300, 6000
 _VERSION = re.compile(r"[0-9A-Za-z][0-9A-Za-z.+_-]{0,39}")
 _LANGUAGE = re.compile(r"[a-z]{2,3}(-[A-Za-z0-9]{2,8})?")
@@ -153,6 +154,9 @@ def releases(
             one["text"] = text
         if url := link(r.get("url")):
             one["url"] = url
+        numbers = r.get("proposals")
+        if isinstance(numbers, list) and (numbers := [n for n in dict.fromkeys(x for x in numbers if type(x) is int) if 0 < n < 2**31]):
+            one["proposals"] = numbers[:PROPOSALS_MAX]
         shown = []
         given = r.get("pictures")
         for p in given[:PICTURES_MAX] if isinstance(given, list) else []:

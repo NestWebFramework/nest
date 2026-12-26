@@ -1,0 +1,18 @@
+{% extends "layout.html" %}
+{% from "auth/place.html" import readers %}
+{% block title %}{{ _("Proposals") }} · {{ shelf_title }}{% endblock %}
+{% block content %}
+{% with heading = _("Proposals"), other = ('<a class="button secondary" href="' ~ (base|e) ~ 'board">' ~ (_("As a board")|e) ~ '</a>')|safe %}{% include "proposals/_top.html" %}{% endwith %}
+{% if about %}<p class="lead muted">{{ about }}</p>{% endif %}
+{% if drafts %}<section class="proposal-drafts"><h2>{{ _("Drafts") }}</h2><p class="muted">{{ _("Only the team sees them.") }}</p>
+  <ul>{% for p in drafts %}<li><a href="{{ base }}{{ p.id }}/" dir="auto">{{ p.title }}</a></li>{% endfor %}</ul></section>{% endif %}
+<form class="proposal-filter" method="get" action="{{ base }}">
+  <select name="step" aria-label="{{ _('The step') }}"><option value="">{{ _("Any step") }}</option>{% for s in steps + (not_now,) %}<option value="{{ s }}"{% if s == step %} selected{% endif %}>{{ _(labels[s]) }}</option>{% endfor %}</select>
+  {% if all_tags %}<select name="tag" aria-label="{{ _('The tag') }}"><option value="">{{ _("Any tag") }}</option>{% for n, name in all_tags %}<option value="{{ n }}"{% if n == tag %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>{% endif %}
+  <select name="order" aria-label="{{ _('The order') }}"><option value="">{{ _("Most supported") }}</option><option value="new"{% if newest %} selected{% endif %}>{{ _("Newest") }}</option></select>
+  <button class="secondary">{{ _("Show") }}</button>
+</form>
+{% if rows %}<ol class="proposal-list">{% for x in rows %}{% include "proposals/_row.html" %}{% endfor %}</ol>
+{% else %}<p class="muted">{{ _("None like this.") if step or tag else _("Nothing proposed yet. Yours could be the first.") }}</p>{% endif %}
+{% if total > per %}<nav class="pager" aria-label="{{ _('Pages') }}">{% if page > 1 %}<a class="button secondary" href="?page={{ page - 1 }}{{ kept }}">‹ {{ _("Before") }}</a>{% endif %}{% if page * per < total %} <a class="button secondary" href="?page={{ page + 1 }}{{ kept }}">{{ _("After") }} ›</a>{% endif %}</nav>{% endif %}
+{% endblock %}

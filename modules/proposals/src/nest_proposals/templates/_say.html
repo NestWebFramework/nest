@@ -1,0 +1,3 @@
+{#- How a day is written on these pages, and since when a proposal is where it is: an application has its own by its own template of this name. -#}
+{% macro day(at) %}{{ at|local("%d.%m.%Y") }}{% endmacro %}
+{% macro since(at) %}{{ _("since {day}", day=day(at)) }}{% endmacro %}

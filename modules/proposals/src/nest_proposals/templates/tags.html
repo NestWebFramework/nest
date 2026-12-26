@@ -1,0 +1,11 @@
+{% extends "layout.html" %}
+{% block title %}{{ _("Tags") }} · {{ shelf_title }}{% endblock %}
+{% block content %}
+<h1>{{ _("Tags") }}</h1>
+<p class="muted">{{ _("A short list, in this order. One left without a name goes, off all the proposals that had it.") }}</p>
+{% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
+<form class="proposal-form" method="post" action="{{ base }}tags">{{ csrf_field }}
+  {% for n, names in rows + [("new1", {}), ("new2", {}), ("new3", {})] %}<fieldset class="proposal-names"><legend>{{ names.values()|first if names else _("A new one") }}</legend><input type="hidden" name="row" value="{{ n }}">{% for code in languages %}<label>{{ code|upper }}<input name="{{ n }}-{{ code }}" maxlength="40" value="{{ names.get(code, '') }}"></label>{% endfor %}</fieldset>{% endfor %}
+  <p class="row"><button>{{ _("Save") }}</button> <a class="button secondary" href="{{ base }}">{{ _("Back") }}</a></p>
+</form>
+{% endblock %}

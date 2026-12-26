@@ -27,11 +27,11 @@ from nest_auth import current_user, users_by_ids, with_permissions
 from sqlalchemy import func, select
 
 from nest import translator
-from nest_forum import finding, moderation, notify, places, reading, service, web
+from nest_forum import community, finding, moderation, notify, places, reading, service, web
 from nest_forum.models import Board, Post, Topic
 from nest_forum.service import ForumError
 
-__all__ = ["OPENING", "ForumError", "May", "Talk", "begin", "board", "drop", "edit", "held", "hide", "may", "names", "open_one", "post_shown", "posts", "ready",
+__all__ = ["OPENING", "ForumError", "May", "Talk", "ask", "begin", "board", "drop", "edit", "held", "hide", "lock", "locked", "may", "names", "open_one", "open_to_all", "opening_of", "post_of", "post_shown", "posts", "posts_shown", "ready",
            "replies", "retitle", "say", "show", "shown_topics", "stepped", "titles", "told_of_step", "topics_of"]
 
 OPENING = "opening"
@@ -142,6 +142,45 @@ def edit(request: Any, post_id: int, user: Any, body: str) -> Post:
     return p
 
 
+def ask(request: Any, topic_id: int, question: str, choices: str, ends: str = "") -> None:
+    """A poll under the topic, which has none yet: its choices one on each line, ``ends`` its last day (2026-12-31)."""
+    db = _db(request)
+    if community.polls_of(db, [topic_id]):
+        raise ForumError("There is a poll here already.")
+    if not (question or "").strip():
+        raise ForumError("A poll needs its question.")
+    options = [c for c in (choices or "").splitlines() if c.strip()]
+    community.open_poll(db, topic_id, question, options, web._ends(request, ends))
+
+
+def lock(db: Any, topic_id: int, locked: bool = True) -> None:
+    """Nobody writes there any more (its thing goes on elsewhere), or one may again."""
+    service.moderate_topic(db, topic_id, "lock" if locked else "unlock")
+
+
+def locked(db: Any, topic_id: int) -> bool:
+    t = service.topic(db, topic_id)
+    return t is None or t.locked or t.archived
+
+
+def post_of(db: Any, post_id: int) -> Post | None:
+    """A post, hidden or not; None: it is gone."""
+    return service.post(db, post_id)
+
+
+def open_to_all(request: Any, b: Board) -> bool:
+    """Whether anyone reads the board, without an account too."""
+    nest = request.app.state.nest
+    place = places.may(nest, _db(request), b, None)
+    return place.read if place is not None else b.scope is None and bool(web._state(request)["public_read"])
+
+
+def opening_of(db: Any, topic_id: int) -> str:
+    """The thing's own words as they were written; "" when a moderator hid them."""
+    with db.session() as s:
+        return s.scalar(select(Post.body).where(Post.topic_id == topic_id, Post.part == OPENING, Post.hidden.is_(False)).limit(1)) or ""
+
+
 def stepped(request: Any, topic_id: int, what: str, actor_id: int = 0) -> None:
     told_of_step(request.app.state.nest, topic_id, what, actor_id)
 
@@ -236,23 +275,27 @@ def show(request: Any, topic_id: int) -> Talk | None:
 
 def post_shown(request: Any, post_id: int) -> Markup:
     """One post as the forum shows it, with what this reader may do about it; empty when it is hidden from them."""
+    return posts_shown(request, [post_id]).get(post_id, Markup(""))
+
+
+def posts_shown(request: Any, post_ids: Collection[int]) -> dict[int, Markup]:
+    """Posts of one topic, each as the forum shows it; without those hidden from this reader."""
     db, user = _db(request), current_user(request)
-    p = service.post(db, post_id)
-    if p is None:
-        return Markup("")
-    t, b = web._topic_and_board(db, p.topic_id)
+    with db.session() as s:
+        rows = list(s.scalars(select(Post).where(Post.id.in_(list(post_ids) or [-1]))))
+    if not rows:
+        return {}
+    t, b = web._topic_and_board(db, rows[0].topic_id)
     can = may(request, b)
-    if not can.read or ((p.hidden or t.hidden) and not can.judge):
-        return Markup("")
-    state, names_ = web._state(request), web.names_for(request, db, b, [p.author_id])
+    rows = [p for p in rows if p.topic_id == t.id and can.read and (can.judge or not (p.hidden or t.hidden))]
+    state, names_ = web._state(request), web.names_for(request, db, b, [p.author_id for p in rows])
     ctx = {
-        "p": p, "names": names_, "staff": web.staff_of(request, b, names_), "base": state["base"], "moderating": can.judge, "topic": t, "n": 0,
-        "may_report": user is not None and bool(p.author_id), "mute_hours": moderation.hour_choices(state.get("mute_hours", "")),
-        "asks_why": can.judge and web.asks_why(request.app.state.nest),
+        "names": names_, "staff": web.staff_of(request, b, names_), "base": state["base"], "moderating": can.judge, "topic": t, "n": 0,
+        "mute_hours": moderation.hour_choices(state.get("mute_hours", "")), "asks_why": can.judge and web.asks_why(request.app.state.nest),
         "may_edit": lambda x: bool(x.author_id) and can.write and not t.archived and service.may_edit(x, user, state["edit_minutes"], can.judge),
-        **web._post_extras(request, db, b, [p], user), "opening": p.id if p.part == OPENING else 0,
+        **web._post_extras(request, db, b, rows, user),
     }  # fmt: skip
-    return _page(request, ctx, "post")
+    return {p.id: _page(request, {**ctx, "p": p, "may_report": user is not None and bool(p.author_id), "opening": p.id if p.part else 0}, "post") for p in rows}
 
 
 def names(request: Any, b: Board, ids: Collection[int]) -> dict[int, str]:

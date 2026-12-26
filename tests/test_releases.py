@@ -642,3 +642,17 @@ def test_every_word_has_its_translation():
             said.add(note if note[0] in "A{'" or note[0].isupper() and note not in ("A picture is not written as one.",) else "{version}: " + note)
     said = {"{version}: " + s if s == "A picture is not written as one." else s for s in said}
     assert said - set(en) == set()
+
+
+def test_the_proposals_a_release_brings_are_told_from_site_to_site(tmp_path, stand):
+    """Numbers alone, each once, whatever else is written there; carried through the reading and the feed."""
+    stand.tell({"version": "1.2", "date": "2026-12-24", "title": {"ro": "A"}, "proposals": [12, 40, 12, "7", -1, 2**40, True, None]},
+               {"version": "1.1", "date": "2026-12-01", "title": {"ro": "B"}, "proposals": "12"})
+    app = make(tmp_path, own="releases:\n- {version: '9.0', date: '2026-12-25', title: C, proposals: [3]}\n",
+               sources=f"{stand.url} | Jocul", private_networks=True)
+    with TestClient(app) as c:
+        go(app)
+        rows = app.state.nest.lookup("releases.of", "ro").all()
+        assert {r.version: r.proposals for r in rows} == {"9.0": (3,), "1.2": (12, 40), "1.1": ()}
+        told = {r["version"]: r.get("proposals") for r in c.get("/releases.json").json()["releases"]}
+    assert told == {"9.0": [3], "1.2": [12, 40], "1.1": None}

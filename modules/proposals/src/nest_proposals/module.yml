@@ -1,0 +1,85 @@
+#
+# proposals — what the members would like and what the team plans, from proposed to released.
+#
+# A site has shelves (written in its module.yml): one for each game, product or part. On a shelf stand
+# ideas (any member's: a title, a text, tags) and documents (the team's: an HTML file or a text, a
+# draft until published, its older versions still read). Each goes through its steps, moved by those who
+# look after the shelf, each step with its day; a release that names a proposal's number (the releases
+# module) marks it released by itself. Members support, once each, review with stars where that is
+# asked, and talk under it: the talk is the forum's (reports, mutes, notices, search), and so is the
+# rule of who reads and writes (the shelf's board, place.access).
+#
+# An uploaded file is shown in a closed frame, by an answer of its own that lets it do nothing as
+# the site: no origin, no cookies, no network, no forms, no way out of its frame (see files.py).
+#
+module:
+  name: proposals
+  id: nest.module.proposals
+  type: module
+  title: Proposals
+  version: 0.1.0
+  description: "Ideas of the members and design documents of the team: steps with dates, one support a member, reviews, a discussion."
+  license: MIT
+  created: "2026-12-26"
+  category: community
+  fits: [site, any]
+
+nest: ">=0.5,<1"
+
+main: nest_proposals
+styles: [proposals.css]
+
+provides:
+  import: nest_proposals
+  exports: [erase, of_release, readable]
+
+requires:
+  interfaces: [nest.db]
+
+deps:
+  db: ">=0.2,<1"
+  auth: ">=0.12.6,<1"
+  forum: ">=0.12,<1"
+  track: ">=0.1,<1"
+
+db:
+  migrations: migrations
+  metadata: "nest_proposals.models:Base"
+
+settings:
+  under:
+    type: str
+    default: ""
+    editable: false
+    description: "A word after the shelf in the addresses: with \"ideas\" and the route /games, a shelf is at /games/<shelf>/ideas/. Empty: at /games/<shelf>/."
+  document_kb:
+    label: A document's size
+    type: int
+    default: 1024
+    min: 16
+    max: 8192
+    description: "The most an uploaded HTML file may weigh, in KB (its pictures are inside it)."
+  ideas_per_day:
+    type: int
+    default: 5
+    min: 1
+    description: "How many ideas a member may propose in a day."
+  tags_most:
+    type: int
+    default: 3
+    min: 1
+    max: 10
+    description: "The most tags one proposal has."
+  per_page: {type: int, default: 30, min: 5, max: 100}
+
+locales:
+  - {locale: ro, file: locales/ro.json}
+  - {locale: en, file: locales/en.json}
+
+docs:
+  title: Proposals
+  section: modules
+
+permissions:
+  proposals.manage: {label: "Look after the proposals: their steps, documents, tags, duplicates, polls", level: write, roles: []}
+  proposals.drafts: {label: "Read the documents not yet published", level: read, roles: [moderator]}

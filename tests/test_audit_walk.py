@@ -44,6 +44,7 @@ EXPLAINED = {
     "messages": dict.fromkeys(
         ("web.archive", "web.block", "web.bulk", "web.create", "web.delete", "web.dispatch_archive", "web.dispatch_delete",
          "web.dispatch_report", "web.reply", "web.report"), OWN),
+    "proposals": dict.fromkeys(("web.create", "web.review", "web.support"), OWN),
     "push": dict.fromkeys(("web.cancel", "web.subscribe", "web.unsubscribe", "web.waiting"), OWN),
     "rating": {"web.vote": OWN},
     "vouch": dict.fromkeys(("web.answered", "web.have", "web.link", "web.name_chosen", "web.unlink"), OWN),

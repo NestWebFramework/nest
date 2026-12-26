@@ -1,0 +1,3 @@
+{#- The document as it is: a file in its closed frame (files.py), a text as text. -#}
+{% if doc.form == "html" %}<iframe class="proposal-frame" src="{{ base }}{{ p.id }}/file/{{ doc.n }}" title="{{ p.title }}" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
+{% else %}<div class="proposal-text" dir="auto">{{ doc.body }}</div>{% endif %}
