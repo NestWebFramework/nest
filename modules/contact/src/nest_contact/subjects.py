@@ -78,5 +78,5 @@ def problems(settings: Mapping[str, Any]) -> list[tuple[str, dict[str, Any]]]:
     named = {*_pairs(settings, "topic_addresses"), *_pairs(settings, "topic_scopes"), *private(settings)}
     out += [("There is no subject '{key}'.", {"key": key[:40]}) for key in sorted(named - set(known))]
     out += [("The address of '{key}' does not look right.", {"key": key[:40]})
-            for key, address in _pairs(settings, "topic_addresses").items() if not EMAIL.match(address)]  # fmt: skip
+            for key, address in _pairs(settings, "topic_addresses").items() if not EMAIL.fullmatch(address)]  # fmt: skip
     return out

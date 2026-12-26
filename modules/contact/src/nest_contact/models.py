@@ -1,4 +1,4 @@
-"""The contact module's tables: visitors' messages, and the photos sent with them."""
+"""The contact module's tables: visitors' messages, the photos sent with them, the forms used and the mails of the day."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 Base = model_base("contact")
 
-STATUSES = ("new", "read", "archived", "spam")
+STATUSES = ("new", "read", "archived", "spam", "check")  # check: looked at before it is new (signs.py)
 PHOTO_STATUSES = ("pending", "published", "rejected")
 
 
@@ -37,6 +37,27 @@ class Message(Base):
     consent: Mapped[bool] = mapped_column(Boolean, default=False)
     # the account it was signed with, when its writer asked for it (the setting member_name)
     user_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    near: Mapped[str] = mapped_column(String(64), default="", index=True)  # its address's neighbourhood, a keyed hash too
+    why: Mapped[str] = mapped_column(String(100), default="")  # the signs it was looked at for (signs.WHY), by spaces
+    mail: Mapped[str] = mapped_column(String(8), default="")  # "", "sent" (once), "over" (the day's limit was reached), "failed"
+
+
+class Spent(Base):
+    """The stamp of a form whose message was accepted, as a hash: a form is good once. Kept until it would have ended."""
+
+    __tablename__ = "contact_spent"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    until: Mapped[datetime] = mapped_column(DateTime, index=True)
+
+
+class MailPlace(Base):
+    """One of the ``mail_most_a_day`` places for a mail, and when it was last taken: each at most once in 24 hours."""
+
+    __tablename__ = "contact_mail_place"
+
+    place: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    at: Mapped[datetime] = mapped_column(DateTime)
 
 
 class Photo(Base):

@@ -16,14 +16,14 @@ from nest_auth import current_user, in_words, numbered
 from starlette.concurrency import run_in_threadpool
 
 from nest import ModuleHost, admin_url
-from nest_contact import forward, service, subjects
+from nest_contact import check, forward, service, subjects
 from nest_contact.web import admin, router
 
 __all__ = ["erase"]
 
 DAY = 86400  # seconds between two looks for what is to be deleted
 
-STATES = {"new": "contact::new", "read": "contact::read", "archived": "contact::archived", "spam": "Spam"}
+STATES = {"new": "contact::new", "read": "contact::read", "archived": "contact::archived", "spam": "Spam", "check": "contact::to check"}
 ACTS = {  # what the administrators did, in the audit log's words
     "contact.status": ("Contact message: its state changed", in_words(STATES)),
     "contact.delete": ("Contact message deleted", in_words(STATES)),
@@ -57,12 +57,15 @@ def setup(host: ModuleHost) -> None:
     host.state["lookup"] = host.lookup
     host.state["galleries"] = lambda: host.has_module("gallery")
 
-    for words, params in subjects.problems(host.settings):  # the site starts all the same
+    def problems(values: Any) -> list[tuple[str, dict[str, Any]]]:
+        return subjects.problems(values) + check.problems(values)
+
+    for words, params in problems(host.settings):  # the site starts all the same
         host.log.warning(words.format(**params))
-    host.check_settings(lambda values: [host.translator().gettext(words, **params) for words, params in subjects.problems(values)])
+    host.check_settings(lambda values: [host.translator().gettext(words, **params) for words, params in problems(values)])
 
     def waiting_count(request: Any = None) -> dict[str, int] | None:
-        """How many are new, of those this user reads."""
+        """How many are new or to be checked, of those this user reads."""
         user = current_user(request) if request is not None else None
         reach = subjects.reach(host.settings, user) if user is not None else subjects.ALL
         n, _oldest = service.waiting(db, reach) if reach else (0, None)
@@ -76,7 +79,7 @@ def setup(host: ModuleHost) -> None:
         """For the keeper (agent.attention): how many messages are new."""
         from nest_contact import photos  # noqa: PLC0415
 
-        n, oldest = service.waiting(db)
+        n, oldest = service.waiting(db, statuses=("new",))
         root = host.admin_root or "/admin"
         out = [
             {
@@ -87,6 +90,10 @@ def setup(host: ModuleHost) -> None:
                 "path": f"{root}/contact/",
             }
         ]
+        n, oldest = service.waiting(db, statuses=("check",))
+        if n:
+            out.append({"key": "contact.check", "label": "Contact messages to check", "count": n, "oldest": oldest,
+                        "path": f"{root}/contact/?status=check"})  # fmt: skip
         waiting_photos = photos.pending_count(db)
         if waiting_photos:
             out.append(
@@ -133,6 +140,7 @@ def setup(host: ModuleHost) -> None:
             try:
                 await run_in_threadpool(service.forget_old, db, int(host.settings.get("keep_days") or 0), host.state["storage"])
                 await run_in_threadpool(service.forget_addresses, db)
+                await run_in_threadpool(check.forget_spent, db)
             except Exception:  # noqa: BLE001 - tomorrow again
                 host.log.exception("the old messages could not be deleted")
             await asyncio.sleep(DAY)

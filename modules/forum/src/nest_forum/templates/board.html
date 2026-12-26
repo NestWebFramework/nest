@@ -1,14 +1,14 @@
 {% extends "layout.html" %}
-{% block title %}{{ board.title }} · {{ _("Forum") }}{% endblock %}
+{% block title %}{{ board_says(board.title) }} · {{ _("Forum") }}{% endblock %}
 {% block nav %}{% if theme_setting is defined and theme_setting("menu") %}{{ super() }}{% elif menu is defined %}{% include "content/menu.html" %}{% endif %}{% include "auth/status.html" %}{% endblock %}
 {% block content %}
 {% from "auth/place.html" import readers %}
 {#- a board with a scope (an assembly, in the game's book) never leads out to the public forum -#}
-{% if not board.scope or trail %}<p class="muted forum-trail">{% if not board.scope %}<a href="{{ base }}/">{{ _("Forum") }}</a>{% endif %}{% if group is defined and group %} › <a class="forum-in forum-c-{{ group.colour }}" href="{{ base }}/#group-{{ group.key }}">{{ group.title }}</a>{% endif %}{% for p in trail %}{% if not loop.first or not board.scope %} › {% endif %}<a href="{{ base }}/{{ p.slug }}/">{{ p.title }}</a>{% endfor %}</p>{% endif %}
+{% if not board.scope or trail %}<p class="muted forum-trail">{% if not board.scope %}<a href="{{ base }}/">{{ _("Forum") }}</a>{% endif %}{% if group is defined and group %} › <a class="forum-in forum-c-{{ group.colour }}" href="{{ base }}/#group-{{ group.key }}">{{ group.title }}</a>{% endif %}{% for p in trail %}{% if not loop.first or not board.scope %} › {% endif %}<a href="{{ base }}/{{ p.slug }}/">{{ board_says(p.title) }}</a>{% endfor %}</p>{% endif %}
 {% include "forum/_bar.html" %}
-<div class="row between"><h1>{{ board.title }}{% if archived %} <span class="badge">{{ _("Archived") }}</span>{% endif %}</h1>
+<div class="row between"><h1>{{ board_says(board.title) }}{% if archived %} <span class="badge">{{ _("Archived") }}</span>{% endif %}</h1>
   {% if user and may_start and not board.locked %}<p class="row forum-start"><a class="button" href="{{ base }}/{{ board.slug }}/new">{{ _("New topic") }}</a> <a class="button secondary" href="{{ base }}/{{ board.slug }}/new?poll=1">{{ _("Poll") }}</a></p>{% endif %}</div>
-{% if place or board.description %}<p>{{ readers(place) }}{% if board.description %} {{ board.description }}{% endif %}</p>{% endif %}
+{% if place or board.description %}<p>{{ readers(place) }}{% if board.description %} {{ board_says(board.description) }}{% endif %}</p>{% endif %}
 {% if place and place.notice %}<p class="muted">{{ place.notice }}</p>{% endif %}
 {% if user and not may_post and board.scope and not archived %}<p class="muted forum-readonly">{{ _("You may read here; only some of its members may write.") }}</p>{% endif %}
 {% if user %}<form class="inline forum-follow" method="post" action="{{ base }}/{{ board.slug }}/follow">{{ csrf_field }}<input type="hidden" name="on" value="{{ '0' if following else '1' }}"><button class="forum-act">{{ _("Stop following its new topics") if following else _("Be told of its new topics") }}</button></form>{% endif %}

@@ -11,6 +11,8 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **A board's name in the page's language (forum).** A site's catalog may give a board's name and line in another language, by the words they
+  are written in: `"board@Our history": "Istoria noastră"`. Without it they show as they are written, as before.
 - **A topic's status is a right of its own (forum 0.13.0): `forum.status`**, the moderators' by default as before, so a site may leave it to others
   than those who judge what is written. The words of a thing no member wrote (another module's) are not reported: that module's page hides it.
 - **Private messages reported, by rank (messages 0.10.0).** Where auth's `judge_by_rank` is on, what is about somebody above a moderator is neither
@@ -73,6 +75,15 @@ This documentation is for **Nest %NEST_VERSION%**.
   vote a member, no thanks to oneself. The name left is held 180 days for its owner (migration `auth_0011`), and `name_taken` counts it. An account
   with a role or suspended is refused. Each module moves its own rows by answering `account.join`, all in one transaction: the chat, the hub, the forum, the keys,
   the messages, the comments (0.2.4), the issues, the icons, track and proposals do. nest-core: `gather(..., strict=True)` raises what an answer raises, and `answering(name)` names the modules that answer.
+- **A contact form programs do not get through, with no outside service (contact 0.6.0).** With `check` the visitor's browser does a
+  second or so of work by itself (a proof of work of our own, in a worker), nothing to solve; those without scripts answer a question of
+  the site's (`check_questions`). A form is good for one message. One with something unusual about it waits in the panel, *To check*, with why in
+  plain words, and is mailed only once somebody says it is all right. `mail_most_a_day` limits the mails in 24 hours for the whole site,
+  whatever comes at once; the panel says how many were not mailed (migration `contact_0004`). All off by default. A theme with a form
+  of its own includes `contact/_check.html`.
+  For every site: the same words sent again with an email added, signed or on another subject are a message of their own; a `www.` link counts once;
+  an email field takes one address; the panel says when the mail server did not take a message.
+
 - **The panel opened apart, and whom one may judge (auth 0.13.0, admin 0.8.3, keys 0.8.0, hub 0.2.0, chat 0.5.0, forum 0.13.0).** With `panel_step` an account's
   roles give their rights on a device only after a passkey or the password there (`<auth>/panel`), for `panel_hours`; until then no road takes
   them: pages, JSON, live pages, the moderation in rooms and forum (migration `auth_0012`). A page of the panel that is not a helper's is not found. `judge_by_rank` keeps a moderator from judging one of a

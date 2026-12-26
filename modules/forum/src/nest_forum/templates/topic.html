@@ -1,11 +1,11 @@
 {% extends "layout.html" %}
 {% block head %}{% include "htmx/sse.html" %}{% endblock %}
-{% block title %}{{ topic.title }} · {{ board.title }}{% endblock %}
+{% block title %}{{ topic.title }} · {{ board_says(board.title) }}{% endblock %}
 {% block nav %}{% if theme_setting is defined and theme_setting("menu") %}{{ super() }}{% elif menu is defined %}{% include "content/menu.html" %}{% endif %}{% include "auth/status.html" %}{% endblock %}
 {% block content %}<script src="{{ asset('forum', 'forum.js') }}" defer></script>
 {% if editor_on is defined %}{% include "editor/script.html" %}{% endif %}
 {% from "auth/place.html" import readers %}
-<p class="muted forum-trail">{% if not board.scope %}<a href="{{ base }}/">{{ _("Forum") }}</a> › {% endif %}{% if group is defined and group %}<a class="forum-in forum-c-{{ group.colour }}" href="{{ base }}/#group-{{ group.key }}">{{ group.title }}</a> › {% endif %}{% for p in trail %}<a href="{{ base }}/{{ p.slug }}/">{{ p.title }}</a> › {% endfor %}<a href="{{ base }}/{{ board.slug }}/">{{ board.title }}</a></p>
+<p class="muted forum-trail">{% if not board.scope %}<a href="{{ base }}/">{{ _("Forum") }}</a> › {% endif %}{% if group is defined and group %}<a class="forum-in forum-c-{{ group.colour }}" href="{{ base }}/#group-{{ group.key }}">{{ group.title }}</a> › {% endif %}{% for p in trail %}<a href="{{ base }}/{{ p.slug }}/">{{ board_says(p.title) }}</a> › {% endfor %}<a href="{{ base }}/{{ board.slug }}/">{{ board_says(board.title) }}</a></p>
 {% include "forum/_bar.html" %}
 <h1>{{ topic.title }}{% if topic.status %} <span class="badge forum-status">{{ _(topic.status) }}</span>{% endif %}{% if topic.archived %} <span class="badge">{{ _("Archived") }}</span>{% elif topic.locked %} <span class="badge">{{ _("Closed") }}</span>{% endif %}</h1>
 {% if place %}<p class="muted">{{ readers(place) }}</p>{% endif %}

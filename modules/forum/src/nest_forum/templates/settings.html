@@ -31,7 +31,7 @@
   <button>{{ _("Save") }}</button>
 </form>
 <h2>{{ _("What I follow") }}</h2>
-{% if boards %}<h3>{{ _("Boards") }}</h3><ul>{% for b in boards %}<li><a href="{{ base }}/{{ b.slug }}/">{{ b.title }}</a>
+{% if boards %}<h3>{{ _("Boards") }}</h3><ul>{% for b in boards %}<li><a href="{{ base }}/{{ b.slug }}/">{{ board_says(b.title) }}</a>
   <form class="inline" method="post" action="{{ base }}/{{ b.slug }}/follow">{{ csrf_field }}<input type="hidden" name="on" value="0"><button class="link">{{ _("Stop following") }}</button></form></li>{% endfor %}</ul>{% endif %}
 {% if topics %}<h3>{{ _("Topics") }}</h3><ul>{% for t in topics %}<li><a href="{{ base }}/t/{{ t.id }}/{{ t.slug }}">{{ t.title }}</a>
   <form class="inline" method="post" action="{{ base }}/t/{{ t.id }}/follow">{{ csrf_field }}<input type="hidden" name="on" value="0"><button class="link">{{ _("Stop following") }}</button></form></li>{% endfor %}</ul>

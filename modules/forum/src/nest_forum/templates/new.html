@@ -1,5 +1,5 @@
 {% extends "layout.html" %}
-{% block title %}{{ _("New poll") if asks else _("New topic") }} · {{ board.title }}{% endblock %}
+{% block title %}{{ _("New poll") if asks else _("New topic") }} · {{ board_says(board.title) }}{% endblock %}
 {% block nav %}{% if theme_setting is defined and theme_setting("menu") %}{{ super() }}{% elif menu is defined %}{% include "content/menu.html" %}{% endif %}{% include "auth/status.html" %}{% endblock %}
 {% block content %}
 {% from "auth/place.html" import readers %}
@@ -9,7 +9,7 @@
     <div class="field"><label for="poll-o">{{ _("The choices, one on each line (2 to 8)") }}</label><textarea id="poll-o" name="poll_options" rows="4"{% if asks %} required{% endif %}>{{ values.get('poll_options', '') }}</textarea></div>
     <div class="field"><label for="poll-e">{{ _("Its last day (optional)") }}</label><input id="poll-e" name="poll_ends" type="date" min="{{ today }}" value="{{ values.get('poll_ends', '') }}"></div>
 {% endmacro %}
-<p class="muted forum-trail">{% if not board.scope %}<a href="{{ base }}/">{{ _("Forum") }}</a> › {% endif %}{% if group is defined and group %}<a class="forum-in forum-c-{{ group.colour }}" href="{{ base }}/#group-{{ group.key }}">{{ group.title }}</a> › {% endif %}{% for p in trail %}<a href="{{ base }}/{{ p.slug }}/">{{ p.title }}</a> › {% endfor %}<a href="{{ base }}/{{ board.slug }}/">{{ board.title }}</a></p>
+<p class="muted forum-trail">{% if not board.scope %}<a href="{{ base }}/">{{ _("Forum") }}</a> › {% endif %}{% if group is defined and group %}<a class="forum-in forum-c-{{ group.colour }}" href="{{ base }}/#group-{{ group.key }}">{{ group.title }}</a> › {% endif %}{% for p in trail %}<a href="{{ base }}/{{ p.slug }}/">{{ board_says(p.title) }}</a> › {% endfor %}<a href="{{ base }}/{{ board.slug }}/">{{ board_says(board.title) }}</a></p>
 <h1>{{ _("New poll") if asks else _("New topic") }}</h1>
 {% if board.notice %}<p class="notice forum-notice">{{ _(board.notice) }}</p>{% endif %}
 <form class="stack" method="post" action="{{ base }}/{{ board.slug }}/new" enctype="multipart/form-data">

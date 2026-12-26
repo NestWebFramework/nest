@@ -55,7 +55,7 @@ def test_a_message_is_kept_for_the_admins(site):
     assert "Mulțumim" in site.get(r.headers["location"]).text
     (m,) = service.listing(site.db)
     assert m.name == "Ana" and m.about == "/localitati/feldru/" and m.topic == "correction" and m.status == "new"
-    assert m.address and "127" not in m.address  # the address kept only as a keyed hash
+    assert re.fullmatch("[0-9a-f]{64}", m.address)  # the address kept only as a keyed hash
     told = [x for answer in site.nest.gather("agent.attention") for x in (answer or []) if x["key"] == "contact.new"]
     assert told and told[0]["count"] == 1  # the keeper hears of it
 

@@ -10,6 +10,10 @@
   <div><dt>{{ _("Email") }}</dt><dd>{% if m.email %}<a href="mailto:{{ m.email|urlencode|replace("%40", "@") }}?subject={{ (_(topics.get(m.topic, m.topic)) ~ ' · ' ~ app.title)|urlencode }}">{{ m.email }}</a>{% else %}—{% endif %}</dd></div>
   {% if m.about %}<div><dt>{{ _("About the page") }}</dt><dd><a href="{{ m.about }}" target="_blank" rel="noopener">{{ m.about }}</a></dd></div>{% endif %}
 </dl>
+{% if m.status == "check" %}<div class="notice"><p><strong>{{ _("To check") }}.</strong> {{ _("It was not mailed. What is unusual about it:") }}</p>
+  <ul>{% for sign in m.why.split() if sign in why %}<li>{{ _(why[sign]) }}</li>{% endfor %}</ul></div>
+{% elif m.mail == "over" %}<p class="notice">{{ _("Not mailed: the limit of mails in 24 hours was reached. The message is only here.") }}</p>
+{% elif m.mail == "failed" %}<p class="notice">{{ _("Not mailed: the mail server did not take it. The message is only here.") }}</p>{% endif %}
 <div class="card contact-body">{{ m.body }}</div>
 {% if photos %}<h2>{{ _("Photos") }}</h2>
 {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
@@ -41,9 +45,11 @@
   </div>{% endfor %}
 </div>{% endif %}
 <div class="contact-acts"><form method="post" action="{{ action }}/{{ m.id }}/status" class="row">{{ csrf_field }}
+  {% if m.status == "check" %}<button name="status" value="new">{{ _("It is all right") }}</button>{% else %}
   {% if m.status != "archived" %}<button name="status" value="archived">{{ _("Archive") }}</button>{% endif %}
   {% if m.status != "new" %}<button class="secondary" name="status" value="new">{{ _("Mark as new") }}</button>{% endif %}
   {% if m.status != "spam" %}<button class="secondary" name="status" value="spam">{{ _("Spam") }}</button>{% endif %}
+  {% endif %}
 </form>
 {{ ui.confirm(action ~ "/" ~ m.id ~ "/status", _("Delete"), _("Delete this message? It cannot be brought back."), look="danger", name="status", value="delete") }}</div>
 {% endblock %}

@@ -75,7 +75,11 @@ def setup(host: ModuleHost) -> None:
                 count = 5
             return service.latest_topics(host.bound("nest.db"), count, without=closed(request))
 
-        return {"forum_latest": forum_latest}
+        from nest import translator  # noqa: PLC0415
+
+        t = translator(request)
+        # a board's name or line in the page's language, where the site's catalog has it ("board@<as it is written>")
+        return {"forum_latest": forum_latest, "board_says": lambda text: t.about("board", text, text)}
 
     def may_follow(request: Any, name: str) -> bool:
         return reads(current_user(request), name)
