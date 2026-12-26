@@ -9,10 +9,15 @@ answer's own headers close it, however it is opened (the frame's ``sandbox`` att
 * ``frame-ancestors 'self'``: only a page of this site shows it. It could send its own frame to another address: the page's
   policy stops that (``frame-src 'self'``, which these pages say themselves, whatever else the site lets its pages frame). Opened by itself there is no such page, so there it is not shown at all: the
   browser is sent to the proposal (``Sec-Fetch-Dest``).
-* never kept by a cache, read as what it is said to be, telling no address where it was opened from."""
+* never kept by a cache, read as what it is said to be, telling no address where it was opened from.
+
+No browser has yet a rule of a page's policy for WebRTC, which asks any address over UDP whatever ``connect-src`` says. So the file
+begins with a few lines of ours (``QUIET``) that take it away, and the frames where another would be found. A file made on
+purpose to get around them could still learn a reader's network address, never anything of the site: the team alone puts files in."""
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from fastapi.responses import Response
@@ -33,6 +38,16 @@ HEADERS = {
     "x-robots-tag": "noindex",
     "permissions-policy": "camera=(), microphone=(), geolocation=(), fullscreen=(), payment=(), usb=(), clipboard-read=(), clipboard-write=()",
 }
+
+QUIET = (
+    '<script>(()=>{for(const k of["RTCPeerConnection","webkitRTCPeerConnection","mozRTCPeerConnection","RTCIceTransport","RTCIceGatherer"])'
+    "try{Object.defineProperty(window,k,{value:undefined})}catch{}"
+    'try{Object.defineProperty(Element.prototype,"attachShadow",{value:undefined})}catch{}'
+    "new MutationObserver(l=>{for(const m of l)for(const n of m.addedNodes)if(n.nodeType==1)"
+    'for(const f of[n,...n.querySelectorAll("iframe,frame,object,embed")])/^(iframe|frame|object|embed)$/i.test(f.localName)&&f.remove()})'
+    ".observe(document,{childList:true,subtree:true})})()</script>"
+)
+_START = re.compile(r"\s*(?:<!--(?:(?!-->).)*-->\s*)*<!doctype[^>]*>", re.I | re.S)  # (before it, a page is drawn as those of old)
 
 
 class NotADocument(ValueError):
@@ -60,4 +75,6 @@ def in_a_frame(request: Any) -> bool:
 
 
 def answer(body: str) -> Response:
-    return Response(body.encode("utf-8"), media_type="text/html; charset=utf-8", headers=HEADERS)
+    at = m.end() if (m := _START.match(body)) else 0
+    rest = re.sub("shadowrootmode", "data-mode", body[at:], flags=re.I)  # (a tree the lines above would not see into)
+    return Response(f"{body[:at]}{QUIET}{rest}".encode(), media_type="text/html; charset=utf-8", headers=HEADERS)

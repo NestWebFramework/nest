@@ -59,7 +59,7 @@ proposals:
 **Who sees what.** The board says it, by the forum's own rule (`place.access`, `forum:<board>`): who reads the board reads the ideas, who
 writes there proposes, supports and reviews. What one may not see answers 404 and is in no list, count or search. A document may be
 opened to anyone, by the team: then a visitor reads the document, its steps and how many support it, never the reviews and the
-discussion, so nothing members wrote is read by more people than before. Two permissions, held everywhere or in a shelf's `scope`:
+discussion, nor the versions from before it was opened, so nothing written for fewer is read by more. Two permissions, held everywhere or in a shelf's `scope`:
 `proposals.manage` (steps, documents, tags, duplicates, links, polls: no role has it at first, so the administrator) and
 `proposals.drafts` (a moderator's). What moderators do to words (hide, report, mute) is the forum's. Every act is in the audit log.
 
@@ -70,13 +70,14 @@ minute, on that release's day, when the release is of the shelf's `product`. The
 **The uploaded file** never acts as the site. It is an answer of its own, in a frame: `Content-Security-Policy: sandbox allow-scripts;
 default-src 'none'` with only what is inside it, no origin, cookies, network, forms or windows; `frame-ancestors 'self'`, `nosniff`,
 never kept by a cache; opened by itself, the browser is sent to its page. The page around it says `frame-src 'self'` itself, so the frame is
-not led to another address, whatever else the site lets its pages frame. The file is UTF-8 and at most `document_kb`.
+not led to another address, whatever else the site lets its pages frame. WebRTC, which no policy stops yet, is taken away by a few lines put
+before the file's own (`files.QUIET`), and so are frames inside it. The file is UTF-8 and at most `document_kb`.
 
 **A board there already** with the name of a shelf's is taken over at the first start: its topics become ideas proposed on their own day,
 those who thanked the first post support them, and their old addresses lead to the new ones. Nothing is lost.
 
 From other modules: `nest_proposals.erase(request, user_id)` after `nest_forum.erase`; `of_release(request, shelf, version)`, the proposals a
 version brought, for its news; `readable(request, shelf)`, for a menu. Lookups: `proposals.take` (an idea sent from another site, by its `key`
-there; the same key again brings it up to date; `same_as`, another's key, joins the two) and `proposals.withdraw` (`{prefix, keep}`: those no
+there; the same key again brings it up to date; one a moderator hid here stays hidden, even withdrawn and sent again; `same_as`, another's key, joins the two) and `proposals.withdraw` (`{prefix, keep}`: those no
 longer told there are hidden, their words deleted; `keep_under`, prefixes left alone). Where a release is told of, when `news` is not
 one page: answer `proposals.news` (`{request, shelf, version}` → a path). How a day is written: your own `templates/proposals/_say.html`.

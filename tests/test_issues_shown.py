@@ -192,6 +192,10 @@ def test_the_feed_answers_the_one_site_it_is_for_and_nobody_else(site):
     for wrong in (dict(key="z" * 40), dict(by="other", key="q" * 40), dict(by="nobody"), dict(to="south"), dict(signed="/probleme/"),
                   dict(signed=FEED + "?after=1"), dict(now=1.0)):  # fmt: skip
         assert ask(site, **wrong).status_code == 404, wrong
+    missing = site.get("/probleme/_feed/v9")
+    for odd in ("?after=abc", "?after=-1", "?after=" + "9" * 40):  # nothing says that the address is there
+        assert site.get(FEED + odd).status_code == missing.status_code == 404
+        assert ask(site, FEED + odd).status_code == 200
     site.cookies.clear()
     assert ask(site).json() == {"format": 1, "categories": {"trade": {"ro": "Trade", "en": "Trade"}, "home": {"ro": "Houses", "en": "Houses"}},
                                 "issues": [], "next": 0}  # fmt: skip

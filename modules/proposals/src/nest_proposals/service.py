@@ -427,12 +427,14 @@ def take(host: Any, told: Any) -> int | None:
         t = talk.open_one(host._nest, board(host, shelf), title, text)
         try:
             p = add_idea(db, shelf, title, t.id, at=day, source=key)
-        except IntegrityError:  # another process took it at the same moment
+        except Exception as e:  # its topic alone would be an idea nobody could take back (adopt)
             talk.drop(host._nest, t.id)
-            return None
+            if isinstance(e, IntegrityError):  # another process took it at the same moment
+                return None
+            raise
     else:
         talk.retitle(host._nest, p.topic_id, title, text)
-        if p.withdrawn:
+        if (p.withdrawn or not p.title) and not p.kept_hidden:
             talk.hide(host._nest, p.topic_id, False)
     change(db, p.id, title=title, withdrawn=False, answers=json.dumps(_answers(told.get("answers")), ensure_ascii=False))
     step, reason = TOLD.get(str(told.get("step") or "")), str(told.get("reason") or "")
@@ -481,8 +483,9 @@ def withdraw(host: Any, told: Any) -> int:
     with db.session() as s:
         rows = list(s.scalars(select(Proposal).where(Proposal.source.startswith(prefix, autoescape=True), Proposal.withdrawn.is_(False))))
     gone = [p for p in rows if p.source not in keep and not p.source.startswith(under)]
-    for p in gone:
-        change(db, p.id, withdrawn=True, title="", told="", answers="[]")
+    for p in gone:  # marked so last: one cut short is withdrawn again
+        change(db, p.id, title="", told="", answers="[]", **({"kept_hidden": talk.is_hidden(db, p.topic_id)} if p.title else {}))
+        talk.hide(host._nest, p.topic_id)
         track.hush(db, KIND, p.id)
         was = track.duplicates(db, KIND, p.id)
         for n in (p.id, *was):
@@ -490,7 +493,7 @@ def withdraw(host: Any, told: Any) -> int:
         for other in many(db, was).values():
             talk.lock(db, other.topic_id, False)
         talk.retitle(host._nest, p.topic_id, "-", "-")
-        talk.hide(host._nest, p.topic_id)
+        change(db, p.id, withdrawn=True)
     return len(gone)
 
 

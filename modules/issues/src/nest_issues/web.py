@@ -6,7 +6,7 @@ import json
 import os
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from nest_auth import CurrentUser, act, changed, require, require_user
 from nest_db import Database
@@ -890,15 +890,16 @@ async def keeper_error_act(
 
 
 @feed.get("/_feed/v1")
-def feed_page(request: Request, after: int = Query(0, ge=0, lt=2**31), db: Database = bound(Database)):
+def feed_page(request: Request, after: str = "", db: Database = bound(Database)):
     """The reports shown to everyone, told to one other site alone (``feed_to``), whose server signs its
     asking (vouch); for anybody else there is nothing here."""
     state = _state(request)
     to = str(state["settings"].get("feed_to") or "").strip()
     nest = request.app.state.nest
     if not to or nest.lookup("vouch.caller", request) != to:
-        raise HTTPException(404)
-    items, following = shown.page(db, after=after, language=nest.catalogs.default, private=_private(state))
+        raise HTTPException(404)  # (before anything is said of ``after``)
+    start = int(after) if after.isdecimal() and len(after) < 10 else 0
+    items, following = shown.page(db, after=start, language=nest.catalogs.default, private=_private(state))
     labels = {}
     for key, label in board.categories(state["settings"].get("categories")):
         labels[key] = {code: nest.catalogs.translator(code).scoped("issues")[0](label) for code in nest.site_languages}

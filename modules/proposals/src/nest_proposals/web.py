@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import threading
 from dataclasses import dataclass
 from typing import Any
 
@@ -25,6 +26,7 @@ from nest_proposals.shelves import Shelf, said
 
 MOST = 2**31 - 1  # a number of a row, as the databases keep it
 REFUSED = (ForumError, ProposalError, TrackError, NotADocument)
+_one_at_a_time = threading.Lock()  # what is counted, then written: a member who presses many times at once writes no more than one may
 router = APIRouter(route_class=Asking)  # (a missing reason is asked for on a page of its own, as in the forum)
 
 
@@ -103,6 +105,11 @@ def one(request: Request, a: At, number: int) -> Proposal:
     elif not a.may.judge and not service.shown(_db(request), p):
         raise HTTPException(404)
     return p
+
+
+def _least(a: At, p: Proposal) -> int:
+    """The first of its versions this reader may read: for anyone, those since the team opened it to them."""
+    return p.open_from if a.everybody else 1
 
 
 def _url(request: Request, a: At, *parts: Any) -> str:
@@ -223,15 +230,16 @@ def create(request: Request, a: At = Depends(_writer), form: Any = Depends(_form
             raise ProposalError("Say something about it.")
         if len(set(values["tags"])) > state["tags_most"]:
             raise TrackError("At most {n} tags.", n=state["tags_most"])
-        if service.today_of(db, a.user.id) >= state["ideas_per_day"]:
-            raise ProposalError("You have proposed {n} things in a day. The others can wait until tomorrow.", n=state["ideas_per_day"])
-        talk.ready(request, a.board, a.user)
         if form.get("anyway") != "1" and (near := service.alike(db, a.shelf, title)):
             return _idea(request, a, status=409, values=values, near=near)
-        t = talk.begin(request, a.board, title, values["body"], author_id=a.user.id)
+        with _one_at_a_time:
+            if service.today_of(db, a.user.id) >= state["ideas_per_day"]:
+                raise ProposalError("You have proposed {n} things in a day. The others can wait until tomorrow.", n=state["ideas_per_day"])
+            talk.ready(request, a.board, a.user)
+            t = talk.begin(request, a.board, title, values["body"], author_id=a.user.id)
+            p = service.add_idea(db, a.shelf, title, t.id, author_id=a.user.id)
     except REFUSED as e:
         return _idea(request, a, status=400, values=values, error=_say(request, e))
-    p = service.add_idea(db, a.shelf, title, t.id, author_id=a.user.id)
     track.tag(db, KIND, a.shelf.key, p.id, values["tags"], most=state["tags_most"])
     _told(request, "Sent. Those who read here can support it now.")
     return _go(request, a, p.id)
@@ -258,17 +266,17 @@ def _item(request: Request, a: At, p: Proposal, *, status: int = 200, error: str
     seen, stars = service.reviews(db, p.id) if a.may.read else ([], {})
     posts = talk.posts_shown(request, [r.post_id for r in seen[:50]]) if seen else {}
     my = service.review_of(db, p.id, user.id) if user is not None and p.reviews else None
-    v = _number(request.query_params.get("v"), 1, p.version) or p.version
+    v = _number(request.query_params.get("v"), _least(a, p), p.version) or p.version
     names = talk.names(request, a.board, [p.author_id]) if p.author_id and a.may.read else {}
     tags = track.tags_of(db, KIND, [p.id]).get(p.id, [])
     return _page(
         request, "item", a, status_code=status, p=p, error=error, values=values or {}, life=track.life(STEPS, past), last=past[-1] if past else None,
         support={"n": counts.get(into or p.id, 0), "mine": (into or p.id) in mine, "may": _may_support(a, p) and not into and not (t and t.topic.locked)},
         into=target, say_labels={k: translator(request).scoped("proposals")[0](w) for k, w in LABELS.items()}, tag_name=lambda t: track.title(t, language),
-        forum_url=(request.app.state.nest.module_url("forum") or "").rstrip("/"), joined=len(track.duplicates(db, KIND, p.id)), tags=tags, all_tags=_tags(request, a) if a.manage else [],
+        forum_url=(request.app.state.nest.module_url("forum") or "").rstrip("/"), joined=len(track.duplicates(db, KIND, p.id)) if a.may.read else 0, tags=tags, all_tags=_tags(request, a) if a.manage else [],
         linked=service.seen_among(db, a.shelf, track.linked(db, KIND, p.id), everybody=a.everybody), link_numbers=track.linked(db, KIND, p.id) if a.manage else [],
         talk=t, author=names.get(p.author_id, ""), team=said(a.shelf.title, language), text=talk.opening_of(db, p.topic_id) if p.topic_id and p.form == "idea" else "",
-        answers=service.answers_of(p) if a.may.read else [], doc=service.version(db, p.id, v) if p.form == "document" else None, versions=service.versions(db, p.id) if p.form == "document" else [],
+        answers=service.answers_of(p) if a.may.read else [], doc=service.version(db, p.id, v) if p.form == "document" else None, versions=[x for x in service.versions(db, p.id) if x[0] >= _least(a, p)] if p.form == "document" else [],
         reviews=[(r, posts[r.post_id]) for r in seen if r.post_id in posts], stars=stars, reviewed=sum(stars.values()),
         average=sum(k * n for k, n in stars.items()) / max(1, sum(stars.values())),
         my=my, my_text=(talk.posts(db, [my.post_id]).get(my.post_id) if my else None), may_review=_may_review(a, p) and not into and bool(t and t.may_write),
@@ -318,12 +326,13 @@ def review(request: Request, shelf: str, number: int, user: CurrentUser = Depend
             raise ProposalError("Say a few words too.")
         if track.joined(db, KIND, [p.id]) or talk.locked(db, p.topic_id):
             raise ProposalError("Nothing more is written here.")
-        mine = service.review_of(db, p.id, user.id)
-        post = talk.post_of(db, mine.post_id) if mine else None
-        if post is not None and post.hidden:
-            raise ProposalError("A moderator hid your review.")
-        post = talk.edit(request, post.id, user, body) if post is not None else talk.say(request, p.topic_id, user, body, part="review")
-        service.reviewed(db, p.id, user.id, stars, p.version, post.id)
+        with _one_at_a_time:
+            mine = service.review_of(db, p.id, user.id)
+            post = talk.post_of(db, mine.post_id) if mine else None
+            if post is not None and post.hidden:
+                raise ProposalError("A moderator hid your review.")
+            post = talk.edit(request, post.id, user, body) if post is not None else talk.say(request, p.topic_id, user, body, part="review")
+            service.reviewed(db, p.id, user.id, stars, p.version, post.id)
     except REFUSED as e:
         return _item(request, a, p, status=400, error=_say(request, e), values={"stars": stars, "body": body})
     _told(request, "Thank you for the review.")
@@ -337,7 +346,7 @@ def review(request: Request, shelf: str, number: int, user: CurrentUser = Depend
 def file(request: Request, shelf: str, number: int, v: int):
     a = at(request, shelf)
     p = one(request, a, number)
-    doc = service.version(_db(request), p.id, v) if 0 < v <= p.version else None
+    doc = service.version(_db(request), p.id, v) if _least(a, p) <= v <= p.version else None
     if doc is None or doc.form != "html":
         raise HTTPException(404)
     if not files.in_a_frame(request):  # opened by itself: its page shows it
@@ -350,7 +359,7 @@ def read(request: Request, shelf: str, number: int):
     """The document over the whole page."""
     a = at(request, shelf)
     p = one(request, a, number)
-    v = _number(request.query_params.get("v"), 1, p.version) or p.version
+    v = _number(request.query_params.get("v"), _least(a, p), p.version) or p.version
     doc = service.version(_db(request), p.id, v)
     if doc is None:
         raise HTTPException(404)
@@ -431,14 +440,18 @@ def document_changed(request: Request, number: int, a: At = Depends(managed), fo
             raise ProposalError("Choose a file, or write the text.")
     except REFUSED as e:
         return _document(request, a, p, status=400, error=_say(request, e), values=values)
-    with act(request, a.user, "proposals.change", _target(p), ask_why=False, scope=a.shelf.scope, before="open" if p.open else "", after="open" if values["open"] else ""):
-        service.change(db, p.id, title=title, question=values["question"], reviews=values["reviews"], open=values["open"])
-    if given is not None and (was is None or given != (was.form, was.body)):
+    n = p.version
+    if p.open and not values["open"]:  # closed to all: before a new version is put in
+        service.change(db, p.id, open=False)
+    if given is not None and (was is None or given != (was.form, was.body)):  # first: what is opened to all is what they are to read
         with act(request, a.user, "proposals.version", _target(p), ask_why=False, scope=a.shelf.scope, before=p.version) as done:
             n = service.add_version(db, p.id, *given)
             done.done(n, before=p.version)
         if p.published_at is not None and n != p.version:
             talk.stepped(request, p.topic_id, "proposals:New version", a.user.id)
+    with act(request, a.user, "proposals.change", _target(p), ask_why=False, scope=a.shelf.scope, before="open" if p.open else "", after="open" if values["open"] else ""):
+        service.change(db, p.id, title=title, question=values["question"], reviews=values["reviews"], open=values["open"],
+                       **({"open_from": n} if values["open"] and not p.open else {}))
     if p.topic_id:
         talk.retitle(request.app.state.nest, p.topic_id, title, values["question"] or title)
     _told(request, "Saved.")

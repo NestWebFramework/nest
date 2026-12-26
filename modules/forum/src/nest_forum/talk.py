@@ -31,7 +31,7 @@ from nest_forum import community, finding, moderation, notify, places, reading, 
 from nest_forum.models import Board, Post, Topic
 from nest_forum.service import ForumError
 
-__all__ = ["OPENING", "ForumError", "May", "Talk", "ask", "begin", "board", "drop", "edit", "held", "hide", "lock", "locked", "may", "names", "open_one", "open_to_all", "opening_of", "post_of", "post_shown", "posts", "posts_shown", "ready",
+__all__ = ["OPENING", "ForumError", "May", "Talk", "ask", "begin", "board", "drop", "edit", "held", "hide", "is_hidden", "lock", "locked", "may", "names", "open_one", "open_to_all", "opening_of", "post_of", "post_shown", "posts", "posts_shown", "ready",
            "replies", "retitle", "say", "show", "shown_topics", "stepped", "titles", "told_of_step", "topics_of"]
 
 OPENING = "opening"
@@ -161,6 +161,11 @@ def lock(db: Any, topic_id: int, locked: bool = True) -> None:
 def locked(db: Any, topic_id: int) -> bool:
     t = service.topic(db, topic_id)
     return t is None or t.locked or t.archived
+
+
+def is_hidden(db: Any, topic_id: int) -> bool:
+    t = service.topic(db, topic_id)
+    return t is not None and t.hidden
 
 
 def post_of(db: Any, post_id: int) -> Post | None:

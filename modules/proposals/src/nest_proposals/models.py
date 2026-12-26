@@ -33,6 +33,7 @@ class Proposal(Base):
     release: Mapped[str] = mapped_column(String(80), default="", index=True)  # the version it came with
     topic_id: Mapped[int | None] = mapped_column(Integer, nullable=True, unique=True)  # none: a draft
     open: Mapped[bool] = mapped_column(Boolean, default=False)  # a document anyone reads (never its reviews and talk)
+    open_from: Mapped[int] = mapped_column(Integer, default=1)  # ... from this version on: the older were not written for them
     reviews: Mapped[bool] = mapped_column(Boolean, default=False)
     question: Mapped[str] = mapped_column(Text, default="")  # what the team would like to hear
     version: Mapped[int] = mapped_column(Integer, default=0)  # of a document: the newest
@@ -41,6 +42,7 @@ class Proposal(Base):
     source: Mapped[str | None] = mapped_column(String(120), nullable=True, unique=True)
     told: Mapped[str] = mapped_column(String(64), default="")
     withdrawn: Mapped[bool] = mapped_column(Boolean, default=False)
+    kept_hidden: Mapped[bool] = mapped_column(Boolean, default=False)  # a moderator had hidden it before: told again, it stays so
     answers: Mapped[str] = mapped_column(LONG, default="[]")  # JSON: what the team said of it there, [{day, text}]
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     published_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)

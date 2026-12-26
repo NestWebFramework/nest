@@ -3,6 +3,7 @@ nothing as the site; the releases that bring them; a board taken over; ideas sen
 
 import re
 import textwrap
+import threading
 from datetime import date, timedelta
 from types import SimpleNamespace
 
@@ -13,11 +14,11 @@ from nest_auth.permissions import grant
 from nest_auth.sessions import create_user
 from nest_forum import community, moderation
 from nest_forum import service as forum
-from nest_forum.models import Topic
+from nest_forum.models import Post, Topic
 from nest_proposals import erase, files, of_release, service
 from nest_proposals.models import Proposal
 from nest_track import service as track
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 
 from nest import create_app
 
@@ -93,6 +94,28 @@ def document(c, title="The railway comes", *, at=AT, publish=True, html=PAGE, **
     if publish:
         assert send(c, f"{at}{n}/publish").status_code == 303
     return n
+
+
+def served(html):
+    """A file as its frame gets it: our few lines first (files.py)."""
+    start = "<!doctype html>" if html.startswith("<!doctype html>") else ""
+    return start + files.QUIET + html[len(start):]
+
+
+def at_once(c, path, n=8, **data):
+    """The same form sent by one member ``n`` times at the same moment."""
+    c.get("/healthz")
+    token, cookies, out = c.cookies["nest_csrf"], dict(c.cookies.items()), []
+
+    def one(k):
+        browser = TestClient(c.app)
+        browser.cookies.update(cookies)
+        given = {key: value.replace("#", str(k)) for key, value in data.items()}
+        out.append(browser.post(path, data={"csrf_token": token, **given}, follow_redirects=False).status_code)
+
+    threads = [threading.Thread(target=one, args=(k,)) for k in range(n)]
+    [t.start() for t in threads], [t.join() for t in threads]
+    return sorted(out)
 
 
 def db_of(app):
@@ -181,7 +204,7 @@ def test_an_uploaded_file_can_do_nothing_as_the_site(app):
     alone = """<meta http-equiv="Content-Security-Policy" content="frame-src 'self'">"""  # so the frame is led nowhere else
     assert alone in page.text.split("</head>")[0] and alone in ana.get(f"{AT}{n}/read").text.split("</head>")[0]
     r = ana.get(f"{AT}{n}/file/1", headers={"sec-fetch-dest": "iframe"})
-    assert r.text == PAGE and r.headers["content-type"] == "text/html; charset=utf-8"
+    assert r.text == served(PAGE) and r.headers["content-type"] == "text/html; charset=utf-8"
     rules = dict(x.strip().partition(" ")[::2] for x in r.headers["content-security-policy"].split(";"))
     assert rules["sandbox"] == "allow-scripts" and rules["default-src"] == "'none'" and rules["connect-src"] == "'none'"
     assert rules["form-action"] == "'none'" and rules["base-uri"] == "'none'" and rules["frame-ancestors"] == "'self'"
@@ -210,7 +233,7 @@ def test_versions_and_reviews(app):
     assert send(ana, f"{AT}{n}/review", {"stars": "5", "body": " "}).status_code == 400
     assert send(ana, f"{AT}{n}/review", {"stars": "5", "body": "By the piece."}).status_code == 303
     r = send(boss, f"{AT}{n}/document", {"title": "The railway comes", "reviews": "1"}, files={"file": ("b.html", b"<p>Second</p>")})
-    assert r.status_code == 303 and ana.get(f"{AT}{n}/file/2").text == "<p>Second</p>" and ana.get(f"{AT}{n}/file/1").text == PAGE
+    assert r.status_code == 303 and ana.get(f"{AT}{n}/file/2").text == served("<p>Second</p>") and ana.get(f"{AT}{n}/file/1").text == served(PAGE)
     assert send(ion, f"{AT}{n}/review", {"stars": "2", "body": "Too long."}).status_code == 303
     page = ion.get(f"{AT}{n}/").text
     assert "about version 1" in page and "about version 2" in page and "from 2 reviews" in page and "3.5" in page
@@ -234,7 +257,7 @@ def test_a_document_for_anyone_shows_nothing_members_wrote(app):
     propose(ana, "Only for members")
     page = guest.get(f"{AT}{n}/")
     assert page.status_code == 200 and "Words of a member" not in page.text and "Ana" not in page.text and "Reviews</h2>" not in page.text
-    assert guest.get(f"{AT}{n}/file/1").text == PAGE
+    assert guest.get(f"{AT}{n}/file/1").text == served(PAGE)
     shelf = guest.get(AT).text
     assert "The railway comes" in shelf and "Only for members" not in shelf and "Propose something" not in shelf
     assert f"{AT}{n}/" in guest.get("/sitemap.xml").text and "Only for members" not in guest.get("/sitemap.xml").text
@@ -374,6 +397,71 @@ def test_one_sent_is_the_same_as_another_answered_there_and_brought_by_a_release
     assert "Clocks" in ion.get(AT).text and not forum.topic(db, service.get(db, n).topic_id).locked
     assert nest.lookup("proposals.withdraw", {"prefix": "issues:"}) == 1
     assert all(not s.note for s in track.history(db, "proposals", n)) and service.get(db, one).answers == "[]"
+
+
+def test_a_file_calls_nobody_by_webrtc_which_no_policy_stops(app):
+    for html in ("<!doctype html><p>a", "\n<!-- plan --><!-- two -->\n<!DOCTYPE HTML PUBLIC 'x'>\n<html lang=en><p>a", "<p>a", "<!-- open", "<script>1</script>"):
+        body = files.answer(html).body.decode()
+        assert body.replace(files.QUIET, "") == html and body.count(files.QUIET) == 1
+        before = body.split(files.QUIET)[0].lower()  # nothing of the file runs before it, and the page is drawn as a page of today
+        assert "<script" not in before and ("<!doctype" in before) == ("<!doctype" in html.lower())
+    assert "RTCPeerConnection" in files.QUIET and "srcdoc" not in files.QUIET
+    hidden = files.answer("<!doctype html><div><template ShadowRootMode=closed><iframe srcdoc=x></iframe></template></div>").body.decode()
+    assert "shadowrootmode" not in hidden.lower()
+
+
+def test_versions_from_before_it_was_opened_are_not_for_anyone(app):
+    ana, boss, guest = member(app, "Ana"), member(app, "Boss", "admin"), TestClient(app)
+    n = document(boss, html="<p>Only for members</p>")
+    r = send(boss, f"{AT}{n}/document", {"title": "The railway comes", "who": "all"}, files={"file": ("b.html", b"<p>For all</p>")})  # both at once
+    assert r.status_code == 303 and "For all" in guest.get(f"{AT}{n}/file/2").text
+    page = guest.get(f"{AT}{n}/?v=1").text
+    assert guest.get(f"{AT}{n}/file/1").status_code == 404 and "file/2" in page and "file/1" not in page and "ersion 1" not in page
+    assert "file/2" in guest.get(f"{AT}{n}/read?v=1").text and "Only for members" in ana.get(f"{AT}{n}/file/1").text
+    send(boss, f"{AT}{n}/document", {"title": "The railway comes", "who": "all"}, files={"file": ("c.html", b"<p>Third</p>")})
+    assert guest.get(f"{AT}{n}/file/2").status_code == guest.get(f"{AT}{n}/file/3").status_code == 200  # what was open stays so
+    # nor how many of the members' were joined to it
+    send(boss, f"{AT}{propose(ana, 'A railway')}/join", {"into": str(n)})
+    assert "joined here" in ana.get(f"{AT}{n}/").text and "joined here" not in guest.get(f"{AT}{n}/").text
+
+
+def test_pressed_many_times_at_once(app):
+    ana, boss, db = member(app, "Ana"), member(app, "Boss", "admin"), db_of(app)
+    n = document(boss)
+    assert at_once(ana, f"{AT}{n}/review", stars="4", body="Words #") == [303] * 8
+    with db.session() as s:
+        assert s.scalar(select(func.count()).select_from(Post).where(Post.part == "review")) == 1
+    at_once(ana, f"{AT}{n}/support", on="1")
+    assert track.supporters(db, "proposals", [n])[0] == {n: 1}
+    codes = at_once(ana, AT + "new", 9, title="A mill #", body="x", anyway="1")
+    with db.session() as s:  # five a day, however quickly
+        assert codes.count(303) <= 5 and s.scalar(select(func.count()).select_from(Proposal).where(Proposal.author_id == ana.uid)) <= 5
+
+
+def test_one_a_moderator_hid_is_not_let_out_by_sending_it_again(app, monkeypatch):
+    ion, boss, nest, db = member(app, "Ion"), member(app, "Boss", "admin"), app.state.nest, db_of(app)
+    told = {"key": "issues:alfa:7", "place": "chess", "title": "Bad words", "text": "x", "day": "2026-12-20", "step": "seen"}
+    n = nest.lookup("proposals.take", told)
+    topic = service.get(db, n).topic_id
+    send(boss, f"/forum/t/{topic}/moderate", {"action": "hide", "why": "x"})
+    nest.lookup("proposals.withdraw", {"prefix": "issues:"})
+    assert nest.lookup("proposals.take", told) == n and ion.get(f"{AT}{n}/").status_code == 404 and "Bad words" not in ion.get(AT).text
+    send(boss, f"/forum/t/{topic}/moderate", {"action": "show", "why": "x"})
+    nest.lookup("proposals.withdraw", {"prefix": "issues:"})
+    assert nest.lookup("proposals.take", told) == n and ion.get(f"{AT}{n}/").status_code == 200
+    # a withdrawal cut short is done again, to its end: no word of it stays
+    monkeypatch.setattr(service.talk, "retitle", lambda *_a, **_k: 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        service.withdraw(nest.module_state["proposals"]["host"], {"prefix": "issues:"})
+    monkeypatch.undo()
+    assert ion.get(f"{AT}{n}/").status_code == 404
+    assert service.withdraw(nest.module_state["proposals"]["host"], {"prefix": "issues:"}) == 1 and forum.topic(db, topic).title == "-"
+    # one that could not be kept leaves no topic behind, which would be an idea nobody can take back
+    monkeypatch.setattr(service, "add_idea", lambda *_a, **_k: 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        service.take(nest.module_state["proposals"]["host"], {**told, "key": "issues:alfa:8", "title": "Lost words"})
+    with db.session() as s:
+        assert s.scalar(select(func.count()).select_from(Topic).where(Topic.title == "Lost words")) == 0
 
 
 def test_a_member_gone(app):
