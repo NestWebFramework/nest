@@ -89,6 +89,8 @@ def setup(host: ModuleHost) -> None:
             topic_id = int(name.rsplit(".", 1)[1])
         except (IndexError, ValueError):
             return False
+        if topic_id >= 2**31:  # no row has it (a database would fail on it)
+            return False
         db = host.bound("nest.db")
         t = service.topic(db, topic_id)
         b = service.board_by_id(db, t.board_id) if t is not None else None

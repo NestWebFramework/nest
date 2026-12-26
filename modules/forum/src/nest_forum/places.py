@@ -69,7 +69,7 @@ class Follower:
 
 
 class Followers:
-    """The topics' pages this worker holds open, closed when their member may read them no more."""
+    """The topics' pages this worker holds open, closed when their reader may read them no more."""
 
     def __init__(self, reads: Callable[[Any, str], bool], nest: Any, db: Any) -> None:
         self.open: set[Follower] = set()
@@ -82,12 +82,18 @@ class Followers:
         return f
 
     def look(self, user_id: int | None = None) -> None:
-        """This member's pages (None: every member's) looked at again; from any thread."""
+        """This member's pages (None: everyone's, the visitors' too: a topic may have been moved where they
+        may not read) looked at again; from any thread."""
+        found: dict[tuple[int | None, str], bool] = {}
         for f in list(self.open):
-            if f.user_id is None or (user_id is not None and f.user_id != user_id):
+            if user_id is not None and f.user_id != user_id:
                 continue
-            user = active_user(self._db, f.user_id)
-            if user is None or not self._reads(self._nest.lookup("auth.rights", user), f.topic):
+            key = (f.user_id, f.topic)
+            if key not in found:
+                user = active_user(self._db, f.user_id) if f.user_id is not None else None
+                rights = self._nest.lookup("auth.rights", user) if user is not None else None
+                found[key] = (user is not None or f.user_id is None) and self._reads(rights, f.topic)
+            if not found[key]:
                 self.open.discard(f)
                 with contextlib.suppress(RuntimeError):  # its loop is closed: the page is gone
                     f.loop.call_soon_threadsafe(f.send.close)

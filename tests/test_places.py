@@ -18,7 +18,7 @@ from nest_chat import service as chat
 from nest_forum import community, moderation, notify
 from nest_forum import service as forum
 from nest_forum.finding import search
-from nest_forum.models import Poll, utcnow
+from nest_forum.models import Board, Poll, utcnow
 from nest_hub.live import Page
 from sqlalchemy import select
 
@@ -312,7 +312,74 @@ def test_a_topic_s_open_page_is_closed_when_it_may_be_read_no_more(app, people):
     assert closed == [1]
 
 
+def test_a_visitor_s_open_page_closes_when_its_topic_goes_where_they_may_not_read(app, people):
+    t = topic(people.ana, "history", "Old")
+    family, closed = app.state.nest.broker.topics["forum.topic.*"], []
+    send = lambda *_a: True  # noqa: E731
+    send.close = lambda: closed.append(1)
+
+    async def join():
+        return family.connect(SimpleNamespace(state=SimpleNamespace(user=None)), f"forum.topic.{t}", send)
+
+    f = asyncio.run(join())
+    f.loop = SimpleNamespace(call_soon_threadsafe=lambda fn: fn())
+    app.state.nest.gather("place.changed", None)
+    assert not closed
+    assert post(people.boss, f"/forum/t/{t}/move", to="tavern").status_code == 303
+    assert closed == [1]
+
+
+def test_what_one_may_not_read_answers_every_act_as_a_missing_one(app, people):
+    t = topic(people.ana, "chess-problems", "Ours", poll_question="Which?", poll_options="a\nb")
+    p = forum.posts(app.db, t, page=1, per_page=9)[0][0].id
+    acts = {"moderate": {"action": "lock"}, "status": {"status": "x"}, "move": {"to": "tavern"}, "merge": {"into": "1"}, "poll": {},
+            "poll/edit": {"question": "x"}, "vote": {"option": "1"}, "support": {}, "follow": {}, "reply": {"body": "x"}}
+    for act, data in acts.items():
+        assert post(people.ion, f"/forum/t/{t}/{act}", **data).status_code == 404, act
+    for act in (f"p/{p}/hide", f"p/{p}/report", f"p/{p}/thanks", f"p/{p}/edit", f"reports/{p}/keep"):
+        assert post(people.ion, f"/forum/{act}", body="x").status_code == 404, act
+    for page in (f"t/{t}/poll/edit", f"p/{p}/history", f"p/{p}/edit", f"p/{p}"):
+        assert people.ion.get(f"/forum/{page}").status_code == 404, page
+    # nor does a keeper of another part learn of it, by moving there or merging into it
+    own = topic(people.boss, "tavern", "Mine")
+    grant(app.db, people.ion.uid, "moderator", "club:none")
+    assert post(people.ion, f"/forum/t/{own}/merge", into=t, why="x").status_code == 403
+    # its author, no longer of the club, does not change the poll either, nor see it
+    app.players.clear()
+    assert people.ana.get(f"/forum/t/{t}/poll/edit").status_code == 404
+    assert post(people.ana, f"/forum/t/{t}/poll/edit", question="Changed?").status_code == 404
+    assert community.poll(app.db, t, None)["question"] == "Which?"
+
+
+def test_a_number_no_row_has_is_not_found(app, people):
+    big, t = "9" * 30, topic(people.ana, "tavern", "Which?", poll_question="Which?", poll_options="a\nb")
+    for page in (f"t/{big}", f"p/{big}", f"u/{big}", f"api/t/{big}"):
+        assert people.ana.get(f"/forum/{page}").status_code == 404, page
+    for page in (f"tavern/?page={big}", f"recent?page={big}", f"search?q=words&page={big}", f"api/b/tavern?page={big}", f"t/{t}?page={big}"):
+        assert people.ana.get(f"/forum/{page}").status_code == 200, page
+    assert post(people.ion, f"/forum/t/{t}/vote", option=big).status_code == 400
+    assert post(people.boss, f"/forum/u/{people.ion.uid}/mute", post="x", hours=24, why="x").status_code == 303
+
+
 # --- polls -----------------------------------------------------------------------------------
+
+
+def test_one_kept_from_writing_neither_supports_nor_changes_a_poll(app, people):
+    with app.db.session() as s, s.begin():
+        s.get(Board, app.boards["tavern"].id).support = True
+    t = topic(people.ana, "tavern", "Which?", poll_question="Which?", poll_options="a\nb")
+    p = forum.posts(app.db, t, page=1, per_page=9)[0][0].id
+    for c in (people.ana, people.ion):
+        moderation.mute(app.db, c.uid, 1, None)
+    assert post(people.ion, f"/forum/t/{t}/support", on=1).status_code == 400
+    assert post(people.ion, f"/forum/p/{p}/thanks").status_code == 400  # the same vote, by its other door
+    r = people.ion.post(f"/forum/api/p/{p}/thanks", json={}, headers={"X-CSRF-Token": people.ion.cookies["nest_csrf"]})
+    assert r.status_code == 400 and community.supporters(app.db, [t])[0] == {}
+    assert post(people.ana, f"/forum/t/{t}/poll/edit", question="A bad word").status_code == 400
+    assert post(people.ana, f"/forum/t/{t}/poll", closed=1).status_code == 400
+    assert (community.poll(app.db, t, None)["question"], community.polls_of(app.db, [t])) == ("Which?", {t: True})
+    moderation.unmute(app.db, people.ion.uid)
+    assert post(people.ion, f"/forum/p/{p}/thanks").status_code == 303 and community.supporters(app.db, [t])[0] == {t: 1}
 
 
 def test_a_poll_of_its_own_with_a_last_day(app, people):

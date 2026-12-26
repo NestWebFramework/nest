@@ -44,7 +44,16 @@ from nest_forum import community, finding, groups, moderation, notify, places, r
 from nest_forum.acts import Asking, on_writing, opening
 from nest_forum.service import ForumError
 
-router = APIRouter(route_class=Asking)
+MOST = 2**31 - 1  # a number of a row, as the databases keep it
+
+
+def _numbers(request: Request) -> None:
+    """An address with a number no row can have is not found (a database would fail on it)."""
+    if any(isinstance(v, int) and v > MOST for v in request.path_params.values()):
+        raise HTTPException(404)
+
+
+router = APIRouter(route_class=Asking, dependencies=[Depends(_numbers)])
 
 
 def _body(request: Request, body: str) -> str:
@@ -373,6 +382,18 @@ def _moderates(request: Request, db: Any, b: Any) -> bool:
     return moderation.moderates(db, user, b)
 
 
+def _judged(request: Request, db: Any, b: Any) -> None:
+    """For its moderators alone: 403 to who reads the board; to the others it is not there."""
+    if not _moderates(request, db, b):
+        raise HTTPException(403 if _may(request, b)[0] else 404)
+
+
+def _number(text: Any) -> int:
+    """A form's number of a row; 0 when it is none."""
+    text = str(text or "")
+    return int(text) if text.isascii() and text.isdigit() and len(text) <= 10 and int(text) <= MOST else 0
+
+
 def _scope(request: Request, b: Any) -> str:
     """The part of the site where a mute given on this board by this visitor holds ("": everywhere)."""
     place = place_of(request, b)
@@ -434,7 +455,7 @@ def topic_url(base: str, t: Any) -> str:
 
 def _page(request: Request) -> int:
     try:
-        return max(1, int(request.query_params.get("page", "1")))
+        return max(1, min(int(request.query_params.get("page", "1")), 100_000))
     except ValueError:
         return 1
 
@@ -1036,6 +1057,13 @@ async def save_edit(
     return RedirectResponse(topic_url(state["base"], t), status_code=303)
 
 
+def _looked_at(request: Request) -> None:
+    """A topic hidden, or moved where fewer read: its open pages are looked at now (places.Followers)."""
+    nest = request.app.state.nest
+    if nest.answered("place.access"):
+        nest.gather("place.changed", None)
+
+
 @router.post("/t/{topic_id:int}/moderate")
 async def moderate(
     request: Request,
@@ -1044,8 +1072,7 @@ async def moderate(
     db: Database = bound(Database),
 ):
     was, b = await run_in_threadpool(_topic_and_board, db, topic_id)
-    if not await run_in_threadpool(_moderates, request, db, b):
-        raise HTTPException(403)
+    await run_in_threadpool(_judged, request, db, b)
     form = await request.form()
     action = str(form.get("action", ""))
     if action not in service.TOPIC_ACTIONS:
@@ -1060,6 +1087,7 @@ async def moderate(
         await run_in_threadpool(
             finding.index_topic, search_index(request), db, _state(request)["base"], t.id
         )
+        await run_in_threadpool(_looked_at, request)
     return RedirectResponse(topic_url(_state(request)["base"], t), status_code=303)
 
 
@@ -1074,8 +1102,7 @@ async def hide(
     if q is None:
         raise HTTPException(404)
     _t, b = await run_in_threadpool(_topic_and_board, db, q.topic_id)
-    if not await run_in_threadpool(_moderates, request, db, b):
-        raise HTTPException(403)
+    await run_in_threadpool(_judged, request, db, b)
     form = await request.form()
     down = str(form.get("hidden", "1")) == "1"
     async with on_writing(request, user, "forum.post_hide" if down else "forum.post_show", f"forum.post:{q.id}", q.author_id,
@@ -1106,6 +1133,8 @@ async def report_post(
         raise HTTPException(404)
     _t, b = await run_in_threadpool(_topic_and_board, db, p.topic_id)
     await run_in_threadpool(lambda: _board_or_404(request, b))
+    if (_t.hidden or p.hidden) and not await run_in_threadpool(_moderates, request, db, b):
+        raise HTTPException(404)
     form = await request.form()
     await run_in_threadpool(moderation.report, db, post_id, user.id, str(form.get("reason", "")))
     said = translator(request)("Thank you: the moderators will look at it.")
@@ -1139,8 +1168,7 @@ async def report_keep(
     if p is None:
         raise HTTPException(404)
     _t, b = await run_in_threadpool(_topic_and_board, db, p.topic_id)
-    if not await run_in_threadpool(_moderates, request, db, b):
-        raise HTTPException(403)
+    await run_in_threadpool(_judged, request, db, b)
     form = await request.form()
     async with on_writing(request, user, "forum.post_keep", f"forum.post:{p.id}", p.author_id, form):
         await run_in_threadpool(moderation.resolve, db, post_id)
@@ -1152,8 +1180,7 @@ async def topic_status(
     request: Request, topic_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)
 ):
     was, b = await run_in_threadpool(_topic_and_board, db, topic_id)
-    if not await run_in_threadpool(_moderates, request, db, b):
-        raise HTTPException(403)
+    await run_in_threadpool(_judged, request, db, b)
     form = await request.form()
     status = str(form.get("status", ""))
     try:
@@ -1173,15 +1200,16 @@ async def topic_move(
     was, b = await run_in_threadpool(_topic_and_board, db, topic_id)
     form = await request.form()
     to = await run_in_threadpool(service.board, db, str(form.get("to", "")))
-    if to is None or to.scope != b.scope:
+    await run_in_threadpool(_judged, request, db, b)
+    if to is None or to.scope != b.scope or not (await run_in_threadpool(_may, request, to))[0]:
         raise HTTPException(400, translator(request)("Choose a board to move it to."))
-    if not (await run_in_threadpool(_moderates, request, db, b) and await run_in_threadpool(_moderates, request, db, to)):
-        raise HTTPException(403)
+    await run_in_threadpool(_judged, request, db, to)
     await run_in_threadpool(_not_wider, request, db, b, to)
     async with on_writing(request, user, "forum.topic_move", f"forum.topic:{topic_id}", was.author_id, form,
                           asks=False, before=b.title, after=to.title):
         t = await run_in_threadpool(moderation.move, db, topic_id, to.id)
     await run_in_threadpool(finding.index_topic, search_index(request), db, _state(request)["base"], topic_id)
+    await run_in_threadpool(_looked_at, request)
     return RedirectResponse(topic_url(_state(request)["base"], t), status_code=303)
 
 
@@ -1197,11 +1225,13 @@ async def topic_merge(
     m = re.search(r"(?:/t/)?(\d+)", str(form.get("into", "")))
     if m is None:
         raise HTTPException(400, translator(request)("Give the topic to merge it into (its address or number)."))
-    into, to = await run_in_threadpool(_topic_and_board, db, int(m.group(1)))
+    await run_in_threadpool(_judged, request, db, b)
+    into, to = await run_in_threadpool(_topic_and_board, db, _number(m.group(1)))
+    if not (await run_in_threadpool(_may, request, to))[0]:
+        raise HTTPException(404)
     if to.scope != b.scope:
         raise HTTPException(400, translator(request)("A topic is merged only into one of the same kind of board."))
-    if not (await run_in_threadpool(_moderates, request, db, b) and await run_in_threadpool(_moderates, request, db, to)):
-        raise HTTPException(403)
+    await run_in_threadpool(_judged, request, db, to)
     await run_in_threadpool(_not_wider, request, db, b, to)
     try:
         async with on_writing(request, user, "forum.topic_merge", f"forum.topic:{topic_id}", was.author_id, form,
@@ -1239,7 +1269,7 @@ async def mute_member(
     """A member kept from writing in the forum for a while (from one of their posts: its board's
     moderators; anywhere: the forum's)."""
     form = await request.form()
-    p = await run_in_threadpool(service.post, db, int(str(form.get("post", "0")) or 0))
+    p = await run_in_threadpool(service.post, db, _number(form.get("post")))
     b = (await run_in_threadpool(_topic_and_board, db, p.topic_id))[1] if p is not None and p.author_id == user_id else None
     if not (user.can("forum.mute") or (b is not None and await run_in_threadpool(_moderates, request, db, b))):
         raise HTTPException(403)
@@ -1285,8 +1315,7 @@ def post_history(request: Request, post_id: int, user: CurrentUser = Depends(req
     if p is None:
         raise HTTPException(404)
     t, b = _topic_and_board(db, p.topic_id)
-    if not _moderates(request, db, b):
-        raise HTTPException(403)
+    _judged(request, db, b)
     return render(request, "forum/history.html", p=p, topic=t, board=b, edits=moderation.history(db, post_id),
                   base=_state(request)["base"])
 
@@ -1379,6 +1408,13 @@ async def push_device(request: Request, user: CurrentUser = Depends(require_user
 # --- the community side (F3) -------------------------------------------------------------------
 
 
+def _may_support(request: Request, db: Any, user: CurrentUser, b: Any, p: Any) -> None:
+    """The thanks to an opening that gathers supporters are a vote: of who may write there, and is not muted."""
+    if b.support and community.opening_of(db, p.topic_id) == p.id:
+        _board_or_404(request, b, post=True)
+        _not_muted(request, db, user, b)
+
+
 @router.post("/p/{post_id:int}/thanks")
 async def thank_post(request: Request, post_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
     """A member thanks a post, or takes it back."""
@@ -1390,6 +1426,7 @@ async def thank_post(request: Request, post_id: int, user: CurrentUser = Depends
     if _t.hidden or p.hidden:
         raise HTTPException(404)
     try:
+        await run_in_threadpool(_may_support, request, db, user, b, p)
         now = await run_in_threadpool(community.thank, db, post_id, user.id)
     except ForumError as e:
         raise HTTPException(400, translator(request)(e.message, **e.params)) from None
@@ -1425,20 +1462,33 @@ async def poll_vote(request: Request, topic_id: int, user: CurrentUser = Depends
     form = await request.form()
     try:
         await run_in_threadpool(_not_muted, request, db, user, b)
-        await run_in_threadpool(community.vote, db, topic_id, user.id, int(str(form.get("option", "0")) or 0))
-    except (ForumError, ValueError) as e:
-        said = translator(request)(e.message, **e.params) if isinstance(e, ForumError) else "?"
-        raise HTTPException(400, said) from None
+        await run_in_threadpool(community.vote, db, topic_id, user.id, _number(form.get("option")))
+    except ForumError as e:
+        raise HTTPException(400, translator(request)(e.message, **e.params)) from None
     # (voted on another page of the site: back to it)
     return RedirectResponse(local_path(str(form.get("back") or ""), topic_url(_state(request)["base"], t)), status_code=303)
+
+
+def _poll_of(request: Request, db: Any, user: CurrentUser, topic_id: int) -> Any:
+    """The topic of a poll to change: for its moderators, and for its author while they may write there."""
+    t, b = _topic_and_board(db, topic_id)
+    if not _moderates(request, db, b):
+        read, write = _may(request, b)
+        if not read or (t.author_id == user.id and (t.hidden or not write)):
+            raise HTTPException(404)
+        if t.author_id != user.id:
+            raise HTTPException(403)
+        try:
+            _not_muted(request, db, user, b)
+        except ForumError as e:
+            raise HTTPException(400, translator(request)(e.message, **e.params)) from None
+    return t
 
 
 @router.post("/t/{topic_id:int}/poll")
 async def poll_close(request: Request, topic_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
     """A poll closed (or opened again) by its topic's author or a moderator."""
-    t, b = await run_in_threadpool(_topic_and_board, db, topic_id)
-    if t.author_id != user.id and not await run_in_threadpool(_moderates, request, db, b):
-        raise HTTPException(403)
+    t = await run_in_threadpool(_poll_of, request, db, user, topic_id)
     form = await request.form()
     closed = str(form.get("closed", "1")) == "1"
     if t.author_id == user.id:
@@ -1463,9 +1513,7 @@ def _last_day(request: Request, p: Any) -> str:
 @router.get("/t/{topic_id:int}/poll/edit")
 def poll_edit_page(request: Request, topic_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
     """The poll's question and choices, to edit (its topic's author or a moderator)."""
-    t, b = _topic_and_board(db, topic_id)
-    if t.author_id != user.id and not _moderates(request, db, b):
-        raise HTTPException(403)
+    t = _poll_of(request, db, user, topic_id)
     p = community.poll(db, topic_id, None)
     if p is None:
         raise HTTPException(404)
@@ -1477,9 +1525,7 @@ def poll_edit_page(request: Request, topic_id: int, user: CurrentUser = Depends(
 @router.post("/t/{topic_id:int}/poll/edit")
 async def poll_edit(request: Request, topic_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
     """A poll edited: its question, its choices' words, choices added or (no one chose them) removed."""
-    t, b = await run_in_threadpool(_topic_and_board, db, topic_id)
-    if t.author_id != user.id and not await run_in_threadpool(_moderates, request, db, b):
-        raise HTTPException(403)
+    t = await run_in_threadpool(_poll_of, request, db, user, topic_id)
     form = await request.form()
     texts = {int(k[7:]): str(v) for k, v in form.items() if k.startswith("option_") and k[7:].isdigit()}
     removed = {int(str(v)) for v in form.getlist("remove") if str(v).isdigit()}
@@ -1672,6 +1718,7 @@ async def api_thanks(request: Request, post_id: int, user: CurrentUser = Depends
     if _t.hidden or p.hidden:
         raise HTTPException(404)
     try:
+        await run_in_threadpool(_may_support, request, db, user, b, p)
         now = await run_in_threadpool(community.thank, db, post_id, user.id)
     except ForumError as e:
         return _api_error(request, e)
