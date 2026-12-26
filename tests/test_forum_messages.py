@@ -142,7 +142,7 @@ def test_authors_edit_for_a_while_and_moderators_always(app):
             ion.post(
                 f"/forum/t/{t.id}/moderate", data={"action": "show"}, headers=csrf(ion)
             ).status_code
-            == 403
+            == 404  # hidden: to a member it is not there
         )
 
 
