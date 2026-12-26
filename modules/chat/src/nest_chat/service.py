@@ -116,6 +116,73 @@ def say(
         return as_dict(m)
 
 
+def tidy(db: Database, prefix: str, keep_days: int) -> int:
+    """What is older than ``keep_days`` in every room whose key begins with ``prefix`` goes, also
+    where nobody writes any more. For rooms alone: talks between two are kept. How many went."""
+    cutoff = utcnow() - timedelta(days=keep_days)
+    with db.session() as s, s.begin():
+        return s.execute(
+            delete(ChatMessage).where(
+                ChatMessage.room.startswith(prefix, autoescape=True), ChatMessage.created_at < cutoff
+            )
+        ).rowcount
+
+
+def erase(db: Database, user_id: int, prefix: str) -> dict[str, list[int]]:
+    """All an account wrote in the rooms whose key begins with ``prefix`` deleted: the messages'
+    numbers, by room (for the pages that show them)."""
+    mine = (ChatMessage.user_id == user_id, ChatMessage.room.startswith(prefix, autoescape=True))
+    out: dict[str, list[int]] = {}
+    with db.session() as s, s.begin():
+        for number, room in s.execute(select(ChatMessage.id, ChatMessage.room).where(*mine)):
+            out.setdefault(room, []).append(number)
+        s.execute(delete(ChatMessage).where(*mine))
+    return out
+
+
+def forget(db: Database, user_id: int) -> None:
+    """An account goes: whom it blocked, and its mute."""
+    with db.session() as s, s.begin():
+        s.execute(delete(ChatBlock).where(ChatBlock.user_id == user_id))
+        s.execute(delete(ChatMute).where(ChatMute.user_id == user_id))
+
+
+def message(db: Database, room: str, message_id: int) -> ChatMessage | None:
+    """A message of this room, unless a moderator hid it."""
+    with db.session() as s:
+        return s.scalar(
+            select(ChatMessage).where(
+                ChatMessage.id == message_id,
+                ChatMessage.room == room,
+                ChatMessage.hidden.is_(False),
+            )
+        )
+
+
+def unread(
+    db: Database,
+    after: dict[str, int],
+    *,
+    user_id: int,
+    most: int = 100,
+) -> dict[str, int]:
+    """How many messages each room has after the last one read ({room: its number}), counted up to
+    ``most``: not the reader's own, nor the hidden, nor those of whom they blocked."""
+    refused = select(ChatBlock.speaker).where(ChatBlock.user_id == user_id)
+    out = {}
+    with db.session() as s:
+        for room, last in after.items():
+            q = select(ChatMessage.id).where(
+                ChatMessage.room == room,
+                ChatMessage.id > last,
+                ChatMessage.hidden.is_(False),
+                ChatMessage.user_id.is_distinct_from(user_id),
+                ChatMessage.speaker.not_in(refused),
+            )
+            out[room] = int(s.scalar(select(func.count()).select_from(q.limit(most).subquery())) or 0)
+    return out
+
+
 def history(
     db: Database,
     room: str,

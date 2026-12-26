@@ -4,6 +4,7 @@ and timed mutes (from a message's menu, as JSON, or from the admin panel's page)
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import datetime
 from typing import Any
 from urllib.parse import quote
@@ -17,6 +18,7 @@ from starlette.concurrency import run_in_threadpool
 from nest import admin_url, bound, render, translator
 from nest.host import module_state
 from nest_chat import service
+from nest_chat.models import ChatMessage
 from nest_chat.policy import access, policy_for
 from nest_chat.service import ChatError
 
@@ -70,6 +72,10 @@ def block(
     db: Database = bound(Database),
 ):
     service.block(db, user.id, speaker[:80], on)
+    # another module that shows the rooms live leaves them out at once
+    request.app.state.nest.gather(
+        "chat.blocked", {"user_id": user.id, "speaker": speaker[:80], "on": on}
+    )
     return {"speaker": speaker, "blocked": on}
 
 
@@ -97,7 +103,7 @@ def mute(
 ):
     """From a message's menu: its writer kept from writing for one of the choices (hours)."""
     try:
-        who, until = _mute_author(request, db, message_id, hours, user, reason)
+        who, until = mute_author(request, db, message_id, hours, user, reason)
     except ActRefused as e:
         raise _told(request, e) from None
     return {"muted": who, **service.told(until, _state(request)["limits"]().timezone)}
@@ -138,7 +144,7 @@ def _may_act_on(request: Request, db: Any, who: int, by: CurrentUser) -> None:
         )
 
 
-def _mute_author(
+def mute_author(
     request: Request, db: Any, message_id: int, hours: int, by: CurrentUser, reason: str = ""
 ) -> tuple[int, datetime]:
     """Mute the writer of a message: (their account, until when). 400 for hours not among the
@@ -167,6 +173,10 @@ async def post(
     if not a.write:
         raise HTTPException(403)
     t = translator(request)
+    limits = _state(request)["limits"]()
+    keep_days = getattr(policy_for(room), "keep_days", None)
+    if keep_days is not None:  # these rooms keep their messages longer, or less
+        limits = replace(limits, keep_days=keep_days(request, room))
     form = await request.form() if "form" in request.headers.get("content-type", "") else None
     body = (
         str(form.get("body", ""))
@@ -183,7 +193,7 @@ async def post(
             body,
             user_id=user.id,
             members=a.members,
-            limits=_state(request)["limits"](),
+            limits=limits,
         )
     except ChatError as e:
         if form is not None:
@@ -194,6 +204,7 @@ async def post(
         raise HTTPException(400, t(e.key, **e.params)) from None
     refused = await run_in_threadpool(_refused_by, db, room, a.speaker, a.members)
     deliver(request, room, m, a.members, refused)
+    await run_in_threadpool(request.app.state.nest.gather, "chat.said", m)  # who else shows the room
     if form is not None:
         return RedirectResponse(f"{_state(request)['base']}/{room}", status_code=303)
     return m
@@ -251,6 +262,18 @@ def page(
     )
 
 
+def judge_message(
+    request: Request, db: Any, m: ChatMessage, hide: bool, by: CurrentUser, judged: str = "", reason: str | None = None
+) -> None:
+    """A moderator hides a message or keeps it, in the audit log (``reason``: None takes the form's ``why``);
+    the modules that show the room hear ``chat.judged``."""
+    with act(request, by, "chat.hide" if hide else "chat.keep", f"chat.message:{m.id}", account=m.user_id, judges=True,
+             judged=judged, reason=reason, before="hidden" if m.hidden else "shown",
+             after="hidden" if hide else "shown", words=(m.body, "") if hide else None):
+        service.judge(db, m.id, hide=hide)
+    request.app.state.nest.gather("chat.judged", {"id": m.id, "room": m.room, "hidden": hide})
+
+
 @admin.get("/")
 def reports(
     request: Request, judged: int = 0, user: CurrentUser = Depends(moderator), db: Database = bound(Database)
@@ -278,10 +301,7 @@ async def judge(
     m = await run_in_threadpool(service.reported, db, message_id)
     if m is None:
         raise HTTPException(404)  # nobody reported it
-    async with act(request, user, "chat.hide" if hide else "chat.keep", f"chat.message:{m.id}", account=m.user_id, judges=True,
-                   judged=str(form.get("judged") or ""), before="hidden" if m.hidden else "shown",
-                   after="hidden" if hide else "shown", words=(m.body, "") if hide else None):
-        await run_in_threadpool(service.judge, db, message_id, hide=hide)
+    await run_in_threadpool(judge_message, request, db, m, hide, user, str(form.get("judged") or ""))
     return RedirectResponse(admin_url(request, "chat") + "/", status_code=303)
 
 
@@ -293,7 +313,7 @@ async def mute_from_panel(
     form = await request.form()
     hours = str(form.get("hours", ""))
     await run_in_threadpool(
-        _mute_author, request, db, message_id, int(hours) if hours.isdigit() else 0, user, str(form.get("why") or "")
+        mute_author, request, db, message_id, int(hours) if hours.isdigit() else 0, user, str(form.get("why") or "")
     )
     return RedirectResponse(admin_url(request, "chat") + "/", status_code=303)
 

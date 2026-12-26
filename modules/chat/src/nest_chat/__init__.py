@@ -16,9 +16,9 @@ from nest import ModuleHost
 from nest_chat import service
 from nest_chat.policy import Access, SitePolicy, access, register
 from nest_chat.service import ChatError, Limits
-from nest_chat.web import admin, router
+from nest_chat.web import admin, judge_message, mute_author, router
 
-__all__ = ["Access", "ChatError", "Limits", "access", "register", "service"]
+__all__ = ["Access", "ChatError", "Limits", "SitePolicy", "access", "judge_message", "mute_author", "register", "service"]
 
 ACTS: dict[str, Any] = {  # what the moderators did, in the audit log's words
     "chat.hide": ("Chat message hidden", in_words()),
@@ -81,5 +81,7 @@ def setup(host: ModuleHost) -> None:
     host.answer("audit.acts", lambda _key=None: ACTS)
     host.answer("audit.names", numbered("chat", {"chat.message": "Chat message {n}"}))
     host.answer("chat.limits", lambda _key=None: limits())  # for an application's own routes
-    host.mount(router)
+    host.answer("chat.mute_hours", lambda _key=None: service.hour_choices(mute_hours.read()))
+    if host.route is not None:  # another module may show the rooms on pages of its own
+        host.mount(router)
     host.admin(admin)

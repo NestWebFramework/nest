@@ -3,7 +3,7 @@
 
 Live chat rooms and talks between two, with their history and moderation.
 
-**Version 0.3.4** · module · works with Nest `>=0.2,<1` · licence MIT
+**Version 0.4.0** · module · works with Nest `>=0.2,<1` · licence MIT
 
 | | |
 |---|---|
@@ -67,6 +67,13 @@ holding a role the moderator does not (an administrator's). The mute is kept
 in `service.say` itself, so an application's own routes refuse a muted member too: a
 `ChatError` with code `muted` and `until` (in `timezone`, "12.12.2026 18:00") and `until_iso`
 (UTC) for its own words. A new mute replaces an older one; an ended one is forgotten.
+
+**Rooms on another module's pages** (the hub's). The module may be included without a route: then it has no
+pages of its own. A policy may also say how many days its rooms keep their messages (`keep_days(request, room)`).
+Whoever shows the rooms answers `chat.said` (a message, just written), `chat.judged` (`{id, room, hidden}`) and
+`chat.blocked` (`{user_id, speaker, on}`), and after its own `service.say` or `service.block` gathers the same.
+The service gives them `message`, `unread`, `tidy`, `erase` and `forget`; `judge_message` and `mute_author` are the
+moderators' acts, with the audit log.
 
 **The audit log.** What the moderators do is in auth's audit log: a message hidden or kept, a writer muted or let
 write again, with the account it concerns. On a site that asks reasons (`audit_reasons`) the JSON routes want one too:

@@ -2,6 +2,7 @@
 
     nest_chat.register("mygame.", policy)   # policy.access(request, room) -> Access | None
                                             # policy.account(speaker) -> their account, if it has it
+                                            # policy.keep_days(request, room) -> days kept, if not the setting's
 
 The site's own rooms (``site.``) are for signed-in members: ``site.room.<name>`` for all of
 them, ``site.talk.u<a>.u<b>`` for those two.
