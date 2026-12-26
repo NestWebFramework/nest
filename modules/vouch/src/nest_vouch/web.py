@@ -287,10 +287,10 @@ def back(request: Request, t: str = "", db: Database = bound(Database)):
         if began:  # (without a sign-in begun here nothing was tried: another site's page may send such requests)
             st["refusals"].fail(counted)
         log.warning("a note was refused: %s", "not this browser's" if note or not began else "not signed, or ended")
-        return _refused(request, "invalid")
+        return _refused(request, "invalid", naming=_unnamed(request, db) is not None)
     if not service.use(db, note["j"]):
         st["refusals"].fail(counted)
-        return _refused(request, "used")
+        return _refused(request, "used", naming=_unnamed(request, db) is not None)
 
     iss, sub, target, user = site.slug, note["sub"], local_path(began["next"]), current_user(request)
     known = service.account_of(db, iss, sub)

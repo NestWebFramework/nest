@@ -763,6 +763,18 @@ def test_one_unknown_at_the_other_site_too_is_asked_for_a_name(named):
     still_naming(club)
 
 
+def test_back_and_yes_again_at_the_other_site_the_name_still_waits(named):
+    club = named
+    arrive(club, "south", NEW)
+    state = parse_qs(urlsplit(club.get("/enter/start/north?have=1").headers["location"]).query)["state"][0]
+    first = f"/enter/back?t={note(state, sub=OLD)}"
+    assert club.get(first).headers["location"] == "/enter/have"
+    for again in (first, f"/enter/back?t={note(state, sub=OLD)}"):  # refused, with the way to the name and not to the start
+        assert 'href="/enter/name"' in refused(club.get(again))
+    assert 'href="/enter/"' in refused(club.another_browser().get(first))
+    still_naming(club)
+
+
 def test_a_yes_to_the_name_needs_the_forms_token(named):
     club = asked(named)
     assert club.c.post("/enter/have", data={"answer": "yes"}).status_code == 403
