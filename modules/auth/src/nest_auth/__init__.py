@@ -17,7 +17,18 @@ from typing import Any
 
 from nest import ModuleHost
 from nest_auth import audit_guard, audit_page, handoff, sessions, staff  # noqa: E402
-from nest_auth.audit import JUDGED, Act, ActRefused, act, asks_why, changed, copy_in, erase_words, record, why
+from nest_auth.audit import (
+    JUDGED,
+    Act,
+    ActRefused,
+    act,
+    asks_why,
+    changed,
+    copy_in,
+    erase_words,
+    record,
+    why,
+)
 from nest_auth.audit_page import ACTS, by_field, cell, in_words, numbered
 from nest_auth.models import AuditEntry
 from nest_auth.passwords import hash_password, verify_password
@@ -180,6 +191,7 @@ def setup(host: ModuleHost) -> None:
             3600,
         ),
         login_url=host.url("login"),
+        sign_in=host.live("sign_in", str),
     )
     db = host.bound("nest.db")
 

@@ -290,3 +290,36 @@ def test_the_edits_made_before_count_too(app):  # noqa: F811
                 step.upgrade()
         assert forum.topic(db, t.id).last_post_at == at
         assert forum.topic(db, other.id).last_post_at == kept
+
+
+def test_all_a_member_wrote_is_deleted(app):  # noqa: F811
+    """Their posts, with the earlier versions; a topic only they wrote in; the title and the name of one
+    where others answered, whose answers stay."""
+    from types import SimpleNamespace  # noqa: PLC0415
+
+    from nest_forum import community, erase  # noqa: PLC0415
+    from nest_forum.models import Poll, PostEdit  # noqa: PLC0415
+
+    db = _db(app)
+    with TestClient(app):
+        b = forum.ensure_board(db, "General")
+        ana, ion = signed_in(app, "ana@example.org", name="Ana"), signed_in(app, "ion@example.org", name="Ion")
+        alone, _ = forum.start_topic(db, b, ana.uid, "Mine alone", "secret one")
+        shared, first = forum.start_topic(db, b, ana.uid, "Secret title", "secret two")
+        community.open_poll(db, shared.id, "Secret question?", ["a", "b"])
+        kept = forum.reply(db, shared.id, ion.uid, "an answer")
+        forum.reply(db, shared.id, ana.uid, "secret three")
+        theirs, _ = forum.start_topic(db, b, ion.uid, "Ion's", "his")
+        forum.reply(db, theirs.id, ana.uid, "secret four")
+        ana.post(f"/forum/p/{first.id}/edit", data={"body": "secret five"}, headers=csrf(ana))
+
+        request = SimpleNamespace(app=app, state=SimpleNamespace(), headers={}, cookies={}, query_params={})
+        assert erase(request, ana.uid) == 4
+        assert forum.topic(db, alone.id) is None
+        t = forum.topic(db, shared.id)
+        assert (t.author_id, t.posts, t.last_author_id, t.last_post_at) == (0, 1, ion.uid, kept.created_at)
+        assert "secret" not in ion.get(f"/forum/t/{t.id}/{t.slug}").text.lower()
+        assert forum.topic(db, theirs.id).posts == 1
+        with db.session() as s:
+            assert not s.query(PostEdit).count() and not s.query(Poll).count()
+        assert erase(request, ana.uid) == 0

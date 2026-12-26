@@ -25,6 +25,11 @@ This documentation is for **Nest %NEST_VERSION%**.
   anywhere else. The first time they choose the name others see; an account may be linked to several sites, and one taken off
   unless it is the last way in. Both ends are the same module, off until configured. The keys module's cleanup leaves the accounts
   another module gives a way back in (`keys.kept`) as it does those with a passkey.
+- **Everything a member wrote in the forum, deleted (forum 0.11.5).** `nest_forum.erase(request, user_id)` for a page where members
+  delete what they wrote: their posts, those posts' earlier versions and pictures, the topics nobody else wrote in. A topic with
+  others' replies keeps them, without its title and its author.
+- **Where members sign in (auth 0.12.6).** The setting `sign_in`: a page of the site a visitor is sent to when one needs an account,
+  for sites whose members come in from another site or with a key. The admin panel keeps the module's own sign-in page.
 - **How a site runs, changed with an upgrade (deploy/site: nest-site, nest-host).** `nest-site retag SITE TAG` takes `MEMORY=4g`,
   `CPUS=3`, `NEST_ENGINE_MIRRORS=2`, `NEST_WORKERS=3`: applied in the upgrade's own restart; if the release does not hold, the
   old one starts again with the old values. nest-host's retag takes `memory`, `cpus` and `env` as `/resources` does (only where

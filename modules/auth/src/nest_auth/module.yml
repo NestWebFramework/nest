@@ -15,7 +15,7 @@ module:
   id: nest.module.auth
   type: module
   title: Accounts
-  version: 0.12.5
+  version: 0.12.6
   description: >
     Accounts with roles, sign-in and sign-out, server-side sessions on the
     bound database, and the dependencies other modules protect routes with.
@@ -51,6 +51,11 @@ settings:
     type: str
     default: "/"
     description: Where a new account goes once made (a page of the site, a path); a game sends it to its play page.
+  sign_in:
+    label: Where members sign in
+    type: str
+    default: ""
+    description: "The page (a path) a visitor is sent to when a page needs an account, where members come in another way than with an email and a password (from another site, with a key); ?next= is added. The admin panel keeps the sign-in page of this module. Empty: that page everywhere."
   allow_registration:
     label: Allow registration
     type: bool

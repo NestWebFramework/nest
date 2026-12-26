@@ -9,7 +9,20 @@ from typing import Any
 from sqlalchemy import delete, func, select
 
 from nest.text import slugify
-from nest_forum.models import Board, Post, Topic, utcnow
+from nest_forum.models import (
+    Board,
+    Notice,
+    Poll,
+    PollOption,
+    PollVote,
+    Post,
+    PostEdit,
+    PostImage,
+    Report,
+    Thanks,
+    Topic,
+    utcnow,
+)
 
 MAX_BODY = 20000
 
@@ -425,6 +438,46 @@ def delete_topic(db: Any, topic_id: int) -> Topic | None:
             s.flush()
             s.expunge(t)
         return t
+
+
+def erase(db: Any, user_id: int, title: str) -> tuple[list[int], list[str]]:
+    """All a member wrote, on every board: their posts, those posts' earlier versions and pictures. A
+    topic of theirs nobody else wrote in goes whole; one with others' replies keeps those under ``title``,
+    with neither their poll nor their name. The posts' ids and the pictures' keys, for whoever keeps a
+    search index and the files (``nest_forum.erase`` does all of it)."""
+    with db.session() as s, s.begin():
+        mine = {i: t for i, t in s.execute(select(Post.id, Post.topic_id).where(Post.author_id == user_id))}
+        started = set(s.scalars(select(Topic.id).where(Topic.author_id == user_id)))
+        ids, keys = list(mine), []
+        for at in range(0, len(ids), 500):  # (a database takes so many values in one question)
+            some = ids[at : at + 500]
+            keys += s.scalars(select(PostImage.key).where(PostImage.post_id.in_(some)))
+            for table in (PostImage, PostEdit, Report, Notice, Thanks):
+                s.execute(delete(table).where(table.post_id.in_(some)))
+            s.execute(delete(Post).where(Post.id.in_(some)))
+        for topic_id in started | set(mine.values()):
+            t = s.get(Topic, topic_id)
+            if t is None:
+                continue
+            last = s.scalar(
+                select(Post).where(Post.topic_id == topic_id).order_by(Post.hidden, Post.created_at.desc()).limit(1)
+            )
+            if topic_id in started:
+                options = select(Poll.topic_id).where(Poll.topic_id == topic_id)
+                s.execute(delete(PollVote).where(PollVote.topic_id.in_(options)))
+                s.execute(delete(PollOption).where(PollOption.topic_id.in_(options)))
+                s.execute(delete(Poll).where(Poll.topic_id == topic_id))
+            if last is None:
+                s.delete(t)
+                continue
+            if topic_id in started:
+                t.title, t.slug, t.author_id = title[:200], slugify(title, max_length=180), 0
+            t.posts = s.scalar(
+                select(func.count()).select_from(Post).where(Post.topic_id == topic_id, Post.hidden.is_(False))
+            )
+            t.last_post_at, t.last_author_id = last.edited_at or last.created_at, last.author_id
+        keys = [k for k in dict.fromkeys(keys) if not s.scalar(select(PostImage.id).where(PostImage.key == k).limit(1))]
+    return ids, keys
 
 
 def latest_topics(db: Any, n: int = 5) -> list[tuple[Topic, Board]]:

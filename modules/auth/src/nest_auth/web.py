@@ -170,8 +170,11 @@ def current_user(request: Request) -> CurrentUser | None:
 
 
 def _sign_in_redirect(request: Request) -> HTTPException:
-    login = module_state(request, "auth").get("login_url", "/login")
-    target = f"{login}?next={quote(request.url.path + ('?' + request.url.query if request.url.query else ''))}"
+    state = module_state(request, "auth")
+    login = state.get("login_url", "/login")
+    if not _in_panel(request.app.state.nest, request.url.path):  # the panel is the team's: its own way in
+        login = local_path(state["sign_in"], "") or login
+    target = f"{login}{'&' if '?' in login else '?'}next={quote(request.url.path + ('?' + request.url.query if request.url.query else ''))}"
     if is_htmx(request):
         return HTTPException(401, "sign in", headers={"HX-Redirect": target})
     if request.method == "GET":

@@ -3,7 +3,7 @@
 
 Accounts with roles, sign-in and sign-out, server-side sessions on the bound database, and the dependencies other modules protect routes with.
 
-**Version 0.12.5** · module · works with Nest `>=0.5,<1` · licence MIT
+**Version 0.12.6** · module · works with Nest `>=0.5,<1` · licence MIT
 
 | | |
 |---|---|
@@ -27,6 +27,7 @@ modules:
 | setting | kind | default |
 |---|---|---|
 | `after_register` | str | `/` |
+| `sign_in` | str |  |
 | `allow_registration` | bool | `False` |
 | `first_account_admin` | str | `auto` |
 | `unique_names` | bool | `False` |

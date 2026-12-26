@@ -6,6 +6,8 @@
  "Active": "Active",
  "Active (an inactive account cannot sign in, and is signed out)": "Active (an inactive account cannot sign in, and is signed out)",
  "admin": "admin",
+ "Where members sign in": "Where members sign in",
+ "The page (a path) a visitor is sent to when a page needs an account, where members come in another way than with an email and a password (from another site, with a key); ?next= is added. The admin panel keeps the sign-in page of this module. Empty: that page everywhere.": "The page (a path) a visitor is sent to when a page needs an account, where members come in another way than with an email and a password (from another site, with a key); ?next= is added. The admin panel keeps the sign-in page of this module. Empty: that page everywhere.",
  "Allow registration": "Allow registration",
  "An account with this email already exists.": "An account with this email already exists.",
  "By comma, any not listed above. An administrator has every role.": "By comma, any not listed above. An administrator has every role.",

@@ -13,6 +13,7 @@ search the public boards (finding: through nest.search when the application has 
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from nest_auth import current_user
@@ -21,7 +22,29 @@ from nest import ModuleHost
 from nest.text import render_plain
 from nest_forum.web import router
 
-__all__: list[str] = []
+log = logging.getLogger("nest.forum")
+
+__all__ = ["erase"]
+
+
+def erase(request: Any, user_id: int) -> int:
+    """All a member wrote in the forum, gone (service.erase), from its search and its files too. How
+    many posts. What others quoted of them stays in the others' posts."""
+    from nest.i18n import translator  # noqa: PLC0415
+    from nest_forum import finding, service  # noqa: PLC0415
+    from nest_forum.web import search_index, storage_of  # noqa: PLC0415
+
+    nest = request.app.state.nest
+    title = translator(request).scoped("forum")[0]("A topic whose opening was deleted")
+    ids, keys = service.erase(nest.bindings.get("nest.db"), int(user_id), title)
+    finding.forget_posts(search_index(request), ids)
+    storage = storage_of(request)
+    for key in keys if storage is not None else ():
+        try:
+            storage.delete(key)
+        except Exception:  # noqa: BLE001 - the post is gone; the file is only left behind
+            log.warning("a post's picture could not be deleted: %s", key, exc_info=True)
+    return len(ids)
 
 
 def setup(host: ModuleHost) -> None:

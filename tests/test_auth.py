@@ -666,3 +666,15 @@ def test_a_worker_that_slides_a_session_has_the_engine_renew_the_cookie(site, tm
         assert cookie.startswith(f"nest_session={raw};") and f"Max-Age={365 * 86400};" in cookie
         assert b'"renew": 365' in asked[-1] and raw.encode() not in asked[-1]
         assert session_cookies(c.get("/private/")) == [] and b"renew" not in asked[-1]
+
+
+def test_members_may_sign_in_elsewhere(site, tmp_path):
+    """sign_in: a page that needs an account leads there, and only ever to a path of the site."""
+    c = client_for(site, tmp_path / "ws")
+    nest = c.app.state.nest
+    nest.settings.set("auth.sign_in", "/enter/")
+    r = c.get("/private/?a=1", follow_redirects=False)
+    assert r.headers["location"] == "/enter/?next=/private/%3Fa%3D1"
+    for bad in ("https://evil.example/", "//evil.example"):
+        nest.settings.set("auth.sign_in", bad)
+        assert c.get("/private/", follow_redirects=False).headers["location"].startswith("/auth/login?next=")

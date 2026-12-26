@@ -10,6 +10,8 @@
  "Active": "Activ",
  "Active (an inactive account cannot sign in, and is signed out)": "Activ (un cont inactiv nu se poate conecta și este deconectat)",
  "admin": "administrator",
+ "Where members sign in": "Unde intră membrii",
+ "The page (a path) a visitor is sent to when a page needs an account, where members come in another way than with an email and a password (from another site, with a key); ?next= is added. The admin panel keeps the sign-in page of this module. Empty: that page everywhere.": "Pagina (o cale) la care ajunge un vizitator când o pagină cere cont, acolo unde membrii intră altfel decât cu e-mail și parolă (de pe alt site, cu o cheie); se adaugă ?next=. Panoul de administrare păstrează pagina de autentificare a acestui modul. Gol: acea pagină peste tot.",
  "Allow registration": "Permite înregistrarea",
  "An account with this email already exists.": "Există deja un cont cu acest email.",
  "By comma, any not listed above. An administrator has every role.": "Separate prin virgulă, oricare nu e mai sus. Un administrator are toate rolurile.",
