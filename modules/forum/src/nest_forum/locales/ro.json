@@ -189,7 +189,11 @@
  "Thanks": "Mulțumesc",
  "Change my choice": "Schimbă alegerea",
  "Choose": "Alege",
- "{n} votes": "{n} voturi",
+ "{n} vote": [
+  "{n} vot",
+  "{n} voturi",
+  "{n} de voturi"
+ ],
  "Open the poll again": "Redeschide sondajul",
  "Close the poll": "Închide sondajul",
  "A poll with it": "Cu un sondaj",

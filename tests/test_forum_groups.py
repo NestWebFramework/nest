@@ -277,3 +277,15 @@ def test_the_new_columns_come_and_go_and_the_boards_stay_with_their_topics(app):
         assert conn.exec_driver_sql("PRAGMA foreign_key_check").all() == []
     b = forum.board(db, "ideas")
     assert (b.title, b.group_key, b.notice, b.support) == ("Ideas", "", "", False)
+
+
+def test_the_latest_topics_and_those_found_carry_their_group_s_colour(app):
+    db = app.db
+    ana = signed_in(app, "ana@example.org", name="Ana")
+    outer = forum.ensure_board(db, "Openings", group="chess")
+    for b in (forum.ensure_board(db, "Gambits", parent=outer), forum.ensure_board(db, "Plain")):
+        ana.post(f"/forum/{b.slug}/new", data={"title": f"Of {b.title}", "body": "gambit"}, headers=csrf(ana))
+    colour = app.state.nest.module_state["forum"]["groups"]["chess"].colour
+    for page in ("/forum/recent", "/forum/search?q=gambit"):
+        text = ana.get(page).text
+        assert text.count(f"forum-c-{colour}") == 1 and "Of Plain" in text, page  # (a board in a board has the outer one's)

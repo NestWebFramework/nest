@@ -10,7 +10,7 @@
   <fieldset><legend>{{ _("Choices") }}</legend>
     {% for o in poll.options %}<div class="row forum-poll-edit">
       <input name="option_{{ o.id }}" value="{{ o.text }}" maxlength="200" aria-label="{{ _('Choice') }}">
-      <span class="muted">{{ _("{n} votes", n=o.votes) }}</span>
+      <span class="muted">{{ ngettext("{n} vote", "{n} votes", o.votes) }}</span>
       {% if o.votes %}<span class="muted">{{ _("(chosen: it stays)") }}</span>{% else %}<label><input type="checkbox" name="remove" value="{{ o.id }}"> {{ _("Remove") }}</label>{% endif %}
     </div>{% endfor %}
     {% for _i in range([free, 3] | min) %}<div class="row forum-poll-edit"><input name="new_option" maxlength="200" placeholder="{{ _('A new choice') }}" aria-label="{{ _('A new choice') }}"></div>{% endfor %}

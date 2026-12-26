@@ -1,5 +1,5 @@
 {% extends "layout.html" %}
-{% block title %}{{ _("New topic") }} · {{ board.title }}{% endblock %}
+{% block title %}{{ _("New poll") if asks else _("New topic") }} · {{ board.title }}{% endblock %}
 {% block nav %}{% if theme_setting is defined and theme_setting("menu") %}{{ super() }}{% elif menu is defined %}{% include "content/menu.html" %}{% endif %}{% include "auth/status.html" %}{% endblock %}
 {% block content %}
 {% from "auth/place.html" import readers %}

@@ -93,7 +93,8 @@ def test_a_poll_with_a_topic(app):  # noqa: F811
         assert ion.post(f"/forum/t/{t.id}/poll", data={"closed": "1"}, headers=csrf(ion)).status_code == 403
         ana.post(f"/forum/t/{t.id}/poll", data={"closed": "1"}, headers=csrf(ana))
         assert ion.post(f"/forum/t/{t.id}/vote", data={"option": first}, headers=csrf(ion)).status_code == 400
-        assert "Unde?" in ion.get(f"/forum/t/{t.id}/{t.slug}").text
+        page = ion.get(f"/forum/t/{t.id}/{t.slug}").text
+        assert "Unde?" in page and "1 vote ·" in page and "1 votes" not in page
         # edited by its author: the question and a choice reworded, a choice added; the vote stays on its choice
         assert ion.get(f"/forum/t/{t.id}/poll/edit").status_code == 403  # not his
         assert "Edit the poll" in ana.get(f"/forum/t/{t.id}/{t.slug}").text or "Schimbă sondajul" in ana.get(f"/forum/t/{t.id}/{t.slug}").text

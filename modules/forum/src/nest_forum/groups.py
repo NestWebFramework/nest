@@ -18,6 +18,7 @@ from typing import Any
 
 from nest import translator
 from nest.host import HostError, module_state
+from nest_forum import service
 
 _NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,59}")
 Text = str | dict[str, str]
@@ -69,6 +70,13 @@ def shown(request: Any, key: str) -> dict[str, str] | None:
 def of(request: Any, board: Any, trail: list[Any]) -> dict[str, str] | None:
     """The group a board's pages are in: the outermost board's (``trail``: the boards it is in)."""
     return None if board.scope else shown(request, (trail[0] if trail else board).group_key)
+
+
+def colours(request: Any, db: Any, boards: list[Any]) -> dict[int, str]:
+    """The colour of each board's group, for a list of topics from many boards; without those in no group."""
+    known = module_state(request, "forum")["groups"]
+    found = {b.id: of(request, b, service.trail(db, b) if b.parent_id is not None else []) for b in boards} if known else {}
+    return {i: g["colour"] for i, g in found.items() if g}
 
 
 def grouped(request: Any, rows: list[Any]) -> tuple[list[Any], list[dict[str, Any]]]:

@@ -9,7 +9,7 @@
 {% if found %}
 <ol class="forum-found">
   {% for f in found %}
-  <li><a href="{{ base }}/p/{{ f.post_id }}"><strong>{{ f.topic.title }}</strong></a> <span class="muted">· {{ f.board.title }}</span>
+  <li{% if f.board.id in colours %} class="forum-c-{{ colours[f.board.id] }}"{% endif %}><a href="{{ base }}/p/{{ f.post_id }}"><strong>{{ f.topic.title }}</strong></a> <span class="muted">· {{ f.board.title }}</span>
     <p class="forum-snippet">{{ f.snippet }}</p>
     <p class="muted">{{ names[f.author_id].label if f.author_id in names else "?" }} · {{ f.created_at|local("%d.%m.%Y %H:%M") }}</p></li>
   {% endfor %}
