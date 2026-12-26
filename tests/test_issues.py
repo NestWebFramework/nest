@@ -86,7 +86,7 @@ def test_a_member_reports_with_the_context_and_sees_the_answer(site):
         "errors": ["TypeError: x"],
     }
     page = site.get(f"/probleme/nou?ctx={quote(json.dumps(ctx))}").text
-    assert "Semnalează o problemă" in page and "version, page, scene, character, errors" in page
+    assert "Semnalează o problemă" in page and "version, pagina, scene, character, ultimele erori" in page
     r = report(site, ctx)
     assert r.status_code == 303 and "?trimis=1" in r.headers["location"]
     (row,) = service.listing(site.db)
