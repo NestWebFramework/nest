@@ -131,5 +131,15 @@
   "Options": "Opțiuni",
   "To report a message, press ⋯ beside it.": "Ca să semnalezi un mesaj, apasă ⋯ de lângă el.",
   "No conversations yet. Press “New message”, or the name of someone where they wrote.": "Nu ai încă nicio conversație. Apasă „Mesaj nou” sau pe numele cuiva, acolo unde a scris.",
+  "Answer to": "Răspuns pentru",
+  "Answer to your own message": "Răspuns la mesajul tău",
+  "Do not answer it": "Renunță la răspuns",
+  "This message is not here any more": "Mesajul nu mai e aici",
+  "Delete from my copy": "Șterge la mine",
+  "It goes for good, from your copy alone. The other's copy stays with them.": "Dispare definitiv, numai din copia ta. Cealaltă copie rămâne neatinsă.",
+  "It goes for good.": "Dispare definitiv.",
+  "Yes, delete": "Da, șterge",
+  "Not done: the connection was lost. Try again.": "Nu s-a făcut: s-a pierdut legătura. Încearcă din nou.",
+  "The message you were answering is not here any more. Your words are still in the box.": "Mesajul la care răspundeai nu mai e aici. Textul tău e tot în căsuță.",
   "@admin.title": "Mesaje"
 }

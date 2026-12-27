@@ -7,7 +7,7 @@ The moderators are shown copies of what one of the two chose to show, never the 
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -34,6 +34,8 @@ CHOICES = (ANYONE, CIRCLE, NOBODY)
 PAGE = 50  # messages, or conversations, on a page
 AROUND = 5  # messages before a reported one, and after it, that may be added to the report
 MOST = 100  # counted no further
+WORDS = 90  # signs of a message, in the line that says what an answer answers
+NEAR = 20  # messages after one, on the page opened around it
 
 
 @contextmanager
@@ -60,6 +62,19 @@ class Talk:
     other: int | None
     read_id: int
     cleared_id: int
+
+
+class Gone(MessageError):
+    """What was to be answered is not in the writer's copy any more."""
+
+
+@dataclass(frozen=True)
+class Quote:
+    """What an answer answers, as its reader has it now: whose, and the first words."""
+
+    id: int
+    sender_id: int
+    words: str
 
 
 @dataclass(frozen=True)
@@ -157,6 +172,28 @@ def messages(db: Any, t: Talk, *, before: int = 0, after: int = 0) -> tuple[list
         return rows[:PAGE][::-1], len(rows) > PAGE
 
 
+def first_words(body: str) -> str:
+    text = " ".join(body.split())
+    return text if len(text) <= WORDS else text[:WORDS].rstrip() + "…"
+
+
+def quotes(db: Any, t: Talk, ids: Iterable[int]) -> dict[int, Quote]:
+    """Of these messages, those that are in this copy and no moderator has hidden: what a quoted line may show."""
+    wanted = sorted(set(ids))
+    if not wanted:
+        return {}
+    with db.session() as s:
+        rows = s.execute(select(Message.id, Message.sender_id, Message.body).where(_copy(t), Message.id.in_(wanted), Message.hidden.is_(False)))
+        return {n: Quote(n, sender, first_words(body)) for n, sender, body in rows}
+
+
+def around_id(db: Any, t: Talk, message_id: int) -> int:
+    """``before`` for the page a message is on with some of what came after it (0: the latest page has it)."""
+    with db.session() as s:
+        after = select(Message.id).where(_copy(t), Message.id > message_id).order_by(Message.id)
+        return s.scalar(after.offset(NEAR).limit(1)) or 0
+
+
 def read(db: Any, t: Talk, user_id: int, upto: int) -> bool:
     """One has seen the messages up to this one. Whether that is news."""
     with db.session() as s, s.begin():
@@ -216,28 +253,33 @@ def text(body: str) -> str:
     return _body(str(body or "").replace("\x00", "").replace("\r\n", "\n"))
 
 
-def write(db: Any, sender_id: int, to_id: int, body: str) -> Message:
-    """A message from one to the other, in the one conversation they have (made if there is none)."""
+def write(db: Any, sender_id: int, to_id: int, body: str, reply_to: int = 0) -> Message:
+    """A message from one to the other, in the one conversation they have (made if there is none). ``reply_to``: the
+    message it answers, one of the writer's own copy of this conversation; Gone when it is not (any more)."""
     body = text(body)
     if sender_id == to_id:
         raise MessageError("Write to someone other than yourself.")
     try:
-        return _write(db, sender_id, to_id, body)
+        return _write(db, sender_id, to_id, body, reply_to)
     except IntegrityError:  # begun, or deleted, by the other in the same moment: it is there now, or is not
-        return _write(db, sender_id, to_id, body)
+        return _write(db, sender_id, to_id, body, reply_to)
 
 
-def _write(db: Any, sender_id: int, to_id: int, body: str) -> Message:
+def _write(db: Any, sender_id: int, to_id: int, body: str, reply_to: int) -> Message:
     now = utcnow()
     with _begin(db) as s:
         c = s.scalar(select(Conversation).where(Conversation.pair == key(sender_id, to_id)))
+        if reply_to:
+            mine = _talk(s, c, sender_id) if c is not None else None
+            if mine is None or s.scalar(select(Message.id).where(_copy(mine), Message.id == reply_to, Message.hidden.is_(False))) is None:
+                raise Gone("The message you were answering is not here any more. Your words are still in the box.")
         if c is None:
             c = Conversation(subject="", created_at=now, last_message_at=now, pair=key(sender_id, to_id), starter_id=sender_id)
             s.add(c)
             s.flush()
             s.add_all(Participant(conversation_id=c.id, user_id=uid, name="", read_id=0, cleared_id=0) for uid in (sender_id, to_id))
             s.flush()
-        m = Message(conversation_id=c.id, sender_id=sender_id, sender_name="", body=body, created_at=now)
+        m = Message(conversation_id=c.id, sender_id=sender_id, sender_name="", body=body, created_at=now, reply_to=reply_to or None)
         s.add(m)
         s.flush()
         c.last_message_at = now
@@ -257,6 +299,22 @@ def clear(db: Any, t: Talk, user_id: int, upto: int = 0) -> None:
         s.execute(update(Participant).where(
             Participant.conversation_id == t.id, Participant.user_id == user_id, Participant.cleared_id < upto).values(cleared_id=upto))  # fmt: skip
         tidy(s, t.id)
+
+
+def drop(db: Any, t: Talk, user_id: int, message_id: int) -> int | None:
+    """One message deleted from one's own copy; the other keeps it. The number of the one before it there (0: none),
+    or None: it is not there."""
+    with db.session() as s, s.begin():
+        m = s.scalar(select(Message).where(_copy(t), Message.id == message_id).with_for_update())
+        if m is None:
+            return None
+        before = s.scalar(select(func.max(Message.id)).where(_copy(t), Message.id < message_id)) or 0
+        if m.not_for is None:
+            m.not_for = user_id
+        else:  # the other had deleted it already
+            s.delete(m)
+        tidy(s, t.id)
+        return before
 
 
 def tidy(s: Any, conversation_id: int) -> None:
@@ -308,10 +366,15 @@ def export(db: Any, user_id: int, default: str = ANYONE) -> dict[str, Any]:
         mine = (select(Message).join(Participant, _mine(user_id)).join(Conversation, Conversation.id == Message.conversation_id)
                 .where(Conversation.pair.is_not(None)).order_by(Message.conversation_id, Message.id))  # fmt: skip
         talks_: dict[int, list[dict[str, Any]]] = {}
+        said_at: dict[int, datetime] = {}  # (an answer comes after what it answers)
         for m in s.scalars(mine):
             # (one a moderator has hidden is not shown to the one it was sent to, here either)
             words = m.body if not m.hidden or m.sender_id == user_id else ""
-            talks_.setdefault(m.conversation_id, []).append({"at": at(m.created_at), "yours": m.sender_id == user_id, "text": words, "hidden": m.hidden})
+            said = {"at": at(m.created_at), "yours": m.sender_id == user_id, "text": words, "hidden": m.hidden}
+            if m.reply_to:  # when what it answers was written; none: it is not in this copy
+                said["answers"] = at(said_at.get(m.reply_to))
+            said_at[m.id] = m.created_at
+            talks_.setdefault(m.conversation_id, []).append(said)
         return {
             "conversations": [{"with": two.get(number), "messages": said} for number, said in talks_.items()],
             "who_may_write": s.scalar(select(Choice.who).where(Choice.user_id == user_id)) or default,

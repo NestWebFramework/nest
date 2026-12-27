@@ -106,6 +106,7 @@ def _pairs(host: ModuleHost, db: Any, base: str, own_channel: Any) -> None:
         new_per_day=host.live("new_per_day", int),
         who_default=host.live("who_default", str),
         reports_days=host.live("reports_days", int),
+        replies=host.live("replies", bool),
     )
     host.template_filter("message_text", render_plain)
 

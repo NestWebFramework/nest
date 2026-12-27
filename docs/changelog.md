@@ -11,6 +11,11 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **Answers in conversations of two (messages 0.11.0; migration `messages_0009`).** With `pairs`, the new setting `replies` (off by default) lets a message answer
+  another of the same conversation: the arrow beside it, what is answered above the writing box, its first words over the answer. Only its number is kept: the words
+  are read at each showing from the reader's own copy, so one deleted there or hidden by a moderator says *This message is not here any more*. One message alone may
+  be deleted from one's own copy; the other keeps theirs. It works without scripts, and on a phone nothing pressed takes the focus from the writing box. With the
+  setting off, and for letters, nothing is changed.
 - **Answers, reactions, one's own message corrected or deleted in the chat (chat 0.6.0; migration `chat_0004`).** All off by default: `replies`, `signs` with `first_signs` and `signs_per_minute`,
   `edit_minutes`, `delete_own`; with them off the pages, the answers and the events are as before. An answer keeps no copy of what it quotes: it is read at each
   showing, and one deleted, hidden, past its days or of somebody blocked shows no words. One sign for each member under a message, never one's own; numbers and names are without

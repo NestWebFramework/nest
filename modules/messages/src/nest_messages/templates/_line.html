@@ -1,10 +1,28 @@
 {#- One message of a conversation of two, as its reader has it. -#}
 {# when it was: the hour alone for today, the year only when it is another (`day`: no hour) #}
 {% macro when(at, day=false) %}{% if at|local("%d.%m.%Y") == now|local("%d.%m.%Y") %}{{ at|local("%H:%M") }}{% else %}{{ at|local("%d.%m" if at|local("%Y") == now|local("%Y") else "%d.%m.%Y") }}{% if not day %}, {{ at|local("%H:%M") }}{% endif %}{% endif %}{% endmacro %}
-{% macro line(m, name, address, may_report) %}{% set mine = m.sender_id == me_id %}
+{#- With `replies` (pairs_web._quoted): what a message answers, a way to answer it, and what may be done with it. -#}
+{% macro called(uid, name) %}{% if uid == me_id %}{{ _("You") }}{% else %}{{ name or _("deleted account") }}{% endif %}{% endmacro %}
+{% macro quote(m, name, address) %}{% set q = quotes.get(m.reply_to) %}{% if q %}<a class="talk-quote{% if q.sender_id == me_id %} talk-quote-mine{% endif %}" rel="nofollow" data-of="{{ q.id }}" href="{% if q.id not in here %}{{ address }}?around={{ q.id }}{% endif %}#m-{{ q.id }}"><b dir="auto">{{ called(q.sender_id, name) }}</b> <span dir="auto">{{ q.words }}</span></a>
+{%- else %}<p class="talk-quote talk-quote-gone"><span>{{ _("This message is not here any more") }}</span></p>{% endif %}{% endmacro %}
+{% macro tools(m, address, other) %}<div class="talk-tools">{% if other and not m.hidden %}<a class="talk-answer" rel="nofollow" href="{{ address }}?answer={{ m.id }}#talk-say" title="{{ _('Answer') }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5 4 11l6 6M4 11h9a7 7 0 0 1 7 7v1"/></svg><span>{{ _("Answer") }}</span></a>{% endif %}
+      <details class="talk-more"><summary aria-label="{{ _('Options') }}" title="{{ _('Options') }}">⋯</summary><div>
+        <details class="sure"><summary>{{ _("Delete from my copy") }}</summary><form class="talk-drop" method="post" action="{{ address }}/delete/{{ m.id }}">{{ csrf_field }}
+          <p>{{ _("It goes for good, from your copy alone. The other's copy stays with them.") if other else _("It goes for good.") }}</p><button class="danger">{{ _("Yes, delete") }}</button></form></details>
+        {% if other and m.sender_id != me_id and not m.hidden %}<a class="talk-tell" rel="nofollow" href="{{ address }}/report/{{ m.id }}">{{ _("Report this message") }}</a>{% endif %}
+      </div></details></div>{% endmacro %}
+{% macro line_with_tools(m, name, address, other) %}
+<li class="talk-line{% if m.sender_id == me_id %} talk-mine{% endif %}{% if m.id == latest %} talk-latest{% endif %}" id="m-{{ m.id }}" data-id="{{ m.id }}">
+  <div class="talk-who"><b dir="auto">{{ called(m.sender_id, name) }}</b> <time class="muted" datetime="{{ m.created_at.isoformat() }}Z">{{ when(m.created_at) }}</time>
+    {{ tools(m, address, other) }}</div>
+  {% if m.reply_to and not m.hidden %}{{ quote(m, name, address) }}{% endif %}
+  <div class="talk-body" dir="auto">{% if m.hidden %}<p class="muted">{{ _("Hidden by a moderator.") }}</p>{% else %}{{ m.body | message_text }}{% endif %}</div>
+</li>
+{% endmacro %}
+{% macro line(m, name, address, may_report) %}{% if replies %}{{ line_with_tools(m, name, address, may_report) }}{% else %}{% set mine = m.sender_id == me_id %}
 <li class="talk-line{% if mine %} talk-mine{% endif %}" id="m-{{ m.id }}" data-id="{{ m.id }}">
   <p class="talk-who"><b dir="auto">{% if mine %}{{ _("You") }}{% else %}{{ name or _("deleted account") }}{% endif %}</b> <time class="muted" datetime="{{ m.created_at.isoformat() }}Z">{{ when(m.created_at) }}</time>
     {% if may_report and not mine and not m.hidden %}<a class="talk-report" rel="nofollow" href="{{ address }}/report/{{ m.id }}" title="{{ _('Report this message') }}" aria-label="{{ _('Report this message') }}">⋯</a>{% endif %}</p>
   <div class="talk-body" dir="auto">{% if m.hidden %}<p class="muted">{{ _("Hidden by a moderator.") }}</p>{% else %}{{ m.body | message_text }}{% endif %}</div>
 </li>
-{% endmacro %}
+{% endif %}{% endmacro %}

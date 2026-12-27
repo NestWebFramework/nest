@@ -13,13 +13,14 @@
 # With the setting pairs (off by default) it is another thing: one conversation
 # for each two members, a copy of it for each, whom one lets write, and
 # moderators who are shown what one of the two chose to show, nothing else.
+# With replies too, a message may answer another, and one alone be deleted from one's copy.
 #
 module:
   name: messages
   id: nest.module.messages
   type: module
   title: Messages
-  version: 0.10.1
+  version: 0.11.0
   description: Private conversations between members, with read state and live delivery.
   license: MIT
   created: "2026-11-13"
@@ -64,6 +65,11 @@ settings:
     restart: true
     label: Conversations of two
     description: "One conversation for each two members, with a copy for each: who deletes theirs does not touch the other's. Moderators see only what one of the two shows them. Choose it from the start: conversations begun before are not shown, and official letters and groups are not for it."
+  replies:
+    type: bool
+    default: false
+    label: Answers to a message
+    description: "With conversations of two: a message may answer another one, whose first words stand above it, and one message alone may be deleted from one's own copy."
   who_default:
     type: str
     default: anyone

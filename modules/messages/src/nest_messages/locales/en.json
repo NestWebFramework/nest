@@ -128,5 +128,15 @@
   "This account was deleted. What you wrote to each other stays in your copy.": "This account was deleted. What you wrote to each other stays in your copy.",
   "Options": "Options",
   "To report a message, press ⋯ beside it.": "To report a message, press ⋯ beside it.",
-  "No conversations yet. Press “New message”, or the name of someone where they wrote.": "No conversations yet. Press “New message”, or the name of someone where they wrote."
+  "No conversations yet. Press “New message”, or the name of someone where they wrote.": "No conversations yet. Press “New message”, or the name of someone where they wrote.",
+  "Answer to": "Answer to",
+  "Answer to your own message": "Answer to your own message",
+  "Do not answer it": "Do not answer it",
+  "This message is not here any more": "This message is not here any more",
+  "Delete from my copy": "Delete from my copy",
+  "It goes for good, from your copy alone. The other's copy stays with them.": "It goes for good, from your copy alone. The other's copy stays with them.",
+  "It goes for good.": "It goes for good.",
+  "Yes, delete": "Yes, delete",
+  "Not done: the connection was lost. Try again.": "Not done: the connection was lost. Try again.",
+  "The message you were answering is not here any more. Your words are still in the box.": "The message you were answering is not here any more. Your words are still in the box."
 }

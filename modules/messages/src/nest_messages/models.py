@@ -63,7 +63,11 @@ class Message(Base):
     arrives_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
     # with pairs: the one of the two who has it no more though it is after their cleared_id (they had deleted
     # it from one of two conversations, since made one: joining.py)
+    # (or deleted this one alone)
     not_for: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # with pairs: the message of the same conversation this one answers. Its number alone, always a smaller one: what is
+    # shown of it is asked at each showing, from the reader's own copy, where it may be no more
+    reply_to: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class Block(Base):

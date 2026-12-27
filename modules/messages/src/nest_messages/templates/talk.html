@@ -6,7 +6,7 @@
 {% block title %}{{ name or _("deleted account") }} · {{ _("Messages") }}{% endblock %}
 {% block head %}<meta name="robots" content="noindex">{% if other %}<script src="{{ asset('messages', 'talk.js') }}" defer></script>{% endif %}{% endblock %}
 {% block content %}
-<section class="talk"{% if other %} data-talk="{{ address }}" data-with="{{ other }}" data-topic="messages.user.{{ me.id }}" data-csrf="{{ csrf_token }}"{% if before %} data-older{% endif %}{% endif %}>
+<section class="talk"{% if replies and other %} data-answers data-gone="{{ _('This message is not here any more') }}" data-undone="{{ _('Not done: the connection was lost. Try again.') }}"{% endif %}{% if other %} data-talk="{{ address }}" data-with="{{ other }}" data-topic="messages.user.{{ me.id }}" data-csrf="{{ csrf_token }}"{% if before %} data-older{% endif %}{% endif %}>
   <header class="talk-head">
     <a class="talk-link" href="{{ base }}/">‹ <span>{{ _("Messages") }}</span></a>
     <div class="talk-with"><h1 dir="auto">{% if name and icon %}{{ picture(icon) }}{% endif %}{{ name or _("deleted account") }}</h1>
@@ -36,7 +36,13 @@
   {% if blocked %}<form method="post" action="{{ base }}/block">{{ csrf_field }}<input type="hidden" name="user" value="{{ other }}"><input type="hidden" name="back" value="talk"><input type="hidden" name="on" value="0">
     <button class="secondary">{{ _("Take the block off") }}</button></form>{% endif %}
   {% elif other and (typed or not refused) %}
-  <form class="talk-say" method="post" action="{{ address }}">{{ csrf_field }}
+  <form class="talk-say{% if replies %} talk-say-answers{% endif %}" method="post" action="{{ address }}"{% if replies %} id="talk-say"{% endif %}>{{ csrf_field }}
+{% if replies %}
+    <div class="talk-answering{% if answering and answering.sender_id == me_id %} talk-answering-mine{% endif %}"{% if not answering %} hidden{% endif %}><input type="hidden" name="reply_to" value="{{ answering.id if answering else '' }}" autocomplete="off">
+      <div role="status"><p class="talk-answering-to"><span class="talk-answering-other">{{ _("Answer to") }} <b dir="auto">{{ name }}</b></span><span class="talk-answering-own">{{ _("Answer to your own message") }}</span></p>
+      <p class="talk-answering-words" dir="auto">{{ answering.words if answering }}</p></div>
+      <a class="talk-answering-off" rel="nofollow" href="{{ address }}#talk-say" title="{{ _('Do not answer it') }}" aria-label="{{ _('Do not answer it') }}">✕</a></div>
+{% endif %}
     <textarea name="body" rows="1" maxlength="{{ max_length }}" required autocomplete="off" aria-label="{{ _('Your message') }}" placeholder="{{ _('Write here…') }}">{{ typed }}</textarea>
     <button>{{ _("Send") }}</button></form>
   {% endif %}{% endif %}

@@ -3,7 +3,7 @@
 
 Private conversations between members, with read state and live delivery.
 
-**Version 0.10.1** · module · works with Nest `>=0.5,<1` · licence MIT
+**Version 0.11.0** · module · works with Nest `>=0.5,<1` · licence MIT
 
 | | |
 |---|---|
@@ -29,6 +29,7 @@ modules:
 | `max_recipients` | int | `10` |
 | `per_hour` | int | `60` |
 | `pairs` | bool | `False` |
+| `replies` | bool | `False` |
 | `who_default` | str | `anyone` |
 | `new_per_day` | int | `0` |
 | `reports_days` | int | `30` |
@@ -77,6 +78,24 @@ and groups are not for it (`send_letter` and `send_dispatch` refuse).
   shown to a moderator it concerns, nor, where auth goes by rank (`judge_by_rank`), one of somebody above them; the administrators then see all. A hidden message is shown to neither of the two, nor can it be reported again or added to a report. No page, search, audit entry, log or live message holds any other text.
 - **Live**: `messages.user.<id>` says only that there is something new with someone. The page then asks for it. It closes within a minute
   after its sign-in ended. `<route>/unread` gives the count for the site's menu.
+
+### Answers to a message
+
+With `replies` as well (off by default; it applies at once), a message may answer another of the same conversation:
+
+- **What is kept** is the number of the message answered, `messages_message.reply_to`. The line over an answer (whose it was, its first 90
+  signs) is made at each showing from the reader's own copy, so nothing deleted or hidden comes back through it: one deleted from that copy,
+  or hidden by a moderator, says only *This message is not here any more*. An answer to what is not in the writer's copy is refused, the words kept.
+- **Without scripts** `<route>/with/<account>?answer=<message>` shows the line above the writing box, which sends `reply_to`;
+  `?around=<message>` is the page a message is on. With `talk.js` one answers without leaving the page, and on a phone the writing box keeps the focus.
+- **One message deleted** from one's own copy, from the ⋯ beside it (`POST <route>/with/<account>/delete/<message>`): the other keeps theirs. One's other
+  open pages are told its number alone.
+- A report shows the moderators the message, not what it answered, unless the one who reports ticks that too. In the copy of one's data an answer
+  has `answers`: when what it answered was written, or nothing if that is not in one's copy.
+
+An application may give the line the colours of the two: `--talk-theirs` and `--talk-own`. Its parts: `talk-quote` (`talk-quote-mine`, `talk-quote-gone`) over an
+answer, `talk-answering` (`talk-answering-mine`, `-to`, `-words`, `-off`) over the box, `talk-tools` with `talk-answer` and `talk-more` beside each
+message, `talk-latest` on the last one of the other's, whose *Answer* is said in words.
 
 It is not sealed end to end: whoever has the database can read it. Say so on the site's privacy page.
 

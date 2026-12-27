@@ -3,7 +3,10 @@ conversations, one with a member (``/with/<their number>``), whom one lets write
 were shown. They work without scripts; talk.js brings what is new.
 
 The live channel of an account (messages.user.<number>) says only that there is something new and with
-whom: the page then asks for it, as its reader. Every page is for its reader alone and kept nowhere."""
+whom: the page then asks for it, as its reader. Every page is for its reader alone and kept nowhere.
+
+With the setting ``replies`` a message may answer another (``?answer=<its number>`` shows it above the writing box),
+and one alone may be deleted from one's own copy. A page then asks what the quoted line may show at each showing."""
 
 from __future__ import annotations
 
@@ -54,6 +57,7 @@ def _say(request: Request) -> Any:
 
 
 def _page(request: Request, template: str, *, status: int = 200, **values: Any) -> Response:
+    values.setdefault("replies", False)
     return render(request, f"messages/{template}", status_code=status, headers=PRIVATE, base=_state(request)["base"], now=datetime.now(UTC), **values)
 
 
@@ -120,14 +124,14 @@ def _lets(nest: Any, db: Any, user_id: int, who: int) -> bool:
     return chosen == pairs.ANYONE
 
 
-def _send(request: Request, db: Any, user: CurrentUser, other_id: int, name: str, body: str) -> Any:
+def _send(request: Request, db: Any, user: CurrentUser, other_id: int, name: str, body: str, reply_to: int = 0) -> Any:
     nest, state = request.app.state.nest, _state(request)
     body = pairs.text(body)
     if no := refusal(nest, db, user.id, other_id, name, translator(request).locale):
         raise no
     if service.sent_recently(db, user.id) >= state["per_hour"]:
         raise MessageError("You have sent many messages this hour; try again later.")
-    m = pairs.write(db, user.id, other_id, body)
+    m = pairs.write(db, user.id, other_id, body, reply_to if state["replies"] else 0)
     tell(nest, user.id, other_id)
     tell(nest, other_id, user.id)
     nest.gather("messages.delivered", {  # (without what was written)
@@ -136,16 +140,16 @@ def _send(request: Request, db: Any, user: CurrentUser, other_id: int, name: str
     return m
 
 
-def tell(nest: Any, user_id: int, other_id: int, again: bool = False) -> None:
+def tell(nest: Any, user_id: int, other_id: int, again: bool = False, gone: int = 0) -> None:
     """The member's open pages: something is new in the conversation with the other (``again``: something
-    in it is no longer as it was). What it is they ask for themselves."""
-    tell_pages(nest.module_state["messages"]["realtime"], user_id, other_id, again)
+    in it is no longer as it was; ``gone``: the number of one they deleted). What it is they ask for themselves."""
+    tell_pages(nest.module_state["messages"]["realtime"], user_id, other_id, again, gone)
 
 
-def tell_pages(realtime: Any, user_id: int, other_id: int, again: bool = False) -> None:
+def tell_pages(realtime: Any, user_id: int, other_id: int, again: bool = False, gone: int = 0) -> None:
     channel = f"messages.user.{user_id}"
     if realtime.listening(channel):
-        realtime.publish(channel, "talk", json.dumps({"with": other_id, "again": again}))
+        realtime.publish(channel, "talk", json.dumps({"with": other_id, "again": again} | ({"gone": gone} if gone else {})))
 
 
 # --- one's conversations ----------------------------------------------------------------------------
@@ -242,17 +246,25 @@ async def block(request: Request, user: CurrentUser = Depends(require_user), db:
 
 @router.get("/with/{other_id:int}")
 def conversation(
-    request: Request, other_id: int, before: int = Query(0, ge=0, le=MOST), user: CurrentUser = Depends(require_user),
-    db: Database = bound(Database),
+    request: Request, other_id: int, before: int = Query(0, ge=0, le=MOST), answer: str = Query(""), around: str = Query(""),
+    user: CurrentUser = Depends(require_user), db: Database = bound(Database),
 ):  # fmt: skip
-    return _conversation(request, db, user, other_id, before)
+    return _conversation(request, db, user, other_id, before, answer=_number(answer), around=_number(around))
 
 
 def _conversation(request: Request, db: Any, user: CurrentUser, other_id: int, before: int = 0, *, status: int = 200,
-                  error: str = "", typed: str = "") -> Response:  # fmt: skip
+                  error: str = "", typed: str = "", answer: int = 0, around: int = 0) -> Response:  # fmt: skip
+    """``answer``: the message whose words stand above the writing box; ``around``: the page this one is on."""
     t, name = _other(request, db, user, other_id)
     no = refusal(request.app.state.nest, db, user.id, other_id, name, translator(request).locale)
-    values = _lines(db, t, user, before) if t is not None else {"lines": [], "older": False, "new": None}
+    values: dict[str, Any] = {"lines": [], "older": False, "new": None}
+    if _state(request)["replies"]:
+        if t is not None and around and not before:
+            before = pairs.around_id(db, t, around)
+        values |= {"answering": pairs.quotes(db, t, [answer]).get(answer) if t is not None and answer and not before else None}
+    if t is not None:
+        values |= _lines(db, t, user, before)
+    values |= _quoted(request, db, t, user, values["lines"])
     return _page(
         request, "talk.html", status=status, other=other_id, name=name, icon=icons_of(request, [other_id]).get(other_id), me=user, me_id=user.id, before=before, **values,
         blocked=pairs.blocks(db, user.id, other_id)[0], refused=_say(request)(no.message, **no.params) if no else "",
@@ -270,6 +282,16 @@ def _lines(db: Any, t: pairs.Talk, user: CurrentUser, before: int = 0) -> dict[s
     return {"lines": lines, "older": older, "new": new}
 
 
+def _quoted(request: Request, db: Any, t: pairs.Talk | None, user: CurrentUser, lines: list[Any]) -> dict[str, Any]:
+    """With ``replies``, what these lines show of those they answer, from the reader's own copy as it is now; ``here``:
+    the numbers on the page itself; ``latest``: the last one of the other's."""
+    if not _state(request)["replies"]:
+        return {}
+    found = pairs.quotes(db, t, [m.reply_to for m in lines if m.reply_to]) if t is not None else {}
+    latest = next((m.id for m in reversed(lines) if m.sender_id != user.id and not m.hidden), 0)
+    return {"replies": True, "quotes": found, "here": {m.id for m in lines}, "latest": latest}
+
+
 @router.get("/with/{other_id:int}/lines")
 def lines(
     request: Request, other_id: int, after: int = Query(0, ge=0, le=MOST), user: CurrentUser = Depends(require_user),
@@ -278,23 +300,28 @@ def lines(
     """For the script: the messages after one, as the page shows them. Seen only once the page says so."""
     t, name = _other(request, db, user, other_id)
     found = pairs.messages(db, t, after=after)[0] if t is not None else []
-    return _page(request, "_lines.html", lines=found, new=None, me_id=user.id, name=name, address=f"{_state(request)['base']}/with/{other_id}")
+    quoted = _quoted(request, db, t, user, found)
+    if quoted:  # which of them the page has already, and which is the last, its script knows
+        quoted |= {"here": set(), "latest": 0}
+    return _page(request, "_lines.html", lines=found, new=None, me_id=user.id, name=name, address=f"{_state(request)['base']}/with/{other_id}", **quoted)
 
 
 @router.post("/with/{other_id:int}")
 async def write(request: Request, other_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
     form = await request.form(max_files=0, max_fields=5)
-    return await run_in_threadpool(_write, request, db, user, other_id, str(form.get("body", "")))
+    return await run_in_threadpool(_write, request, db, user, other_id, str(form.get("body", "")), _number(form.get("reply_to")))
 
 
-def _write(request: Request, db: Any, user: CurrentUser, other_id: int, body: str) -> Response:
+def _write(request: Request, db: Any, user: CurrentUser, other_id: int, body: str, reply_to: int = 0) -> Response:
     _t, name = _other(request, db, user, other_id)
     script = "application/json" in request.headers.get("accept", "")
     try:
-        m = _send(request, db, user, other_id, name, body)
+        m = _send(request, db, user, other_id, name, body, reply_to)
     except MessageError as e:
         said = _say(request)(e.message, **e.params)
-        return _json({"error": said}, 400) if script else _conversation(request, db, user, other_id, status=400, error=said, typed=body)
+        if script:
+            return _json({"error": said} | ({"gone": reply_to} if isinstance(e, pairs.Gone) else {}), 400)
+        return _conversation(request, db, user, other_id, status=400, error=said, typed=body, answer=reply_to)
     return _json({"id": m.id}) if script else RedirectResponse(f"{_state(request)['base']}/with/{other_id}#last", status_code=303)
 
 
@@ -330,6 +357,26 @@ async def delete(request: Request, other_id: int, user: CurrentUser = Depends(re
     return RedirectResponse(f"{_state(request)['base']}/", status_code=303)
 
 
+@router.post("/with/{other_id:int}/delete/{message_id:int}")
+def drop(request: Request, other_id: int, message_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
+    """One message deleted from one's own copy (``replies``). A script is answered with its number."""
+    t, _name = _other(request, db, user, other_id)
+    return _drop(request, db, t, user, message_id, f"{_state(request)['base']}/with/{other_id}")
+
+
+def _drop(request: Request, db: Any, t: pairs.Talk | None, user: CurrentUser, message_id: int, address: str) -> Response:
+    before = pairs.drop(db, t, user.id, message_id) if _state(request)["replies"] and t is not None and 0 < message_id <= MOST else None
+    if t is None or before is None:
+        raise HTTPException(404)
+    if t.other is not None:
+        tell(request.app.state.nest, user.id, t.other, gone=message_id)
+    if "application/json" in request.headers.get("accept", ""):
+        return _json({"id": message_id})
+    if pairs.talk(db, t.id, user.id) is None:  # it was the last of it, and nobody else has any
+        return RedirectResponse(f"{_state(request)['base']}/", status_code=303)
+    return RedirectResponse(f"{address}?around={before}#m-{before}" if before else address, status_code=303)
+
+
 # --- one of the two is gone: what is left in the other's copy ---------------------------------------------
 
 
@@ -342,14 +389,18 @@ def _left(request: Request, db: Any, user: CurrentUser, conversation_id: int) ->
 
 @router.get("/{conversation_id:int}")
 def left(
-    request: Request, conversation_id: int, before: int = Query(0, ge=0, le=MOST), user: CurrentUser = Depends(require_user),
-    db: Database = bound(Database),
+    request: Request, conversation_id: int, before: int = Query(0, ge=0, le=MOST), around: str = Query(""),
+    user: CurrentUser = Depends(require_user), db: Database = bound(Database),
 ):  # fmt: skip
     t = _left(request, db, user, conversation_id)
     base = _state(request)["base"]
     if t.other is not None and t.other in users_by_ids(db, [t.other]):
         return RedirectResponse(f"{base}/with/{t.other}", status_code=303)
-    return _page(request, "talk.html", other=0, name="", me=user, me_id=user.id, before=before, **_lines(db, t, user, before), blocked=False,
+    if _state(request)["replies"] and _number(around) and not before:
+        before = pairs.around_id(db, t, _number(around))
+    values = _lines(db, t, user, before)
+    values |= _quoted(request, db, t, user, values["lines"])
+    return _page(request, "talk.html", other=0, name="", me=user, me_id=user.id, before=before, **values, blocked=False,
                  refused=_say(request)("This account was deleted. What you wrote to each other stays in your copy."), error="", typed="",
                  max_length=service.MAX_BODY, address=f"{base}/{t.id}")  # fmt: skip
 
@@ -360,6 +411,14 @@ async def left_delete(request: Request, conversation_id: int, user: CurrentUser 
         raise HTTPException(400)
     await run_in_threadpool(lambda: pairs.clear(db, _left(request, db, user, conversation_id), user.id))
     return RedirectResponse(f"{_state(request)['base']}/", status_code=303)
+
+
+@router.post("/{conversation_id:int}/delete/{message_id:int}")
+def left_drop(
+    request: Request, conversation_id: int, message_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)
+):
+    t = _left(request, db, user, conversation_id)
+    return _drop(request, db, t, user, message_id, f"{_state(request)['base']}/{t.id}")
 
 
 # --- a message shown to the moderators -------------------------------------------------------------------
