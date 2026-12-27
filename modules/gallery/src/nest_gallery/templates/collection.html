@@ -5,7 +5,7 @@
 <script src="{{ asset('gallery', 'lightbox.js') }}" defer></script>
 {% if seo_head is defined %}
 {#- a photo gallery, to search engines: each photo with its description and caption -#}
-{{ seo_head(subject, title=collection.title, description=collection.description, path=request.url.path,
+{{ seo_head(subject, title=collection.title, description=collection.description | gallery_plain, path=request.url.path,
     image=collection.cover or (photos[0].key if photos else ""), image_alt=(photos[0].alt if photos else ""),
     kind="gallery", images=photo_items) }}
 {% endif %}
@@ -13,7 +13,7 @@
 {% block content %}
 <p class="muted"><a href="{{ base or '/' }}/">{{ _("Galleries") }}</a></p>
 <h1>{{ collection.title }}</h1>
-{% if collection.description %}<p>{{ collection.description }}</p>{% endif %}
+{% if collection.description %}<div class="gallery-text">{{ collection.description | gallery_prose }}</div>{% endif %}
 {% set media = media_url %}
 {% if cards %}{% include "gallery/_tiles.html" %}{% else %}{% include "gallery/_photos.html" %}{% endif %}
 {% endblock %}

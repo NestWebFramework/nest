@@ -90,7 +90,7 @@
   {% if translation_fields is defined %}{{ translation_fields("gallery.collection", collection.id, form=posted) }}{% endif %}
   {% if seo_fields is defined %}
   {{ seo_fields("gallery.collection:" ~ collection.id, path=public, default_title=collection.title,
-      default_description=collection.description | truncate(160), form=posted) }}
+      default_description=collection.description | gallery_plain | truncate(160), form=posted) }}
   {% endif %}
   <button type="submit">{{ _("Save") }}</button>
 </form>

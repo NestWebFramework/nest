@@ -11,6 +11,21 @@ from __future__ import annotations
 
 import re
 
+import nh3
+from markupsafe import Markup, escape
+
+from nest.text import html_to_text
+
+# What a gallery's description may be written with: WordPress's galleries had HTML in theirs.
+_ALLOWED = {
+    *("p", "br", "a", "strong", "b", "em", "i", "u", "s", "sub", "sup"),
+    *("ul", "ol", "li", "blockquote", "h2", "h3", "h4"),
+}
+_KNOWN = "|".join(
+    sorted(_ALLOWED | {"div", "span", "font", "img", "script", "style", "h1", "table"})
+)
+_TAG = re.compile(rf"</?(?:{_KNOWN})(?:\s[^<>]*)?/?>", re.I)
+
 _NAME = re.compile(r"^[\w.\- ]+$")
 _CAMERA = {
     "aperture",
@@ -76,6 +91,37 @@ def alt(text: str) -> str:
     return "" if is_file_name(text) else text
 
 
+def prose(text: str) -> Markup:
+    """A description for the page: HTML cleaned to plain paragraphs, links and emphasis;
+    words written without any get their paragraphs from the blank lines."""
+    text = (text or "").strip()
+    if not _TAG.search(text):
+        paragraphs = [p.strip() for p in re.split(r"\n\s*\n", text.replace("\r\n", "\n"))]
+        return Markup("").join(
+            Markup("<p>{}</p>").format(Markup("<br>").join(escape(x) for x in p.split("\n")))
+            for p in paragraphs
+            if p
+        )
+    cleaned = nh3.clean(
+        text,
+        tags=_ALLOWED,
+        attributes={"a": {"href", "title"}},
+        url_schemes={"http", "https", "mailto"},
+        link_rel="noopener",
+    ).strip()
+    if not re.match(r"<(?:p|ul|ol|blockquote|h[2-4])[\s>]", cleaned):
+        cleaned = f"<p>{cleaned}</p>"  # words and links, with no paragraph around them
+    return Markup(cleaned)
+
+
+def plain(text: str) -> str:
+    """The same words on one line, without tags: for search engines, and the site's search."""
+    text = text or ""
+    return " ".join((html_to_text(text) if _TAG.search(text) else text).split())
+
+
 def caption(text: str) -> str:
     text = (text or "").strip()
+    if _TAG.search(text):
+        text = html_to_text(text)
     return "" if is_camera_data(text) else text

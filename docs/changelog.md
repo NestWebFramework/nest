@@ -11,6 +11,10 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **A gallery's description no longer shows its HTML (gallery 0.4.1).** WordPress's galleries came in with `<p>`, `<br />`
+  and links in their descriptions, and the page showed the tags themselves. The page now has the paragraphs, links and
+  emphasis (cleaned as a page's body is: nothing that runs), a description written without any gets its paragraphs from
+  the blank lines, and search engines, the site's search and the photos' captions get the words alone.
 - **Six modules a registry refused now pass its check** (`nest validate --strict`): comments 0.2.5, contact 0.6.1,
   hub 0.4.1, issues 0.5.1, keeper 0.13.1, proposals 0.1.1 reached into the files of other modules. What they need is
   exported by its owner: `nest_media.sniff` (media 0.1.4), `nest_admin.moment` (admin 0.8.4), `nest_chat.ChatBlock`,

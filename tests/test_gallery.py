@@ -184,7 +184,7 @@ def test_wordpress_galleries_come_in_and_old_shortcodes_keep_working(tmp_path):
             "uploads/photo-gallery/din_sat/b.jpg",
             "uploads/photo-gallery/din_sat/a.jpg",
         ]
-        assert photos[1].caption == "Ulița <b>mare</b>"  # text: escaped when shown
+        assert photos[1].caption == "Ulița mare"  # its words, without WordPress's tags
 
         from nest_content import service as content
         from nest_content.service import EntryData
@@ -214,7 +214,7 @@ def test_wordpress_galleries_come_in_and_old_shortcodes_keep_working(tmp_path):
         assert page.count('class="gallery-tile"') == 2 and "[Best_Wordpress_Gallery" not in page
         assert "/assets/_bundle/site.css" in page
         gallery_page = c.get("/galerii/de-prin-sat/").text
-        assert "Ulița &lt;b&gt;mare&lt;/b&gt;" in gallery_page
+        assert "Ulița mare" in gallery_page and "&lt;b&gt;" not in gallery_page
         vechi = c.get("/vechi/").text
         assert (
             'href="/media/wp-content/gallery/vechi/x.jpg?w=1920"' in vechi and "y.jpg" not in vechi
@@ -316,7 +316,6 @@ def test_file_names_and_camera_data_are_not_a_photos_words():
     assert texts.describes("Hora la nedeie") == "Hora la nedeie"
 
 
-
 def test_a_home_page_shows_photos_of_the_day(tmp_path):
     """gallery_photos(n) in a template (the lookup gallery.photos): one photo from each
     album first, each with its album's title and address (a home page's strip)."""
@@ -333,3 +332,39 @@ def test_a_home_page_shows_photos_of_the_day(tmp_path):
         assert by_album["/galerii/in-sat/"]["alt"] == "fântâna"
         assert by_album["/galerii/la-munte/"]["album"] == "La munte"
         assert c.app.state.nest.lookup("gallery.photos", {"n": 8}) == photos  # the same all day
+
+
+def test_a_description_with_html_is_shown_as_text_not_as_tags(tmp_path):
+    """WordPress's galleries had HTML in their descriptions: its paragraphs and links are
+    kept, nothing that could run is, and search engines get the words alone."""
+    root = tmp_path / "photos"
+    root.mkdir()
+    (root / "module.yml").write_text(textwrap.dedent(ALONE), encoding="utf-8")
+    app = create_app(root, environ={"NEST_APP_WORKSPACE": str(tmp_path / "ws")})
+    db = app.state.nest.bindings.get("nest.db")
+    said = (
+        '<p>Feldru, în 1440, <a href="/zone/feldru/" onclick="x()">Birkenau</a>.<br /><br />Satul de Sus.</p>'
+        '<script>alert(1)</script><p><a href="javascript:alert(2)">aici</a> & "gata"</p>'
+    )
+    service.ensure(db, "Feldru", slug="feldru", description=said)
+    service.ensure(
+        db, "Simplu", slug="simplu", description="Unu < doi & trei\nrând\n\nAlt paragraf"
+    )
+    service.ensure(db, "Vorbe", slug="vorbe", description='Vezi <a href="https://x.ro/">x</a>')
+    with TestClient(app) as c:
+        page = c.get("/galerii/feldru/").text
+        assert "&lt;p&gt;" not in page and "&lt;br" not in page
+        assert '<p>Feldru, în 1440, <a href="/zone/feldru/"' in page and "Satul de Sus.</p>" in page
+        assert "onclick" not in page and "javascript:" not in page and "alert(1)" not in page
+        plain = c.get("/galerii/simplu/").text
+        assert "<p>Unu &lt; doi &amp; trei<br>rând</p><p>Alt paragraf</p>" in plain
+        assert (
+            '<div class="gallery-text"><p>Vezi <a href="https://x.ro/"'
+            in c.get("/galerii/vorbe/").text
+        )
+    from nest_gallery import texts
+
+    assert texts.plain(said).startswith("Feldru, în 1440, Birkenau. Satul de Sus.")
+    assert "<" not in texts.plain(said)
+    assert texts.caption("<p>Biserica <b>veche</b></p>") == "Biserica veche"
+    assert texts.prose("") == ""

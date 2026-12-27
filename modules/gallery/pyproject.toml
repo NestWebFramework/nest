@@ -1,10 +1,10 @@
 [project]
 name = "nest-gallery"
-version = "0.4.0"
+version = "0.4.1"
 description = "Photo galleries and albums: pages, embeds, a lightbox, and WordPress gallery imports."
 requires-python = ">=3.12"
 license = "MIT"
-dependencies = ["nest-auth", "nest-core", "nest-db", "nest-storage", "nest-media"]
+dependencies = ["nest-auth", "nest-core", "nest-db", "nest-storage", "nest-media", "nh3>=0.2.17"]
 
 [project.entry-points."nest.modules"]
 gallery = "nest_gallery"

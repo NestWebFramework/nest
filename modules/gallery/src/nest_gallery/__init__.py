@@ -39,6 +39,8 @@ def setup(host: ModuleHost) -> None:
     host.template_filter("photo_alt", texts.alt)
     host.template_filter("photo_caption", texts.caption)
     host.template_filter("photo_describes", texts.describes)
+    host.template_filter("gallery_prose", texts.prose)
+    host.template_filter("gallery_plain", texts.plain)
     shortcodes(host)
 
     def spotlight(q: object) -> dict | None:
@@ -215,10 +217,10 @@ def setup(host: ModuleHost) -> None:
                     "path": f"{base}/{c.slug}/",
                     "title": c.title,
                     "subject": f"gallery.collection:{c.id}",
-                    "description": c.description,
+                    "description": texts.plain(c.description),
                     "kind": "gallery",
                     "group": "Galleries",
-                    "text": [c.description] + [i["caption"] for i in items(c, shown)],
+                    "text": [texts.plain(c.description)] + [i["caption"] for i in items(c, shown)],
                     "images": items(c, shown),
                     "edit": f"{root}/gallery/{c.id}" if root else None,
                 }
@@ -237,11 +239,11 @@ def setup(host: ModuleHost) -> None:
                         "path": host.language_url(f"{base}/{c.slug}/", locale),
                         "title": row.title or c.title,
                         "subject": f"gallery.collection:{c.id}",
-                        "description": row.description,
+                        "description": texts.plain(row.description),
                         "kind": "gallery",
                         "group": f"Galleries · {locale.upper()}",
                         "language": locale,
-                        "text": [row.description] + [i["caption"] for i in items(c, shown)],
+                        "text": [texts.plain(row.description)] + [i["caption"] for i in items(c, shown)],
                         "images": items(row, shown),
                         "edit": f"{root}/translations/gallery.collection/{c.id}?lang={locale}"
                         if root
