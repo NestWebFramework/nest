@@ -468,7 +468,9 @@ def test_the_rooms_keep_ninety_days_and_an_account_takes_its_words_with_it(app, 
     assert ("gone", f"[{mine['id']}]") in heard
     with ana.db.session() as s:
         left = set(s.scalars(select(ChatMessage.id)))
-        assert left == {kept["id"], talk["id"]}  # the talk between two is not the hub's
+        last = s.get(ChatMessage, mine["id"])  # the last number given stays, with nothing in it: none is given again
+        assert (last.body, last.name, last.speaker, last.user_id) == ("", "", "", None) and last.gone_at
+        assert left == {kept["id"], talk["id"], mine["id"]}  # the talk between two is not the hub's
         assert s.scalar(select(func.count()).select_from(HubRead).where(HubRead.user_id == ana.uid)) == 0
 
 

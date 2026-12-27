@@ -14,13 +14,14 @@ No words are kept twice: what an answer quotes is read at each showing, as it is
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from datetime import datetime, timedelta
 from typing import Any
 
 from nest_db import Database
 from sqlalchemy import select
 
+from nest.text import clip
 from nest_chat.models import ChatMessage, ChatSign, utcnow
 from nest_chat.service import SHOWN, Limits, as_dict, blocked, history, message
 
@@ -35,13 +36,14 @@ def _iso(at: datetime | None) -> str:
 def cut(body: str, most: int = QUOTED) -> str:
     """The first words, on one line."""
     text = " ".join(body[: most * 8].split())
-    return text if len(text) <= most and len(body) <= most * 8 else f"{text[: most - 1].rstrip()}…"
+    return text if len(text) <= most and len(body) <= most * 8 else f"{clip(text, most - 1).rstrip()}…"
 
 
-def facts(db: Database, said: Iterable[dict[str, Any] | int]) -> list[dict[str, Any]]:
+def facts(db: Database, said: Iterable[dict[str, Any] | int], *, words: Callable[[str], str] = str) -> list[dict[str, Any]]:
     """What is to be known of these messages (as ``service.as_dict`` gives them, with whatever the caller put beside; or their
     numbers), whoever reads them; those hidden or deleted by now are left out. For the server alone (plain values, so that
-    one worker may tell another): ``account`` and ``given`` say who is behind them."""
+    one worker may tell another): ``account`` and ``given`` say who is behind them. ``words``: what becomes of a message's text before
+    its first words are cut, where they are quoted (``nest.text.smileys``); ``body`` is as it was typed."""
     said = list(said)
     numbers = [m if isinstance(m, int) else m["id"] for m in said]
     with db.session() as s:
@@ -65,21 +67,21 @@ def facts(db: Database, said: Iterable[dict[str, Any] | int]) -> list[dict[str, 
                     "edited_at": _iso(row.edited_at),
                     "first": row.first,
                     "account": row.user_id,
-                    "quote": _quote(row, quoted.get(row.reply_to or 0)),
+                    "quote": _quote(row, quoted.get(row.reply_to or 0), words),
                     "given": given.get(number, []),
                 }
             )
         return out
 
 
-def _quote(m: ChatMessage, original: ChatMessage | None) -> dict[str, Any] | None:
+def _quote(m: ChatMessage, original: ChatMessage | None, words: Callable[[str], str]) -> dict[str, Any] | None:
     if m.reply_to is None:
         return None
     if original is None or original.room != m.room:  # deleted, hidden, past its days: which of them is not said
         return {"id": m.reply_to, "state": GONE}
     return {
         "id": original.id, "state": THERE, "v": original.version, "speaker": original.speaker, "name": original.name,
-        "text": cut(original.body), "edited": original.edited_at is not None, "account": original.user_id,
+        "text": cut(words(original.body)), "edited": original.edited_at is not None, "account": original.user_id,
     }  # fmt: skip
 
 
@@ -140,10 +142,11 @@ def lines(
     user_id: int | None,
     limits: Limits,
     write: bool = True,
+    words: Callable[[str], str] = str,
 ) -> list[dict[str, Any]]:
-    """These messages for one reader (see ``seen_by``), without those of whom they blocked."""
+    """These messages for one reader (see ``seen_by``), without those of whom they blocked. ``words``: see ``facts``."""
     refused = blocked(db, user_id) if user_id is not None else set()
-    found = [x for x in facts(db, said) if x["speaker"] not in refused]
+    found = [x for x in facts(db, said, words=words) if x["speaker"] not in refused]
     return [seen_by(x, user_id=user_id, blocked=refused, limits=limits, write=write) for x in found]
 
 

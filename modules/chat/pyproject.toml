@@ -4,7 +4,7 @@ version = "0.6.0"
 description = "Live chat rooms and talks between two, with their history and moderation."
 requires-python = ">=3.12"
 license = "MIT"
-dependencies = ["nest-core", "nest-db", "nest-auth"]
+dependencies = ["nest-core>=0.5.6", "nest-db", "nest-auth"]
 
 [project.entry-points."nest.modules"]
 chat = "nest_chat"

@@ -571,4 +571,5 @@ def test_no_sentence_is_without_its_romanian():
     used = set(ChatError.KEYS.values())
     for name in ("_line", "lively", "message", "reports"):
         used |= set(re.findall(r'_\("([^"]+)"', (files("nest_chat") / "templates" / f"{name}.html").read_text(encoding="utf-8")))
-    assert set(ro) == set(en) and used <= set(ro)
+    assert set(ro) == set(en) and used <= {k.removeprefix("chat::") for k in ro}
+    assert "Block" not in ro  # (it is another word in the admin panel: what is the chat's own is said so)

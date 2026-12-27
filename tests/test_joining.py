@@ -723,6 +723,8 @@ def test_no_row_of_the_account_is_left_anywhere(club, three):
     with engine.begin() as conn:
         for table in meta.tables.values():
             mine = [c for c in table.columns if owners.fullmatch(c.name)]
+            if table.name in ("chat_message", "messages_message"):  # (there the number of the message it answers)
+                mine = [c for c in mine if c.name != "reply_to"]
             if not mine or table.name in apart:
                 continue
             row = {}

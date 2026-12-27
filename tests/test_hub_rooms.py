@@ -590,7 +590,7 @@ def test_what_is_kept_of_a_room_made_goes_as_of_the_others(app, nest, people):
     nest.gather("account.forget", ana.uid)
     assert ("gone", f"[{mine['id']}]") in heard and "gradina" not in nest.module_state["hub"]["marks"].of(ana.uid)
     with ana.db.session() as s:
-        assert s.scalar(select(func.count()).select_from(ChatMessage).where(ChatMessage.room == "hub.gradina")) == 0
+        assert s.scalar(select(func.count()).select_from(ChatMessage).where(ChatMessage.room == "hub.gradina", ChatMessage.body != "")) == 0
 
 
 def test_the_copy_of_an_account_names_only_the_rooms_it_reads(nest, people):

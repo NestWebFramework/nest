@@ -9,6 +9,7 @@
   <a href="?judged=0"{% if not judged %} aria-current="page"{% endif %}>{{ _("Reported") }}</a>
   <a href="?judged=1"{% if judged %} aria-current="page"{% endif %}>{{ _("Judged") }}</a>
 </nav>
+{% if changed %}<p class="error" role="alert">{{ _("The message was corrected meanwhile. Read it again before you decide.") }}</p>{% endif %}
 <div class="table-wrap cards-on-phone"><table>
   <thead><tr><th>{{ _("Message") }}</th><th>{{ _("Room") }}</th><th>{{ _("Reports") }}</th><th></th></tr></thead>
   <tbody>
@@ -18,7 +19,7 @@
       <div>{{ m.body }}</div>{% for said in r.words %}<div class="small"><span class="muted">{{ _("As reported") }}:</span> {{ said }}</div>{% endfor %}{% if r.first_words and r.first_words != m.body and r.first_words not in r.words %}<div class="small"><span class="muted">{{ _("As first written") }}:</span> {{ r.first_words }}</div>{% endif %}{% for why in r.reasons %}<div class="muted small">“{{ why }}”</div>{% endfor %}</td>
     <td class="muted" data-label="{{ _('Room') }}">{{ m.room }}</td>
     <td data-label="{{ _('Reports') }}">{{ r.count }}</td>
-    <td><form class="row" method="post" action="{{ action }}/{{ m.id }}">{{ csrf_field }}{{ ui.judged() }}
+    <td><form class="row" method="post" action="{{ action }}/{{ m.id }}">{{ csrf_field }}{% if may_change %}<input type="hidden" name="wording" value="{{ r.wording }}">{% endif %}{{ ui.judged() }}
       <button name="do" value="hide">{{ _("Hide") }}</button>
       <button class="secondary" name="do" value="keep">{{ _("Keep") }}</button></form>
       {% if r.user_id and choices %}<form class="row chat-mute" method="post" action="{{ action }}/mute/{{ m.id }}">{{ csrf_field }}

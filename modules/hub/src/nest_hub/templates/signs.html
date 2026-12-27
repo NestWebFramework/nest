@@ -8,7 +8,7 @@
   {{ g.sheet() }}
   <h1 tabindex="-1" autofocus>{{ _("Who reacted") }}</h1>
   <ul>{% for p in rows %}
-    <li>{{ x.picture(p) }}<span class="hub-name" dir="auto">{{ p.name }}</span> <span class="hub-signed">{{ g.pic(p.sign) }}{% if p.sign in g.drawn %} {{ g.called(p.sign) }}{% endif %}</span></li>
+    <li>{{ x.picture(p) }}{{ x.named(p) }} <span class="hub-signed">{{ g.pic(p.sign) }}{% if p.sign in g.drawn %} {{ g.called(p.sign) }}{% endif %}</span></li>
     {% else %}<li class="muted">{{ _("Nobody has reacted yet.") }}</li>{% endfor %}</ul>
   <p><a class="hub-close" href="{{ back }}">{{ _("Back to the room") }}</a></p>
 </section>

@@ -21,7 +21,13 @@
     const f = el.querySelector(".hub-face");
     f.className = who.icon ? "hub-face" : `hub-face hub-tone-${who.tone}`;
     f.replaceChildren(who.icon ? icon(who.icon) : who.letter);
-    el.querySelector(".hub-name").textContent = who.name;
+    const name = el.querySelector(".hub-name");
+    name.textContent = who.name;
+    if (who.page) { // a member with a page of their own: its card is shown over the room
+      const a = Object.assign(document.createElement("a"), { className: "hub-name", dir: "auto", href: who.page, textContent: who.name });
+      a.dataset.card = "";
+      name.replaceWith(a);
+    }
     return el;
   }
 
@@ -56,9 +62,17 @@
     if (menu && m.mine && !m.key) menu.remove();
     else if (menu) menu.href = `${at}/m/${m.id}`;
     const name = li.querySelector("a.hub-name"); // where members may write to each other
-    if (name && !m.mine) name.href = `${at}/m/${m.id}`;
-    const body = li.querySelector(".hub-body");
+    if (name && !m.mine && !m.page) name.href = `${at}/m/${m.id}`;
+    const body = li.querySelector(".hub-body"), first = li.querySelector(".hub-first");
+    if (first) first.hidden = !m.first;
+    if (m.alone) body.classList.add("smileys-only");
     for (const p of m.parts) {
+      if (p.named) {
+        const who = document.createElement("bdi");
+        Object.assign(who, { className: p.named === "me" ? "hub-named hub-named-me" : "hub-named", textContent: p.text });
+        body.append(who);
+        continue;
+      }
       if (!p.href) { body.append(p.text); continue; }
       const a = document.createElement("a");
       Object.assign(a, { href: p.href, textContent: p.text, rel: "nofollow ugc noopener", target: "_blank" });
@@ -73,13 +87,17 @@
       body.after(a);
     }
     if (m.key) known(li, m, body);
+    tappable(li);
     return li;
   }
+
+  // a finger near a sign is taken by some browsers for one on it, unless the text it is on hears taps as well
+  const tappable = (li) => li.querySelector(".hub-body").addEventListener("click", () => {});
 
   // --- where a message may be answered, signed, corrected ---
   function known(li, m, body) {
     const { signs, edit_until: until, reply } = m.may;
-    Object.assign(li.dataset, { v: m.v, key: m.key, ...(signs.length && { signs: signs.join(" ") }), ...(until && { until }), ...(reply && { answer: "" }) });
+    Object.assign(li.dataset, { v: m.v, key: m.key, ...(signs.length && { signs: signs.join(" ") }), ...(until && { until }), ...(reply && { answer: "" }), ...(m.typed && { typed: m.typed }) });
     ink(li, m.icon?.colour);
     li.querySelector(".hub-edited").hidden = !m.edited;
     if (m.quote) body.before(quoted(m.quote));
@@ -128,7 +146,7 @@
     const fresh = build(m), was = li.querySelector(".hub-said"), now = fresh.querySelector(".hub-said"), on = document.activeElement;
     const focus = was.contains(on) && (on.value ? `.hub-sign[value="${CSS.escape(on.value)}"]` : on.classList[0] && `.${on.classList[0]}`);
     li.classList.toggle("hub-mine", fresh.classList.contains("hub-mine"));
-    for (const k of ["v", "key", "signs", "until", "answer", "ink", "day", "by"]) if (k in fresh.dataset) li.dataset[k] = fresh.dataset[k]; else delete li.dataset[k];
+    for (const k of ["v", "key", "signs", "until", "answer", "typed", "ink", "day", "by"]) if (k in fresh.dataset) li.dataset[k] = fresh.dataset[k]; else delete li.dataset[k];
     const [face, other] = [li, fresh].map((x) => x.querySelector(".hub-face"));
     if (!face.isEqualNode(other)) face.replaceWith(other);
     const a = [...was.children], b = [...now.children];
@@ -154,9 +172,15 @@
     return now && now.v > q.v ? { ...m, quote: { ...q, ...now } } : m;
   }
 
-  function short(text) { // as the server cuts it (nest_chat.view.cut)
-    const all = [...text.replace(/\s+/g, " ").trim()];
-    return all.length <= 90 ? all.join("") : `${all.slice(0, 89).join("").trimEnd()}…`;
+  function short(text) { // as the server cuts it (nest_chat.view.cut): never within an emoji of several
+    const all = [...text.replace(/\s+/g, " ").trim()], flag = (ch) => /^[\u{1f1e6}-\u{1f1ff}]$/u.test(ch);
+    if (all.length <= 90) return all.join("");
+    let end = 89, flags;
+    while (end && (/^(?:\u200d|[\u{1f3fb}-\u{1f3ff}\u{e0020}-\u{e007f}]|\p{Mn}|\p{Me})$/u.test(all[end]) || all[end - 1] === "\u200d")) if (89 - --end > 80) break;
+    if (89 - end > 80) end = 89;
+    for (flags = end; flags && flag(all[flags - 1]);) flags--;
+    if ((end - flags) % 2 && flag(all[end])) end--;
+    return `${all.slice(0, end).join("").trimEnd()}…`;
   }
 
   // a message as told at a moment: put in its place (add), or drawn anew where it is
@@ -291,22 +315,33 @@
     if (list && !document.hidden && low()) timer ||= setTimeout(tellRead, 8000);
   }
 
-  // what the room holds now: what was missed comes, what is gone goes, what changed is drawn anew. The answer is as old as the
-  // question: what came to the page meanwhile, one's own message above all, is not in it and stays
+  // what the room holds now: what was missed comes, what is gone goes, what changed is drawn anew, the older messages on the page too.
+  // The answer is as old as the question: what came to the page meanwhile, one's own message above all, is not in it and stays
   let asking = null;
   async function again() {
     asking?.abort(); // the older question would be answered with less
-    const ask = asking = new AbortController(), since = ++tick, had = new Set(lines());
-    const r = await fetch(`${at}/lines`, { headers: { Accept: "application/json" }, signal: ask.signal });
-    if (!r.ok) return;
-    const got = await r.json();
-    calm(() => { if (asking === ask) caughtUp(got, had, since); });
+    const ask = asking = new AbortController(), since = ++tick, had = new Set(lines()), top = Number(lines()[0]?.dataset.id || 0);
+    const page = async (before) => {
+      const r = await fetch(`${at}/lines${before ? `?before=${before}` : ""}`, { headers: { Accept: "application/json" }, signal: ask.signal });
+      return r.ok ? r.json() : null;
+    };
+    const got = await page();
+    if (!got) return;
+    let first = got.lines[0]?.id || 0; // from where on the answer is whole
+    for (let n = 0; n < 4 && got.older && first > top && byId(first); n++) {
+      const past = await page(first);
+      if (!past) return;
+      got.lines.unshift(...past.lines.filter((m) => m.id >= top));
+      got.older = past.older;
+      first = past.lines[0]?.id || 0;
+    }
+    calm(() => { if (asking === ask) caughtUp(got, got.older ? first : 0, had, since); });
   }
-  function caughtUp(got, had, since) {
-    const now = got.lines, ids = new Set(now.map((m) => m.id)), first = now.length ? now[0].id : 0, was = last(), older = $(".hub-older");
+  function caughtUp(got, first, had, since) {
+    const now = got.lines, ids = new Set(now.map((m) => m.id)), was = last(), older = $(".hub-older");
     const stay = still(() => {
-      // away so long that there may be others between: begun again from here
-      if (got.older && first > Number(lines()[0]?.dataset.id || 0) && !byId(first)) {
+      // away so long that there may be others between, or with more of the older ones than are asked for: begun again from here
+      if (first > Number(lines()[0]?.dataset.id || 0)) {
         for (const li of lines()) if (Number(li.dataset.id) < first) li.remove();
         list.querySelector(".hub-new")?.remove();
         older.href = `${at}?before=${first}`;
@@ -336,6 +371,7 @@
   // --- the live connection ---
   const events = live && new EventSource(`/_nest/events?topic=${hub.dataset.topic}`);
   if (events) {
+    document.dispatchEvent(new CustomEvent("hub:live", { detail: events })); // for the list of rooms (rooms.js)
     const on = (name, fn) => events.addEventListener(name, (e) => fn(e.data));
     const away = $(".hub-offline");
     let trouble = 0;
@@ -355,6 +391,7 @@
     });
     on("changed", (data) => { const m = JSON.parse(data), since = ++tick; calm(() => still(() => { take(m, since); settle(); })); });
     on("gone", (data) => { const ids = JSON.parse(data); if (list) calm(() => still(() => leave(ids))); });
+    on("bell", () => document.dispatchEvent(new CustomEvent("nest:bell"))); // something for this member: the application's bell looks
     on("new", (room) => {
       lately();
       const a = hub.querySelector(`a[data-room="${CSS.escape(room)}"]`), n = a?.querySelector(".hub-count");
@@ -386,6 +423,7 @@
   if (list) {
     const rooms = $(".hub-rooms"), here = rooms.querySelector("[aria-current]"); // in sight in a long list
     if (here) rooms.scrollTop = here.offsetTop + here.offsetHeight + 12 - rooms.offsetTop - rooms.clientHeight;
+    lines().forEach(tappable);
     const first = list.querySelector(".hub-new"), aim = /^#m-\d+$/.test(location.hash) && byId(location.hash.slice(3));
     scroll.style.overflowAnchor = "none"; // (still() does it, the same in every browser)
     if (aim) aim.scrollIntoView({ block: "center" });
@@ -433,7 +471,11 @@
     acts.querySelector('[data-do="edit"]').hidden = !strip || !until || Date.parse(until) <= Date.now() + late;
     acts.querySelector('[data-do="answer"]').hidden = !strip || answer === undefined;
     acts.querySelector(".hub-more").href = `${at}/m/${id}`;
+    if (!acts.contains(document.activeElement) || document.activeElement.hidden) stop(steps()[0]);
   }
+  // one stop for the keyboard; the arrows go from one of its buttons to the next
+  const steps = () => [...acts.querySelectorAll(".hub-act")].filter((b) => !b.hidden);
+  const stop = (on) => { for (const b of acts.querySelectorAll(".hub-act")) b.tabIndex = b === on ? 0 : -1; };
   function offer(li) {
     if (!acts || opened === li) return;
     const was = opened;
@@ -443,9 +485,14 @@
     if (!li) return;
     dress();
     acts.classList.remove("hub-acts-under");
+    acts.style.top = "";
     li.querySelector(".hub-said").after(acts);
     li.classList.add("hub-open");
-    acts.classList.toggle("hub-acts-under", acts.getBoundingClientRect().top < scroll.getBoundingClientRect().top);
+    const seen = scroll.getBoundingClientRect();
+    if (acts.getBoundingClientRect().top >= seen.top) return;
+    acts.classList.add("hub-acts-under"); // no room over it; nor under it, where the message is taller than what is seen: on its last lines seen
+    const row = acts.getBoundingClientRect();
+    if (row.bottom > seen.bottom) acts.style.top = `${seen.bottom - row.height - 4 - li.getBoundingClientRect().top}px`;
   }
 
   // one of the acts on a message, its answer put in the page; what is wrong in words, "" when it is done
@@ -455,6 +502,7 @@
     try {
       const r = await post(`${at}/m/${id}`, sent), got = await r.json().catch(() => ({}));
       if (r.ok && got.id) calm(() => still(() => { if (got.line) take(got.line, since); else leave([Number(id)]); settle(); }));
+      else if (!got.error && signedOut(r)) return "";
       else if (r.status === 404) { calm(() => still(() => leave([Number(id)]))); return `${made("quote-gone").textContent.trim()}.`; }
       else return got.error || hub.dataset.undone;
       return "";
@@ -471,14 +519,22 @@
     scroll.addEventListener("pointerleave", (e) => { if (e.pointerType !== "touch" && !acts.contains(document.activeElement)) offer(null); });
     list.addEventListener("focusin", (e) => { if (e.target.matches(":focus-visible") && lineOf(e)) offer(lineOf(e)); });
     list.addEventListener("focusout", (e) => { if (opened && e.relatedTarget && !opened.contains(e.relatedTarget) && !opened.matches(":hover")) offer(null); });
+    acts.addEventListener("keydown", (e) => {
+      const all = steps(), n = all.indexOf(document.activeElement), to = { ArrowRight: n + 1, ArrowLeft: n - 1 + all.length, Home: 0, End: all.length - 1 }[e.key];
+      if (to === undefined || n < 0 || e.ctrlKey || e.altKey || e.metaKey) return;
+      e.preventDefault();
+      stop(all[to % all.length]);
+      all[to % all.length].focus();
+    });
     list.addEventListener("keydown", (e) => {
       if (e.key !== "Escape" || !opened) return;
       if (acts.contains(document.activeElement)) opened.querySelector(".hub-more")?.focus();
       offer(null);
     });
-    // a tap on a message (not on a link of it, nor while its text is being selected) opens the row, another closes it
+    // a tap on a message (not on a link of it) opens the row, another closes it; while its text is selected, a tap ends that
     scroll.addEventListener("click", (e) => {
-      if (!finger || e.target.closest("a, button, form") || !getSelection().isCollapsed) return;
+      if (!finger || e.target.closest("a, button, form")) return;
+      if (!getSelection().isCollapsed) { getSelection().removeAllRanges(); return; }
       const li = lineOf(e);
       offer(li === opened ? null : li);
     });
@@ -504,8 +560,17 @@
     id: li.dataset.id, name: li.querySelector(".hub-name").textContent, text: short(li.querySelector(".hub-body").textContent),
     ink: li.dataset.ink, mine: li.matches(".hub-mine"),
   });
+  // the focus to the box, its caret set anew: after a dialog closes, Chrome may show one that takes no letters
+  let caret = null; // where it was as the dialog opened
+  function write(end) {
+    caret = null;
+    const from = end ? box.value.length : box.selectionStart, to = end ? from : box.selectionEnd;
+    box.focus({ preventScroll: true });
+    box.setSelectionRange(from, to);
+  }
   function above(o, how) { // the strip above the box
     strip.hidden = !o;
+    if (o) box.setAttribute("aria-describedby", "hub-answering"); else box.removeAttribute("aria-describedby");
     strip.className = `hub-answering ${how}`.trim();
     if (!o) return;
     ink(strip, o.ink);
@@ -519,24 +584,25 @@
     to.value = o ? o.id : "";
     above(o, o?.mine ? "hub-answering-mine" : "");
     if (!o && /[?&]answer=/.test(location.search)) history.replaceState(null, "", location.pathname);
-    if (focus) box.focus({ preventScroll: true });
+    if (focus) write();
   }
   function correct(li) {
     if (fixing) answer(fixing.aim, false);
     fixing = { id: li.dataset.id, kept: box.value, aim };
-    box.value = li.querySelector(".hub-body").textContent;
+    box.value = li.dataset.typed ?? li.querySelector(".hub-body").textContent;
     above(what(li), "hub-correcting");
-    box.focus({ preventScroll: true });
-    box.setSelectionRange(box.value.length, box.value.length);
+    write(true);
   }
   const giveUp = () => answer(fixing ? fixing.aim : null);
   async function mend() {
-    const { id } = fixing, body = box.value.trim();
+    const { id } = fixing, body = box.value.trim(), li = byId(id);
     if (!body) return;
+    li?.classList.add("hub-mending");
     const bad = await act(id, { do: "edit", body });
+    li?.classList.remove("hub-mending");
     if (fixing?.id !== id) return; // (given up meanwhile, or the message went)
     say(bad);
-    if (!bad) giveUp();
+    if (!bad && box.value.trim() === body) giveUp(); // (what was typed on meanwhile stays, to be sent as well)
   }
   function lost(id) { // the message one answers, or corrects, is no longer there: the words stay in the box
     if (!strip || strip.hidden || Number(fixing ? fixing.id : to.value) !== id) return;
@@ -545,6 +611,100 @@
     answer(fixing ? fixing.aim : null, false);
   }
   if (strip && !strip.hidden) aim = { id: to.value, name: strip.querySelector("b").textContent, text: strip.querySelector(".hub-answering-words").textContent, ink: strip.dataset.ink, mine: strip.matches(".hub-answering-mine") };
+
+  // what was written and not sent, kept in this tab for this room and this member, until the page is here again
+  const own = box && csrf && made("mine"), kept = own && `hub:${at}:${own.querySelector(".hub-face").className}:${own.querySelector(".hub-name").textContent}`;
+  let leaving = false;
+  function keep() {
+    if (!kept || leaving) return;
+    try {
+      if (box.value.trim()) sessionStorage.setItem(kept, JSON.stringify({ text: box.value, aim: fixing ? fixing.aim : aim, fixing: fixing && { id: fixing.id, kept: fixing.kept } }));
+      else sessionStorage.removeItem(kept);
+    } catch { /* no place to keep it */ }
+  }
+  const forget = () => { try { sessionStorage.removeItem(kept); } catch { /* there is none */ } };
+  function putBack() {
+    let had = null;
+    try { had = JSON.parse(sessionStorage.getItem(kept)); } catch { /* there is none */ }
+    if (!had || box.value) return;
+    forget();
+    if (strip && !aim && had.aim) answer(had.aim, false);
+    const li = strip && had.fixing && byId(had.fixing.id);
+    if (li?.dataset.until) { correct(li); fixing.kept = had.fixing.kept; }
+    box.value = had.text;
+  }
+  function signedOut(r) { // meanwhile, or no more allowed: the page itself says it, and what was written waits for them
+    if (r.status !== 401 && r.status !== 403) return false;
+    keep();
+    leaving = true;
+    location.reload();
+    return true;
+  }
+  if (kept) {
+    putBack();
+    addEventListener("pagehide", keep);
+    document.addEventListener("visibilitychange", () => { if (document.hidden) keep(); });
+  }
+
+  // --- a member's name after an @: those on the page are offered ---
+  const folded = (text) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const names = box?.dataset.names && Object.assign(document.createElement("ul"), { id: "hub-names", className: "hub-names", role: "listbox", hidden: true });
+  let asks = null; // where the name begins and ends, and which of the names is chosen
+  if (names) {
+    names.setAttribute("aria-label", box.dataset.names);
+    box.setAttribute("aria-autocomplete", "list");
+    form.append(names);
+    const others = () => {
+      const me = own?.querySelector(".hub-name").textContent, all = new Map();
+      for (const el of [...lines().reverse().map((li) => li.querySelector(".hub-name")), ...hub.querySelectorAll(".hub-here li .hub-name")]) if (el.textContent !== me) all.set(folded(el.textContent), el.textContent);
+      return all;
+    };
+    const shut = () => {
+      asks = null;
+      names.hidden = true;
+      names.replaceChildren();
+      for (const a of ["aria-controls", "aria-activedescendant"]) box.removeAttribute(a);
+    };
+    const mark = (n) => {
+      asks.n = (n + names.children.length) % names.children.length;
+      [...names.children].forEach((li, i) => li.setAttribute("aria-selected", i === asks.n));
+      box.setAttribute("aria-activedescendant", `hub-name-${asks.n}`);
+      names.children[asks.n].scrollIntoView({ block: "nearest" });
+    };
+    const choose = (li) => {
+      const { from, to } = asks;
+      shut();
+      box.setRangeText(`@${li.textContent}${/^\s/.test(box.value.slice(to)) ? "" : " "}`, from, to, "end");
+      write();
+    };
+    const look = () => {
+      const upto = box.value.slice(0, box.selectionEnd), said = box.selectionStart === box.selectionEnd && /(?:^|[^\p{L}\p{N}_@.])@([^@\n]{0,40})$/u.exec(upto);
+      const typed = said && folded(said[1]), all = said ? others() : new Map(), exact = said && all.has(typed.trim());
+      const found = [...all].filter(([name]) => ` ${name}`.includes(` ${typed}`)).sort(([a], [b]) => (b === typed) - (a === typed)).slice(0, 6);
+      if (!found.length || (exact && (found.length === 1 || typed !== typed.trim()))) return shut(); // (typed whole: nothing to offer)
+      asks = { from: upto.length - said[1].length - 1, to: upto.length, n: 0 };
+      names.replaceChildren(...found.map(([, name], n) => Object.assign(document.createElement("li"), { id: `hub-name-${n}`, role: "option", dir: "auto", textContent: name })));
+      names.hidden = false;
+      box.setAttribute("aria-controls", names.id);
+      mark(0);
+    };
+    box.addEventListener("input", look);
+    box.addEventListener("click", () => { if (asks) look(); });
+    box.addEventListener("blur", shut);
+    names.addEventListener("pointerdown", (e) => e.preventDefault());
+    names.addEventListener("mousedown", (e) => e.preventDefault()); // (the box keeps the focus)
+    names.addEventListener("click", (e) => { const li = e.target.closest("li"); if (li && asks) choose(li); });
+    box.addEventListener("keydown", (e) => { // before what the box does with the same keys
+      if (!asks || e.isComposing || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
+      const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+      if (step) mark(asks.n + step);
+      else if (e.key === "Enter" || e.key === "Tab") choose(names.children[asks.n]);
+      else if (e.key === "Escape") shut();
+      else return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    });
+  }
 
   if (form) {
     box.addEventListener("keydown", (e) => {
@@ -564,7 +724,7 @@
         if (answered) data.set("reply_to", answered.id);
         const r = await post(form.action, data);
         const got = await r.json().catch(() => ({}));
-        if (r.ok && got.id) { li.remove(); if (!got.gone) take(got, since, true); say(""); }
+        if (r.ok && got.id) { li.remove(); if (!got.gone) take(got, since, true); say(""); $(".hub-beginning")?.remove(); }
         else if (got.error) {
           li.remove();
           say(got.error);
@@ -573,7 +733,16 @@
             if (answered && !aim && got.code !== "no_original") answer(answered, false);
           }
         } else if (r.ok || r.status >= 500) throw new Error(r.status); // not the site's answer, or it is starting again
-        else { box.value = body; if (answered) to.value = answered.id; form.submit(); } // signed out meanwhile, say: the page itself tells it
+        else { // the page itself tells it; signed out meanwhile, the text waits for them
+          if (fixing) fixing.kept = body;
+          else box.value = box.value ? `${body}\n${box.value}` : body;
+          if (answered && !aim && !fixing) answer(answered, false);
+          if (signedOut(r)) return;
+          if (fixing) giveUp();
+          leaving = true;
+          forget();
+          form.submit();
+        }
       } catch {
         const failed = made("failed");
         failed.querySelector("button").addEventListener("click", () => queue(body, answered, li));
@@ -589,13 +758,15 @@
     const queue = (...one) => { sending++; turn = turn.then(() => send(...one)); };
     form.addEventListener("submit", (e) => {
       if (fixing) { e.preventDefault(); mend(); return; }
-      if (!live) return; // from the older messages: sent as a form, back to the latest
+      if (!live) { leaving = true; forget(); return; } // from the older messages: sent as a form, back to the latest
       e.preventDefault();
       const body = box.value.trim(), li = made("mine"), answered = aim;
       box.value = "";
       box.focus();
       if (!body) return;
-      li.querySelector(".hub-body").textContent = body;
+      const faces = "smileys" in box.dataset && window.nestSmileys, shown = faces ? faces.smileys(body) : body, text = li.querySelector(".hub-body");
+      text.textContent = shown;
+      if (faces && faces.onlyEmoji(shown)) text.classList.add("smileys-only");
       if (answered) {
         li.querySelector(".hub-body").before(quoted({ ...answered, state: "there", v: 0, edited: false }));
         answer(null, false);
@@ -609,14 +780,17 @@
   }
   // what is pressed near the writing box does not take the focus from it: else a phone's keyboard begins to close under the finger,
   // the page moves, and the tap falls beside the button (nothing was sent, until the second one)
-  const near = ".hub-say button, .hub-answering, .hub-acts, .hub-reply, .hub-quote, .hub-signs, .hub-line .hub-more, .hub-down";
+  const near = ".hub-say button, .hub-answering, .hub-acts, .hub-reply, .hub-quote, .hub-signs, .hub-line .hub-more, .hub-down, .hub-beginning a";
   hub.addEventListener("mousedown", (e) => { if (e.target.closest(near) || (finger && acts && e.target.closest(".hub-line"))) e.preventDefault(); });
 
   // --- a message's menu: its page's content over the room ---
   async function show(r) {
     if (!r.headers.get("content-type")?.startsWith("text/html")) throw new Error(r.status);
     dialog.innerHTML = await r.text(); // the server's own page, escaped there
+    dialog.classList.remove("hub-person");
+    window.nestSmileys?.attach(dialog);
     if (navigator.clipboard) for (const a of dialog.querySelectorAll("[data-copy]")) a.textContent = a.dataset.copy;
+    if (box && !dialog.open) caret = [box.selectionStart, box.selectionEnd];
     if (!dialog.open) dialog.showModal();
     dialog.querySelector("[autofocus]")?.focus(); // not its first box: a phone's keyboard would cover it
   }
@@ -632,6 +806,30 @@
     if (el.dataset.do === "edit") correct(li); else answer(what(li));
     return true;
   }
+  // a member's card, as their page gives it to whoever asks for it alone
+  async function meet(a) {
+    const r = await fetch(a.href, { headers: { "X-Nest-Embed": "card", Accept: "text/html" } });
+    if (!r.ok) throw new Error(r.status);
+    await show(r);
+    dialog.append(made("back"));
+    dialog.classList.add("hub-person");
+  }
+  // an address of this room's with ?say=, near the box: its words are put there, and sent by whoever presses Send
+  let begun = "";
+  function begin(a) {
+    const to = new URL(a.href), text = to.origin === location.origin && to.pathname === at ? to.searchParams.get("say") : null;
+    if (!text || !box || !live) return false;
+    if (fixing) giveUp();
+    box.value = box.value && box.value !== begun ? `${box.value.trimEnd()} ${text}` : text;
+    begun = box.value;
+    for (const x of hub.querySelectorAll(".hub-beginning a")) x.classList.toggle("hub-begun", x === a);
+    write(true);
+    return true;
+  }
+  if (box) dialog.addEventListener("close", () => {
+    if (document.activeElement !== box) return;
+    if (caret) box.setSelectionRange(...caret); else write();
+  });
   function go(li) { // to a message that is on the page
     if (dialog.open) dialog.close();
     li.scrollIntoView({ block: "center" });
@@ -651,6 +849,14 @@
       return;
     }
     if (finger && opened && !e.target.closest(".hub-line")) offer(null); // a tap elsewhere
+    const who = e.target.closest("a[data-card]"), beginning = e.target.closest(".hub-beginning a[href]");
+    if (beginning && begin(beginning)) { e.preventDefault(); return; }
+    if (who) {
+      e.preventDefault();
+      if (finger) offer(null);
+      try { await meet(who); } catch { location.href = who.href; }
+      return;
+    }
     if (!more) return;
     e.preventDefault();
     if (finger) offer(null);

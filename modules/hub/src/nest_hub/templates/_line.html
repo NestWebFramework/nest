@@ -7,11 +7,11 @@
   {{ picture(m) }}
   <div class="hub-said">
     {% set can = _("What you can do about it") if m.key is defined else _("Write, report, block…") if writes else _("Report, block…") %}
-    <p class="hub-who">{% if menu and writes %}<a class="hub-name" dir="auto" rel="nofollow"{% if m.id and not (m.mine and m.key is defined) %} href="{{ menu }}/{{ m.id }}"{% endif %}>{{ m.name }}</a>{% else %}<b class="hub-name" dir="auto">{{ m.name }}</b>{% endif %}<span class="hub-marks">{% for k in m.marks %}{{ mark(k.colour, say(k.text)) }}{% endfor %}</span> <span class="hub-team"{% if not m.staff %} hidden{% endif %}>{{ _("team") }}</span> <time class="hub-time" datetime="{{ m.at }}">{{ m.time }}</time>{% if m.key is defined %} <small class="hub-edited"{% if not m.edited %} hidden{% endif %}>{{ _("corrected") }}</small>{% endif %}
+    <p class="hub-who">{% if m.get("page") %}{{ named(m) }}{% elif menu and writes %}<a class="hub-name" dir="auto" rel="nofollow"{% if m.id and not (m.mine and m.key is defined) %} href="{{ menu }}/{{ m.id }}"{% endif %}>{{ m.name }}</a>{% else %}<b class="hub-name" dir="auto">{{ m.name }}</b>{% endif %}<span class="hub-marks">{% for k in m.marks %}{{ mark(k.colour, say(k.text)) }}{% endfor %}</span> <span class="hub-team"{% if not m.staff %} hidden{% endif %}>{{ _("team") }}</span> <time class="hub-time" datetime="{{ m.at }}">{{ m.time }}</time>{% if m.first is defined %} <small class="hub-first"{% if not m.first %} hidden{% endif %}>{{ _("first words") }}</small>{% endif %}{% if m.key is defined %} <small class="hub-edited"{% if not m.edited %} hidden{% endif %}>{{ _("corrected") }}</small>{% endif %}
 
       {% if menu %}<a class="hub-more" rel="nofollow" href="{{ menu }}/{{ m.id }}" title="{{ can }}" aria-label="{{ can }}">⋯</a>{% endif %}</p>
     {% if m.get("quote") %}{{ quote(m.quote) }}{% endif %}
-    <p class="hub-body" dir="auto">{% for p in m.parts %}{% if p.href is defined %}<a href="{{ p.href }}" rel="nofollow ugc noopener" target="_blank">{{ p.text }}</a>{% else %}{{ p.text }}{% endif %}{% endfor %}</p>
+    <p class="hub-body{% if m.get("alone") %} smileys-only{% endif %}" dir="auto">{% for p in m.parts %}{% if p.href is defined %}<a href="{{ p.href }}" rel="nofollow ugc noopener" target="_blank">{{ p.text }}</a>{% else %}{{ part(p) }}{% endif %}{% endfor %}</p>
     {% for c in m.cards %}{{ card(c) }}{% endfor %}
     {% if m.get("signs") %}{{ signs(m, menu) }}{% endif %}
   </div>
@@ -19,7 +19,11 @@
 </li>
 {% endmacro %}
 {#- what the script asks of a line: how new it is, whose colour it has, what its reader may do about it -#}
-{% macro known(m) %} data-v="{{ m.v }}" data-key="{{ m.key }}"{% if m.get("icon") %} data-ink="{{ m.icon.colour }}"{% endif %}{% if m.may.signs %} data-signs="{{ m.may.signs | join(' ') }}"{% endif %}{% if m.may.edit_until %} data-until="{{ m.may.edit_until }}"{% endif %}{% if m.may.reply %} data-answer{% endif %}{% endmacro %}
+{% macro known(m) %} data-v="{{ m.v }}" data-key="{{ m.key }}"{% if m.get("icon") %} data-ink="{{ m.icon.colour }}"{% endif %}{% if m.may.signs %} data-signs="{{ m.may.signs | join(' ') }}"{% endif %}{% if m.may.edit_until %} data-until="{{ m.may.edit_until }}"{% endif %}{% if m.may.reply %} data-answer{% endif %}{% if m.get("typed") %} data-typed="{{ m.typed }}"{% endif %}{% endmacro %}
+{#- a piece of the text that is no link; a member's name in it (the setting `mentions`): one's own is told apart -#}
+{% macro part(p) %}{% if p.named is defined %}<bdi class="hub-named{% if p.named == "me" %} hub-named-me{% endif %}">{{ p.text }}</bdi>{% else %}{{ p.text }}{% endif %}{% endmacro %}
+{#- a member's name; to their page, where they have one (people.page): hub.js shows its card over the room -#}
+{% macro named(p) %}{% if p.get("page") %}<a class="hub-name" dir="auto" href="{{ p.page }}" data-card>{{ p.name }}</a>{% else %}<span class="hub-name" dir="auto">{{ p.name }}</span>{% endif %}{% endmacro %}
 {#- the first words of what a message answers, as they are now for its reader -#}
 {% macro quote(q) %}
 {% if q.state == "there" %}<a class="hub-quote{% if q.mine %} hub-quote-mine{% endif %}" data-of="{{ q.id }}" data-v="{{ q.v }}"{% if q.ink %} data-ink="{{ q.ink }}"{% endif %} rel="nofollow" href="{{ at }}?around={{ q.id }}#m-{{ q.id }}"><b dir="auto">{{ q.name }}</b> <span class="hub-quote-words" dir="auto">{{ q.text }}</span> <small class="hub-edited"{% if not q.edited %} hidden{% endif %}>{{ _("corrected") }}</small></a>
@@ -41,5 +45,5 @@
 {% macro card(c) %}<a class="hub-card hub-c-{{ c.colour }}" href="{{ c.href }}" rel="nofollow ugc noopener" target="_blank"><b>{{ c.title }}</b><small>{{ c.note }}</small></a>{% endmacro %}
 {#- a member's icon; their letter where there are none -#}
 {% macro picture(p) %}<span class="hub-face{% if not p.get("icon") %} hub-tone-{{ p.tone }}{% endif %}" aria-hidden="true">{% if p.get("icon") %}{{ icon(p.icon) }}{% else %}{{ p.letter }}{% endif %}</span>{% endmacro %}
-{% macro face(p) %}<li>{{ picture(p) }}<span class="hub-name" dir="auto">{{ p.name }}</span></li>{% endmacro %}
+{% macro face(p) %}<li>{{ picture(p) }}{{ named(p) }}</li>{% endmacro %}
 {% macro new() %}<li class="hub-new"><span>{{ _("new messages") }}</span></li>{% endmacro %}

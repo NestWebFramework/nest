@@ -6,26 +6,16 @@
 {#- The rooms on the left, a room's messages in the middle (the last ones of each, on the list's own
     page), who is here on the right. On a phone the list and the room are pages of their own. -#}
 {% block title %}{{ room.called if room else _("Discussions") }} · {{ app.title }}{% endblock %}
-{% block head %}<script src="{{ asset('hub', 'hub.js') }}" defer></script>{% endblock %}
+{% block head %}{% if quiet is defined %}<script src="{{ asset('hub', 'rooms.js') }}" defer></script>{% endif %}<script src="{{ asset('hub', 'hub.js') }}" defer></script>{% if room and faces and smileys_on is defined and user %}{% include "smileys/script.html" %}{% endif %}{% endblock %}
 {% block content %}
 {% set at = base ~ "/" ~ room.slug if room else "" %}
 {% set blank = {"id": 0, "marks": [], "at": "", "time": "", "parts": [], "cards": []} %}
 {% if lively %}{% set blank = dict(blank, key="", v=0, edited=false, quote=none, signs=[], may={"reply": false, "signs": [], "edit_until": "", "delete": false}) %}{% endif %}
 {% if days is defined %}{% set blank = dict(blank, day="") %}{% endif %}
+{% if firsts is defined and firsts %}{% set blank = dict(blank, first=false) %}{% endif %}
 {% set answers = lively and write and user and (limits.replies or limits.edit_minutes) %}
-<div class="hub{{ ' hub-in-room' if room else ' hub-in-list' }}" data-hub="{{ at }}" data-topic="hub.live.{{ room.slug if room else '-' }}" data-most="{{ most }}"{% if before is defined and before %} data-older{% endif %}{% if user %} data-csrf="{{ csrf_token }}"{% endif %}{% if days is defined %} data-days="{{ days | tojson | forceescape }}"{% endif %}{% if lively or days is defined %} data-now="{{ moment }}"{% endif %}{% if lively %} data-gone="{{ _('The message you answer is no longer here.') }}" data-undone="{{ _('Not done: the connection was lost. Try again.') }}"{% endif %}>
-  <nav class="hub-rooms" aria-label="{{ _('Rooms') }}">
-    {% for s in spaces %}
-    <h2>{{ s.title }}</h2>
-    <ul>{% for r in s.rooms %}
-      <li><a class="hub-c-{{ r.colour }}{% if r.unread %} hub-unread{% endif %}{% if r.closed %} hub-shut{% endif %}" href="{{ r.href }}" data-room="{{ r.slug }}"{% if r.here %} aria-current="page"{% endif %}><span class="hub-room-name">{{ r.title }}</span>{% if r.closed %} <small class="hub-closed">{{ _("closed") }}</small>{% endif %}
-        <span class="hub-count" title="{{ _('new messages') }}"{% if not r.unread %} hidden{% endif %}>{{ r.unread if r.unread <= most else most ~ "+" }}</span></a></li>{% endfor %}
-    </ul>
-    {% else %}<p class="muted">{{ _("There are no rooms yet.") }}</p>{% endfor %}
-    {% if hidden_rooms %}<p class="hub-enter"><a href="{{ sign_in }}">{{ _("Sign in") }}</a> {{ _("to see the other rooms too.") }}</p>{% endif %}
-    {% include "hub/_more.html" ignore missing %}
-    {% if reports is not none %}<p class="hub-enter"><a href="{{ base }}/reports">{{ _("Reports") }}{% if reports %} ({{ reports }}){% endif %}</a></p>{% endif %}
-  </nav>
+<div class="hub{{ ' hub-in-room' if room else ' hub-in-list' }}{{ ' hub-list-alone' if quiet is defined and not room }}" data-hub="{{ at }}" data-topic="hub.live.{{ room.slug if room else '-' }}" data-most="{{ most }}"{% if before is defined and before %} data-older{% endif %}{% if user %} data-csrf="{{ csrf_token }}"{% endif %}{% if days is defined %} data-days="{{ days | tojson | forceescape }}"{% endif %}{% if lively or days is defined %} data-now="{{ moment }}"{% endif %}{% if lively %} data-gone="{{ _('The message you answer is no longer here.') }}" data-undone="{{ _('Not done: the connection was lost. Try again.') }}"{% endif %}>
+  {% include "hub/_rooms.html" %}
   {% if room %}
   {% if lively and limits.signs %}{{ g.sheet() }}{% endif %}
   <section class="hub-room hub-c-{{ room.colour }}">
@@ -33,7 +23,10 @@
       <h1><a class="hub-back" href="{{ base }}/" aria-label="{{ _('All rooms') }}">‹</a>{{ room.title }}</h1>
       <p>{{ readers(place) }}{% if room.about %} <span class="hub-about">{{ room.about }}</span>{% endif %}</p>
       {% if place and place.notice %}<p class="hub-notice">{{ place.notice }}</p>{% endif %}
+      {% include "hub/_top.html" ignore missing %}
     </header>
+    {% if pinned %}{% include "hub/_pinned.html" %}{% endif %}
+    {% if answers %}<a class="hub-skip" href="#hub-box">{{ _("To the writing box") }}</a>{% endif %}
     <div class="hub-scroll" tabindex="0" role="region" aria-label="{{ _('Messages') }}">
       <a class="hub-older" href="{{ at }}?before={{ lines[0].id if older }}"{% if not older %} hidden{% endif %}>{{ _("Older messages") }}</a>
       <ol class="hub-lines" role="log">
@@ -42,6 +35,9 @@
       </ol>
       <p class="hub-empty muted"{% if lines %} hidden{% endif %}>{{ _("Nothing written here yet.") }}</p>
       {% if before %}<p><a href="{{ at }}">{{ _("To the latest messages") }}</a></p>{% endif %}
+      {#- the place of an application's own beginning for one who may write here (hub/_beginning.html; it knows `room`): a link of its to
+          this room with ?say= puts its words in the box. Empty, it is not on the page -#}
+      {% if write and user and not before and not muted %}{% set beginning %}{% include "hub/_beginning.html" ignore missing %}{% endset %}{% if beginning | trim %}<div class="hub-beginning">{{ beginning }}</div>{% endif %}{% endif %}
       <span id="last"></span>
     </div>
     <button type="button" class="hub-down" hidden>{{ _("New messages") }} ↓</button>
@@ -52,18 +48,18 @@
     <form class="hub-say"{% if answers %} id="hub-say"{% endif %} method="post" action="{{ at }}">{{ csrf_field }}
       {% if answers %}<input type="hidden" name="reply_to" value="{{ answered.id if answered }}">
       <div class="hub-answering{% if answered and answered.mine %} hub-answering-mine{% endif %}"{% if answered and answered.ink %} data-ink="{{ answered.ink }}"{% endif %}{% if not answered %} hidden{% endif %}>
-        <p><span class="hub-answering-to">{{ _("Answer to") }} <b dir="auto">{{ answered.name if answered }}</b></span><span class="hub-answering-own">{{ _("Answer to your own message") }}</span><span class="hub-answering-correct">{{ _("You are correcting your message") }}</span>
+        <p id="hub-answering"><span class="hub-answering-to">{{ _("Answer to") }} <b dir="auto">{{ answered.name if answered }}</b></span><span class="hub-answering-own">{{ _("Answer to your own message") }}</span><span class="hub-answering-correct">{{ _("You are correcting your message") }}</span>
           <span class="hub-answering-words" dir="auto">{{ answered.text if answered }}</span></p>
         <a class="hub-answering-off" href="{{ at }}" title="{{ _('Give it up') }}" aria-label="{{ _('Give it up') }}">✕</a></div>
       {% endif %}
-      <textarea name="body" rows="1" maxlength="{{ max_length }}" required autocomplete="off" enterkeyhint="enter" aria-label="{{ _('Your message') }}" placeholder="{{ _('Write here…') if lively else _('Write in {room}…', room=room.title) }}"{% if answered is defined and answered %} autofocus{% endif %}>{{ typed }}</textarea>
+      <textarea name="body" rows="1" maxlength="{{ max_length }}" required autocomplete="off" enterkeyhint="enter" aria-label="{{ _('Your message') }}" placeholder="{{ _('Write here…') if lively else _('Write in {room}…', room=room.title) }}"{% if answers %} id="hub-box"{% endif %}{% if answered is defined and answered %} aria-describedby="hub-answering" autofocus{% endif %}{% if faces and smileys_on is defined %} data-smileys{% endif %}{% if naming %} data-names="{{ _('Members you may name') }}"{% endif %}>{{ typed }}</textarea>
       <button>{{ _("Send") }}</button>
       {% if place %}<p class="hub-who-reads">{{ readers(place) }}{% if place.note %} <span>{{ place.note }}</span>{% endif %}</p>{% endif %}
     </form>
     {% elif user or staff_only %}<p class="hub-note">{{ _("Only the team writes here.") }}</p>
     {% else %}<p class="hub-note"><a href="{{ sign_in }}">{{ _("Sign in") }}</a> {{ _("to write with the others.") }}</p>{% endif %}
   </section>
-  {% else %}
+  {% elif quiet is not defined %}
   <section class="hub-room hub-latest">
     <header class="hub-top"><h1>{{ _("Discussions") }}</h1><p>{{ _("The last word in each room.") }}</p></header>
     <ul>{% for m in latest %}
@@ -71,7 +67,7 @@
       {% else %}<li class="muted">{{ _("Nothing written here yet.") }}</li>{% endfor %}</ul>
   </section>
   {% endif %}
-  {% if people %}
+  {% if people and (room or quiet is not defined) %}
   <aside class="hub-here">
     <h2>{{ _("Here now") }}</h2>
     <ul>{% for p in people.people %}{{ x.face(p) }}{% endfor %}</ul>
@@ -100,6 +96,8 @@
     <button type="button" class="hub-act hub-act-word" data-do="edit">{{ _("Correct") }}</button><button type="button" class="hub-act hub-act-word" data-do="answer">{{ x.arrow() }} <span>{{ _("Answer") }}</span></button><a class="hub-act hub-more" href="{{ at }}" rel="nofollow" title="{{ _('More') }}" aria-label="{{ _('More') }}">⋯</a></div></template>
   <template data-of="reply">{{ x.reply(0) }}</template>{% endif %}
   {% endif %}
+  {% if pages %}<template data-of="back"><p class="hub-back-to"><a class="hub-close" href="{{ at or base ~ "/" }}">{{ _("Close") }}</a></p></template>{% endif %}
+
   <dialog class="hub-dialog" aria-label="{{ _('Message') }}"></dialog>
   <p class="hub-offline" role="status" hidden>{{ _("The connection was lost; trying again…") }}</p>
 </div>

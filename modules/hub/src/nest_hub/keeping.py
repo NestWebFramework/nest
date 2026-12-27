@@ -5,6 +5,8 @@
     keeping.change(nest, room.slug, title={"ro": "Livada"})
     keeping.move(nest, room.slug, "up")
     keeping.close(nest, room.slug); keeping.reopen(nest, room.slug)
+    keeping.pin(nest, room.slug, {"ro": "Joi la 20: povești"}, "/intalniri/3", until)     # the line at its head
+    keeping.unpin(nest, room.slug)
 
 ``nest`` is ``request.app.state.nest``. The hub has no such page and asks nobody's rights here: whoever calls has asked
 whether this member may (``host.lookup("hub.place", slug)`` says which space a room is in), and keeps the audit log. A
@@ -20,19 +22,24 @@ import unicodedata
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 from nest_auth import tidy_name
 from nest_chat import service as chat
 from sqlalchemy import select, text
 
+from nest import local_path
+from nest.templating import local_time, local_zone
 from nest.text import fold, slugify
 from nest_hub.catalogue import Whole, arrange
 from nest_hub.models import HubRead, HubRoom, utcnow
-from nest_hub.rooms import PREFIX, RESERVED, Room, Space, Text, words
+from nest_hub.rooms import PREFIX, RESERVED, Pinned, Room, Space, Text, pinned_now, words
 
 log = logging.getLogger("nest.hub")
 AUDIENCES = ("space", "team")
+TO_MOST = 300  # characters of the address a pinned line leads to
+_MINUTE = "%Y-%m-%dT%H:%M"  # as a field of a form has a moment
 SLUG_MOST = 50  # and what tells it from another ("-2")
 _COLOUR = re.compile(r"[a-z0-9][a-z0-9-]{0,59}")
 
@@ -53,6 +60,10 @@ class RoomError(ValueError):
         "last": "The last open room here cannot be closed.",
         "closed": "The room is closed.",
         "open": "The room is open.",
+        "pinned": "Write the line first.",
+        "pinned_long": "The line is too long ({n} characters at most).",
+        "pinned_to": "Where it leads is an address of this site, beginning with /.",
+        "pinned_until": "That moment is not one to come.",
     }
 
     def __init__(self, code: str, **params: Any) -> None:
@@ -240,6 +251,75 @@ def change(nest: Any, slug: str, *, title: Text | None = None, about: Text | Non
             said = _written(nest, about, "about")
             _row(s, rows, room).about = None if own is not None and said == texts(nest, own.about) else said
     return _done(nest, slug)
+
+
+def pin(nest: Any, slug: str, line: Text, to: str = "", until: datetime | None = None) -> Room:
+    """One line at the head of the room, in place of the one there was: plain text, a string in the site's own language or one for each;
+    ``to``: the address it leads to, of this site alone; ``until`` (UTC, without a zone): when it goes by itself."""
+    said, to = _written(nest, line, "pinned"), str(to or "").strip()
+    if _state(nest)["languages"][0] not in said:
+        raise RoomError("pinned")
+    if to and (len(to) > TO_MOST or not local_path(to, "")):
+        raise RoomError("pinned_to")
+    if until is not None and until <= utcnow():
+        raise RoomError("pinned_until")
+    with _alone(nest) as (s, rows, whole):
+        room, _near = _find(nest, whole, slug)
+        if room.closed_at is not None:
+            raise RoomError("closed")
+        row = _row(s, rows, room)
+        row.pinned, row.pinned_to, row.pinned_until = said, to, until
+    return _done(nest, slug)
+
+
+def unpin(nest: Any, slug: str) -> Room:
+    with _alone(nest) as (s, rows, whole):
+        room, _near = _find(nest, whole, slug)
+        if room.pinned is not None:
+            row = _row(s, rows, room)
+            row.pinned, row.pinned_to, row.pinned_until = None, "", None
+    return _done(nest, slug)
+
+
+def pinned(nest: Any, room: Room) -> Pinned | None:
+    """The line at the head of the room now: ``words`` (by language), ``to``, ``until``; None: there is none, or its time has passed."""
+    return pinned_now(room, utcnow())
+
+
+def pin_fields(request: Any, room: Room, typed: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """``pin`` for the template hub/_pin_fields.html, the fields of that page's own form: as the line is, or as they were ``typed``."""
+    nest, typed = request.app.state.nest, dict(typed or {})
+    line, languages = pinned(nest, room), _state(nest)["languages"]
+    said = texts(nest, line.words) if line else {}
+    until = local_time(line.until, _zone(nest), _MINUTE) if line and line.until else ""
+    return {
+        "there": line is not None,
+        "words": [{"lang": lang, "value": str(typed.get(f"pinned_{lang}", said.get(lang, "")))} for lang in languages],
+        "to": str(typed.get("pinned_to", line.to if line else "")),
+        "until": str(typed.get("pinned_until", until)),
+        "most": _state(nest)["pinned_most"], "to_most": TO_MOST,
+    }  # fmt: skip
+
+
+def pin_typed(request: Any, form: Mapping[str, Any]) -> dict[str, Any]:
+    """What those fields held, as ``pin`` takes it: ``pin(nest, slug, **pin_typed(request, form))``. An address copied whole from this
+    site's own bar is taken as its path. The hour is the site's."""
+    nest = request.app.state.nest
+    to, until = str(form.get("pinned_to") or "").strip(), str(form.get("pinned_until") or "").strip()
+    here = str(request.base_url).rstrip("/")
+    if to.startswith(f"{here}/"):
+        to = to.removeprefix(here)
+    moment = None
+    if until:
+        try:
+            moment = datetime.fromisoformat(until).replace(tzinfo=_zone(nest)).astimezone(UTC).replace(tzinfo=None)
+        except (ValueError, OverflowError):
+            raise RoomError("pinned_until") from None
+    return {"line": {lang: str(form.get(f"pinned_{lang}") or "") for lang in _state(nest)["languages"]}, "to": to, "until": moment}
+
+
+def _zone(nest: Any) -> Any:
+    return local_zone(_state(nest)["limits"]().timezone)
 
 
 def move(nest: Any, slug: str, way: str) -> bool:

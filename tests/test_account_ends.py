@@ -152,7 +152,7 @@ def test_the_hubs_lines_go_whoever_forgets_first(club, three):
     uid, _ion, _dan = three
     chat.say(club.db, "hub.lounge", f"u{uid}", "x", "Hello", user_id=uid)
     club.nest.gather("account.forget", uid, strict=True)
-    assert how_many(club, ChatMessage) == 0
+    assert rows(club, ChatMessage.user_id, ChatMessage.speaker, ChatMessage.name, ChatMessage.body) == [(None, "", "", "")]  # the youngest: its number is not given again
 
 
 # --- kept for a time -----------------------------------------------------------------------------------

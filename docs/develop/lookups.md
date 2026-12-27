@@ -194,18 +194,31 @@ host.answer("account.join", join)
 | `chat.said` | any module that shows the chat's rooms on pages of its own (hub) | chat (gather) | a message as `service.say` gives it: it was just written. Talks between two are told as well: answer for your rooms only |
 | `chat.judged` | the same | chat (gather) | `{id, room, hidden}`: a moderator hid a message, or kept it |
 | `chat.blocked` | the same | chat (gather) | `{user_id, speaker, on}`: a member blocked a speaker, or took it back |
+| `chat.changed` | the same | chat, and an application's own route after it corrected or signed (gather) | `{room, ids, what}`, `what`: `edit` or `signs`: these messages are to be shown anew |
+| `chat.gone` | the same | the same (gather) | `{room, ids}`: these messages were deleted, by their writer or with an account |
+| `bell.rows` | hub, forum, meetings: any module that tells a member something | an application that draws a bell (gather) | `{user, language, limit, memo}` → rows, the newest first: `{at, kind, parts, href, new, where, by, quiet}` ([their shapes](/docs/reference/modules/meetings)). What this member may not read now is not among them |
+| `bell.count` | the same | the same (gather) | `{user, memo}` → how many are new, beyond `limit` too; quiet rows are not counted |
+| `bell.seen` | the same | the same (gather) | `{user, at}`, the moment the rows were asked for → `None`: what happened until then is no longer new |
+| `people.blocked` | chat, or the module with one's list of blocked members | forum, meetings (gather) | an account's number → the numbers of the accounts it blocked; all the answers count together |
+| `people.named` | forum | hub, or any module with names in its texts (lookup) | `{texts, most}` → for each text the names after an @ in it, `[{start, end, id}]`. Who may read the place is the asker's to look at |
+| `people.page` | an application with a page for each member | hub (lookup) | an account's number → that page's path, or `None` |
+| `people.unseen` | an application where a member may choose not to be shown as here | hub (lookup) | an account's number → `True`: named and counted nowhere among those here |
+| `people.unseen_changed` | hub | that application (gather) | `{user_id, unseen}`: they chose otherwise; the open pages are told |
 | `people.write` | messages, with `pairs` | any module that shows members: hub, forum (lookup) | an account's number → the address where one writes to it |
 | `messages.circle` | an application | messages, with `pairs` (lookup) | `{user, other}` → `True` when the two have something in common |
 | `messages.may_start` | an application | messages, with `pairs` (lookup) | an account's number → why it may not begin a conversation now, a string or one for each language |
 | `messages.blocked` | an application | messages, with `pairs` (gather) | `{user_id, other_id, on}`: a member blocked another, or took it back |
 | `hub.latest` | hub | an application's home page (lookup) | a request → the last line of each room its reader may read; `called`: the room's name, with its space's where that is apart |
 | `hub.place` | hub | an application that answers `place.access` (lookup) | `hub:<slug>` → `{space, audience, made, closed, gone}` of any room there ever was (`space`: its key; `audience`: `space` or `team`), or `None` |
-| `place.access` | an application | hub, forum (lookup) | `{user, place, memo}` → `{read, write, judge, …}` ([above](#who-may-read-a-place)) |
+| `hub.here` | hub | an application's own pages (lookup) | a room's `slug` → the numbers of the accounts that have it open now, on whatever worker; `None`: no such room. Whether this reader may read the room is the asker's to look at |
+| `meetings.audiences` | an application with parts for some of its members | meetings (lookup) | none → `[{key, label, scope}]`, whom a meeting may be made for; `place.access` then says who sees `meetings:<key>` |
+| `meetings.next` | meetings | an application's home page (lookup) | a request → the meeting held now, or the next one, that this reader may see, or `None` |
+| `place.access` | an application | hub, forum, meetings (lookup) | `{user, place, memo}` → `{read, write, judge, …}` ([above](#who-may-read-a-place)) |
 | `place.wider` | the same | forum (lookup) | `{from, to}`, two places → whether some who may not read the first read the second |
 | `place.team` | the same | hub, forum (lookup) | a place → the accounts whose names carry the team's mark there; no answer: by their rights |
 | `reports.open` | an application with one page for all reports | hub, forum, chat (lookup) | a request → `{href, count}`, or `None` for who sees none |
 | `keys.panel` | keys | auth (lookup) | none → the address that opens the panel with a passkey |
-| `place.changed` | hub, forum | an application (gather) | an account's number, or `None` for all: what it may read has changed |
+| `place.changed` | hub, forum, meetings | an application (gather) | an account's number, or `None` for all: what it may read has changed |
 | `auth.rights` | auth | a module outside a request (lookup) | a `CurrentUser` → the same with the rights of its roles |
 | `auth.roles_asked` | vouch | auth (gather), as the panel is opened by one with a role another site told of | `{user, now}` → nothing: that site is asked, and `nest_auth.entrust_from` told what it says |
 | `vouch.roles` | vouch | an application's page of its team (lookup) | an account's id, or none for all → `[{user, site, title, roles, since, asked_at, silent_since, rests, until}]`: who has a role on another site's word |

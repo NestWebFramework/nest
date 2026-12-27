@@ -12,6 +12,8 @@ from typing import Any
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
+from nest.text import only_emoji, smileys
+
 _URL = re.compile(r"https?://[^\s<>\"'`]{1,2000}", re.IGNORECASE)
 _AFTER = ".,;:!?…)]}»”’*_"  # what ends a sentence, not an address
 CARDS = 3  # at most, under one message
@@ -28,21 +30,46 @@ def _links(url: str) -> bool:
         return False
 
 
-def parts(body: str) -> list[dict[str, str]]:
-    """The text cut where it has web addresses: [{text}, {text, href}, ...]."""
-    out: list[dict[str, str]] = []
-    at = 0
+def parts(body: str, names: Iterable[tuple[int, int, int]] = ()) -> list[dict[str, Any]]:
+    """The text cut where it has web addresses: [{text}, {text, href}, ...], and where it has members' names (``names``: start, end,
+    whose): {text, named}, whose number ``for_one`` takes away again. A name within an address is none."""
+    out: list[dict[str, Any]] = []
+    at, names = 0, list(names)
+
+    def plain(start: int, end: int) -> None:
+        for a, b, whose in names:
+            if start <= a and b <= end:
+                if a > start:
+                    out.append({"text": body[start:a]})
+                out.append({"text": body[a:b], "named": whose})
+                start = b
+        if start < end:
+            out.append({"text": body[start:end]})
+
     for m in _URL.finditer(body):
         url = m.group().rstrip(_AFTER)
         if not _links(url):
             continue
-        if m.start() > at:
-            out.append({"text": body[at : m.start()]})
+        plain(at, m.start())
         out.append({"text": url, "href": url})
         at = m.start() + len(url)
-    if at < len(body):
-        out.append({"text": body[at:]})
+    plain(at, len(body))
     return out
+
+
+def for_one(line: dict[str, Any], user_id: int | None) -> dict[str, Any]:
+    """A line (``line``) for its reader (None: a visitor), without the numbers of those it names: ``named`` is "me" or "other". A
+    visitor is not led to its writer's page."""
+    if user_id is None and "page" in line:
+        line = {k: v for k, v in line.items() if k != "page"}
+    if not any("named" in p for p in line.get("parts", ())):
+        return line
+    return {**line, "parts": [{**p, "named": "me" if p["named"] == user_id else "other"} if "named" in p else p for p in line["parts"]]}
+
+
+def names_in(line: dict[str, Any]) -> set[int]:
+    """The accounts a line names (as ``line`` gives it)."""
+    return {p["named"] for p in line.get("parts", ()) if "named" in p}
 
 
 def face(name: str, speaker: str, icon: dict[str, str] | None = None) -> dict[str, Any]:
@@ -85,10 +112,13 @@ def when(at: str, zone: ZoneInfo) -> str:
     return local.strftime("%d.%m %H:%M" if local.year == today.year else "%d.%m.%Y %H:%M")
 
 
-def line(m: dict[str, Any], *, zone: ZoneInfo, staff: set[int], ask: Callable[[str], Any], by_day: bool = False) -> dict[str, Any]:
+def line(m: dict[str, Any], *, zone: ZoneInfo, staff: set[int], ask: Callable[[str], Any], by_day: bool = False, faces: bool = False, first_days: int = 0) -> dict[str, Any]:
     """A message of the chat (service.as_dict) as shown; the speaker's own number is not told. ``by_day``: it stands under a
-    line with its day, and has the hour alone."""
-    found = parts(m["body"])
+    line with its day, and has the hour alone. ``faces``: a typed ":)" is an emoji (``alone``: there is nothing but one to three).
+    ``first_days``: for how long somebody's first message is marked (``first``). Where it names members (``m["names"]``) the line is
+    not for a page yet: see ``for_one``."""
+    body = smileys(m["body"]) if faces else m["body"]
+    found = parts(body, m.get("names") or ())
     who = m["speaker"][1:]
     said = {
         "id": m["id"],
@@ -103,6 +133,12 @@ def line(m: dict[str, Any], *, zone: ZoneInfo, staff: set[int], ask: Callable[[s
     if by_day:
         local = _local(m["at"], zone)
         said |= {"time": local.strftime("%H:%M"), "day": local.strftime("%Y-%m-%d")}
+    if faces and only_emoji(body):
+        said["alone"] = True
+    if first_days > 0:
+        said["first"] = bool(m.get("first")) and datetime.now(UTC) - _local(m["at"], ZoneInfo("UTC")) < timedelta(days=first_days)
+    if m.get("page"):
+        said["page"] = m["page"]
     return said
 
 
@@ -110,13 +146,16 @@ def line(m: dict[str, Any], *, zone: ZoneInfo, staff: set[int], ask: Callable[[s
 
 
 def told(line: dict[str, Any], seen: dict[str, Any]) -> dict[str, Any]:
-    """The same line with what its reader sees under it and may do about it (``seen``: nest_chat.view.seen_by). ``v`` grows with each
+    """The same line (``for_one``) with what its reader sees under it and may do about it (``seen``: nest_chat.view.seen_by). ``typed``: one's own
+    that may still be corrected, as it was typed, where it is shown otherwise. ``v`` grows with each
     change of the message; ``key`` is another whenever anything of the line is shown otherwise to this reader."""
     quote = seen["quote"]
     if quote is not None and quote["state"] == "there":  # (whose it is: the name, and the colour of their icon)
         icon = quote.get("icon")
         quote = {k: quote[k] for k in ("id", "state", "name", "text", "edited", "mine")} | {"ink": icon["colour"] if icon else ""}
     out = {**line, "mine": seen["mine"], "edited": bool(seen["edited_at"]), "quote": quote, "signs": seen["signs"], "may": seen["may"]}
+    if seen["may"]["edit_until"] and seen["body"] != "".join(p["text"] for p in line["parts"]):
+        out["typed"] = seen["body"]
     key = f"{zlib.crc32(json.dumps(out, sort_keys=True).encode()):08x}"
     if quote is not None and quote["state"] == "there":
         out["quote"] = quote | {"v": seen["quote"]["v"]}

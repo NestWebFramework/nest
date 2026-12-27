@@ -19,7 +19,7 @@ from typing import Any
 from sqlalchemy import select
 
 from nest_hub.models import HubRoom, utcnow
-from nest_hub.rooms import Room, Space
+from nest_hub.rooms import Pinned, Room, Space
 
 log = logging.getLogger("nest.hub")
 OLD = 15.0  # seconds after which what is known is looked at as it is used (where no background task did it)
@@ -51,6 +51,10 @@ def _in_order(written: list[Room], made: list[Room], at: Mapping[str, int | None
     return out
 
 
+def _pinned(row: HubRoom) -> Pinned | None:
+    return Pinned(row.pinned, row.pinned_to, row.pinned_until) if row.pinned else None
+
+
 def arrange(written: Iterable[Space], rows: Iterable[HubRoom]) -> Whole:
     """The spaces of the module.yml with what the table says of their rooms."""
     said = {r.slug: r for r in rows}
@@ -62,6 +66,7 @@ def arrange(written: Iterable[Space], rows: Iterable[HubRoom]) -> Whole:
             ever[row.slug] = Room(
                 row.slug, row.title or row.slug, row.about or "", row.colour or colours.get(row.space, "slate"), "everyone",
                 "members" if row.audience == "space" else "staff", space=row.space, made=True, closed_at=row.closed_at,
+                made_at=row.created_at, pinned=_pinned(row),
             )  # fmt: skip
     for space in written:
         own = []
@@ -72,7 +77,7 @@ def arrange(written: Iterable[Space], rows: Iterable[HubRoom]) -> Whole:
                 continue
             if row is not None:
                 about = room.about if row.about is None else row.about
-                room = replace(room, title=row.title or room.title, about=about, closed_at=row.closed_at)
+                room = replace(room, title=row.title or room.title, about=about, closed_at=row.closed_at, pinned=_pinned(row))
             ever[room.slug] = room
             own.append(room)
         made = [r for r in ever.values() if r.made and r.space == space.key]
@@ -109,7 +114,10 @@ class Catalogue:
             log.exception("hub: the rooms were not looked at; they stay as they were known")
             self._at = time.monotonic()
             return self._whole
-        now = [(r.slug, r.space, r.made, r.title, r.about, r.colour, r.audience, r.position, r.closed_at) for r in rows]
+        now = [
+            (r.slug, r.space, r.made, r.title, r.about, r.colour, r.audience, r.position, r.closed_at, r.pinned, r.pinned_to, r.pinned_until)
+            for r in rows
+        ]
         whole = self._whole if self._whole is not None and now == self._rows else arrange(self.written, rows)
         with self._lock:
             if turn > self._had:

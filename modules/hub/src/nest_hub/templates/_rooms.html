@@ -1,0 +1,38 @@
+{#- The list of rooms. With `quiet` (the setting last_words) each has its last words, and those silent for long are folded at the end;
+    rooms.js keeps it as things are said, and asks for this same part alone (?list=) when the last words of a room went. -#}
+{% if quiet is defined %}
+{% macro row(r) %}<li data-n="{{ r.n }}" data-space="{{ r.space }}"><a class="hub-c-{{ r.colour }}{% if r.unread %} hub-unread{% endif %}{% if r.closed %} hub-shut{% endif %}" href="{{ r.href }}" data-room="{{ r.slug }}"{% if r.last %} data-last="{{ r.last.id }}"{% endif %}{% if r.here %} aria-current="page"{% endif %}><span class="hub-room-name">{% if r.of %}<small class="hub-room-of">{{ r.of }} · </small>{% endif %}{{ r.title }}{% if r.closed %} <small class="hub-closed">{{ _("closed") }}</small>{% endif %}</span>
+        <time class="hub-when"{% if r.last %} datetime="{{ r.last.at }}"{% endif %}>{{ r.last.when if r.last }}</time>
+        <span class="hub-last">{% if r.last %}<b dir="auto">{{ r.last.name }}:</b> <span dir="auto">{{ r.last.text }}</span>{% elif not r.closed %}<i>{{ _("Nothing said yet") }}</i>{% endif %}</span>
+        <span class="hub-count" title="{{ _('new messages') }}"{% if not r.unread %} hidden{% endif %}>{{ r.unread if r.unread <= most else most ~ "+" }}</span></a></li>{% endmacro %}
+<nav class="hub-rooms hub-lasts" aria-label="{{ _('Rooms') }}" data-list="{{ base }}/?list={{ room.slug if room else '-' }}" data-ago="{{ ago | tojson | forceescape }}" data-now="{{ moment }}">
+    <div class="hub-rooms-top">{% if room %}<p class="hub-rooms-title"><a href="{{ base }}/">{{ _("Discussions") }}</a></p>{% else %}<h1 class="hub-rooms-title">{{ _("Discussions") }}</h1>{% endif %}
+      <p class="hub-alive"{% if not people or not people.here %} hidden{% endif %}><span>{{ people.here if people }}</span> {{ _("here now") }}</p></div>
+    {% for s in spaces %}
+    <h2 data-of-space="{{ s.n }}"{% if not s.rooms %} hidden{% endif %}>{{ s.title }}</h2>
+    <ul data-of-space="{{ s.n }}"{% if not s.rooms %} hidden{% endif %}>{% for r in s.rooms %}
+      {{ row(r) }}{% endfor %}
+    </ul>
+    {% else %}<p class="muted">{{ _("There are no rooms yet.") }}</p>{% endfor %}
+    <details class="hub-quiet"{% if not quiet %} hidden{% endif %}><summary>{{ _("Quieter") }} (<span>{{ quiet | length }}</span>)</summary>
+    <ul>{% for r in quiet %}
+      {{ row(r) }}{% endfor %}
+    </ul></details>
+    {% if hidden_rooms %}<p class="hub-enter"><a href="{{ sign_in }}">{{ _("Sign in") }}</a> {{ _("to see the other rooms too.") }}</p>{% endif %}
+    {% include "hub/_more.html" ignore missing %}
+    {% if reports is not none %}<p class="hub-enter"><a href="{{ base }}/reports">{{ _("Reports") }}{% if reports %} ({{ reports }}){% endif %}</a></p>{% endif %}
+    {% if user and not room %}<p class="hub-enter hub-blocked"><a href="{{ base }}/blocked">{{ _("Members you blocked") }}</a></p>{% endif %}
+  </nav>
+{%- else %}<nav class="hub-rooms" aria-label="{{ _('Rooms') }}">
+    {% for s in spaces %}
+    <h2>{{ s.title }}</h2>
+    <ul>{% for r in s.rooms %}
+      <li><a class="hub-c-{{ r.colour }}{% if r.unread %} hub-unread{% endif %}{% if r.closed %} hub-shut{% endif %}" href="{{ r.href }}" data-room="{{ r.slug }}"{% if r.here %} aria-current="page"{% endif %}><span class="hub-room-name">{{ r.title }}</span>{% if r.closed %} <small class="hub-closed">{{ _("closed") }}</small>{% endif %}
+        <span class="hub-count" title="{{ _('new messages') }}"{% if not r.unread %} hidden{% endif %}>{{ r.unread if r.unread <= most else most ~ "+" }}</span></a></li>{% endfor %}
+    </ul>
+    {% else %}<p class="muted">{{ _("There are no rooms yet.") }}</p>{% endfor %}
+    {% if hidden_rooms %}<p class="hub-enter"><a href="{{ sign_in }}">{{ _("Sign in") }}</a> {{ _("to see the other rooms too.") }}</p>{% endif %}
+    {% include "hub/_more.html" ignore missing %}
+    {% if reports is not none %}<p class="hub-enter"><a href="{{ base }}/reports">{{ _("Reports") }}{% if reports %} ({{ reports }}){% endif %}</a></p>{% endif %}
+  </nav>
+{%- endif %}

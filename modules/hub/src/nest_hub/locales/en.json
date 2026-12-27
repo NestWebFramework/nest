@@ -112,5 +112,32 @@
   "deleted by its writer": "deleted by its writer",
   "As reported": "As reported",
   "As first written": "As first written",
-  "Thank you, the moderators will look at it.": "Thank you, the moderators will look at it."
+  "Thank you, the moderators will look at it.": "Thank you, the moderators will look at it.",
+  "hub::{who} answered you: “{words}”": "{who} answered you: “{words}”",
+  "hub::{who} named you: “{words}”": "{who} named you: “{words}”",
+  "{n} reaction to your messages": [
+    "{n} reaction to your messages",
+    "{n} reactions to your messages"
+  ],
+  "Write the line first.": "Write the line first.",
+  "The line is too long ({n} characters at most).": "The line is too long ({n} characters at most).",
+  "Where it leads is an address of this site, beginning with /.": "Where it leads is an address of this site, beginning with /.",
+  "That moment is not one to come.": "That moment is not one to come.",
+  "The pinned line": "The pinned line",
+  "It stands at the head of the room, over the messages, for everybody who reads it.": "It stands at the head of the room, over the messages, for everybody who reads it.",
+  "Where it leads (an address of this site, or nothing)": "Where it leads (an address of this site, or nothing)",
+  "Until when (then it goes by itself; nothing: until you take it off)": "Until when (then it goes by itself; nothing: until you take it off)",
+  "hub::now": "now",
+  "hub::{n} min ago": "{n} min ago",
+  "hub::yesterday": "yesterday",
+  "hub::{day} {month}": "{day} {month}",
+  "hub::{day} {month} {year}": "{day} {month} {year}",
+  "hub::here now": "here now",
+  "hub::Quieter": "Quieter",
+  "hub::Nothing said yet": "Nothing said yet",
+  "first words": "first words",
+  "To the writing box": "To the writing box",
+  "Members you may name": "Members you may name",
+  "The message was corrected meanwhile. Read it again before you decide.": "The message was corrected meanwhile. Read it again before you decide.",
+  "hub::Close": "Close"
 }

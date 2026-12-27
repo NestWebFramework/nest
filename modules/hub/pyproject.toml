@@ -4,7 +4,7 @@ version = "0.4.0"
 description = "A community's rooms over the chat: spaces, unread marks, who is here, live messages."
 requires-python = ">=3.12"
 license = "MIT"
-dependencies = ["nest-core", "nest-db", "nest-auth", "nest-chat>=0.5"]
+dependencies = ["nest-core>=0.5.6", "nest-db", "nest-auth", "nest-chat>=0.6"]
 
 [project.entry-points."nest.modules"]
 hub = "nest_hub"

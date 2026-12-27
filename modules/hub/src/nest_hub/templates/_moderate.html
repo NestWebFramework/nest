@@ -1,7 +1,8 @@
 {#- What whoever looks after the room may do about a message (menu.html, message.html). -#}
 {% macro span(h) %}{% if h % 24 == 0 %}{{ ngettext("{n} day", "{n} days", h // 24) }}{% else %}{{ ngettext("{n} hour", "{n} hours", h) }}{% endif %}{% endmacro %}
   {% if moderates %}
-  <form method="post" action="{{ action }}"><h2>{{ _("For moderators") }}</h2>{{ csrf_field }}
+  <form method="post" action="{{ action }}"><h2>{{ _("For moderators") }}</h2>{{ csrf_field }}{% if wording is defined and wording is not none %}<input type="hidden" name="wording" value="{{ wording }}">{% endif %}
+
     <label>{{ _("Why") }} <input name="why" maxlength="500" autocomplete="off"{% if must_say %} required{% endif %}></label>
     <p class="row"><button class="secondary" name="do" value="hide">{{ _("Hide the message") }}</button></p>
     {% if choices %}<p class="row"><label>{{ _("Keep {name} from writing for", name=line.name) }} <select name="hours">{% for h in choices %}<option value="{{ h }}">{{ span(h) }}</option>{% endfor %}</select></label>

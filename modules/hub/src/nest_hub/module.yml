@@ -20,14 +20,14 @@ module:
   category: community
   fits: [site, game]
 # the nest-core versions it works with (a registry refuses a package without)
-nest: ">=0.5,<1"
+nest: ">=0.5.6,<1"
 
 main: nest_hub
 styles: [hub.css]  # its base look; an application restyles it
 
 provides:
   import: nest_hub
-  exports: [latest, erase, day_said, keeping, RoomError]
+  exports: [latest, first_words, erase, day_said, keeping, RoomError]
 
 requires:
   host: [realtime]
@@ -47,11 +47,29 @@ settings:
   title_most: {type: int, default: 40, min: 10, max: 100, description: "Characters the name of a room made on the site has at most."}
   about_most: {type: int, default: 100, min: 10, max: 300, description: "Characters its description has at most."}
   rooms_most: {type: int, default: 20, min: 1, max: 100, description: "Rooms one space has at most, when one is made on the site (the closed that are still read count too)."}
+  pinned_most: {type: int, default: 120, min: 20, max: 300, description: "Characters the line pinned at the head of a room has at most."}
   grouped:
     type: bool
     default: false
     label: Messages in groups, by days
     description: "What one writes within 5 minutes stands under one name and hour, with a line over each day (Today, Yesterday, Thursday, 24 December) and hours alone beside the messages."
+  smileys:
+    type: bool
+    default: false
+    label: Typed faces as emoji
+    description: "A typed :) is shown as an emoji, in what was written before too; what is kept stays as it was sent. With the module smileys the writing box has its button."
+  mentions:
+    type: bool
+    default: false
+    label: Names after an @
+    description: "A member's name typed whole after an @ is marked in the message, and they are told by the site's bell; 5 in one message at most. The names are found by the module that answers people.named (the forum)."
+  first_days: {type: int, default: 0, min: 0, max: 90, description: "Days the first message somebody writes in the rooms has a mark beside it, for whoever reads the room. 0: none."}
+  last_words:
+    type: bool
+    default: false
+    label: Last words in the list of rooms
+    description: "The list says of each room its last words, whose they are and when they were said, and how many are here now in the rooms its reader reads; beside a room stand only those who are in it."
+  quiet_days: {type: int, default: 0, min: 0, max: 365, description: "With the last words: a room where nothing was said for so many days is folded under one line at the end of the list, until something new is said there. 0: none is."}
   sign_in:
     type: str
     default: ""

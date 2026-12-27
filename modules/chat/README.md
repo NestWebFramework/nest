@@ -3,7 +3,7 @@
 
 Live chat rooms and talks between two, with their history and moderation.
 
-**Version 0.6.0** · module · works with Nest `>=0.2,<1` · licence MIT
+**Version 0.6.0** · module · works with Nest `>=0.5.6,<1` · licence MIT
 
 | | |
 |---|---|
@@ -90,7 +90,9 @@ message in it: the page asks again.
 - One sign for each member under a message, never one's own; numbers and names leave out whom the reader blocked.
 - A correction keeps the first wording, for whoever judges a report, and nobody else. A message deleted by its writer leaves a row without words until the
   room's days are over: on SQLite its number would go to the next message.
-- A report keeps the words it was made about until it is judged, 30 days at most; then the report of a deleted message goes too.
+- A report keeps the words it was made about until it is judged, 30 days at most; then the report of a deleted message goes too. Corrected after it was reported, a message may be reported again by the same member, also after a moderator kept it. A form that
+  judges sends `wording` along (`service.wording(m)`, as the page had it): a message corrected meanwhile is shown again before anything is decided.
+- When an account's words are erased (`service.erase`), the last message ever sent leaves an empty row, whoever wrote it: its number is not given again.
 - A muted member answers, signs and corrects nothing; they may delete what is theirs, and take a sign back.
 
 For an application or module with pages of its own (the hub), `nest_chat.acts` has `sign`, `edit` and `delete_own`; `nest_chat.view` has `lines` (a page for its
@@ -109,7 +111,7 @@ With the setting `tell_blocked` (off by default, read at the start) it answers `
 that ask, as the forum and the meetings do. An application that answers it itself has `service.accounts_blocked(db, account)`. Only the site's own speakers (`u7`) are accounts; one under a name of the application's own (`game.c12`) is not told.
 It answers `account.forget` (the messages stay, under a deleted account; its blocks, its mutes and the reports it sent go) and `account.export`.
 Once a day the mutes that ended go too, with their reasons.
-The service gives them `message`, `unread`, `tidy`, `erase` and `forget`; `judge_message` and `mute_author` are the
+The service gives them `message`, `unread`, `lasts` (the last message of each room, for a reader), `first_unanswered` (members' first messages nobody answered), `tidy`, `erase` and `forget`; `judge_message` and `mute_author` are the
 moderators' acts, with the audit log.
 
 `service.around(db, message, each)` gives what was said just before and after a message, for the one who judges it. An application that

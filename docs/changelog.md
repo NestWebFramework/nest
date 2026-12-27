@@ -11,6 +11,8 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+## 0.5.6
+
 - **Answers, signs and corrections in the rooms (hub 0.4.0; needs chat 0.6).** What the chat's settings let be done with a message is done in the rooms: a row over the message one taps, points at or reaches by the
   keyboard, a strip over the writing box with the words answered or corrected, the signs under a message and who put them, a menu with one act on each line. Without scripts all of it is on the message's own page;
   `?around=` opens a room at a message, `?answer=` with the strip filled. Every page is told each line as its reader sees it. With those settings off, the pages, the JSON and the events are as they were.
@@ -18,6 +20,19 @@ This documentation is for **Nest %NEST_VERSION%**.
   that slept draws anew what changed while it did. Nothing moves under a finger that is pressed. Tried in Chromium, in Firefox and as a phone, with late answers and changes in many orders: the page ends as one loaded anew.
 - **Messages in groups, by days (hub 0.4.0).** The new setting `grouped`, off by default: what one member writes within five minutes stands under one head, and a line over each day says *Today*, *Yesterday* or *Thursday, 24 December*, in the chat's
   `timezone`.
+- **The hub tells the site's bell (hub 0.4.0; migration `hub_0003`).** It answers `bell.rows`, `bell.count` and `bell.seen`: an answer to what one wrote in the rooms, one's name in a message, and one quiet line for the signs since the last look. Only which message it
+  is is kept, for 30 days; what is hidden, gone, of somebody blocked or in a room no longer read is neither shown nor counted. The open pages are told, and pass it on as the event `nest:bell`. With the chat's `replies` and `signs` off nothing is kept or said.
+- **A line pinned at the head of a room (hub 0.4.0).** `keeping.pin` and `keeping.unpin`: one line in the site's languages, an address of the site it leads to, a day when it goes by itself; a part with the form's fields for the application's own page.
+- **The list of rooms with their last words (hub 0.4.0).** With the new setting `last_words` (off by default) each room says who spoke last, what and when, and over the list stands how many are here now, for the rooms its reader reads; `quiet_days` folds those silent for
+  so long, until something new is said. Live, without a question for each message, and with as many questions to the database for thirty rooms as for three.
+- **Emoji, names and somebody's first words in the rooms (hub 0.4.0; needs nest-core 0.5.6).** Three more settings, off by default. `smileys`: a typed `:)` is shown as an emoji, in what was written before too and in the words quoted, and the box has the button
+  of the module `smileys` where the application includes it. `mentions`: a member's name typed whole after an @ is marked and told by the bell, 5 in a message at most, and the names on the page are offered as one types; the forum module finds them (`people.named`).
+  `first_days`: a mark beside the first message somebody writes, for so many days.
+- **A member's card, a beginning, a draft (hub 0.4.0).** Where the application answers `people.page` a name leads to its member's page, whose block `card` is shown over the room. `hub/_top.html` and `hub/_beginning.html` are two more places of an application's own in a room;
+  a link there with `?say=` puts its words in the box, and nothing is sent by itself. What was written and not sent is in the box again when the page is.
+- **Not to be shown as here (hub 0.4.0).** The hub asks `people.unseen`, hears `people.unseen_changed`, and answers `hub.here`: who has a room open now, on whatever worker, without those who would rather not have it said.
+- **First messages without an answer (hub 0.4.0, chat 0.6.0).** `nest_hub.first_words(request)`: members' first messages of the last 7 days that nobody answered, in the rooms this reader looks after, for a page of the team. `nest_chat.service` has `lasts` and
+  `first_unanswered`, and counts the unread of all rooms in one question.
 
 - **Answers beside the posts of the forum (forum 0.15.0).** With the new setting `answers` (off by default) *Answer* stands under every post and opens the box where one reads, with the post's words over it; they are
   shown as a quote with its link, also without the `editor` module, and whoever is quoted is told. One typed by hand is shown as a quote only where the post really has, or had when it was answered, those words. Without scripts it is a link. A post that comes live is asked for by each page, with the buttons of whoever reads it; a

@@ -14,7 +14,7 @@
     {% for said in r.words %}<p class="hub-reported" dir="auto"><span class="muted">{{ _("As reported") }}:</span> {{ said }}</p>{% endfor %}
     {% if r.first_words and r.first_words != r.message.body and r.first_words not in r.words %}<p class="hub-reported" dir="auto"><span class="muted">{{ _("As first written") }}:</span> {{ r.first_words }}</p>{% endif %}
     {% for w in r.reasons %}<p class="muted" dir="auto">{{ w }}</p>{% endfor %}
-    <form class="row" method="post" action="{{ base }}/reports">{{ csrf_field }}{{ why("m%d"|format(r.id)) }}
+    <form class="row" method="post" action="{{ base }}/reports">{{ csrf_field }}{% if may_change %}<input type="hidden" name="wording" value="{{ r.wording }}">{% endif %}{{ why("m%d"|format(r.id)) }}
       <button name="hide" value="{{ r.id }}">{{ _("Hide the message") }}</button> <button class="secondary" name="keep" value="{{ r.id }}">{{ _("Keep it") }}</button></form>
   </article>
   {% else %}<p class="muted">{{ _("No report waits.") }}</p>{% endfor %}

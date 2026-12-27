@@ -21,6 +21,7 @@ application's catalogs, or one for each language. ``colour`` is a name: the clas
 from __future__ import annotations
 
 import re
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any
@@ -39,6 +40,15 @@ Text = str | dict[str, str]
 
 
 @dataclass(frozen=True)
+class Pinned:
+    """The line at the head of a room, while it stands there."""
+
+    words: Text
+    to: str = ""  # an address of this site: what it speaks of
+    until: datetime | None = None
+
+
+@dataclass(frozen=True)
 class Room:
     slug: str
     title: Text
@@ -50,6 +60,8 @@ class Room:
     space: str = ""  # its space's key
     made: bool = False  # while the site runs, not in the module.yml
     closed_at: datetime | None = None
+    made_at: datetime | None = None  # of one made while the site runs
+    pinned: Pinned | None = None  # as it was written; whether it still stands: pinned_now
 
     @property
     def key(self) -> str:
@@ -126,6 +138,24 @@ def parse(sections: list[tuple[str, Any]]) -> tuple[Space, ...]:
             rooms = tuple(_room(r, seen, key) for r in raw["rooms"])
             out.append(Space(_text(raw.get("title"), "a space", needed=True), rooms, bool(raw.get("apart")), key))
     return tuple(out)
+
+
+def pinned_now(room: Room, now: datetime) -> Pinned | None:
+    """The line at the head of the room, if its time has not passed; one closed has none."""
+    line = room.pinned
+    return line if line is not None and room.closed_at is None and (line.until is None or line.until > now) else None
+
+
+def space_of(spaces: Iterable[Space], room: Room) -> Space | None:
+    return next((space for space in spaces if any(r.slug == room.slug for r in space.rooms)), None)
+
+
+def called(spaces: Iterable[Space], room: Room, say: Callable[[Text], str]) -> tuple[str, str]:
+    """Its space's name, and its own away from its space: with that name before it where the space is apart (each of
+    those may have a "General talk"). ``say``: a text in the reader's language."""
+    space = space_of(spaces, room)
+    title, home = say(room.title), say(space.title) if space is not None else ""
+    return home, f"{home} · {title}" if space is not None and space.apart and home != title else title
 
 
 def place_of(room: Room) -> str:

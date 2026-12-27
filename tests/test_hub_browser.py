@@ -21,7 +21,7 @@ from test_hub_answers import ON, act, answer, lines, older, site
 sync_api = pytest.importorskip("playwright.sync_api")
 uvicorn = pytest.importorskip("uvicorn")
 ROOM = "/discutii/lounge"
-BOX, SEND = ".hub-say textarea", ".hub-say button"
+BOX, SEND = ".hub-say textarea", ".hub-say button:not([type=button])"
 MANY = ON.replace("replies: true", "replies: true, per_minute: 5000, signs_per_minute: 5000")
 
 # the messages of a page, told the same however they came there (a line's key is as it was last told: a quote may have changed since)
@@ -33,10 +33,9 @@ SHOWN = """() => {
 }"""
 
 
-@pytest.fixture(scope="module")
-def served(tmp_path_factory):
-    app = site(tmp_path_factory.mktemp("hub"), MANY)
-    who = {n: client(app, f"{n}@example.ro", name=n.capitalize()) for n in ("ana", "ion", "mia")}
+@contextlib.contextmanager
+def running(app):
+    """The site on this machine, and its address."""
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
@@ -45,9 +44,17 @@ def served(tmp_path_factory):
     thread.start()
     while not server.started:
         time.sleep(0.05)
-    yield f"http://127.0.0.1:{port}", who, app
+    yield f"http://127.0.0.1:{port}"
     server.should_exit = server.force_exit = True
     thread.join(10)
+
+
+@pytest.fixture(scope="module")
+def served(tmp_path_factory):
+    app = site(tmp_path_factory.mktemp("hub"), MANY)
+    who = {n: client(app, f"{n}@example.ro", name=n.capitalize()) for n in ("ana", "ion", "mia")}
+    with running(app) as at:
+        yield at, who, app
 
 
 @pytest.fixture(scope="module", params=["chromium", "phone", "firefox"])

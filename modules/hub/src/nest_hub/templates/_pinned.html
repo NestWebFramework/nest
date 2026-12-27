@@ -1,0 +1,5 @@
+{#- The line at the head of a room (keeping.pin): text alone, and where it leads, an address of this site. What stands before its first ": "
+    is said stronger. -#}
+{% if pinned %}{% set head, colon, rest = pinned.words.partition(": ") %}{% set strong = colon and head | length <= 40 %}
+{% if pinned.to %}<a class="hub-pinned" href="{{ pinned.to }}">{% else %}<p class="hub-pinned">{% endif %}<svg class="hub-pin" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6l-1 7 4 4H6l4-4zM12 14v7"/></svg><span dir="auto">{% if strong %}<b>{{ head }}:</b> {{ rest }}{% else %}{{ pinned.words }}{% endif %}</span>{% if pinned.to %}</a>{% else %}</p>{% endif %}
+{% endif %}

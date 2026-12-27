@@ -41,9 +41,10 @@ from starlette.concurrency import run_in_threadpool
 from nest import bound, local_path, render, translator
 from nest.host import module_state
 from nest.templating import local_time, local_zone
-from nest_hub.lines import DAYS, MONTHS, face, places, told
+from nest_hub import listing
+from nest_hub.lines import DAYS, MONTHS, face, for_one, places, told
 from nest_hub.models import utcnow
-from nest_hub.rooms import Room, Space, gate, words
+from nest_hub.rooms import Room, called, gate, pinned_now, space_of, words
 
 router = APIRouter()
 MOST = 2**31 - 1  # a message's number, as the databases keep it
@@ -113,14 +114,15 @@ def _shown(request: Request, db: Any, room: Room, said: list[Any]) -> list[dict[
     user, state = current_user(request), _state(request)
     limits, me = state["limits"](), f"u{user.id}" if user else ""
     if limits.lively:
-        said = view.lines(db, said, user_id=user.id if user else None, limits=limits, write=_writes(request, room, user))
-    said = _renamed(request, said)
+        said = view.lines(db, said, user_id=user.id if user else None, limits=limits, write=_writes(request, room, user), words=state["worded"])
+    said = state["with_names"](_renamed(request, said), room.slug)
     if user is not None:  # (a visitor sees the names alone)
         said = state["marked"](said)
     said = state["pictured"](said, request)
+    lines = [for_one(state["show"](m, in_room=True), user.id if user else None) for m in said]
     if limits.lively:
-        return [told(state["show"](m, in_room=True), m) for m in said]
-    return [{**state["show"](m, in_room=True), "mine": m["speaker"] == me} for m in said]
+        return [told(line, m) for line, m in zip(lines, said, strict=True)]
+    return [{**line, "mine": m["speaker"] == me} for line, m in zip(lines, said, strict=True)]
 
 
 def _most(request: Request) -> int:
@@ -150,16 +152,9 @@ def _writes(request: Request, room: Room, user: CurrentUser | None) -> bool:
     return user is not None and may(request, room).write and _held(request, room, user) is None
 
 
-def _space_of(spaces: Any, room: Room) -> Space | None:
-    return next((space for space in spaces if any(r.slug == room.slug for r in space.rooms)), None)
-
-
 def _called(request: Request, room: Room) -> tuple[str, str]:
-    """Its space's name, and its own away from its space: with that name before it where the space is apart (each of
-    those may have a "General talk")."""
-    say, space = _words(request), _space_of(_state(request)["spaces"], room)
-    title, home = say(room.title), say(space.title) if space is not None else ""
-    return home, f"{home} · {title}" if space is not None and space.apart and home != title else title
+    """Its space's name, and its own away from its space (rooms.called)."""
+    return called(_state(request)["spaces"], room, _words(request))
 
 
 def _spaces(request: Request, db: Any, marks: dict[str, int], here: Room | None) -> list[dict[str, Any]]:
@@ -171,7 +166,7 @@ def _spaces(request: Request, db: Any, marks: dict[str, int], here: Room | None)
         after = {r.key: marks.get(r.slug, 0) for r in state["rooms"].values() if (here is None or r.slug != here.slug) and may(request, r).read}
         waiting = chat.unread(db, after, user_id=user.id, most=UNREAD + 1)
     out, spaces = [], state["spaces"]
-    mine = _space_of(spaces, here) if here is not None else None
+    mine = space_of(spaces, here) if here is not None else None
     for space in spaces:
         if mine is not None and mine.apart and space.apart and space is not mine:
             continue
@@ -189,8 +184,19 @@ def _spaces(request: Request, db: Any, marks: dict[str, int], here: Room | None)
             if may(request, r).read
         ]
         if rooms:
-            out.append({"title": say(space.title), "rooms": rooms})
+            out.append({"title": say(space.title), "rooms": rooms, "apart": space.apart})
     return out
+
+
+def _last_words(request: Request, db: Any, spaces: list[dict[str, Any]]) -> dict[str, Any]:
+    """The same list with the last words of each room, and those silent for long apart (listing.dress)."""
+    user, state = current_user(request), _state(request)
+    rooms, zone, now = state["rooms"], local_zone(state["limits"]().timezone), utcnow()
+    _ = translator(request).scoped("hub")[0]
+    found = _renamed(request, list(chat.lasts(db, [rooms[r["slug"]].key for s in spaces for r in s["rooms"]], user_id=user.id if user else None).values()))
+    lasts = {m["room"]: listing.last(m, state["cut"]) for m in found}
+    quiet = listing.dress(spaces, rooms, lasts, days=state["quiet_days"], now=now, when=lambda at: listing.ago(at, now, zone, _))
+    return {"quiet": quiet, "ago": listing.spoken(zone, _)}
 
 
 def _marks(request: Request, db: Any) -> dict[str, int]:
@@ -201,16 +207,16 @@ def _marks(request: Request, db: Any) -> dict[str, int]:
         return {}
     found = state["marks"].of(user.id)
     if not found:
+        lasts = chat.lasts(db, [r.key for r in state["rooms"].values()])
         for r in state["rooms"].values():
-            last = chat.history(db, r.key, limit=1)
-            found[r.slug] = last[0]["id"] if last else 0
+            found[r.slug] = lasts[r.key]["id"] if r.key in lasts else 0
         state["marks"].write({(user.id, slug): last for slug, last in found.items()})
     return found
 
 
 def _page(request: Request, db: Any, room: Room | None = None, *, status: int = 200, **more: Any) -> Any:
     user, state, say = current_user(request), _state(request), _words(request)
-    marks = more.pop("marks", None)
+    marks, template = more.pop("marks", None), more.pop("template", "hub/hub.html")
     if marks is None:
         marks = _marks(request, db)
     people = me = None
@@ -218,13 +224,19 @@ def _page(request: Request, db: Any, room: Room | None = None, *, status: int = 
         name = state["names"](request, [user.id]).get(user.id, "")
         icon = icons_of(request, [user.id]).get(user.id)
         me = {**face(name, f"u{user.id}", icon), "staff": user.id in state["staff"](room.slug if room is not None else "")}
-        state["live"].seen(user.id, name, icon)
-        people = state["live"].people(chat.blocked(db, user.id))
+        if not state["unseen"](user.id):
+            state["live"].seen(user.id, name, icon, room.slug if room is not None else "")
+        people = state["live"].people(chat.blocked(db, user.id), me=user.id, room=room.slug if room is not None else "",
+                                      reads={r.slug for r in state["rooms"].values() if may(request, r).read})  # fmt: skip
     values = {
         "room": None,
         "lively": False,
+        "faces": state["smileys"],
+        "firsts": state["first_days"] > 0,
+        "naming": user is not None and state["naming"].on(),
+        "pages": user is not None and request.app.state.nest.answered("people.page"),
         "moment": f"{utcnow().isoformat(timespec='milliseconds')}Z",
-        "latest": latest(request) if room is None else [],
+        "latest": latest(request) if room is None and not state["last_words"] else [],
         "hidden_rooms": user is None and not request.app.state.nest.answered("place.access")
         and any(r.read == "members" for r in state["rooms"].values()),
         **more,
@@ -236,14 +248,18 @@ def _page(request: Request, db: Any, room: Room | None = None, *, status: int = 
         }  # fmt: skip
         values["place"] = place_shown(request, may(request, room))
         values["judges"] = may(request, room).judge
+        values["pinned"] = _pinned(request, room)
+    spaces = _spaces(request, db, marks, room)
+    if state["last_words"]:
+        values |= _last_words(request, db, spaces)
     return render(
         request,
-        "hub/hub.html",
+        template,
         status_code=status,
         base=state["base"],
         at=f"{state['base']}/{room.slug}" if room is not None else "",
         say=say,
-        spaces=_spaces(request, db, marks, room),
+        spaces=spaces,
         most=UNREAD,
         people=people,
         me=me,
@@ -252,6 +268,12 @@ def _page(request: Request, db: Any, room: Room | None = None, *, status: int = 
         sign_in=None if user else _sign_in(request),
         **values,
     )
+
+
+def _pinned(request: Request, room: Room) -> dict[str, str] | None:
+    """The line at the head of the room, in the reader's language."""
+    line = pinned_now(room, utcnow())
+    return line and {"words": _state(request)["worded"](_words(request)(line.words)), "to": line.to}
 
 
 def day_said(request: Request, at: Any) -> str:
@@ -336,12 +358,18 @@ def _answered(request: Request, db: Any, room: Room, number: int) -> dict[str, A
     if not found:
         return None
     icon = found[0]["icon"]
-    return {"id": m.id, "name": found[0]["name"], "mine": found[0]["mine"], "text": view.cut(m.body), "ink": icon["colour"] if icon else ""}
+    return {"id": m.id, "name": found[0]["name"], "mine": found[0]["mine"], "text": _state(request)["cut"](m.body), "ink": icon["colour"] if icon else ""}
 
 
 @router.get("/")
-def rooms(request: Request, db: Database = bound(Database)):
-    return _page(request, db)
+def rooms(request: Request, list_of: str = Query("", alias="list", max_length=60), db: Database = bound(Database)):
+    """``list``: for the script, the list alone as it stands beside this room ("-": on its own page)."""
+    if not list_of or not _state(request)["last_words"]:
+        return _page(request, db)
+    room = _state(request)["rooms"].get(list_of)
+    if list_of != "-" and (room is None or not may(request, room).read):
+        raise HTTPException(404)
+    return _page(request, db, room, template="hub/_rooms.html")
 
 
 # --- what was reported in the rooms one looks after (before /{slug}: no room may be called so) ---
@@ -382,7 +410,7 @@ def _reports(request: Request, db: Any, user: CurrentUser, *, status: int = 200,
         status_code=status,
         base=state["base"],
         rows=[
-            {**r, "line": state["show"](m), "room": _called(request, mine[m["room"]])[1], "slug": mine[m["room"]].slug, "id": m["id"]}
+            {**r, "line": for_one(state["show"](m), user.id), "room": _called(request, mine[m["room"]])[1], "slug": mine[m["room"]].slug, "id": m["id"]}
             for r, m in zip(rows, said, strict=True)
         ],
         mutes=[
@@ -391,6 +419,7 @@ def _reports(request: Request, db: Any, user: CurrentUser, *, status: int = 200,
             if "" in scopes or m["scope"] in scopes
         ],
         must_say=asks_why(nest),
+        may_change=state["limits"]().edit_minutes > 0,
         error=error,
     )
 
@@ -418,11 +447,22 @@ def _judge_report(request: Request, db: Any, user: CurrentUser, form: Any) -> An
             m = chat.reported(db, hide or number) if 0 < (hide or number) <= MOST else None
             if m is None or m.room not in mine:
                 raise HTTPException(404)
+            if _other_words(form, m):
+                return _reports(request, db, user, status=409, error=translator(request).scoped("hub")[0](CORRECTED))
             judge_message(request, db, m, bool(hide), user, reason=why, scope=may(request, mine[m.room]).scope)
     except ActRefused as e:
         said = translator(request).scoped("auth")[0](e.message, **e.params)
         return _reports(request, db, user, status=e.status_code, error=said)
     return RedirectResponse(f"{_state(request)['base']}/reports", status_code=303)
+
+
+CORRECTED = "The message was corrected meanwhile. Read it again before you decide."
+
+
+def _other_words(form: Any, m: Any) -> bool:
+    """Whether the message was corrected after the page that judges it was opened (``wording``, which it sent along)."""
+    read = form.get("wording")
+    return read is not None and str(read) != chat.wording(m)
 
 
 # --- the members one blocked (before /{slug}: no room may be called so) ----------------------
@@ -507,7 +547,7 @@ def _say(request: Request, db: Any, room: Room, user: CurrentUser, body: str, an
         shown = _shown(request, db, room, [m])
         return _json(shown[0] if shown else {"id": m["id"], "gone": True})  # (hidden or deleted already)
     if _wants_json(request):
-        return _json({**state["show"](state["pictured"](state["marked"]([m]), request)[0]), "mine": True})
+        return _json(_shown(request, db, room, [m])[0])
     return RedirectResponse(f"{state['base']}/{room.slug}#last", status_code=303)
 
 
@@ -534,9 +574,14 @@ async def read(request: Request, slug: str, user: CurrentUser = Depends(require_
 def menu(
     request: Request, slug: str, message_id: int, done: str = "", user: CurrentUser = Depends(require_user), db: Database = bound(Database)
 ):
-    room = _room(request, slug)
-    lively = _state(request)["limits"]().lively
-    return _menu(request, db, room, _message(db, room, message_id), user, done=done if lively and done in ("report", "block") else "")
+    room, m = _room(request, slug), _message(db, _state(request)["rooms"].get(slug), message_id)
+    if done and not _state(request)["limits"]().lively:
+        done = ""
+    if done == "block":  # (said of what was done, not of what an address says)
+        done = done if m.speaker in chat.blocked(db, user.id) else ""
+    elif done:
+        done = done if done == "report" and chat.has_reported(db, m.id, user.id) else ""
+    return _menu(request, db, room, m, user, done=done)
 
 
 def _message(db: Any, room: Room, message_id: int) -> Any:
@@ -556,9 +601,10 @@ def _menu(
     if limits.lively:
         line = _alone(request, db, room, m, user, done)
         more = {"signs": limits.signs, "sign_words": SIGN_WORDS, "typed": m.body if typed is None else typed, "max_length": limits.max_length,
-                "minutes": _minutes_left(line["may"]["edit_until"])}  # fmt: skip
+                "minutes": _minutes_left(line["may"]["edit_until"]), "faces": state["smileys"],
+                "wording": chat.wording(m) if limits.edit_minutes else None}  # fmt: skip
     else:
-        line, more = state["show"](_renamed(request, [chat.as_dict(m)])[0]), {}
+        line, more = for_one(state["show"](state["with_names"](_renamed(request, [chat.as_dict(m)]), room.slug)[0]), user.id), {}
     return render(
         request,
         "hub/message.html" if limits.lively else "hub/menu.html",
@@ -583,12 +629,15 @@ def _alone(request: Request, db: Any, room: Room, m: Any, user: CurrentUser, don
     """A message on its own page, as its reader sees it: 404 for one of somebody they blocked (but as it is said that they did),
     unless they look after the room."""
     state, refused = _state(request), chat.blocked(db, user.id)
-    facts = view.facts(db, [chat.as_dict(m)])
+    facts = view.facts(db, [chat.as_dict(m)], words=state["worded"])
+    if not facts and done == "hide":  # (hidden now, by who reads this: it is said over its words)
+        line = for_one(state["show"](state["pictured"](_renamed(request, [chat.as_dict(m)]), request)[0]), user.id)
+        return {**line, "mine": False, "edited": False, "quote": None, "signs": [], "may": {"reply": False, "signs": [], "edit_until": "", "delete": False}}
     if not facts or (m.speaker in refused and done != "block" and not may(request, room).judge):
         raise HTTPException(404)
     seen = view.seen_by(facts[0], user_id=user.id, blocked=refused, limits=state["limits"](), write=_writes(request, room, user))
-    seen = state["pictured"](_renamed(request, [seen]), request)[0]
-    return told(state["show"](seen), seen)
+    seen = state["with_names"](state["pictured"](_renamed(request, [seen]), request), room.slug)[0]
+    return told(for_one(state["show"](seen), user.id), seen)
 
 
 def _minutes_left(until: str) -> int:
@@ -607,11 +656,17 @@ def who_signed(request: Request, slug: str, message_id: int, db: Database = boun
     if m.speaker in chat.blocked(db, user.id):
         raise HTTPException(404)
     found = state["pictured"](_renamed(request, view.signers(db, m.id, user_id=user.id, signs=limits.signs)), request)
-    rows = [{"sign": x["sign"], **face(x["name"], x["speaker"], x.get("icon"))} for x in found]
+    rows = [{"sign": x["sign"], **face(x["name"], x["speaker"], x.get("icon")), **_page_beside(state, x["speaker"])} for x in found]
     if _wants_json(request):
         return _json({"id": m.id, "who": rows})
     at = f"{state['base']}/{room.slug}"
     return render(request, "hub/signs.html", rows=rows, signs=limits.signs, sign_words=SIGN_WORDS, at=at, back=at)
+
+
+def _page_beside(state: dict[str, Any], speaker: str) -> dict[str, str]:
+    """Where the page of whoever wrote is, if they have one."""
+    page = state["page_of"](int(speaker[1:])) if speaker[:1] == "u" and speaker[1:].isdigit() else ""
+    return {"page": page} if page else {}
 
 
 @router.post("/{slug}/m/{message_id:int}")
@@ -640,6 +695,8 @@ def _act_on(request: Request, db: Any, room: Room, message_id: int, user: Curren
         elif do == "block":
             _block(request, db, user, m.speaker, True)
         elif do == "hide":
+            if _other_words(form, m):
+                return _menu(request, db, room, m, user, status=409, error=translator(request).scoped("hub")[0](CORRECTED))
             judge_message(request, db, m, True, user, reason=why, scope=may(request, room).scope)
         else:
             mute_author(request, db, m.id, _number(form.get("hours")), user, why, scope=may(request, room).scope)
@@ -705,14 +762,15 @@ def latest(request: Request) -> list[dict[str, Any]]:
     state, user, say = _state(request), current_user(request), _words(request)
     db = request.app.state.nest.bindings.get("nest.db")
     out = []
-    for room in state["rooms"].values():
-        if not may(request, room).read:
-            continue
-        for m in _renamed(request, chat.history(db, room.key, limit=1, user_id=user.id if user else None)):
-            text, (space, called) = " ".join(m["body"].split()), _called(request, room)
+    theirs = [r for r in state["rooms"].values() if may(request, r).read]
+    lasts = chat.lasts(db, [r.key for r in theirs], user_id=user.id if user else None)
+    said = {m["room"]: m for m in _renamed(request, list(lasts.values()))}
+    for room in theirs:
+        for m in [said[room.key]] if room.key in said else []:
+            space, called = _called(request, room)
             out.append(
                 {
-                    **state["show"](m),
+                    **for_one(state["show"](m), user.id if user else None),
                     "slug": room.slug,
                     "title": say(room.title),
                     "space": space,
@@ -720,10 +778,30 @@ def latest(request: Request) -> list[dict[str, Any]]:
                     "colour": room.colour,
                     "href": f"{state['base']}/{room.slug}",
                     "closed": room.closed_at is not None,
-                    "text": text if len(text) <= 160 else f"{text[:159].rstrip()}…",
+                    "text": state["cut"](m["body"], 160),
                 }
             )
     return sorted(out, key=lambda x: x["id"], reverse=True)
+
+
+def first_words(request: Request, days: int = 7) -> list[dict[str, Any]]:
+    """The first messages members wrote in the rooms, of the last days, that nobody answered (nest_chat.service.first_unanswered), in the
+    rooms this reader looks after; the oldest first: {slug, title, space, called, colour, href (the message in its room), text (cut
+    short), and the line as a page shows it}. Reckoned at each asking; for a page of the team."""
+    state, mine, say, user = _state(request), _judged(request), _words(request), current_user(request)
+    if not mine or user is None:
+        return []
+    db = request.app.state.nest.bindings.get("nest.db")
+    found = [m for m in chat.first_unanswered(db, mine, days=days) if m["speaker"] != f"u{user.id}"]
+    out = []
+    for m in state["pictured"](_renamed(request, found), request):
+        room = mine[m["room"]]
+        space, name = _called(request, room)
+        out.append({
+            **for_one(state["show"](m), user.id), "slug": room.slug, "title": say(room.title), "space": space, "called": name, "colour": room.colour,
+            "href": f"{state['base']}/{room.slug}?around={m['id']}#m-{m['id']}", "text": state["cut"](m["body"], 160),
+        })  # fmt: skip
+    return out
 
 
 def erase(request: Request, user_id: int) -> int:

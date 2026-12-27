@@ -364,7 +364,8 @@ def _message_page(
     a, limits, m = _one(request, db, room, message_id, user)
     return render(
         request, "chat/message.html", status_code=400 if error else 200, room=room, access=a, base=_state(request)["base"], m=m, words=SIGN_WORDS,
-        signers=view.signers(db, m["id"], user_id=user.id, signs=limits.signs), done=done, error=_said(request, error),
+        signers=view.signers(db, m["id"], user_id=user.id, signs=limits.signs),
+        done=done if done == "report" and service.has_reported(db, m["id"], user.id) else "", error=_said(request, error),
         typed=m["body"] if typed is None else typed, max_length=limits.max_length,
     )  # fmt: skip
 
@@ -465,6 +466,11 @@ def judge_message(
 def reports(
     request: Request, judged: int = 0, user: CurrentUser = Depends(moderator), db: Database = bound(Database)
 ):
+    return _reports(request, db, judged)
+
+
+def _reports(request: Request, db: Any, judged: int = 0, *, changed: bool = False) -> Any:
+    """``changed``: what was to be judged says something else than what the moderator had read."""
     if theirs := request.app.state.nest.lookup("reports.open", request):  # the application's own page for all of them
         return RedirectResponse(theirs["href"], status_code=303)
     state = _state(request)
@@ -477,6 +483,9 @@ def reports(
         mutes=[x | service.told(x["until"], zone) for x in service.mutes(db)],  # its end as text
         choices=state["mute_hours"](),
         action=admin_url(request, "chat"),
+        may_change=state["limits"]().edit_minutes > 0,
+        changed=changed,
+        **({"status_code": 409} if changed else {}),
     )
 
 
@@ -490,6 +499,8 @@ async def judge(
     m = await run_in_threadpool(service.reported, db, message_id)
     if m is None or not await run_in_threadpool(judges, request, m.room):
         raise HTTPException(404)  # nobody reported it, or not this moderator's to see
+    if "wording" in form and str(form["wording"]) != service.wording(m) and m.gone_at is None:
+        return await run_in_threadpool(_reports, request, db, changed=True)
     await run_in_threadpool(judge_message, request, db, m, hide, user, str(form.get("judged") or ""))
     return RedirectResponse(admin_url(request, "chat") + "/", status_code=303)
 

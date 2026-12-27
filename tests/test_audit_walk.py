@@ -27,7 +27,7 @@ EXPLAINED = {
     "auth": dict.fromkeys(("web.account_name", "web.account_password", "web.account_sessions", "web.login", "web.logout",
                            "web.password_set", "web.register", "step.way_taken"), OWN),
     "avatars": {"web.another": OWN},
-    "chat": dict.fromkeys(("web.block", "web.post", "web.report"), OWN),
+    "chat": dict.fromkeys(("web.act_on", "web.block", "web.post", "web.report"), OWN),
     "comments": {"web.post": OWN},
     "consent": {"__init__.choose": "a visitor's own choice"},
     "contact": {"web.send": "a visitor's own message"},
