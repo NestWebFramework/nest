@@ -1,0 +1,51 @@
+#
+# meetings — the next meeting of a site's members: its day, its hour, where on the site, and who comes.
+#
+# On the site alone: no mail, no calendar file, nobody counts who was there. Who may see a meeting and who may
+# make one, in which part of the site, is the application's to say (meetings.audiences, place.access); without a word
+# from it members see and administrators make. Those who come are told at its start, in the site's bell (bell.rows, bell.count,
+# bell.seen: the README says their shapes, for every module that answers them).
+#
+module:
+  name: meetings
+  id: nest.module.meetings
+  type: module
+  title: Meetings
+  version: 0.1.0
+  description: "The next meeting: its day, hour and place on the site, and who comes."
+  license: MIT
+  created: "2026-12-27"
+  category: community
+  fits: [any]
+
+nest: ">=0.5,<1"
+
+main: nest_meetings
+styles: [meetings.css]  # a plain look on the theme's tokens; an application restyles it
+
+provides:
+  import: nest_meetings
+  exports: [coming_up, next_of, service]
+
+requires:
+  interfaces: [nest.db]
+
+deps:
+  db: ">=0.2,<1"
+  auth: ">=0.15,<1"
+
+db:
+  migrations: migrations
+  metadata: "nest_meetings.models:Base"
+
+locales:
+  - {locale: ro, file: locales/ro.json}
+  - {locale: en, file: locales/en.json}
+
+docs:
+  title: Meetings
+  section: modules
+
+# what may be done here (the matrix, Accounts → Permissions, says which role holds it, everywhere or in a part of the site)
+permissions:
+  meetings.manage: {label: "Make, change and call off meetings", level: write, roles: []}

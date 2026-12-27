@@ -1,0 +1,30 @@
+/* meetings.css — a meeting in short (its leaf, its name, who comes), its page and its form: a plain look on the theme's
+   tokens; an application restyles it. */
+.meet { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .75rem 1rem; }
+.meet > .meet-coming { grid-column: 1 / -1; }
+.meet h3, .meet p { margin: 0; overflow-wrap: anywhere; }
+.meet-leaf { min-width: 3.6rem; padding: .35rem .5rem; border: 1px solid var(--border); border-top: 5px solid var(--accent); border-radius: var(--radius); font-size: 1.6rem; font-weight: 700; line-height: 1.1; text-align: center; }
+.meet-leaf small { display: block; font-size: .75rem; font-weight: 400; }
+.meet-when::first-letter { text-transform: uppercase; }
+.meet-when time { display: inline; }
+.meet-off :is(h3, .meet-when, .meet-leaf) { color: var(--muted); }
+.meet-off .meet-when { text-decoration: line-through; }
+.meet-coming { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; scroll-margin: 6rem; }
+.meet-coming p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.meet-come { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin: 0; }
+.meet-faces .member-icon { width: 24px; height: 24px; margin-right: 3px; border-radius: 5px; vertical-align: -6px; }
+.meet-list { margin: 1rem 0; padding: 0; list-style: none; }
+.meet-list > li { padding: 1rem 0; border-top: 1px solid var(--border); }
+.meet-page { max-width: 44rem; overflow-wrap: anywhere; }
+.meet-page > .meet-coming { margin: 1rem 0; }
+.meet-all summary { min-height: 2.75rem; line-height: 2.75rem; cursor: pointer; }
+.meet-all ul { margin: 0; padding: 0; list-style: none; }
+.meet-all .member-icon { width: 24px; height: 24px; border-radius: 5px; vertical-align: -6px; }
+.meet-tools { margin: 1.5rem 0; }
+.meet-tools form { margin: 0; }
+.meet-form, .meet-form fieldset { display: grid; gap: 1rem; min-width: 0; }
+.meet-form fieldset { margin: 0; padding: 0; border: 0; }
+.meet-form legend { padding: 0; font-weight: 600; }
+.meet-form label { display: grid; gap: .35rem; min-width: 0; }
+.meet-form .row label { flex: 1 1 9rem; }
+.meet-form :is(input, select, textarea) { box-sizing: border-box; width: 100%; }

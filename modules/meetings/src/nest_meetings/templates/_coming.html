@@ -1,0 +1,10 @@
+{#- Who comes, and the button (``meeting``; ``back``: the page to come back to, else this one). Drawn again in its place by
+    meetings.js with the server's answer; without scripts the page is loaded again. -#}
+{% set c = meeting.coming %}{% if c %}<div class="meet-coming" id="meet-{{ meeting.number }}" aria-live="polite">
+  {% if c.n %}<p class="meet-names">{% if c.people | selectattr("icon") | list %}{% from "auth/icon.html" import icon %}<span class="meet-faces" aria-hidden="true">{% for p in c.people[:5] if p.icon %}{{ icon(p.icon) }}{% endfor %}</span> {% endif %}
+    {%- if c.more %}{{ _("Coming: {names} and {n} more", names=c.names | join(", "), n=c.more) }}{% else %}{{ ngettext("Coming: {names}", "Coming: {names}", c.n, names=c.names | join(", ")) }}{% endif %}</p>{% endif %}
+  {% if c.mine or c.may %}<form class="meet-come" method="post" action="{{ c.action }}">{{ csrf_field }}<input type="hidden" name="next" value="{{ back | default(request.url.path) }}">
+    {% if c.mine %}<b class="meet-mine">{{ _("You are coming too") }}</b> <button class="secondary" name="on" value="0">{{ _("I am not coming any more") }}</button>
+    {% else %}<button name="on" value="1">{{ _("I am coming too") }}</button>{% endif %}</form>
+  {% elif c.held %}<p class="muted">{{ _("You cannot say that you come while you are kept from writing.") }}</p>{% endif %}
+</div><script src="{{ asset('meetings', 'meetings.js') }}" defer></script>{% endif %}

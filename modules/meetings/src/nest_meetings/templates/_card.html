@@ -1,0 +1,8 @@
+{#- A meeting in short: its leaf, its name, its day and hour, who comes. -#}
+<article class="meet{% if meeting.cancelled %} meet-off{% elif meeting.state == 'on' %} meet-now{% endif %}">
+  <div class="meet-leaf" aria-hidden="true">{{ meeting.leaf.day }}<small>{{ meeting.leaf.month }}</small></div>
+  <div class="meet-what"><h3><a href="{{ meeting.href }}" dir="auto">{{ meeting.title }}</a></h3>
+    <p class="meet-when"><time datetime="{{ meeting.iso }}">{{ meeting.when }}</time></p>
+    {% if meeting.cancelled %}<p><b>{{ _("Called off") }}</b></p>{% elif meeting.state == "on" %}<p><b>{{ _("It is on now") }}</b>{% if meeting.place %} · <a href="{{ meeting.place }}">{{ _("Go there") }}</a>{% endif %}</p>{% endif %}</div>
+  {% include "meetings/_coming.html" %}
+</article>

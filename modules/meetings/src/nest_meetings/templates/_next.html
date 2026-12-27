@@ -1,0 +1,3 @@
+{#- The next meeting, for another page: {% with meeting = meetings.next() %}{% include "meetings/_next.html" %}{% endwith %};
+    nothing when there is none. -#}
+{% if meeting %}<section class="meet-next" aria-label="{{ _('The next meeting') }}">{% include "meetings/_card.html" %}</section>{% endif %}

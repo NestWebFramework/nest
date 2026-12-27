@@ -1,0 +1,23 @@
+{% extends "layout.html" %}
+{% from "auth/place.html" import readers %}
+{% from "auth/icon.html" import icon %}
+{% block title %}{{ meeting.title }} · {{ app.title }}{% endblock %}
+{% block content %}
+<section class="meet-page">
+  <h1 dir="auto">{{ meeting.title }}</h1>
+  <p class="meet-when lead"><time datetime="{{ meeting.iso }}">{{ meeting.when }}</time></p>
+  {% if meeting.readers %}<p class="muted">{{ readers(meeting.readers) }}</p>{% endif %}
+  {% if meeting.cancelled %}<p class="notice" role="status">{{ _("This meeting was called off.") }}</p>
+  {% elif meeting.state == "over" %}<p class="notice" role="status">{{ _("This meeting is over.") }}</p>
+  {% elif meeting.state == "on" %}<p class="notice ok" role="status">{{ _("It is on now") }}</p>{% endif %}
+  {% for line in meeting.lines %}<p dir="auto">{{ line }}</p>{% endfor %}
+  {% if meeting.lines or meeting.place or meeting.coming %}<p class="muted">{% if meeting.minutes < 120 or meeting.minutes % 60 %}{{ ngettext("It lasts about {n} minute.", "It lasts about {n} minutes.", meeting.minutes) }}{% else %}{{ ngettext("It lasts about {n} hour.", "It lasts about {n} hours.", meeting.minutes // 60) }}{% endif %}</p>{% endif %}
+  {% if meeting.place and not meeting.cancelled %}<p><a class="button{% if meeting.state != 'on' %} secondary{% endif %}" href="{{ meeting.place }}">{{ _("Go there") }}</a></p>{% endif %}
+  {% include "meetings/_coming.html" %}
+  {% if meeting.coming and meeting.coming.may and meeting.state == "ahead" %}<p class="muted">{{ _("If you come, you are told on the site when it begins.") }}</p>{% endif %}
+  {% if meeting.coming and meeting.coming.more %}<details class="meet-all"><summary>{{ _("All who come") }}</summary><ul>{% for p in meeting.coming.people %}<li>{% if p.icon %}{{ icon(p.icon) }} {% endif %}<span dir="auto">{{ p.name }}</span></li>{% endfor %}</ul></details>{% endif %}
+  {% if meeting.manage %}<div class="meet-tools row"><a class="button secondary" href="{{ base }}/{{ meeting.number }}/edit">{{ _("Change the meeting") }}</a>
+    <form method="post" action="{{ base }}/{{ meeting.number }}/cancel">{{ csrf_field }}{% if meeting.cancelled %}<button class="secondary" name="on" value="0">{{ _("Hold it after all") }}</button>{% else %}<button class="secondary" name="on" value="1">{{ _("Call it off") }}</button>{% endif %}</form></div>{% endif %}
+  <p><a href="{{ base }}/">{{ _("All meetings") }}</a></p>
+</section>
+{% endblock %}

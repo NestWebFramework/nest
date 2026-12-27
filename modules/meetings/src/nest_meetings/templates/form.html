@@ -1,0 +1,23 @@
+{% extends "layout.html" %}
+{#- A meeting made or changed; the fields of each language end with it (title_en, words_en). -#}
+{% set heading = _("Change the meeting") if number else _("Make a meeting") %}
+{% block title %}{{ heading }} · {{ app.title }}{% endblock %}
+{% block content %}
+<section class="meet-page">
+  <h1>{{ heading }}</h1>
+  {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
+  <form class="meet-form" method="post" action="{{ base }}/{{ '%d/edit'|format(number) if number else 'new' }}">{{ csrf_field }}
+    {% for l in languages_here %}<fieldset>{% if languages_here | length > 1 %}<legend>{{ l | upper }}</legend>{% endif %}
+      <label>{{ _("Its name") }}<input name="title_{{ l }}" lang="{{ l }}" maxlength="{{ title_most }}" value="{{ values.titles[l] }}"{% if loop.first %} required{% endif %} autocomplete="off"></label>
+      <label>{{ _("What it is about, in two lines") }}<textarea name="words_{{ l }}" lang="{{ l }}" rows="3" maxlength="{{ words_most + 20 }}">{{ values.words[l] }}</textarea></label></fieldset>{% endfor %}
+    <div class="row"><label>{{ _("The day") }}<input type="date" name="day" value="{{ values.day }}" min="{{ today }}" required></label>
+      <label>{{ _("The hour") }}<input type="time" name="hour" value="{{ values.hour }}" required></label>
+      <label>{{ _("How long") }}<select name="minutes">{% for n in lengths %}<option value="{{ n }}"{% if n == values.minutes %} selected{% endif %}>{{ ngettext("{n} minute", "{n} minutes", n) }}</option>{% endfor %}</select></label></div>
+    <label>{{ _("Where on the site (an address beginning with /)") }}<input name="place" maxlength="{{ place_most }}" value="{{ values.place }}" autocomplete="off"></label>
+    {% if audiences | length > 1 %}<label>{{ _("Who may see it") }}<select name="audience" required>{% for key, label in audiences %}<option value="{{ key }}"{% if key == values.audience %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      {% if number %}<small class="muted">{{ _("If others are to see it, those who said that they come are asked again.") }}</small>{% endif %}</label>
+    {% else %}<input type="hidden" name="audience" value="{{ audiences[0][0] }}">{% endif %}
+    <p class="row"><button>{{ _("Save") if number else _("Make the meeting") }}</button> <a class="button secondary" href="{{ base }}/{{ number or '' }}">{{ _("Cancel") }}</a></p>
+  </form>
+</section>
+{% endblock %}

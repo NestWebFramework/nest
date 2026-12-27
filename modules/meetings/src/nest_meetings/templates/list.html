@@ -1,0 +1,11 @@
+{% extends "layout.html" %}
+{#- The meetings on now and those ahead. -#}
+{% block title %}{{ _("Meetings") }} · {{ app.title }}{% endblock %}
+{% block content %}
+<section class="meet-page">
+  <h1>{{ _("Meetings") }}</h1>
+  {% if makes %}<p><a class="button" href="{{ base }}/new">{{ _("Make a meeting") }}</a></p>{% endif %}
+  {% if rows %}<ol class="meet-list">{% for meeting in rows %}<li>{% with back = base ~ "/" %}{% include "meetings/_card.html" %}{% endwith %}</li>{% endfor %}</ol>
+  {% else %}<p class="muted">{{ _("No meeting has been set yet. The next one will be here.") }}</p>{% endif %}
+</section>
+{% endblock %}
