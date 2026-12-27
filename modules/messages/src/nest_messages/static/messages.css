@@ -131,8 +131,7 @@ ul.inbox li { align-items: flex-start; } ul.inbox li > a { flex: 1; min-width: 0
 .talk-grouped .talk-quote { grid-column: 1 / -1; min-width: 0; }
 .talk-grouped .talk-body { grid-column: 1 / -1; min-width: 0; }
 .talk-grouped .talk-follows .talk-body { grid-column: 1 / 4; }
-.talk-grouped .talk-follows :is(.talk-tools, .talk-report) { grid-row: 1; } .talk-grouped .talk-follows:has(.talk-quote) :is(.talk-tools, .talk-report) { grid-row: 2; }
-.talk-grouped .talk-follows .talk-body { grid-row: 1; } .talk-grouped .talk-follows:has(.talk-quote) .talk-body { grid-row: 2; } .talk-grouped .talk-follows .talk-quote { grid-row: 1; }
+.talk-grouped .talk-follows .talk-quote { grid-row: 1; } .talk-grouped .talk-follows :is(.talk-body, .talk-tools, .talk-report) { grid-row: 2; } /* (without a quote the first row is of no height) */
 /* the arrow stands beside the bubble: at the last of the other's, and where the pointer or the keyboard is; the menu has it in words for all */
 .talk-grouped .talk-tools { position: static; }
 .talk-grouped .talk-tools > .talk-answer { position: absolute; bottom: 0; left: 100%; display: none; } .talk-grouped .talk-mine .talk-tools > .talk-answer { right: 100%; left: auto; }

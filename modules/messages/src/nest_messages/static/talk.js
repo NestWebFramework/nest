@@ -99,10 +99,16 @@
       for (const li of list.querySelectorAll(".talk-latest")) if (li !== theirs) li.classList.remove("talk-latest");
       theirs?.classList.add("talk-latest");
     };
+    const dropped = new Set(); // deleted since the last lines were asked for: the answer on its way may still have them
     const gone = (id) => { // one's own copy has it no more, nor does what quotes it show it
+      dropped.add(Number(id));
       const li = document.getElementById(`m-${id}`);
-      if (li?.contains(document.activeElement)) (li.nextElementSibling || li.previousElementSibling)?.querySelector("summary")?.focus();
+      if (li?.contains(document.activeElement)) {
+        const lines = [...list.querySelectorAll("[data-id]")], n = lines.indexOf(li);
+        (lines[n + 1] || lines[n - 1])?.querySelector("summary")?.focus();
+      }
       li?.remove();
+      if (list.lastElementChild?.matches(".talk-new")) list.lastElementChild.remove(); // over none
       for (const a of list.querySelectorAll(`.talk-quote[data-of="${Number(id)}"]`)) {
         const p = document.createElement("p"), said = document.createElement("span");
         p.className = "talk-quote talk-quote-gone";
@@ -155,6 +161,7 @@
         e.preventDefault();
         const button = drop.querySelector("button");
         if (button.disabled) return;
+        if (document.activeElement === button) drop.closest(".sure").firstElementChild.focus(); // (one that is disabled loses it)
         button.disabled = true;
         drop.querySelector(".talk-undone")?.remove();
         const r = await post(drop.action, new FormData(drop)).catch(() => null), got = await r?.json().catch(() => ({}));
@@ -168,12 +175,14 @@
     }
 
     const fresh = async () => {
+      dropped.clear(); // (a number may be given again)
       const text = await get(`${at}/lines?after=${last()}`);
       await pressed;
       const stay = low(), lines = of(`<ol>${text}</ol>`).querySelectorAll("li[data-id]");
       if (lines.length >= 50) return location.reload(); // away for long: there may be others between
       for (const li of lines) if (!document.getElementById(li.id)) list.append(li);
       if (!lines.length) return;
+      for (const id of dropped) if ([...lines].some((li) => li.matches(`#m-${id}`) || li.querySelector(`.talk-quote[data-of="${id}"]`))) gone(id);
       if (answers) {
         if (!strip) for (const a of list.querySelectorAll(".talk-answer")) a.remove(); // one may not write to them now
         latest();
@@ -187,7 +196,7 @@
     };
     news = (what) => {
       if (what && what.with !== Number(talk.dataset.with)) return undefined;
-      if (what?.gone) return gone(what.gone);
+      if (what?.gone) return pressed.then(() => gone(what.gone));
       if (what?.again && !form?.elements.body.value) return location.reload();
       return (turn = turn.then(fresh, fresh)); // one after another: none is put in twice
     };
