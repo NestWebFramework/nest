@@ -1,6 +1,9 @@
 {#- The language switch, shown when there is more than one to choose: the site's, or,
     with {% set language_scope = "admin" %} before including it, the admin panel's.
-    Links, not a form: a reader's page carries no token, so it can be cached. -#}
+    Links, not a form: a reader's page carries no token, so it can be cached. Where each
+    language has its address the link is that address (hreflang right after it: nest-core
+    then leaves it as written), which a search engine may follow; else Nest's own, which
+    sets the cookie. -#}
 {%- set _admin = (language_scope | default("site")) == "admin" %}
 {%- set _offered = admin_languages if _admin else languages %}
 {%- set _names = {"ro": "Română", "en": "English", "hu": "Magyar", "de": "Deutsch", "fr": "Français", "it": "Italiano", "es": "Español"} %}
@@ -8,9 +11,10 @@
 {% if _offered | length > 1 %}
 <div class="row language{% if _admin %} language-admin{% endif %}" role="group" aria-label="{{ _('Language') }}">
   {% for lang in _offered %}
-  <a href="/_nest/language?language={{ lang }}&amp;next={{ _here | urlencode }}{% if _admin %}&amp;scope=admin{% endif %}"
+  {%- set _there = language_address(lang) if language_address is defined and not _admin else none %}
+  <a href="{% if _there %}{{ _there }}{% else %}/_nest/language?language={{ lang }}&amp;next={{ _here | urlencode }}{% if _admin %}&amp;scope=admin{% endif %}{% endif %}" hreflang="{{ lang }}"
      class="link{% if lang == locale %} current{% endif %}"{% if lang == locale %} aria-current="true"{% endif %}
-     lang="{{ lang }}" hreflang="{{ lang }}" rel="nofollow" title="{{ _names.get(lang, lang) }}">{{ _names.get(lang, lang | upper) if _admin else lang | upper }}</a>
+     lang="{{ lang }}"{% if not _there or "?" in _there %} rel="nofollow"{% endif %} title="{{ _names.get(lang, lang) }}">{{ _names.get(lang, lang | upper) if _admin else lang | upper }}</a>
   {% endfor %}
 </div>
 {% endif %}

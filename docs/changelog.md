@@ -169,6 +169,14 @@ This documentation is for **Nest %NEST_VERSION%**.
 - **nest-host:** a server whose ALLOW names `setting` allows a world's `mail` too (both write a world's environment
   and restart it), so a server enrolled before the mail action takes it with its scripts' update.
 
+## 0.5.2
+
+- **The language switch links to the page itself (nest-core 0.5.2, base theme 0.2.6; on 0.4.7 as 0.4.7.1).** Where each
+  language has its address (`language_urls: prefix`), the switch's links are those addresses (`/en/x/`), no longer
+  `/_nest/language?...`, which robots.txt closes: a search engine met two closed addresses on every page. New in
+  templates: `language_address("en")`; a link with `hreflang` right after its `href` is left as written. With a cookie's
+  languages nothing changes.
+
 ## 0.5.1
 
 - **Line charts with hover (admin 0.7.0).** `nest_admin.charts.line`: a few series on one axis as SVG (2px lines, a
