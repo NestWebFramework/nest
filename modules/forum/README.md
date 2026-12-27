@@ -3,7 +3,7 @@
 
 Boards, topics and posts with moderation, editing, and replies that arrive live.
 
-**Version 0.15.0** · module · works with Nest `>=0.5.6,<1` · licence MIT
+**Version 0.15.1** · module · works with Nest `>=0.5.7,<1` · licence MIT
 
 | | |
 |---|---|

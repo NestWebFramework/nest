@@ -128,7 +128,7 @@ the manifest) reload the application when changed.
   asks `media.base`. What it `uses` is never pulled in; when the application has it, it
   is set up first.
 - **Never read another module's state** (`module_state(request, "media")`) or the host's
-  private `_nest`; `host.admin_root`, `host.app_title` are public.
+  private `_nest`; `host.admin_root`, `host.app_title`, `host.timezone` are public.
 - **Own its tables** (its prefix, its migrations with a working `downgrade()`), and keep
   references to other modules' records as subjects (`"gallery.collection:7"`), so a
   `module.removed` answer can find them.

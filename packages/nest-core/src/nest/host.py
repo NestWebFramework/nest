@@ -778,6 +778,13 @@ class ModuleHost:
         return self._nest.title
 
     @property
+    def timezone(self) -> Any:
+        """The site's time zone (a ``ZoneInfo``: the application's ``timezone``, or
+        ``NEST_TIMEZONE``): for what a module tells by the site's clock outside a request,
+        a day's first hour or "yesterday"."""
+        return self._nest.timezone
+
+    @property
     def languages(self) -> list[str]:
         """The site's languages (chosen in the admin panel), the default among them."""
         return list(self._nest.site_languages)

@@ -13,6 +13,13 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## 0.5.7
 
+- **A block of the page a theme's page extends (nest-core 0.5.7; on 0.5.0 as 0.5.0.2).** `render(..., fragment=...)`,
+  `render_block` and an embedded page find a block in the templates the page extends too: with the themes made over
+  another (`morlaca-valley`, `morlaca-heritage`), "Older" in a category's list answered an error in a browser with
+  scripts.
+- **The site's time zone for a module (nest-core 0.5.7, forum 0.15.1).** `host.timezone`, for what is told by the site's
+  clock outside a request. The forum's bell read it from the host's private part, for which a registry refused the
+  forum.
 - **The language switch links to the page itself (nest-core 0.5.7, base theme 0.2.6; on 0.4.7 as 0.4.7.1).** Where each
   language has its address (`language_urls: prefix`), the switch's links are those addresses (`/en/x/`), no longer
   `/_nest/language?...`, which robots.txt closes: a search engine met two closed addresses on every page. New in

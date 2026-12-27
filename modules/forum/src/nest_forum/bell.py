@@ -96,7 +96,7 @@ def _signs(host: Any, db: Any, ask: dict[str, Any]) -> list[dict[str, Any]]:
     """One soft line: how many signs were put yesterday, by the site's clock, under what this member wrote. It leads to the latest of them."""
     if not signs.offered(host.state["signs"]):
         return []
-    zone = getattr(host._nest, "timezone", None) or UTC  # noqa: SLF001 - a module has no other way to the site's zone without a request
+    zone = host.timezone
     today = datetime.now(zone).date()
     start, end = (datetime.combine(day, time(), zone).astimezone(UTC).replace(tzinfo=None) for day in (today - timedelta(days=1), today))
     without, blocked = _apart(host, db, ask)
