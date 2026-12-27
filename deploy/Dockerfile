@@ -6,7 +6,7 @@
 #   docker build -f ../nest/deploy/Dockerfile --build-context nest=../nest \
 #     --build-context nest-saga=../nest-saga --build-context nest-transport=../nest-transport \
 #     --build-context nest-atlas=../nest-atlas --build-context nest-site-modules=../nest-site-modules \
-#     --build-context nest-site-themes=../nest-site-themes -t morlaca .
+#     --build-context nest-site-themes=../nest-site-themes --build-context nest-search=../nest-search -t morlaca .
 #
 # The private packages' repositories (nest-saga, nest-transport...) are contexts too, beside Nest
 # as the application's path sources expect them; nest-images passes them (an empty folder for
@@ -39,6 +39,7 @@ COPY --from=nest-transport . /src/nest-transport
 COPY --from=nest-atlas . /src/nest-atlas
 COPY --from=nest-site-modules . /src/nest-site-modules
 COPY --from=nest-site-themes . /src/nest-site-themes
+COPY --from=nest-search . /src/nest-search
 COPY . /src/${APP_HOME}
 WORKDIR /src/${APP_HOME}/${APP_DIR}
 RUN --mount=type=cache,target=/root/.cache/uv \
