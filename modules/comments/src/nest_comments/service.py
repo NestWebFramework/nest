@@ -10,8 +10,8 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any
 
-from nest_auth.models import User
-from sqlalchemy import BigInteger, func, literal, select, update
+from nest_auth import hold_account
+from sqlalchemy import BigInteger, func, literal, select
 
 from nest_comments.models import STATUSES, Comment, utcnow
 
@@ -94,10 +94,7 @@ def _in_turn(s: Any, user_id: int | None, address: str) -> None:
         return
     # the member's row, written as it is: elsewhere it is locked, and SQLite lets one writer in at
     # a time (a guest's too, though no row is theirs)
-    s.execute(
-        update(User).where(User.id == (user_id or 0)).values(name=User.name),
-        execution_options={"synchronize_session": False},
-    )
+    hold_account(s, user_id or 0, first=True)
     if user_id is None:  # MariaDB: guests take turns at the oldest comment
         s.execute(select(Comment.id).order_by(Comment.id).limit(1).with_for_update())
 

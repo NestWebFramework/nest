@@ -3,7 +3,7 @@
 
 Ideas of the members and design documents of the team: steps with dates, one support a member, reviews, a discussion.
 
-**Version 0.1.0** · module · works with Nest `>=0.5,<1` · licence MIT
+**Version 0.1.1** · module · works with Nest `>=0.5,<1` · licence MIT
 
 | | |
 |---|---|

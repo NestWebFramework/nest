@@ -20,6 +20,7 @@ from starlette.concurrency import run_in_threadpool
 
 from nest import ModuleHost
 from nest_chat import acts, service, view
+from nest_chat.models import ChatBlock, ChatMessage, ChatSign
 from nest_chat.policy import Access, SitePolicy, access, judges, register
 from nest_chat.service import ChatError, Limits
 from nest_chat.web import (
@@ -36,7 +37,10 @@ from nest_chat.web import (
 __all__ = [
     "SIGN_WORDS",
     "Access",
+    "ChatBlock",
     "ChatError",
+    "ChatMessage",
+    "ChatSign",
     "Limits",
     "SitePolicy",
     "access",

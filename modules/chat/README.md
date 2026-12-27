@@ -3,7 +3,7 @@
 
 Live chat rooms and talks between two, with their history and moderation.
 
-**Version 0.6.0** · module · works with Nest `>=0.5.6,<1` · licence MIT
+**Version 0.6.1** · module · works with Nest `>=0.5.6,<1` · licence MIT
 
 | | |
 |---|---|

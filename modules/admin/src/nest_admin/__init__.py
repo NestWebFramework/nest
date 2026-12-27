@@ -19,9 +19,9 @@ from nest_admin import history, notices
 from nest_admin import links as named_links
 from nest_admin.confirm import ask, confirmed
 from nest_admin.notices import refuse
-from nest_admin.times import lasted, when, words
+from nest_admin.times import lasted, moment, when, words
 
-__all__ = ["ask", "confirmed", "lasted", "menu", "refuse", "settings_owners", "tabs", "visible_pages", "when"]
+__all__ = ["ask", "confirmed", "lasted", "menu", "moment", "refuse", "settings_owners", "tabs", "visible_pages", "when"]
 
 router = APIRouter()
 

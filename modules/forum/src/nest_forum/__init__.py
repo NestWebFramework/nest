@@ -30,11 +30,13 @@ from starlette.concurrency import run_in_threadpool
 from nest import ModuleHost
 from nest.host import module_state
 from nest_forum import bell, naming, places, quoting
+from nest_forum.acts import Asking
+from nest_forum.models import Post, Thanks
 from nest_forum.web import router
 
 log = logging.getLogger("nest.forum")
 
-__all__ = ["erase"]
+__all__ = ["Asking", "Post", "Thanks", "erase"]
 
 
 def erase(request: Any, user_id: int) -> int:

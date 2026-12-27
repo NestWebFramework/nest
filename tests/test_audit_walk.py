@@ -166,4 +166,4 @@ def test_the_modules_take_of_auth_only_what_it_exports():
     every = [e for e in Catalog.discover(MODULES.parent / "applications" / "docsite") if MODULES in Path(e.root).resolve().parents]
     assert len(every) > 20
     found = [f for f in boundaries.check(every, every) if "auth's internals" in str(f) or "which auth does not export" in str(f)]
-    assert {f.package for f in found} <= {"comments", "keys"}, [str(f) for f in found]
+    assert {f.package for f in found} <= {"keys"}, [str(f) for f in found]

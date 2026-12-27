@@ -10,11 +10,9 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 from nest_auth import CurrentUser, act, current_user, require_user
-from nest_forum import talk
-from nest_forum.acts import Asking
-from nest_forum.service import ForumError
+from nest_forum import Asking, talk
+from nest_forum import service as forum
 from nest_track import service as track
-from nest_track.service import TrackError
 
 from nest import local_path, render, toast, translator
 from nest.host import module_state
@@ -25,7 +23,7 @@ from nest_proposals.service import LABELS, NOT_NOW, STEPS, ProposalError
 from nest_proposals.shelves import Shelf, said
 
 MOST = 2**31 - 1  # a number of a row, as the databases keep it
-REFUSED = (ForumError, ProposalError, TrackError, NotADocument)
+REFUSED = (forum.ForumError, ProposalError, track.TrackError, NotADocument)
 _one_at_a_time = threading.Lock()  # what is counted, then written: a member who presses many times at once writes no more than one may
 router = APIRouter(route_class=Asking)  # (a missing reason is asked for on a page of its own, as in the forum)
 
@@ -122,7 +120,7 @@ def _go(request: Request, a: At, *parts: Any, on: str = "") -> Response:
 
 def _say(request: Request, e: Any) -> str:
     """A refusal in the reader's language, by the words of the module it came from."""
-    of = {ForumError: "forum", TrackError: "track"}.get(type(e), "proposals")
+    of = {forum.ForumError: "forum", track.TrackError: "track"}.get(type(e), "proposals")
     return translator(request).scoped(of)[0](e.message, **e.params)
 
 
@@ -229,7 +227,7 @@ def create(request: Request, a: At = Depends(_writer), form: Any = Depends(_form
         if not values["body"].strip():
             raise ProposalError("Say something about it.")
         if len(set(values["tags"])) > state["tags_most"]:
-            raise TrackError("At most {n} tags.", n=state["tags_most"])
+            raise track.TrackError("At most {n} tags.", n=state["tags_most"])
         if form.get("anyway") != "1" and (near := service.alike(db, a.shelf, title)):
             return _idea(request, a, status=409, values=values, near=near)
         with _one_at_a_time:

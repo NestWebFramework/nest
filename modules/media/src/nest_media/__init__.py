@@ -22,7 +22,7 @@ from nest_storage import Storage, StorageError, clean_key
 
 from nest import ModuleHost, bound
 from nest.host import module_state
-from nest_media.clean import ImageError, clean_sent, row_by_row, turn
+from nest_media.clean import ImageError, clean_sent, row_by_row, sniff, turn
 from nest_media.clean import clean as clean_image
 
 __all__ = [
@@ -36,6 +36,7 @@ __all__ = [
     "media_url",
     "responsive_images",
     "row_by_row",
+    "sniff",
     "turn",
 ]
 

@@ -60,7 +60,7 @@ def _photos_on(state: dict[str, Any]) -> int:
     if n <= 0 or state.get("storage") is None:
         return 0
     try:
-        from nest_media import clean_sent  # noqa: F401, PLC0415 - (an older one is not enough)
+        from nest_media import clean_sent, sniff  # noqa: F401, PLC0415 - (an older one is not enough)
     except ImportError:
         return 0
     return min(n, 10)

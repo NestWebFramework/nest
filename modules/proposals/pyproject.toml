@@ -1,10 +1,10 @@
 [project]
 name = "nest-proposals"
-version = "0.1.0"
+version = "0.1.1"
 description = "Ideas and design documents of a site's members and team, from proposed to released."
 requires-python = ">=3.12"
 license = "MIT"
-dependencies = ["nest-core", "nest-db", "nest-auth", "nest-forum", "nest-track"]
+dependencies = ["nest-core", "nest-db", "nest-auth", "nest-forum>=0.15.2", "nest-track"]
 
 [project.entry-points."nest.modules"]
 proposals = "nest_proposals"

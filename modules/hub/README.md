@@ -3,7 +3,7 @@
 
 A community's rooms over the chat: spaces, unread marks, who is here, live messages.
 
-**Version 0.4.0** · module · works with Nest `>=0.5.6,<1` · licence MIT
+**Version 0.4.1** · module · works with Nest `>=0.5.6,<1` · licence MIT
 
 | | |
 |---|---|

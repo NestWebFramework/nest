@@ -11,6 +11,12 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **Six modules a registry refused now pass its check** (`nest validate --strict`): comments 0.2.5, contact 0.6.1,
+  hub 0.4.1, issues 0.5.1, keeper 0.13.1, proposals 0.1.1 reached into the files of other modules. What they need is
+  exported by its owner: `nest_media.sniff` (media 0.1.4), `nest_admin.moment` (admin 0.8.4), `nest_chat.ChatBlock`,
+  `ChatMessage`, `ChatSign` (chat 0.6.1), `nest_forum.Asking`, `Post`, `Thanks` (forum 0.15.2). contact and issues say
+  that they use media; with one older than 0.1.4 they take no pictures, so update it with them.
+
 ## 0.5.7
 
 - **A block of the page a theme's page extends (nest-core 0.5.7; on 0.5.0 as 0.5.0.2).** `render(..., fragment=...)`,

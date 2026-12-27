@@ -32,8 +32,7 @@ MIN_EDGE = 200  # smaller than this on its shorter side: an icon, not a photo
 def prepare(data: bytes, max_bytes: int) -> tuple[bytes, str, int, int]:
     """A sent photo made safe to keep: (its bytes, its type, width, height); ContactError
     when it is refused."""
-    from nest_media import ImageError, clean_sent  # noqa: PLC0415
-    from nest_media.clean import sniff  # noqa: PLC0415
+    from nest_media import ImageError, clean_sent, sniff  # noqa: PLC0415
     from PIL import Image  # noqa: PLC0415
 
     if len(data) > max_bytes:

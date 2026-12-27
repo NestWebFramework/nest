@@ -17,7 +17,7 @@ module:
   id: nest.module.proposals
   type: module
   title: Proposals
-  version: 0.1.0
+  version: 0.1.1
   description: "Ideas of the members and design documents of the team: steps with dates, one support a member, reviews, a discussion."
   license: MIT
   created: "2026-12-26"
@@ -39,7 +39,7 @@ requires:
 deps:
   db: ">=0.2,<1"
   auth: ">=0.12.6,<1"
-  forum: ">=0.12,<1"
+  forum: ">=0.15.2,<1"
   track: ">=0.1,<1"
 
 db:

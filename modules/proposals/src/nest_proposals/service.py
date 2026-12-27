@@ -13,8 +13,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 from nest_auth import move_rows
-from nest_forum import talk
-from nest_forum.models import Post, Thanks
+from nest_forum import Post, Thanks, talk
 from nest_track import service as track
 from sqlalchemy import Select, delete, func, select, update
 from sqlalchemy.exc import IntegrityError

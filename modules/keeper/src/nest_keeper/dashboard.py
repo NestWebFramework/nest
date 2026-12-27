@@ -20,7 +20,7 @@ from typing import Any
 
 from fastapi import Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
-from nest_admin.times import moment
+from nest_admin import moment
 from nest_auth import CurrentUser, require
 from nest_db import Database
 

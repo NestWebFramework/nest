@@ -13,7 +13,7 @@ module:
   id: nest.module.hub
   type: module
   title: Hub
-  version: 0.4.0
+  version: 0.4.1
   description: "A community's rooms over the chat: spaces, unread marks, who is here, live messages."
   license: MIT
   created: "2026-12-26"
@@ -36,7 +36,7 @@ requires:
 deps:
   db: ">=0.2,<1"
   auth: ">=0.13,<1"
-  chat: ">=0.6,<1"
+  chat: ">=0.6.1,<1"
 
 db:
   migrations: migrations

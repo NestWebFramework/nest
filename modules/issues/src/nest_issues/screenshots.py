@@ -23,7 +23,7 @@ def available(storage: Any) -> bool:
     if storage is None:
         return False
     try:
-        from nest_media import clean_sent  # noqa: F401, PLC0415 - (an older one is not enough)
+        from nest_media import clean_sent, sniff  # noqa: F401, PLC0415 - (an older one is not enough)
     except ImportError:
         return False
     return True
@@ -31,8 +31,7 @@ def available(storage: Any) -> bool:
 
 def prepare(data: bytes, max_bytes: int) -> tuple[bytes, str]:
     """A screenshot made safe to keep: (its bytes, its type); IssueError when refused."""
-    from nest_media import ImageError, clean_sent  # noqa: PLC0415
-    from nest_media.clean import sniff  # noqa: PLC0415
+    from nest_media import ImageError, clean_sent, sniff  # noqa: PLC0415
 
     if len(data) > max_bytes:
         raise IssueError("A screenshot may have at most {n} MB.", n=max(1, max_bytes // 2**20))

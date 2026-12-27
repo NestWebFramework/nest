@@ -21,8 +21,7 @@ from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from nest_chat import Limits
-from nest_chat.view import seen_by
+from nest_chat import Limits, view
 
 from nest_hub.lines import face, for_one, names_in, told
 from nest_hub.listing import word
@@ -198,7 +197,7 @@ class Live:
             blocked = frozenset(page.blocked & speakers)
             seen = (page.user_id is None, page.user_id if page.user_id in named else None, blocked, page.write)
             if seen not in made:
-                mine = seen_by(fact, user_id=page.user_id, blocked=blocked, limits=limits, write=page.write)
+                mine = view.seen_by(fact, user_id=page.user_id, blocked=blocked, limits=limits, write=page.write)
                 made[seen] = json.dumps(told(for_one(line if page.user_id is not None else {**line, "marks": []}, page.user_id), mine))
             page.tell(event, made[seen])
         if event == "said" and self.parted():

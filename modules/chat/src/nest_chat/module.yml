@@ -14,7 +14,7 @@ module:
   id: nest.module.chat
   type: module
   title: Chat
-  version: 0.6.0
+  version: 0.6.1
   description: Live chat rooms and talks between two, with their history and moderation.
   license: MIT
   created: "2026-12-01"
@@ -28,7 +28,7 @@ styles: [chat.css]  # its base look; an application restyles it
 
 provides:
   import: nest_chat
-  exports: [register, access, service, acts, view, Access, SitePolicy, ChatError, Limits, SIGN_WORDS, judge_message, mute_author, lift_mute, tell_changed, tell_gone]
+  exports: [register, access, service, acts, view, Access, SitePolicy, ChatBlock, ChatMessage, ChatSign, ChatError, Limits, SIGN_WORDS, judge_message, mute_author, lift_mute, tell_changed, tell_gone]
 
 requires:
   host: [realtime]

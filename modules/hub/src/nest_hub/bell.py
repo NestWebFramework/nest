@@ -16,8 +16,8 @@ from typing import Any
 from weakref import WeakKeyDictionary
 
 from nest_auth import ONE, move_rows
-from nest_chat.models import ChatBlock, ChatMessage, ChatSign
-from nest_chat.service import SHOWN
+from nest_chat import ChatBlock, ChatMessage, ChatSign
+from nest_chat import service as chat
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
@@ -61,7 +61,7 @@ def _tell(db: Any, message_id: int, room: str, user_ids: Iterable[int], by: int,
 def _write(db: Any, message_id: int, room: str, ids: Collection[int], by: int, kind: str) -> list[int]:
     key = PREFIX + str(room).removeprefix(PREFIX)
     with db.session() as s, s.begin():
-        if s.scalar(select(ChatMessage.id).where(ChatMessage.id == message_id, ChatMessage.room == key, *SHOWN)) is None:
+        if s.scalar(select(ChatMessage.id).where(ChatMessage.id == message_id, ChatMessage.room == key, *chat.SHOWN)) is None:
             return []
         refused = set(s.scalars(select(ChatBlock.user_id).where(ChatBlock.speaker == f"u{int(by)}", ChatBlock.user_id.in_(ids))))
         had = {n.user_id: n for n in s.scalars(select(HubNotice).where(HubNotice.message_id == message_id, HubNotice.user_id.in_(ids)))}
@@ -220,7 +220,7 @@ def _notices(user_id: int, there: Collection[str]) -> Any:
         select(HubNotice.message_id).select_from(HubNotice)
         .join(ChatMessage, ChatMessage.id == HubNotice.message_id)
         .where(
-            HubNotice.user_id == user_id, HubNotice.kind != UNNAMED, HubNotice.at > utcnow() - timedelta(days=DAYS), ChatMessage.created_at <= HubNotice.at, *SHOWN,
+            HubNotice.user_id == user_id, HubNotice.kind != UNNAMED, HubNotice.at > utcnow() - timedelta(days=DAYS), ChatMessage.created_at <= HubNotice.at, *chat.SHOWN,
             ChatMessage.room.in_(list(there)), ChatMessage.user_id.is_distinct_from(user_id), ChatMessage.speaker.not_in(_whom_not(user_id)),
         )
     )  # fmt: skip
@@ -234,7 +234,7 @@ def _signs(s: Any, user_id: int, there: Collection[str], signs: Collection[str],
     every = func.count().over(), func.min(ChatMessage.room).over(), func.max(ChatMessage.room).over()
     row = s.execute(
         select(ChatSign.created_at, ChatMessage.id, ChatMessage.room, *every).join(ChatMessage, ChatMessage.id == ChatSign.message_id)
-        .where(ChatMessage.user_id == user_id, *SHOWN, ChatMessage.room.in_(list(there)), ChatSign.created_at > since, ChatSign.sign.in_(list(signs)),
+        .where(ChatMessage.user_id == user_id, *chat.SHOWN, ChatMessage.room.in_(list(there)), ChatSign.created_at > since, ChatSign.sign.in_(list(signs)),
                ChatSign.user_id != user_id, ChatSign.speaker.not_in(_whom_not(user_id)))
         .order_by(ChatSign.created_at.desc(), ChatSign.message_id.desc()).limit(1)
     ).first()  # fmt: skip
