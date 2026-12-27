@@ -24,6 +24,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, FastAPI, Query, Request
 from fastapi.responses import (
@@ -440,6 +441,8 @@ class Nest:
             # an address per language: "/en" on an English page, "" on the default's (for
             # an address a template builds in a script; links in the page get it on their own)
             lang_prefix=request.scope.get("state", {}).get("url_prefix", ""),
+            # this page's own address in another language, None when they share one address
+            language_address=lambda lang: self.language_address(request, lang),
         )
         context.update(
             # any module's shortcode, where an application's template wants it:
@@ -510,6 +513,25 @@ class Nest:
             if answer is not None:
                 found.append(answer)
         return found
+
+    def language_address(self, request: Request, lang: str) -> str | None:
+        """Where the page asked for is in ``lang``, when each language has its address
+        (language_urls: prefix): what the language switch links to, so that a search engine
+        follows it straight there. None when the languages share one address (a cookie's)."""
+        application = self.manifest.application
+        if (
+            application is None
+            or application.language_urls != "prefix"
+            or len(self.site_languages) < 2
+            or lang not in self.site_languages
+        ):
+            return None
+        given = request.scope.get("state", {}).get("alternates")  # a translated slug
+        path = given.get(lang) if isinstance(given, dict) else None
+        # one slash at the start: "//host" would be another site's address
+        path = path or "/" + quote(request.scope["path"].lstrip("/"), safe="/:@!$&'()*+,;=~")
+        query = request.url.query
+        return with_prefix(path, lang, self.catalogs.default) + (f"?{query}" if query else "")
 
     def theme_setting(self, name: str, default: Any = "") -> Any:
         """A setting of the theme in use, or of a theme it is built on: the first that is

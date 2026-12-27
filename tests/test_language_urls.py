@@ -86,6 +86,36 @@ def test_the_language_switch_stays_on_the_page(site, tmp_path):
         )  # the address says it
 
 
+def switch(page):
+    """The language switch's links: {language: (address, whether search engines may follow)}."""
+    group = page.split('class="row language"')[1].split("</div>")[0]
+    links = re.findall(r"<a [^>]*>", group)
+    return {
+        re.search(r'hreflang="([^"]+)"', a)[1]: (
+            re.search(r'href="([^"]+)"', a)[1],
+            "nofollow" not in a,
+        )
+        for a in links
+    }
+
+
+def test_the_language_switch_links_to_the_page_itself_in_each_language(site, tmp_path):
+    with client(site, tmp_path) as c:
+        both = {"ro": ("/forum/", True), "en": ("/en/forum/", True)}
+        assert switch(c.get("/forum/").text) == switch(c.get("/en/forum/").text) == both
+        assert "/_nest/language" not in c.get("/en/forum/").text  # robots.txt closes it
+        for lang, (address, _follow) in both.items():
+            assert f'<html lang="{lang}"' in c.get(address).text  # and each answers there
+        # a page's query stays; search engines are not sent through its variants
+        asked = switch(c.get("/en/forum/?page=1").text)
+        assert asked == {"ro": ("/forum/?page=1", False), "en": ("/en/forum/?page=1", False)}
+        # never another site's address, whatever was asked for
+        for path in ("//evil.example/x", "/en//evil.example/x"):
+            away = c.get(f"http://testserver{path}", headers={"accept": "text/html"})
+            assert away.status_code == 404
+            assert switch(away.text)["ro"][0] == "/evil.example/x"
+
+
 def test_without_prefix_mode_nothing_changes(site, tmp_path):
     (site / "module.yml").write_text(
         textwrap.dedent(APP).replace(", language_urls: prefix", ""), encoding="utf-8"
@@ -93,6 +123,10 @@ def test_without_prefix_mode_nothing_changes(site, tmp_path):
     with client(site, tmp_path) as c:
         assert c.get("/en/forum/").status_code == 404
         assert "set-cookie" in c.get("/_nest/language?language=en&next=/").headers
+        assert switch(c.get("/forum/").text)["en"] == (
+            "/_nest/language?language=en&amp;next=/forum/",
+            False,
+        )
 
 
 def test_the_site_languages_are_chosen_in_the_admin_panel(site, tmp_path):
