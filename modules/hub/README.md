@@ -3,7 +3,7 @@
 
 A community's rooms over the chat: spaces, unread marks, who is here, live messages.
 
-**Version 0.3.1** · module · works with Nest `>=0.5,<1` · licence MIT
+**Version 0.4.0** · module · works with Nest `>=0.5,<1` · licence MIT
 
 | | |
 |---|---|
@@ -30,6 +30,7 @@ modules:
 | `title_most` | int | `40` |
 | `about_most` | int | `100` |
 | `rooms_most` | int | `20` |
+| `grouped` | bool | `False` |
 | `sign_in` | str |  |
 
 What each does: the reference page, or the admin panel's Settings.
@@ -146,6 +147,28 @@ names; without that answer, those who hold `hub.team`.
 
 **Something to say, brought from another page**: `/<route>/<slug>?say=<text>` opens the room with the text in the writing box.
 
+**Answers, signs, corrections.** What the chat's settings let be done with a message is done in the rooms too: `replies`, `signs` (with `first_signs`),
+`edit_minutes`, `delete_own`. With all of them off a room's page, its JSON and what is sent live are as without them.
+
+- A tap on a message, the pointer or the keyboard's focus opens a row over it: the signs, *Correct* for one's own, *Answer*, and *More*, the
+  message's menu. The words answered or corrected stand in a strip over the writing box; Escape or its cross gives them up, with what one was
+  writing before. The last message of somebody else has an arrow, so that one learns of it.
+- Without scripts all of it is on the message's own page, `/<route>/<slug>/m/<id>`; `?answer=<id>` opens the room with the strip filled,
+  `?around=<id>#m-<id>` opens it at a message, however old: the link one copies from the menu, and where a quote leads. Who put which sign:
+  `/<route>/<slug>/m/<id>/signs`, for members alone.
+- Each page is told a line as its reader sees it: one said by somebody they blocked is quoted without its words, their signs are neither
+  counted nor named. Another worker is sent the facts and makes the lines for its own readers.
+- One who may only read a room, or was kept from writing, signs and answers nothing there. They may still take back a sign, and delete what is theirs.
+
+**In groups, by days**: with the setting `grouped`, what one member writes within five minutes stands under one head, and a line over each day says
+*Today*, *Yesterday* or *Thursday, 24 December*, by the chat's `timezone`. Every line keeps its whole head in the page, for screen readers.
+
+**For a script of your own.** `/<route>/<slug>/lines` (`Accept: application/json`; `?before=<id>` for older ones) gives `{lines, older}`. Where something of the
+above is on, a line has besides `mine`, `edited`, `quote` (`null`, or `{id, state}`; `state` is `there`, `blocked` or `gone`, and of one that is there also `name, text, edited, mine, ink, v`),
+`signs` (`[{sign, n, mine}]`), `may` (`{reply, signs, edit_until, delete}`), `v` (greater after each change of its words or signs) and `key` (another whenever anything of it is shown otherwise to
+this reader); where they are grouped, also `day`. The acts are POSTs to `/<route>/<slug>/m/<id>`: `do=sign` with `sign` and `on` (`1` only puts it, `0` only takes it back; without it, the one or the other), `do=edit` with `body`,
+`do=delete`; the answer is `{id, done, line}`, or `{error, code}` with 400. A message is sent as before, with `reply_to`. Live: `said` and `changed` bring a line, `gone` a list of numbers, `again` asks for the lines anew.
+
 **Several workers** (`nest serve`) tell each other through `nest.pubsub`: bind it to redis. Without it each worker knows its
 own pages: a message is live, a hidden one goes and a member is "here" only for the pages the same worker holds; the
 others see it right when they next load the room. One worker needs nothing.
@@ -175,3 +198,6 @@ day_said(request, at)    # a day (at: a moment in UTC) as a closed room says it:
 - Restyle: the theme's tokens, `--hub-around` (the height the page needs above and below the hub), the classes `hub-*`.
   An application's `hub/_more.html` stands under the list of rooms.
   The markup of one message is in `hub/_line.html`; the script fills the same one.
+- What an application may give a look of its own where messages are answered and signed: `hub-quote` (`-mine`, `-gone`, `-blocked`), `hub-quote-words`, `hub-signs`, `hub-sign` (`-mine`, `-pic`, `-n`), `hub-signers`,
+  `hub-edited`, `hub-acts` and `hub-act` (on `hub-line.hub-open`), `hub-reply`, `hub-answering` (`-mine`; with `hub-correcting`), `hub-found`; the menu: `hub-message`, `hub-signs-all`, `hub-doings`, `hub-doing`,
+  `hub-apart`; who signed: `hub-who-signed`, `hub-signed`; the days and groups: `hub-day`, `hub-follows`, `hub-followed`. A line, a quote and the strip carry `data-ink`, the colour of their writer's icon: `[data-ink="#5b3f9b"] { --hub-ink: #5b3f9b }` colours the quote by who is quoted.

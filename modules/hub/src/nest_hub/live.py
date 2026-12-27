@@ -21,7 +21,10 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from nest_hub.lines import face
+from nest_chat import Limits
+from nest_chat.view import seen_by
+
+from nest_hub.lines import face, told
 
 log = logging.getLogger("nest.hub")
 LINGER = 75.0  # seconds a member is still here after their last page closed
@@ -43,6 +46,7 @@ class Page:
     session: str = ""  # the sign-in it was opened with (its id, not the token)
     known: frozenset[str] = frozenset()  # all the rooms there were, read by its reader or not
     shut: bool = False  # its room was closed
+    write: bool = False  # its reader could write there when it was opened (each act asks again)
 
     def tell(self, event: str, data: str) -> None:
         with contextlib.suppress(RuntimeError):  # its loop is closed: the page is gone
@@ -69,6 +73,7 @@ class Live:
         self.app: Any = None  # the application, once a page connected (its roles' permissions)
         self.look: Callable[[int | None], None] = lambda _user_id: None  # may its pages stay open?
         self.rooms: Callable[[], None] = lambda: None  # a room was made, closed or changed
+        self.limits: Callable[[], Limits] = Limits  # what the chat's settings let be done
         self._here: dict[int, tuple[str, Any, float]] = {}  # account: (name, icon, last seen)
         self._shown: dict[int, tuple[str, Any]] = {}  # as the pages were last told
 
@@ -105,10 +110,16 @@ class Live:
         kind = what["kind"]
         if kind == "said":
             self._said(what["room"], what["speaker"], what["line"])
+        elif kind == "line":
+            self._line(what["event"], what["room"], what["line"], what["fact"])
         elif kind == "gone":
             for page in list(self.pages):
                 if page.room == what["room"]:
                     page.tell("gone", json.dumps(what["ids"]))
+        elif kind == "again":
+            for page in list(self.pages):
+                if page.room == what["room"]:
+                    page.tell("again", "")
         elif kind == "block":
             for page in list(self.pages):
                 if page.user_id == what["user_id"]:
@@ -136,6 +147,28 @@ class Live:
                 page.tell("said", mine if own else seen if page.user_id is None else theirs)
             elif not own:
                 page.tell("new", room)
+
+    def _line(self, event: str, room: str, line: dict[str, Any], fact: dict[str, Any]) -> None:
+        """A message said, or changed since (``fact``: nest_chat.view.facts), where it may be answered and signed: told to each
+        page as its reader sees it, without what those they blocked wrote or put under it."""
+        quote, given = fact["quote"] or {}, fact["given"]
+        speakers = {fact["speaker"], quote.get("speaker"), *(speaker for _sign, _who, speaker in given)}
+        named = {fact["account"], quote.get("account"), *(who for _sign, who, _speaker in given)} - {None}
+        limits, made = self.limits(), {}
+        for page in list(self.pages):
+            if room not in page.rooms or fact["speaker"] in page.blocked:
+                continue
+            if page.room != room:
+                if event == "said" and fact["account"] != page.user_id:
+                    page.tell("new", room)
+                continue
+            # (most readers see the same: it is made once for them)
+            blocked = frozenset(page.blocked & speakers)
+            seen = (page.user_id is None, page.user_id if page.user_id in named else None, blocked, page.write)
+            if seen not in made:
+                mine = seen_by(fact, user_id=page.user_id, blocked=blocked, limits=limits, write=page.write)
+                made[seen] = json.dumps(told(line if page.user_id is not None else {**line, "marks": []}, mine))
+            page.tell(event, made[seen])
 
     # --- who is here ---------------------------------------------------------------------
 

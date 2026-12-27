@@ -1,6 +1,6 @@
 [project]
 name = "nest-hub"
-version = "0.3.1"
+version = "0.4.0"
 description = "A community's rooms over the chat: spaces, unread marks, who is here, live messages."
 requires-python = ">=3.12"
 license = "MIT"

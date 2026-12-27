@@ -9,8 +9,10 @@
   {% if error %}<p class="hub-error" role="alert">{{ error }}</p>{% endif %}
   {% for r in rows %}
   <article class="card">
-    <p><a href="{{ base }}/{{ r.slug }}/m/{{ r.id }}"><b dir="auto">{{ r.line.name }}</b></a> · {{ r.room }} · <time class="hub-time" datetime="{{ r.line.at }}">{{ r.line.time }}</time> · {{ ngettext("reported once", "reported {n} times", r.count) }}</p>
+    <p>{% if r.gone %}<b dir="auto">{{ r.line.name }}</b>{% else %}<a href="{{ base }}/{{ r.slug }}/m/{{ r.id }}"><b dir="auto">{{ r.line.name }}</b></a>{% endif %} · {{ r.room }} · <time class="hub-time" datetime="{{ r.line.at }}">{{ r.line.time }}</time> · {{ ngettext("reported once", "reported {n} times", r.count) }}{% if r.gone %} · {{ _("deleted by its writer") }}{% endif %}</p>
     <p class="hub-body" dir="auto">{% for p in r.line.parts %}{{ p.text }}{% endfor %}</p>
+    {% for said in r.words %}<p class="hub-reported" dir="auto"><span class="muted">{{ _("As reported") }}:</span> {{ said }}</p>{% endfor %}
+    {% if r.first_words and r.first_words != r.message.body and r.first_words not in r.words %}<p class="hub-reported" dir="auto"><span class="muted">{{ _("As first written") }}:</span> {{ r.first_words }}</p>{% endif %}
     {% for w in r.reasons %}<p class="muted" dir="auto">{{ w }}</p>{% endfor %}
     <form class="row" method="post" action="{{ base }}/reports">{{ csrf_field }}{{ why("m%d"|format(r.id)) }}
       <button name="hide" value="{{ r.id }}">{{ _("Hide the message") }}</button> <button class="secondary" name="keep" value="{{ r.id }}">{{ _("Keep it") }}</button></form>

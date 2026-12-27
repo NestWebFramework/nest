@@ -1,5 +1,6 @@
 {% extends "layout.html" %}
 {% import "hub/_line.html" as x with context %}
+{% import "hub/_signs.html" as g with context %}
 {% from "auth/place.html" import readers %}
 {% from "auth/icon.html" import icon %}
 {#- The rooms on the left, a room's messages in the middle (the last ones of each, on the list's own
@@ -8,7 +9,11 @@
 {% block head %}<script src="{{ asset('hub', 'hub.js') }}" defer></script>{% endblock %}
 {% block content %}
 {% set at = base ~ "/" ~ room.slug if room else "" %}
-<div class="hub{{ ' hub-in-room' if room else ' hub-in-list' }}" data-hub="{{ at }}" data-topic="hub.live.{{ room.slug if room else '-' }}" data-most="{{ most }}"{% if before is defined and before %} data-older{% endif %}{% if user %} data-csrf="{{ csrf_token }}"{% endif %}>
+{% set blank = {"id": 0, "marks": [], "at": "", "time": "", "parts": [], "cards": []} %}
+{% if lively %}{% set blank = dict(blank, key="", v=0, edited=false, quote=none, signs=[], may={"reply": false, "signs": [], "edit_until": "", "delete": false}) %}{% endif %}
+{% if days is defined %}{% set blank = dict(blank, day="") %}{% endif %}
+{% set answers = lively and write and user and (limits.replies or limits.edit_minutes) %}
+<div class="hub{{ ' hub-in-room' if room else ' hub-in-list' }}" data-hub="{{ at }}" data-topic="hub.live.{{ room.slug if room else '-' }}" data-most="{{ most }}"{% if before is defined and before %} data-older{% endif %}{% if user %} data-csrf="{{ csrf_token }}"{% endif %}{% if days is defined %} data-days="{{ days | tojson | forceescape }}"{% endif %}{% if lively or days is defined %} data-now="{{ moment }}"{% endif %}{% if lively %} data-gone="{{ _('The message you answer is no longer here.') }}" data-undone="{{ _('Not done: the connection was lost. Try again.') }}"{% endif %}>
   <nav class="hub-rooms" aria-label="{{ _('Rooms') }}">
     {% for s in spaces %}
     <h2>{{ s.title }}</h2>
@@ -22,6 +27,7 @@
     {% if reports is not none %}<p class="hub-enter"><a href="{{ base }}/reports">{{ _("Reports") }}{% if reports %} ({{ reports }}){% endif %}</a></p>{% endif %}
   </nav>
   {% if room %}
+  {% if lively and limits.signs %}{{ g.sheet() }}{% endif %}
   <section class="hub-room hub-c-{{ room.colour }}">
     <header class="hub-top">
       <h1><a class="hub-back" href="{{ base }}/" aria-label="{{ _('All rooms') }}">‹</a>{{ room.title }}</h1>
@@ -31,7 +37,8 @@
     <div class="hub-scroll" tabindex="0" role="region" aria-label="{{ _('Messages') }}">
       <a class="hub-older" href="{{ at }}?before={{ lines[0].id if older }}"{% if not older %} hidden{% endif %}>{{ _("Older messages") }}</a>
       <ol class="hub-lines" role="log">
-        {% for m in lines %}{% if m.id == new %}{{ x.new() }}{% endif %}{{ x.line(m, at ~ "/m" if user and (not m.mine or judges) else "") }}{% endfor %}
+        {% for m in lines %}{% if m.get("begins") %}{{ x.day(m.begins) }}{% endif %}{% if m.id == new %}{{ x.new() }}{% endif %}{{ x.line(dict(m, latest=true) if lively and m.id == latest_line else m, at ~ "/m" if user and (not m.mine or judges or lively) else "") }}{% endfor %}
+
       </ol>
       <p class="hub-empty muted"{% if lines %} hidden{% endif %}>{{ _("Nothing written here yet.") }}</p>
       {% if before %}<p><a href="{{ at }}">{{ _("To the latest messages") }}</a></p>{% endif %}
@@ -42,8 +49,14 @@
     {% if room.closed %}<p class="hub-note">{{ room.closed }}</p>
     {% elif muted and not error %}<p class="hub-note">{{ _("A moderator has kept you from writing in the chat until {until}.", until=muted) }}</p>
     {% elif write %}
-    <form class="hub-say" method="post" action="{{ at }}">{{ csrf_field }}
-      <textarea name="body" rows="1" maxlength="{{ max_length }}" required autocomplete="off" enterkeyhint="enter" aria-label="{{ _('Your message') }}" placeholder="{{ _('Write in {room}…', room=room.title) }}">{{ typed }}</textarea>
+    <form class="hub-say"{% if answers %} id="hub-say"{% endif %} method="post" action="{{ at }}">{{ csrf_field }}
+      {% if answers %}<input type="hidden" name="reply_to" value="{{ answered.id if answered }}">
+      <div class="hub-answering{% if answered and answered.mine %} hub-answering-mine{% endif %}"{% if answered and answered.ink %} data-ink="{{ answered.ink }}"{% endif %}{% if not answered %} hidden{% endif %}>
+        <p><span class="hub-answering-to">{{ _("Answer to") }} <b dir="auto">{{ answered.name if answered }}</b></span><span class="hub-answering-own">{{ _("Answer to your own message") }}</span><span class="hub-answering-correct">{{ _("You are correcting your message") }}</span>
+          <span class="hub-answering-words" dir="auto">{{ answered.text if answered }}</span></p>
+        <a class="hub-answering-off" href="{{ at }}" title="{{ _('Give it up') }}" aria-label="{{ _('Give it up') }}">✕</a></div>
+      {% endif %}
+      <textarea name="body" rows="1" maxlength="{{ max_length }}" required autocomplete="off" enterkeyhint="enter" aria-label="{{ _('Your message') }}" placeholder="{{ _('Write here…') if lively else _('Write in {room}…', room=room.title) }}"{% if answered is defined and answered %} autofocus{% endif %}>{{ typed }}</textarea>
       <button>{{ _("Send") }}</button>
       {% if place %}<p class="hub-who-reads">{{ readers(place) }}{% if place.note %} <span>{{ place.note }}</span>{% endif %}</p>{% endif %}
     </form>
@@ -67,14 +80,26 @@
   </aside>
   {% endif %}
   {#- what hub.js fills for a live message, a card and a member who came -#}
-  <template data-of="line">{{ x.line({"id": 0, "mine": false, "tone": 0, "letter": "", "name": "", "staff": false, "marks": [], "at": "", "time": "", "parts": [], "cards": []}, at ~ "/m" if user else "") }}</template>
-  {% if user %}<template data-of="mine">{{ x.line({"id": 0, "mine": true, "staff": me.staff, "marks": [], "at": "", "time": "", "parts": [], "cards": [], "name": me.name, "letter": me.letter, "tone": me.tone, "icon": me.icon}, "") }}</template>
+  <template data-of="line">{{ x.line(dict(blank, mine=false, tone=0, letter="", name="", staff=false), at ~ "/m" if user else "") }}</template>
+  {% if user %}<template data-of="mine">{{ x.line(dict(blank, mine=true, staff=me.staff, name=me.name, letter=me.letter, tone=me.tone, icon=me.icon), "") }}</template>
   <template data-of="failed"><p class="hub-failed" role="alert">{{ _("Not sent.") }} <button type="button" class="link">{{ _("Try again") }}</button></p></template>{% endif %}
   <template data-of="icon">{{ icon({"box": "0 0 1 1", "colour": "", "path": ""}) }}</template>
   <template data-of="mark">{{ x.mark("slate", "") }}</template>
   <template data-of="card">{{ x.card({"colour": "slate", "href": "", "title": "", "note": ""}) }}</template>
   <template data-of="face">{{ x.face({"tone": 0, "letter": "", "name": ""}) }}</template>
   <template data-of="new">{{ x.new() }}</template>
+  {% if days is defined %}<template data-of="day">{{ x.day("") }}</template>{% endif %}
+  {% if lively %}
+  {% for state in ("there", "blocked", "gone") %}<template data-of="quote-{{ state }}">{{ x.quote({"state": state, "id": 0, "v": 0, "mine": false, "ink": "", "name": "", "text": "", "edited": false}) }}</template>
+  {% endfor %}
+  {% if limits.signs %}<template data-of="signs">{{ x.signs({"id": 0, "signs": [], "may": {"signs": []}}, at ~ "/m" if user else "") }}</template>
+  {% for key in limits.signs %}<template data-of="sign-{{ key }}">{{ g.sign({"sign": key, "n": 0, "mine": false}, false) }}</template>{% if user %}<template data-of="press-{{ key }}">{{ g.sign({"sign": key, "n": 0, "mine": false}, true) }}</template>{% endif %}
+  {% endfor %}{% endif %}
+  {% if user %}<template data-of="acts"><div class="hub-acts" role="toolbar" aria-live="off" aria-label="{{ _('What you can do about it') }}">
+    {% for key in limits.signs %}<button type="button" class="hub-act hub-act-sign" data-sign="{{ key }}" aria-pressed="false" aria-label="{{ g.called(key) }}">{{ g.pic(key) }}<span class="hub-act-name" aria-hidden="true">{{ g.called(key) }}</span></button>{% endfor %}
+    <button type="button" class="hub-act hub-act-word" data-do="edit">{{ _("Correct") }}</button><button type="button" class="hub-act hub-act-word" data-do="answer">{{ x.arrow() }} <span>{{ _("Answer") }}</span></button><a class="hub-act hub-more" href="{{ at }}" rel="nofollow" title="{{ _('More') }}" aria-label="{{ _('More') }}">⋯</a></div></template>
+  <template data-of="reply">{{ x.reply(0) }}</template>{% endif %}
+  {% endif %}
   <dialog class="hub-dialog" aria-label="{{ _('Message') }}"></dialog>
   <p class="hub-offline" role="status" hidden>{{ _("The connection was lost; trying again…") }}</p>
 </div>

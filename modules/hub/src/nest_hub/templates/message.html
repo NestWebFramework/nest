@@ -1,0 +1,48 @@
+{% extends "layout.html" %}
+{% import "hub/_line.html" as x with context %}
+{% import "hub/_signs.html" as g with context %}
+{#- One message, and all that its reader may do about it, in plain links and forms, where messages may be answered, signed, corrected or
+    deleted (menu.html: where they may not). A page of its own; hub.js shows its content over the room, and does there what has a data-do. -#}
+{% block title %}{{ _("Message") }} · {{ app.title }}{% endblock %}
+{% block content %}
+<section class="hub-menu hub-message" data-message="{{ line.id }}">
+  {% if signs %}{{ g.sheet() }}{% endif %}
+  <blockquote tabindex="-1" autofocus{% if line.icon %} data-ink="{{ line.icon.colour }}"{% endif %}><b dir="auto">{{ line.name }}</b> <time class="hub-time" datetime="{{ line.at }}">{{ line.time }}</time>{% if line.edited %} <small class="hub-edited">{{ _("corrected") }}</small>{% endif %}
+    {% if done != "block" %}
+    {% if line.quote %}{{ x.quote(line.quote) }}{% endif %}
+    <p class="hub-body" dir="auto">{% for p in line.parts %}{{ p.text }}{% endfor %}</p>{% endif %}</blockquote>
+  {% if error %}<p class="hub-error" role="alert">{{ error }}</p>{% endif %}
+  {% if done %}<p class="hub-done" role="status">
+    {%- if done == "report" %}{{ _("Thank you, the moderators will look at it.") }}
+    {%- elif done == "block" %}{{ _("You no longer see what {name} writes. You can change this under Members you blocked.", name=line.name) }}
+    {%- elif done == "hide" %}{{ _("The message is hidden from everyone.") }}
+    {%- else %}{{ _("{name} can no longer write until the time you chose has passed.", name=line.name) }}{% endif %}</p>
+  {% else %}
+  {% set given = line.signs | selectattr("mine") | map(attribute="sign") | list %}
+  {% if line.may.signs or given %}<form class="hub-signs hub-signs-all" method="post" action="{{ action }}">{{ csrf_field }}<input type="hidden" name="do" value="sign">
+    {% for key in signs if key in line.may.signs or key in given %}<button class="hub-sign{% if key in given %} hub-sign-mine{% endif %}" name="sign" value="{{ key }}" aria-pressed="{{ 'true' if key in given else 'false' }}">{{ g.pic(key) }}{% if key in g.drawn %} <span>{{ g.called(key) }}</span>{% endif %}</button>{% endfor %}
+  </form>{% endif %}
+  <ul class="hub-doings">
+    {% if line.may.reply %}<li><a class="hub-doing" data-do="answer" rel="nofollow" href="{{ back }}?answer={{ line.id }}#hub-say">{{ _("Answer") }}</a></li>{% endif %}
+    {% if line.may.edit_until %}<li><details class="hub-doing" data-do="edit"{% if error %} open{% endif %}><summary>{{ _("Correct") }} <small class="muted">{{ ngettext("{n} more minute", "{n} more minutes", minutes) }}</small></summary>
+      <form method="post" action="{{ action }}">{{ csrf_field }}<textarea name="body" rows="3" maxlength="{{ max_length }}" required aria-label="{{ _('Your message') }}">{{ typed }}</textarea>
+        <button name="do" value="edit">{{ _("Correct") }}</button></form></details></li>{% endif %}
+    <li><a class="hub-doing" data-do="copy" data-copy="{{ _('Copy the link') }}" data-copied="{{ _('Copied.') }}" rel="nofollow" href="{{ back }}?around={{ line.id }}#m-{{ line.id }}">{{ _("Link to the message") }}</a></li>
+    {% if line.signs %}<li><a class="hub-doing hub-signers" rel="nofollow" href="{{ action }}/signs">{{ _("Who reacted") }} <small class="muted">{{ line.signs | sum(attribute="n") }}</small></a></li>{% endif %}
+    {% if write_to %}<li><a class="hub-doing" href="{{ write_to }}">{{ _("Write to them in private") }}</a></li>{% endif %}
+    {% if line.may.delete %}<li class="hub-apart"><details class="hub-doing"><summary>{{ _("Delete") }}</summary>
+      <form method="post" action="{{ action }}">{{ csrf_field }}<p>{{ _("It goes for everybody and does not come back.") }}</p>
+        <button class="danger" name="do" value="delete">{{ _("Yes, delete it") }}</button></form></details></li>{% endif %}
+    {% if not mine %}<li class="hub-apart"><details class="hub-doing"><summary>{{ _("Report") }}</summary>
+      <form method="post" action="{{ action }}">{{ csrf_field }}<label>{{ _("What is wrong with it (optional)") }} <input name="why" maxlength="200" autocomplete="off"></label>
+        <p class="muted">{{ _("The moderators keep a copy of it until they judge, also if it is deleted.") }}</p>
+        <button name="do" value="report">{{ _("Send to the moderators") }}</button></form></details></li>
+    <li><details class="hub-doing"><summary>{{ _("Block {name}", name=line.name) }}</summary>
+      <form method="post" action="{{ action }}">{{ csrf_field }}<p>{{ _("You no longer see what {name} writes here, and they are not told. You can take it back whenever you like, under Members you blocked.", name=line.name) }}</p>
+        <button name="do" value="block">{{ _("Block") }}</button></form></details></li>{% endif %}
+  </ul>
+  {% include "hub/_moderate.html" %}
+  {% endif %}
+  <p><a class="hub-close" href="{{ back }}">{{ _("Back to the room") }}</a></p>
+</section>
+{% endblock %}

@@ -11,6 +11,14 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **Answers, signs and corrections in the rooms (hub 0.4.0; needs chat 0.6).** What the chat's settings let be done with a message is done in the rooms: a row over the message one taps, points at or reaches by the
+  keyboard, a strip over the writing box with the words answered or corrected, the signs under a message and who put them, a menu with one act on each line. Without scripts all of it is on the message's own page;
+  `?around=` opens a room at a message, `?answer=` with the strip filled. Every page is told each line as its reader sees it. With those settings off, the pages, the JSON and the events are as they were.
+- **A line that changed is seen after a break, whatever comes first (hub 0.4.0).** Each line has a number that grows with its changes: an answer of the site that is older than what the page heard meanwhile changes nothing back, and a page
+  that slept draws anew what changed while it did. Nothing moves under a finger that is pressed. Tried in Chromium, in Firefox and as a phone, with late answers and changes in many orders: the page ends as one loaded anew.
+- **Messages in groups, by days (hub 0.4.0).** The new setting `grouped`, off by default: what one member writes within five minutes stands under one head, and a line over each day says *Today*, *Yesterday* or *Thursday, 24 December*, in the chat's
+  `timezone`.
+
 - **Answers beside the posts of the forum (forum 0.15.0).** With the new setting `answers` (off by default) *Answer* stands under every post and opens the box where one reads, with the post's words over it; they are
   shown as a quote with its link, also without the `editor` module, and whoever is quoted is told. Without scripts it is a link. A post that comes live is asked for by each page, with the buttons of whoever reads it; a
   name added by an edit tells the one named; the report is in a menu beside the date. A quote of a post hidden since, or of somebody the reader blocked, shows no words.

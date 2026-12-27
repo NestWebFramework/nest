@@ -1,16 +1,42 @@
-{#- One message. hub.js fills the same markup, from the page's <template>, for those that come live. -#}
+{#- One message. hub.js fills the same markup, from the page's <template>, for those that come live. A line with a "key" is of a site
+    where messages may be answered, signed or corrected (what it has besides: lines.told); one with a "day", of a site that groups them. -#}
 {% from "auth/icon.html" import icon %}
+{% import "hub/_signs.html" as g with context %}
 {% macro line(m, menu="") %}
-<li class="hub-line{% if m.mine %} hub-mine{% if not m.id %} hub-sending{% endif %}{% endif %}"{% if m.id %} id="m-{{ m.id }}" data-id="{{ m.id }}"{% endif %}>
+<li class="hub-line{% if m.mine %} hub-mine{% if not m.id %} hub-sending{% endif %}{% endif %}{% if m.get("follows") %} hub-follows{% endif %}{% if m.get("followed") %} hub-followed{% endif %}"{% if m.id %} id="m-{{ m.id }}" data-id="{{ m.id }}"{% endif %}{% if m.key is defined %}{{ known(m) }}{% endif %}{% if m.day is defined %} data-day="{{ m.day }}" data-by="{{ m.tone }} {{ m.name }}"{% endif %}>
   {{ picture(m) }}
   <div class="hub-said">
-    <p class="hub-who">{% if menu and writes %}<a class="hub-name" dir="auto" rel="nofollow"{% if m.id %} href="{{ menu }}/{{ m.id }}"{% endif %}>{{ m.name }}</a>{% else %}<b class="hub-name" dir="auto">{{ m.name }}</b>{% endif %}<span class="hub-marks">{% for k in m.marks %}{{ mark(k.colour, say(k.text)) }}{% endfor %}</span> <span class="hub-team"{% if not m.staff %} hidden{% endif %}>{{ _("team") }}</span> <time class="hub-time" datetime="{{ m.at }}">{{ m.time }}</time>
-      {% if menu %}<a class="hub-more" rel="nofollow" href="{{ menu }}/{{ m.id }}" title="{{ _('Write, report, block…') if writes else _('Report, block…') }}" aria-label="{{ _('Write, report, block…') if writes else _('Report, block…') }}">⋯</a>{% endif %}</p>
+    {% set can = _("What you can do about it") if m.key is defined else _("Write, report, block…") if writes else _("Report, block…") %}
+    <p class="hub-who">{% if menu and writes %}<a class="hub-name" dir="auto" rel="nofollow"{% if m.id and not (m.mine and m.key is defined) %} href="{{ menu }}/{{ m.id }}"{% endif %}>{{ m.name }}</a>{% else %}<b class="hub-name" dir="auto">{{ m.name }}</b>{% endif %}<span class="hub-marks">{% for k in m.marks %}{{ mark(k.colour, say(k.text)) }}{% endfor %}</span> <span class="hub-team"{% if not m.staff %} hidden{% endif %}>{{ _("team") }}</span> <time class="hub-time" datetime="{{ m.at }}">{{ m.time }}</time>{% if m.key is defined %} <small class="hub-edited"{% if not m.edited %} hidden{% endif %}>{{ _("corrected") }}</small>{% endif %}
+
+      {% if menu %}<a class="hub-more" rel="nofollow" href="{{ menu }}/{{ m.id }}" title="{{ can }}" aria-label="{{ can }}">⋯</a>{% endif %}</p>
+    {% if m.get("quote") %}{{ quote(m.quote) }}{% endif %}
     <p class="hub-body" dir="auto">{% for p in m.parts %}{% if p.href is defined %}<a href="{{ p.href }}" rel="nofollow ugc noopener" target="_blank">{{ p.text }}</a>{% else %}{{ p.text }}{% endif %}{% endfor %}</p>
     {% for c in m.cards %}{{ card(c) }}{% endfor %}
+    {% if m.get("signs") %}{{ signs(m, menu) }}{% endif %}
   </div>
+  {% if m.get("latest") %}{{ reply(m.id) }}{% endif %}
 </li>
 {% endmacro %}
+{#- what the script asks of a line: how new it is, whose colour it has, what its reader may do about it -#}
+{% macro known(m) %} data-v="{{ m.v }}" data-key="{{ m.key }}"{% if m.get("icon") %} data-ink="{{ m.icon.colour }}"{% endif %}{% if m.may.signs %} data-signs="{{ m.may.signs | join(' ') }}"{% endif %}{% if m.may.edit_until %} data-until="{{ m.may.edit_until }}"{% endif %}{% if m.may.reply %} data-answer{% endif %}{% endmacro %}
+{#- the first words of what a message answers, as they are now for its reader -#}
+{% macro quote(q) %}
+{% if q.state == "there" %}<a class="hub-quote{% if q.mine %} hub-quote-mine{% endif %}" data-of="{{ q.id }}" data-v="{{ q.v }}"{% if q.ink %} data-ink="{{ q.ink }}"{% endif %} rel="nofollow" href="{{ at }}?around={{ q.id }}#m-{{ q.id }}"><b dir="auto">{{ q.name }}</b> <span class="hub-quote-words" dir="auto">{{ q.text }}</span> <small class="hub-edited"{% if not q.edited %} hidden{% endif %}>{{ _("corrected") }}</small></a>
+{% else %}<p class="hub-quote hub-quote-{{ q.state }}" data-of="{{ q.id }}"><span>{{ _("A message from somebody you blocked") if q.state == "blocked" else _("The message is no longer here") }}</span></p>
+{% endif %}
+{% endmacro %}
+{#- the signs under a message (a form where one may press them) and the way to who put them -#}
+{% macro signs(m, menu) %}
+{% if menu %}<form class="hub-signs" method="post" action="{{ menu }}/{{ m.id }}">{{ csrf_field }}<input type="hidden" name="do" value="sign">
+{% for s in m.signs %}{{ g.sign(s, s.mine or s.sign in m.may.signs) }}{% endfor %}<a class="hub-signers" rel="nofollow" href="{{ menu }}/{{ m.id }}/signs" title="{{ _('Who reacted') }}" aria-label="{{ _('Who reacted') }}">{{ _("Who?") }}</a></form>
+{% else %}<p class="hub-signs">{% for s in m.signs %}{{ g.sign(s, false) }}{% endfor %}</p>
+{% endif %}
+{% endmacro %}
+{#- seen at the last message of somebody else: that one may answer -#}
+{% macro reply(id) %}<a class="hub-reply" rel="nofollow" href="{{ at }}?answer={{ id }}#hub-say" title="{{ _('Answer') }}" aria-label="{{ _('Answer') }}">{{ arrow() }}</a>{% endmacro %}
+{% macro arrow() %}<svg class="hub-arrow" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7L4 12l5 5M4 12h9a7 7 0 0 1 7 7"/></svg>{% endmacro %}
+{% macro day(said) %}<li class="hub-day"><span>{{ said }}</span></li>{% endmacro %}
 {% macro mark(colour, text) %}<span class="hub-mark hub-c-{{ colour }}" role="img" aria-label="{{ text }}" title="{{ text }}"></span>{% endmacro %}
 {% macro card(c) %}<a class="hub-card hub-c-{{ c.colour }}" href="{{ c.href }}" rel="nofollow ugc noopener" target="_blank"><b>{{ c.title }}</b><small>{{ c.note }}</small></a>{% endmacro %}
 {#- a member's icon; their letter where there are none -#}

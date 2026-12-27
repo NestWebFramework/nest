@@ -12,6 +12,9 @@ written in, whose readers all see the answer) with {title, note, colour}, and
 a message with such a link shows it as a card; it may put small marks beside the names (``people.marks``).
 Another module hears each message by answering the
 chat's ``chat.said``.
+
+Where the chat's settings let a message be answered, signed, corrected or deleted by its writer, the rooms show it, live too;
+what a page is told of a message is made for its reader (``live``, over ``nest_chat.view``).
 """
 
 from __future__ import annotations
@@ -34,7 +37,7 @@ from nest_auth import (
     users_by_ids,
     with_permissions,
 )
-from nest_chat import register
+from nest_chat import register, view
 from nest_chat import service as chat
 from starlette.concurrency import run_in_threadpool
 
@@ -44,7 +47,7 @@ from nest.templating import local_zone
 from nest_hub import keeping
 from nest_hub.catalogue import Catalogue
 from nest_hub.keeping import RoomError
-from nest_hub.lines import line
+from nest_hub.lines import accounts, line, with_each
 from nest_hub.live import Live, Page
 from nest_hub.marks import Marks
 from nest_hub.rooms import PREFIX, HubPolicy, gate, parse, words
@@ -54,6 +57,7 @@ __all__ = ["RoomError", "day_said", "erase", "keeping", "latest"]
 
 EVERY = 5  # seconds between two looks at who is here and at the rooms, and two writings of the marks
 STAFF_FOR = 60.0  # seconds the list of the team is believed
+AT_ONCE = 50  # messages changed together that are told one by one; of more, the pages ask again
 
 
 def _shut(room: Any) -> bool:
@@ -73,7 +77,7 @@ def setup(host: ModuleHost) -> None:
     team: dict[str, Any] = {"at": None, "ids": set()}
 
     def names(request: Any, ids: list[int]) -> dict[int, str]:
-        found = known_as(request.app.state.nest, db, ids)  # the names shown; never an email
+        found = known_as(request.app.state.nest if request else host, db, ids)  # the names shown; never an email
         return {i: (u.name or f"#{i}") for i, u in found.items()}
 
     def staff(slug: str = "") -> set[int]:
@@ -99,9 +103,16 @@ def setup(host: ModuleHost) -> None:
             host.log.exception("hub.card failed")
             return None
 
-    def show(m: dict[str, Any]) -> dict[str, Any]:
-        slug = str(m["room"]).removeprefix(PREFIX)
-        return line(m, zone=local_zone(limits().timezone), staff=staff(slug), ask=lambda url: card(url, slug))
+    def show(m: dict[str, Any], in_room: bool = False) -> dict[str, Any]:
+        """``in_room``: as a line of its room, not alone or beside those of others (with ``grouped``: under its day)."""
+        slug, by_day = str(m["room"]).removeprefix(PREFIX), in_room and bool(host.state["grouped"])
+        return line(m, zone=local_zone(limits().timezone), staff=staff(slug), ask=lambda url: card(url, slug), by_day=by_day)
+
+    def renamed(said: list[dict[str, Any]], request: Any = None) -> list[dict[str, Any]]:
+        """These messages, and those they answer, under the names their writers have now, not those they were written with."""
+        ids = accounts(said)
+        found = names(request, list(ids)) if ids else {}
+        return with_each(said, lambda who, m: {"name": found.get(who) or m["name"]})
 
     def marked(said: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """These messages with the marks beside their writers' names, asked for all at once."""
@@ -110,9 +121,9 @@ def setup(host: ModuleHost) -> None:
 
     def pictured(said: list[dict[str, Any]], request: Any = None) -> list[dict[str, Any]]:
         """These messages with their writers' icons, asked for all at once (``request``: once for its page too)."""
-        ids = {int(m["speaker"][1:]) for m in said if m["speaker"][1:].isdigit()}
+        ids = accounts(said)
         found = icons_beside(host, ids) if request is None else icons_of(request, {*ids, *_reader(request)})
-        return [{**m, "icon": found.get(int(m["speaker"][1:]))} if m["speaker"][1:].isdigit() else m for m in said]
+        return with_each(said, lambda who, _m: {"icon": found.get(who)} if who else {})
 
     # --- what happens in the chat, told to the open pages ---------------------------------
 
@@ -120,9 +131,33 @@ def setup(host: ModuleHost) -> None:
         slug = str(key).removeprefix(PREFIX)
         return slug if slug != key and slug in catalogue.rooms else None
 
+    def tell_lines(event: str, slug: str, some: list[Any]) -> None:
+        """Messages (or their numbers) with what is known of them, once for all pages: each is told what its reader may see."""
+        for fact in pictured(marked(renamed(view.facts(db, some)))):
+            known = {k: v for k, v in fact.items() if k not in ("body", "name", "icon", "marks")}
+            live.tell({"kind": "line", "event": event, "room": slug, "line": show(fact, in_room=True), "fact": known})
+
     def said(m: Any) -> None:
-        if slug := slug_of(m["room"]):
-            live.tell({"kind": "said", "room": slug, "speaker": m["speaker"], "line": show(pictured(marked([m]))[0])})
+        if not (slug := slug_of(m["room"])):
+            return
+        if limits().lively:
+            tell_lines("said", slug, [m])
+        else:
+            live.tell({"kind": "said", "room": slug, "speaker": m["speaker"], "line": show(pictured(marked([m]))[0], in_room=True)})
+
+    def changed(what: Any) -> None:
+        """Corrected, or with other signs under them."""
+        if not (slug := slug_of(what["room"])):
+            return
+        if len(what["ids"]) > AT_ONCE:
+            live.tell({"kind": "again", "room": slug})
+        else:
+            tell_lines("changed", slug, list(what["ids"]))
+
+    def gone(what: Any) -> None:
+        """Deleted by their writer."""
+        if slug := slug_of(what["room"]):
+            live.tell({"kind": "gone", "room": slug, "ids": list(what["ids"])})
 
     def judged(what: Any) -> None:
         if what["hidden"] and (slug := slug_of(what["room"])):
@@ -132,6 +167,8 @@ def setup(host: ModuleHost) -> None:
         live.tell({"kind": "block", **{k: what[k] for k in ("user_id", "speaker", "on")}})
 
     host.answer("chat.said", said)
+    host.answer("chat.changed", changed)
+    host.answer("chat.gone", gone)
     host.answer("chat.judged", judged)
     host.answer("chat.blocked", blocked)
 
@@ -174,6 +211,10 @@ def setup(host: ModuleHost) -> None:
         memo: dict[Any, Any] = {}
         return frozenset(r.slug for r in there.values() if gate(host, r, user, memo).read)
 
+    def writes(room: Any, user: Any) -> bool:
+        may = gate(host, room, user) if room is not None and user is not None else None
+        return may is not None and may.write and held(may, user.id) is None
+
     async def connect(request: Any, name: str, send: Any) -> Page | None:
         user, slug = current_user(request), name.removeprefix("hub.live.")
         live.app, there = request.app, catalogue.rooms
@@ -184,6 +225,7 @@ def setup(host: ModuleHost) -> None:
             send,
             known=frozenset(there),
             shut=_shut(there.get(slug)),
+            write=await run_in_threadpool(writes, there.get(slug), user),
         )
         called, icon = "", None
         if user is not None:
@@ -226,7 +268,7 @@ def setup(host: ModuleHost) -> None:
         catalogue.look()
         close_gone()
 
-    live.look, live.rooms = close_gone, rooms_changed
+    live.look, live.rooms, live.limits = close_gone, rooms_changed, limits
     # what this member may read has changed (None: every member): their open pages are looked at now
     host.answer("place.changed", lambda user_id: live.tell({"kind": "changed", "user_id": user_id}))
 
@@ -273,6 +315,7 @@ def setup(host: ModuleHost) -> None:
         title_most=host.live("title_most", int),
         about_most=host.live("about_most", int),
         rooms_most=host.live("rooms_most", int),
+        grouped=host.live("grouped", bool),
         spaces=Fresh(lambda: catalogue.spaces),  # as they are when asked for
         rooms=Fresh(lambda: catalogue.rooms),
         catalogue=catalogue,
@@ -286,6 +329,7 @@ def setup(host: ModuleHost) -> None:
         show=show,
         marked=marked,
         pictured=pictured,
+        renamed=renamed,
         erase=wipe,
         held=held,
     )

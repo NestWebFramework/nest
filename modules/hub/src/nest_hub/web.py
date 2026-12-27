@@ -4,6 +4,7 @@ scripts; hub.js asks the same addresses for JSON (Accept) or for a page's conten
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import datetime
 from typing import Any
 from urllib.parse import quote
 
@@ -22,7 +23,17 @@ from nest_auth import (
     require_user,
     stop_choices,
 )
-from nest_chat import ChatError, judge_message, lift_mute, mute_author
+from nest_chat import (
+    SIGN_WORDS,
+    ChatError,
+    acts,
+    judge_message,
+    lift_mute,
+    mute_author,
+    tell_changed,
+    tell_gone,
+    view,
+)
 from nest_chat import service as chat
 from nest_db import Database
 from starlette.concurrency import run_in_threadpool
@@ -30,14 +41,13 @@ from starlette.concurrency import run_in_threadpool
 from nest import bound, local_path, render, translator
 from nest.host import module_state
 from nest.templating import local_time, local_zone
-from nest_hub.lines import face
+from nest_hub.lines import DAYS, MONTHS, face, places, told
 from nest_hub.models import utcnow
 from nest_hub.rooms import Room, Space, gate, words
 
 router = APIRouter()
 MOST = 2**31 - 1  # a message's number, as the databases keep it
 UNREAD = 99  # beyond: "99+"
-MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
 
 
 def _state(request: Request) -> dict[str, Any]:
@@ -95,24 +105,49 @@ def _room(request: Request, slug: str) -> Room:
 
 def _renamed(request: Request, said: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The messages under the names their writers have now, not those they were written with."""
-    who = {m["speaker"]: int(m["speaker"][1:]) for m in said if m["speaker"][:1] == "u" and m["speaker"][1:].isdigit()}
-    names = _state(request)["names"](request, list(who.values())) if who else {}
-    return [{**m, "name": names.get(who.get(m["speaker"], 0)) or m["name"]} for m in said]
+    return _state(request)["renamed"](said, request)
+
+
+def _shown(request: Request, db: Any, room: Room, said: list[Any]) -> list[dict[str, Any]]:
+    """Messages of this room (as the chat gives them, or their numbers) as this reader sees them there."""
+    user, state = current_user(request), _state(request)
+    limits, me = state["limits"](), f"u{user.id}" if user else ""
+    if limits.lively:
+        said = view.lines(db, said, user_id=user.id if user else None, limits=limits, write=_writes(request, room, user))
+    said = _renamed(request, said)
+    if user is not None:  # (a visitor sees the names alone)
+        said = state["marked"](said)
+    said = state["pictured"](said, request)
+    if limits.lively:
+        return [told(state["show"](m, in_room=True), m) for m in said]
+    return [{**state["show"](m, in_room=True), "mine": m["speaker"] == me} for m in said]
+
+
+def _most(request: Request) -> int:
+    return max(1, min(_state(request)["limits"]().history, 199))
 
 
 def _lines(request: Request, db: Any, room: Room, before: int = 0) -> tuple[list[dict[str, Any]], bool]:
     """The room's last messages (before one), as shown to this reader; whether there are older."""
-    user, state = current_user(request), _state(request)
-    most = max(1, min(state["limits"]().history, 199))
+    user, most = current_user(request), _most(request)
     found = chat.history(
         db, room.key, before=before or None, limit=most + 1, user_id=user.id if user else None
     )
-    me, said = f"u{user.id}" if user else "", _renamed(request, found[-most:])
-    if user is not None:  # (a visitor sees the names alone)
-        said = state["marked"](said)
-    said = state["pictured"](said, request)
-    shown = [{**state["show"](m), "mine": m["speaker"] == me} for m in said]
-    return shown, len(found) > most
+    return _shown(request, db, room, found[-most:]), len(found) > most
+
+
+def _held(request: Request, room: Room, user: CurrentUser) -> Any:
+    """Until when the reader may not write here (a mute), or None; asked once a request."""
+    known = getattr(request.state, "hub_held", None)
+    if known is None:
+        known = request.state.hub_held = {}
+    if room.slug not in known:
+        known[room.slug] = _state(request)["held"](may(request, room), user.id)
+    return known[room.slug]
+
+
+def _writes(request: Request, room: Room, user: CurrentUser | None) -> bool:
+    return user is not None and may(request, room).write and _held(request, room, user) is None
 
 
 def _space_of(spaces: Any, room: Room) -> Space | None:
@@ -187,6 +222,8 @@ def _page(request: Request, db: Any, room: Room | None = None, *, status: int = 
         people = state["live"].people(chat.blocked(db, user.id))
     values = {
         "room": None,
+        "lively": False,
+        "moment": f"{utcnow().isoformat(timespec='milliseconds')}Z",
         "latest": latest(request) if room is None else [],
         "hidden_rooms": user is None and not request.app.state.nest.answered("place.access")
         and any(r.read == "members" for r in state["rooms"].values()),
@@ -204,6 +241,7 @@ def _page(request: Request, db: Any, room: Room | None = None, *, status: int = 
         "hub/hub.html",
         status_code=status,
         base=state["base"],
+        at=f"{state['base']}/{room.slug}" if room is not None else "",
         say=say,
         spaces=_spaces(request, db, marks, room),
         most=UNREAD,
@@ -239,27 +277,66 @@ def _closed(request: Request, room: Room) -> str:
 
 def _muted(request: Request, room: Room, user: CurrentUser) -> str:
     """Until when a moderator keeps the reader from writing here; "" when nobody does."""
-    until = _state(request)["held"](may(request, room), user.id)
+    until = _held(request, room, user)
     return chat.told(until, _state(request)["limits"]().timezone)["until"] if until else ""
 
 
-def _room_page(request: Request, db: Any, room: Room, *, before: int = 0, status: int = 200, **more: Any) -> Any:
+def _room_page(
+    request: Request, db: Any, room: Room, *, before: int = 0, around: int = 0, answer: int = 0, status: int = 200, **more: Any
+) -> Any:
+    """``around``: opened at a message of longer ago; ``answer``: the message the writing box answers."""
     user, state = current_user(request), _state(request)
+    limits, error, past = state["limits"](), more.pop("error", ""), bool(before)
+    _ = translator(request).scoped("hub")[0]
     shown, older = _lines(request, db, room, before)
+    if around and limits.lively and all(m["id"] != around for m in shown):
+        found = view.around(db, room.key, around, limit=_most(request), user_id=user.id if user else None)
+        if found is None:  # deleted, hidden, of somebody blocked, or never there: which of them is not said
+            status, error = 404, error or _("The message is no longer here.")
+        else:
+            shown, older, past = _shown(request, db, room, found["messages"]), found["older"], found["newer"]
+    answered = _answered(request, db, room, answer) if answer and limits.replies and _writes(request, room, user) else None
+    if answer and limits.replies and answered is None:
+        error = error or _("The message you answer is no longer here.")
     marks = _marks(request, db)
     read, new = marks.get(room.slug, 0), None
-    if user is not None and shown and not before:
+    if user is not None and shown and not past:
         new = next((m["id"] for m in shown if m["id"] > read and not m["mine"]), None)  # where they had stopped
         if shown[-1]["id"] > read:
             state["marks"].write({(user.id, room.slug): shown[-1]["id"]})
+    if state["grouped"]:
+        zone = local_zone(limits.timezone)
+        shown = places(shown, zone=zone, new=new, _=_)
+        more["days"] = {**_day_words(_), "zone": zone.key}
+    if limits.lively:
+        more |= {"lively": True, "answered": answered, "limits": limits, "sign_words": SIGN_WORDS,
+                 "latest_line": next((m["id"] for m in reversed(shown) if not m["mine"] and m["may"]["reply"]), 0) if not past else 0}  # fmt: skip
     return _page(
-        request, db, room, status=status, marks=marks, lines=shown, older=older, before=before, new=new,
+        request, db, room, status=status, marks=marks, lines=shown, older=older, before=past, new=new,
         staff_only=room.write != "everyone",
         write=may(request, room).write,
         muted=_muted(request, room, user) if user else "",
-        max_length=state["limits"]().max_length,
-        **{"error": "", "typed": "", **more},
+        max_length=limits.max_length,
+        **{"error": error, "typed": "", **more},
     )  # fmt: skip
+
+
+def _day_words(_: Any) -> dict[str, Any]:
+    """The words a day is said with, for the script: as ``lines.date`` says it."""
+    return {
+        "today": _("Today"), "yesterday": _("Yesterday"), "days": [_(x) for x in DAYS], "months": [_(x) for x in MONTHS],
+        "form": _("{weekday}, {day} {month}"), "with_year": _("{weekday}, {day} {month} {year}"),
+    }  # fmt: skip
+
+
+def _answered(request: Request, db: Any, room: Room, number: int) -> dict[str, Any] | None:
+    """The message the box answers, as the line above the box says it; None: it is not there for this reader."""
+    m = chat.message(db, room.key, number) if number <= MOST else None
+    found = _shown(request, db, room, [chat.as_dict(m)]) if m is not None else []
+    if not found:
+        return None
+    icon = found[0]["icon"]
+    return {"id": m.id, "name": found[0]["name"], "mine": found[0]["mine"], "text": view.cut(m.body), "ink": icon["colour"] if icon else ""}
 
 
 @router.get("/")
@@ -379,10 +456,12 @@ def _block(request: Request, db: Any, user: CurrentUser, speaker: str, on: bool)
 @router.get("/{slug}")
 def room_page(
     request: Request, slug: str, before: int = Query(0, ge=0, le=MOST), say: str = Query("", max_length=2000),
-    db: Database = bound(Database),
+    answer: str = "", around: str = "", db: Database = bound(Database),
 ):
-    """``say``: what the writing box holds when the page opens (a link of the site's to say something here)."""
-    return _room_page(request, db, _room(request, slug), before=before, typed=say)
+    """``say``: what the writing box holds when the page opens (a link of the site's to say something here); ``answer``: the message
+    it answers; ``around``: the room opened at a message."""
+    room = _room(request, slug)
+    return _room_page(request, db, room, before=before, around=0 if before else _number(around), answer=0 if before else _number(answer), typed=say)
 
 
 @router.get("/{slug}/lines")
@@ -398,11 +477,13 @@ def lines(request: Request, slug: str, before: int = Query(0, ge=0, le=MOST), db
 @router.post("/{slug}")
 async def say(request: Request, slug: str, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
     form = await request.form(max_files=0, max_fields=5)
-    return await run_in_threadpool(_say, request, db, _room(request, slug), user, str(form.get("body", "")))
+    return await run_in_threadpool(_say, request, db, _room(request, slug), user, str(form.get("body", "")), _number(form.get("reply_to")))
 
 
-def _say(request: Request, db: Any, room: Room, user: CurrentUser, body: str) -> Any:
+def _say(request: Request, db: Any, room: Room, user: CurrentUser, body: str, answer: int = 0) -> Any:
     state = _state(request)
+    limits = state["limits"]()
+    answer = answer if limits.replies else 0
     if room.closed_at is not None:  # while its page was open: said, not only refused
         if _wants_json(request):
             return _json({"error": _closed(request, room)}, 403)
@@ -411,21 +492,28 @@ def _say(request: Request, db: Any, room: Room, user: CurrentUser, body: str) ->
         raise HTTPException(403)
     name = state["names"](request, [user.id]).get(user.id, f"u{user.id}")
     try:
-        if (until := state["held"](may(request, room), user.id)) is not None:
-            raise ChatError("muted", **chat.told(until, state["limits"]().timezone))
+        _not_held(request, room, user)
         m = chat.say(
             db, room.key, f"u{user.id}", name, body, user_id=user.id,
-            limits=replace(state["limits"](), keep_days=state["keep_days"]),
+            limits=replace(limits, keep_days=state["keep_days"]), reply_to=answer or None,
         )  # fmt: skip
     except ChatError as e:
         said = translator(request).scoped("hub")[0](e.key, **e.params)
         if _wants_json(request):
-            return _json({"error": said}, 400)
-        return _room_page(request, db, room, status=400, error=said, typed=body)
+            return _json({"error": said, **({"code": e.code} if limits.lively else {})}, 400)
+        return _room_page(request, db, room, status=400, error=said, typed=body, answer=0 if e.code == "no_original" else answer)
     request.app.state.nest.gather("chat.said", m)  # the hub's own pages hear it so too
+    if _wants_json(request) and limits.lively:
+        shown = _shown(request, db, room, [m])
+        return _json(shown[0] if shown else {"id": m["id"], "gone": True})  # (hidden or deleted already)
     if _wants_json(request):
         return _json({**state["show"](state["pictured"](state["marked"]([m]), request)[0]), "mine": True})
     return RedirectResponse(f"{state['base']}/{room.slug}#last", status_code=303)
+
+
+def _not_held(request: Request, room: Room, user: CurrentUser) -> None:
+    if (until := _held(request, room, user)) is not None:
+        raise ChatError("muted", **chat.told(until, _state(request)["limits"]().timezone))
 
 
 @router.post("/{slug}/read")
@@ -444,10 +532,11 @@ async def read(request: Request, slug: str, user: CurrentUser = Depends(require_
 
 @router.get("/{slug}/m/{message_id:int}")
 def menu(
-    request: Request, slug: str, message_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)
+    request: Request, slug: str, message_id: int, done: str = "", user: CurrentUser = Depends(require_user), db: Database = bound(Database)
 ):
     room = _room(request, slug)
-    return _menu(request, db, room, _message(db, room, message_id), user)
+    lively = _state(request)["limits"]().lively
+    return _menu(request, db, room, _message(db, room, message_id), user, done=done if lively and done in ("report", "block") else "")
 
 
 def _message(db: Any, room: Room, message_id: int) -> Any:
@@ -457,17 +546,27 @@ def _message(db: Any, room: Room, message_id: int) -> Any:
     return m
 
 
-def _menu(request: Request, db: Any, room: Room, m: Any, user: CurrentUser, *, status: int = 200, done: str = "", error: str = "") -> Any:
+def _menu(
+    request: Request, db: Any, room: Room, m: Any, user: CurrentUser, *, status: int = 200, done: str = "", error: str = "", typed: str | None = None
+) -> Any:
     state = _state(request)
     place, mine = may(request, room), m.user_id == user.id
     moderates = place.judge and may_judge(request, user, m.user_id, place.scope)
+    limits = state["limits"]()
+    if limits.lively:
+        line = _alone(request, db, room, m, user, done)
+        more = {"signs": limits.signs, "sign_words": SIGN_WORDS, "typed": m.body if typed is None else typed, "max_length": limits.max_length,
+                "minutes": _minutes_left(line["may"]["edit_until"])}  # fmt: skip
+    else:
+        line, more = state["show"](_renamed(request, [chat.as_dict(m)])[0]), {}
     return render(
         request,
-        "hub/menu.html",
+        "hub/message.html" if limits.lively else "hub/menu.html",
         status_code=status,
         action=f"{state['base']}/{room.slug}/m/{m.id}",
         back=f"{state['base']}/{room.slug}",
-        line=state["show"](_renamed(request, [chat.as_dict(m)])[0]),
+        at=f"{state['base']}/{room.slug}",
+        line=line,
         mine=mine,
         write_to=request.app.state.nest.lookup("people.write", m.user_id) if m.user_id and not mine else None,
         moderates=moderates,
@@ -476,7 +575,43 @@ def _menu(request: Request, db: Any, room: Room, m: Any, user: CurrentUser, *, s
         must_say=asks_why(request.app.state.nest),
         done=done,
         error=error,
+        **more,
     )
+
+
+def _alone(request: Request, db: Any, room: Room, m: Any, user: CurrentUser, done: str) -> dict[str, Any]:
+    """A message on its own page, as its reader sees it: 404 for one of somebody they blocked (but as it is said that they did),
+    unless they look after the room."""
+    state, refused = _state(request), chat.blocked(db, user.id)
+    facts = view.facts(db, [chat.as_dict(m)])
+    if not facts or (m.speaker in refused and done != "block" and not may(request, room).judge):
+        raise HTTPException(404)
+    seen = view.seen_by(facts[0], user_id=user.id, blocked=refused, limits=state["limits"](), write=_writes(request, room, user))
+    seen = state["pictured"](_renamed(request, [seen]), request)[0]
+    return told(state["show"](seen), seen)
+
+
+def _minutes_left(until: str) -> int:
+    """For how long one may still correct it (a last part of a minute is one)."""
+    return max(0, -int((utcnow() - datetime.fromisoformat(until.removesuffix("Z"))).total_seconds() // 60)) if until else 0
+
+
+@router.get("/{slug}/m/{message_id:int}/signs")
+def who_signed(request: Request, slug: str, message_id: int, db: Database = bound(Database)):
+    """Who put which sign under a message: for whoever may read the room and has an account; for all others there is no such address."""
+    user, state = current_user(request), _state(request)
+    room, limits = state["rooms"].get(slug), state["limits"]()
+    if user is None or room is None or not limits.signs or not may(request, room).read:
+        raise HTTPException(404)
+    m = _message(db, room, message_id)
+    if m.speaker in chat.blocked(db, user.id):
+        raise HTTPException(404)
+    found = state["pictured"](_renamed(request, view.signers(db, m.id, user_id=user.id, signs=limits.signs)), request)
+    rows = [{"sign": x["sign"], **face(x["name"], x["speaker"], x.get("icon"))} for x in found]
+    if _wants_json(request):
+        return _json({"id": m.id, "who": rows})
+    at = f"{state['base']}/{room.slug}"
+    return render(request, "hub/signs.html", rows=rows, signs=limits.signs, sign_words=SIGN_WORDS, at=at, back=at)
 
 
 @router.post("/{slug}/m/{message_id:int}")
@@ -489,7 +624,9 @@ async def act_on(
 
 def _act_on(request: Request, db: Any, room: Room, message_id: int, user: CurrentUser, form: Any) -> Any:
     m, do = _message(db, room, message_id), str(form.get("do", ""))
-    why = str(form.get("why", "")).strip()
+    why, limits = str(form.get("why", "")).strip(), _state(request)["limits"]()
+    if (do == "sign" and limits.signs) or (do == "edit" and limits.edit_minutes) or (do == "delete" and limits.delete_own):
+        return _change(request, db, room, m, user, do, form)
     if do in ("hide", "mute"):
         if not may(request, room).judge:
             raise HTTPException(403)
@@ -511,7 +648,51 @@ def _act_on(request: Request, db: Any, room: Room, message_id: int, user: Curren
         return _menu(request, db, room, m, user, status=e.status_code, error=said)
     except HTTPException as e:  # its writer holds a role the moderator does not: said on the page
         return _menu(request, db, room, m, user, status=e.status_code, error=str(e.detail))
+    if limits.lively and do in ("report", "block"):  # (a page loaded again sends nothing twice)
+        return RedirectResponse(f"{_state(request)['base']}/{room.slug}/m/{m.id}?done={do}", status_code=303)
     return _menu(request, db, room, m, user, done=do)
+
+
+def _change(request: Request, db: Any, room: Room, m: Any, user: CurrentUser, do: str, form: Any) -> Any:
+    """A sign put or taken back (``sign``; ``on``: 1 only puts it, 0 only takes it back), one's own message corrected (``body``) or
+    deleted. A script reads the line as it now is; a form is led back to the message in its room."""
+    state, writes = _state(request), _writes(request, room, user)
+    limits, me = state["limits"](), f"u{user.id}"
+    if m.speaker in chat.blocked(db, user.id):  # (not there for them)
+        raise HTTPException(404)
+    try:
+        if do == "sign":
+            on = {"1": True, "0": False}.get(str(form.get("on", ""))) if writes else False  # what one gave may always be taken back
+            name = state["names"](request, [user.id]).get(user.id, me)
+            done = acts.sign(db, m.id, user.id, me, name, str(form.get("sign", "")), limits=limits, room=room.key, on=on)
+            if done and done["changed"]:
+                tell_changed(request, room.key, [m.id], "signs")
+            elif done and not writes:
+                _not_held(request, room, user)
+                raise HTTPException(403)
+        elif do == "edit":
+            _not_held(request, room, user)
+            if not writes:
+                raise HTTPException(403)
+            done = acts.edit(db, m.id, user.id, str(form.get("body", "")), limits=limits, room=room.key)
+            if done and done["changed"]:
+                tell_changed(request, room.key, [m.id], "edit")
+        else:
+            done = acts.delete_own(db, m.id, user.id, room=room.key)
+            if done:
+                tell_gone(request, room.key, [m.id])
+    except ChatError as e:
+        said = translator(request).scoped("hub")[0](e.key, **e.params)
+        if _wants_json(request):
+            return _json({"error": said, "code": e.code}, 400)
+        return _menu(request, db, room, m, user, status=400, error=said, typed=str(form.get("body", "")) if do == "edit" else None)
+    if not done:  # gone in the meantime, or not one's own
+        raise HTTPException(404)
+    if _wants_json(request):
+        shown = _shown(request, db, room, [m.id]) if do != "delete" else []
+        return _json({"id": m.id, "done": do, "line": shown[0] if shown else None})
+    there = f"{state['base']}/{room.slug}"
+    return RedirectResponse(f"{there}#last" if do == "delete" else f"{there}?around={m.id}#m-{m.id}", status_code=303)
 
 
 # --- for the application -----------------------------------------------------------------------

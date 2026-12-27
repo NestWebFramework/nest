@@ -3,10 +3,11 @@ script with textContent, put them in the page)."""
 
 from __future__ import annotations
 
+import json
 import re
 import zlib
-from collections.abc import Callable
-from datetime import UTC, datetime
+from collections.abc import Callable, Iterable
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
@@ -15,6 +16,9 @@ _URL = re.compile(r"https?://[^\s<>\"'`]{1,2000}", re.IGNORECASE)
 _AFTER = ".,;:!?…)]}»”’*_"  # what ends a sentence, not an address
 CARDS = 3  # at most, under one message
 TONES = 8  # the avatars' colours (hub.css)
+SOON = timedelta(minutes=5)  # after the one before it: longer, and a message has its head again
+DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
 
 
 def _links(url: str) -> bool:
@@ -68,20 +72,25 @@ def cards(found: list[dict[str, str]], ask: Callable[[str], Any]) -> list[dict[s
     return out
 
 
+def _local(at: str, zone: ZoneInfo) -> datetime:
+    return datetime.fromisoformat(at.replace("Z", "+00:00")).astimezone(zone)
+
+
 def when(at: str, zone: ZoneInfo) -> str:
     """The hour of today's messages, the day too of the older ones."""
-    local = datetime.fromisoformat(at.replace("Z", "+00:00")).astimezone(zone)
+    local = _local(at, zone)
     today = datetime.now(UTC).astimezone(zone).date()
     if local.date() == today:
         return local.strftime("%H:%M")
     return local.strftime("%d.%m %H:%M" if local.year == today.year else "%d.%m.%Y %H:%M")
 
 
-def line(m: dict[str, Any], *, zone: ZoneInfo, staff: set[int], ask: Callable[[str], Any]) -> dict[str, Any]:
-    """A message of the chat (service.as_dict) as shown; the speaker's own number is not told."""
+def line(m: dict[str, Any], *, zone: ZoneInfo, staff: set[int], ask: Callable[[str], Any], by_day: bool = False) -> dict[str, Any]:
+    """A message of the chat (service.as_dict) as shown; the speaker's own number is not told. ``by_day``: it stands under a
+    line with its day, and has the hour alone."""
     found = parts(m["body"])
     who = m["speaker"][1:]
-    return {
+    said = {
         "id": m["id"],
         **face(m["name"], m["speaker"], m.get("icon")),
         "staff": who.isdigit() and int(who) in staff,
@@ -91,3 +100,77 @@ def line(m: dict[str, Any], *, zone: ZoneInfo, staff: set[int], ask: Callable[[s
         "parts": found,
         "cards": cards(found, ask),
     }
+    if by_day:
+        local = _local(m["at"], zone)
+        said |= {"time": local.strftime("%H:%M"), "day": local.strftime("%Y-%m-%d")}
+    return said
+
+
+# --- answers, signs, corrections (where the chat's settings let there be any) -----------------
+
+
+def told(line: dict[str, Any], seen: dict[str, Any]) -> dict[str, Any]:
+    """The same line with what its reader sees under it and may do about it (``seen``: nest_chat.view.seen_by). ``v`` grows with each
+    change of the message; ``key`` is another whenever anything of the line is shown otherwise to this reader."""
+    quote = seen["quote"]
+    if quote is not None and quote["state"] == "there":  # (whose it is: the name, and the colour of their icon)
+        icon = quote.get("icon")
+        quote = {k: quote[k] for k in ("id", "state", "name", "text", "edited", "mine")} | {"ink": icon["colour"] if icon else ""}
+    out = {**line, "mine": seen["mine"], "edited": bool(seen["edited_at"]), "quote": quote, "signs": seen["signs"], "may": seen["may"]}
+    key = f"{zlib.crc32(json.dumps(out, sort_keys=True).encode()):08x}"
+    if quote is not None and quote["state"] == "there":
+        out["quote"] = quote | {"v": seen["quote"]["v"]}
+    return {**out, "v": seen["v"], "key": key}
+
+
+def accounts(said: Iterable[dict[str, Any]]) -> set[int]:
+    """Who wrote these messages, and what they answer."""
+    speakers = {x["speaker"] for m in said for x in (m, m.get("quote")) if x and "speaker" in x}
+    return {int(s[1:]) for s in speakers if s[:1] == "u" and s[1:].isdigit()}
+
+
+def _number(speaker: str) -> int:
+    return int(speaker[1:]) if speaker[:1] == "u" and speaker[1:].isdigit() else 0
+
+
+def with_each(said: Iterable[dict[str, Any]], give: Callable[[int, dict[str, Any]], dict[str, Any]]) -> list[dict[str, Any]]:
+    """These messages, and what each answers, with something of their writers' beside (``give``: their account, what is there → more)."""
+    out = []
+    for m in said:
+        quote = m.get("quote")
+        if quote and "speaker" in quote:
+            m = {**m, "quote": {**quote, **give(_number(quote["speaker"]), quote)}}
+        out.append({**m, **give(_number(m["speaker"]), m)})
+    return out
+
+
+# --- messages in groups, by days --------------------------------------------------------------
+
+
+def date(day: str, today: str, _: Callable[..., str]) -> str:
+    """A day (2026-12-24) in words: Today, Yesterday, "Thursday, 24 December"; the year only when it is another. hub.js
+    (``dated``) says the same."""
+    at, now = datetime.strptime(day, "%Y-%m-%d"), datetime.strptime(today, "%Y-%m-%d")
+    if at == now or at == now - timedelta(days=1):
+        return _("Today") if at == now else _("Yesterday")
+    form = "{weekday}, {day} {month}" if at.year == now.year else "{weekday}, {day} {month} {year}"
+    return _(form, weekday=_(DAYS[at.weekday()]), day=at.day, month=_(MONTHS[at.month - 1]), year=at.year)
+
+
+def places(lines: list[dict[str, Any]], *, zone: ZoneInfo, new: int | None, _: Callable[..., str]) -> list[dict[str, Any]]:
+    """The lines of a page (``line``, by_day), each with where it stands among its neighbours: ``begins``, what the day's line over it
+    says ("" when there is none); ``follows``, under the head of the one before it; ``followed``. ``new``: the one with "new
+    messages" over it, which has its head. hub.js (``arrange``) says the same of the lines that come and go: one is not
+    changed without the other."""
+    today, out = datetime.now(UTC).astimezone(zone).strftime("%Y-%m-%d"), []
+    for n, m in enumerate(lines):
+        was = lines[n - 1] if n else None
+        same = was is not None and was["day"] == m["day"]
+        follows = bool(
+            same and m["id"] != new and (was["name"], was["tone"]) == (m["name"], m["tone"])
+            and abs(_local(m["at"], zone) - _local(was["at"], zone)) <= SOON
+        )
+        if follows:
+            out[-1]["followed"] = True
+        out.append({**m, "begins": "" if same else date(m["day"], today, _), "follows": follows, "followed": False})
+    return out

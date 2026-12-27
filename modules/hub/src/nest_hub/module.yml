@@ -4,7 +4,8 @@
 # The rooms are the application's, in its own module.yml (hub: spaces:); what is said in them is
 # the chat module's (rooms hub.<slug>), with its limits, blocks, reports and mutes. The hub adds
 # the pages, what each member has not read, who is here (in memory only) and live messages, each
-# page getting only what its reader may see. Everything works without scripts, but live. An application
+# page getting only what its reader may see. Everything works without scripts, but live. What may be done to a message
+# (answered, signed, corrected, deleted) is the chat's settings to say: replies, signs, edit_minutes, delete_own. An application
 # with a page for it may have rooms made, renamed, moved and closed while it runs (nest_hub.keeping).
 #
 module:
@@ -12,7 +13,7 @@ module:
   id: nest.module.hub
   type: module
   title: Hub
-  version: 0.3.1
+  version: 0.4.0
   description: "A community's rooms over the chat: spaces, unread marks, who is here, live messages."
   license: MIT
   created: "2026-12-26"
@@ -35,7 +36,7 @@ requires:
 deps:
   db: ">=0.2,<1"
   auth: ">=0.13,<1"
-  chat: ">=0.4,<1"
+  chat: ">=0.6,<1"
 
 db:
   migrations: migrations
@@ -46,6 +47,11 @@ settings:
   title_most: {type: int, default: 40, min: 10, max: 100, description: "Characters the name of a room made on the site has at most."}
   about_most: {type: int, default: 100, min: 10, max: 300, description: "Characters its description has at most."}
   rooms_most: {type: int, default: 20, min: 1, max: 100, description: "Rooms one space has at most, when one is made on the site (the closed that are still read count too)."}
+  grouped:
+    type: bool
+    default: false
+    label: Messages in groups, by days
+    description: "What one writes within 5 minutes stands under one name and hour, with a line over each day (Today, Yesterday, Thursday, 24 December) and hours alone beside the messages."
   sign_in:
     type: str
     default: ""

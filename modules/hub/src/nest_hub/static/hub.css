@@ -35,7 +35,7 @@
 .hub-scroll::before { content: ""; margin-top: auto; } /* few messages sit at the bottom */
 .hub-down { align-self: center; z-index: 1; height: 2.9rem; margin: -3.4rem 0 .5rem; box-shadow: 0 2px 10px rgb(0 0 0 / .25); }
 .hub-older { align-self: center; margin-bottom: 1rem; }
-.hub-lines { display: grid; gap: 1rem; }
+.hub-lines { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 .hub-line { display: flex; gap: .75rem; }
 .hub-line:target { background: var(--bg); }
 .hub-said { min-width: 0; flex: 1; }
@@ -59,6 +59,54 @@ a.hub-name { color: inherit; font-weight: 700; text-decoration: none; } a.hub-na
 .hub-card { display: block; max-width: 29rem; margin-top: .5rem; padding: .6rem .9rem; border-left: 5px solid var(--hub-c); border-radius: 0 6px 6px 0; background: var(--bg); color: inherit; text-decoration: none; }
 .hub-card b, .hub-card small { display: block; }
 .hub-card small { color: var(--muted); }
+
+/* where a message may be answered, signed and corrected. hub-quote: the first words of what it answers; hub-signs: what was put under it, one's own
+   by its edge, its weight and a tick; hub-acts: the row of what may be done, over the line that is hub-open; hub-reply: the arrow at the last
+   message of somebody else; hub-answering: the strip over the writing box. --hub-ink is whose colour a quote has: an application
+   gives it by data-ink (the colour of their icon) */
+.hub-line { position: relative; }
+.hub-sheet { position: absolute; }
+.hub-sign-pic { display: block; flex: none; width: 1.375rem; height: 1.375rem; }
+.hub-edited { color: var(--muted); font-size: .85rem; white-space: nowrap; }
+.hub-quote { display: flex; align-items: center; gap: .4rem; box-sizing: border-box; width: fit-content; max-width: 100%; min-height: 1.75rem; margin: .15rem 0 .25rem; padding: .1rem .6rem .1rem .75rem; overflow: hidden; border-radius: 6px; background: var(--bg); box-shadow: inset 4px 0 var(--hub-ink, var(--accent)); color: inherit; font-size: .9rem; text-decoration: none; }
+.hub-quote b { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--hub-ink, inherit); }
+.hub-quote-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+a.hub-quote:hover .hub-quote-words { text-decoration: underline; }
+.hub-quote-gone, .hub-quote-blocked { --hub-ink: var(--border); color: var(--muted); }
+.hub-signs { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin: .3rem 0 0; }
+.hub-sign { display: inline-flex; align-items: center; justify-content: center; gap: .3rem; box-sizing: border-box; min-width: 2.75rem; min-height: 2rem; padding: 0 .55rem 0 .4rem; font: inherit; font-size: .9rem; line-height: 1; color: inherit; background: none; border: 1px solid var(--border); border-radius: 999px; box-shadow: none; }
+button.hub-sign { position: relative; cursor: pointer; } button.hub-sign::after { content: ""; position: absolute; inset: -.4rem -.15rem; } /* (for the finger) */
+button.hub-sign:hover, button.hub-sign:focus-visible { border-color: var(--accent); }
+.hub-sign-mine { border: 2px solid var(--accent); font-weight: 700; } .hub-sign-mine > :last-child::after { content: " ✓"; }
+.hub-signers { padding: .4rem .3rem; color: var(--muted); font-size: .85rem; }
+.hub-acts { position: absolute; z-index: 2; right: 0; bottom: calc(100% - .75rem); display: flex; max-width: 100%; box-sizing: border-box; padding: .15rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); box-shadow: 0 4px 16px rgb(0 0 0 / .22); }
+.hub-acts-under { top: calc(100% - .5rem); bottom: auto; }
+.hub-act { position: relative; display: inline-flex; flex: 0 1 auto; align-items: center; justify-content: center; gap: .35rem; min-width: 2.5rem; min-height: 2.75rem; margin: 0; padding: 0 .5rem; font: inherit; font-size: .95rem; color: inherit; background: none; border: 0; border-radius: 8px; box-shadow: none; text-decoration: none; cursor: pointer; }
+.hub-act:hover, .hub-act:focus-visible { background: var(--bg); } .hub-act[aria-pressed="true"] { box-shadow: inset 0 -3px var(--accent); }
+.hub-acts .hub-more { display: inline-flex; margin: 0; padding: 0 .5rem; } /* (it is one of the row's, whatever the page's own is like) */
+.hub-act-word { font-weight: 600; white-space: nowrap; }
+.hub-act-name { position: absolute; bottom: calc(100% + .35rem); left: 50%; z-index: 1; padding: .2rem .6rem; transform: translateX(-50%); border-radius: 6px; background: var(--text); color: var(--bg); font-size: .85rem; white-space: nowrap; pointer-events: none; visibility: hidden; }
+.hub-act:is(:hover, :focus-visible, :active) > .hub-act-name { visibility: visible; } .hub-act:first-child > .hub-act-name { left: 0; transform: none; }
+.hub-acts-under .hub-act-name { top: calc(100% + .35rem); bottom: auto; }
+.hub-reply { display: grid; flex: none; align-self: end; place-items: center; width: 2.75rem; height: 2.75rem; margin: -.75rem 0 -.4rem; border-radius: 50%; color: var(--accent); }
+.hub-reply:hover, .hub-reply:focus-visible { background: var(--bg); }
+.hub-found { animation: hub-found 2s; } @keyframes hub-found { 0%, 60% { background: var(--bg); box-shadow: 0 0 0 .4rem var(--bg); } }
+.hub-answering { display: flex; flex: 1 0 100%; align-items: center; gap: .5rem; box-sizing: border-box; min-width: 0; padding: .2rem 0 .2rem .8rem; border-radius: 6px; background: var(--bg); box-shadow: inset 4px 0 var(--hub-ink, var(--accent)); }
+.hub-answering p { flex: 1; min-width: 0; margin: 0; font-size: .9rem; } .hub-answering-words { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.hub-answering b { color: var(--hub-ink, inherit); overflow-wrap: anywhere; }
+.hub-answering-own, .hub-answering-correct, .hub-answering-mine .hub-answering-to, .hub-correcting .hub-answering-to { display: none; }
+.hub-answering-mine .hub-answering-own, .hub-correcting .hub-answering-correct { display: inline; }
+.hub-answering-off { display: grid; flex: none; place-items: center; width: 2.75rem; height: 2.75rem; color: inherit; font-size: 1.1rem; text-decoration: none; }
+
+/* messages in groups, by days (the setting `grouped`). Each line has its whole head in the page: hub-follows is under the head of the line before it,
+   hub-followed has another under its own */
+.hub-lines:has(.hub-day) { gap: 0; } .hub-day ~ .hub-line { margin-top: 1rem; } .hub-day ~ .hub-follows { margin-top: .15rem; } .hub-day ~ .hub-line:has(.hub-signs) + .hub-follows { margin-top: .5rem; } /* (a sign is pressed a little beyond its edge) */
+.hub-day { display: flex; justify-content: center; margin-top: 1rem; font-size: .85rem; } .hub-day span { padding: .1rem .75rem; border-radius: 1rem; background: var(--bg); color: var(--muted); }
+.hub-day ~ .hub-new { margin-top: 1rem; }
+.hub-follows > .hub-face { height: 0; visibility: hidden; }
+.hub-follows .hub-who { float: right; margin-left: .5rem; }
+.hub-follows .hub-who > :not(.hub-more) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } /* (still read aloud) */
+.hub-follows .hub-who .hub-more { padding-block: 0; } .hub-follows.hub-open .hub-who .hub-more:not(:focus-visible) { opacity: 0; } /* (the row over it has the same) */
 
 .hub-say { display: flex; flex-wrap: wrap; gap: .3rem .6rem; padding: .8rem 1.5rem 1rem; }
 .hub-say textarea { flex: 1; min-width: 0; min-height: 2.8rem; max-height: 9rem; font: inherit; font-size: max(1rem, 16px); resize: none; field-sizing: content; }
@@ -86,6 +134,16 @@ a.hub-name { color: inherit; font-weight: 700; text-decoration: none; } a.hub-na
 .hub-menu form { display: grid; gap: .5rem; justify-items: start; }
 .hub-menu .row { align-items: end; }
 .hub-menu label { display: grid; gap: .25rem; }
+/* a message's own page, or over the room: the acts one under another, those that need a word more open in place */
+.hub-message .hub-signs { display: flex; gap: .5rem; } .hub-message .hub-signs .hub-sign { min-height: 2.75rem; padding: 0 .75rem 0 .5rem; }
+.hub-doings { border-top: 1px solid var(--border); } .hub-doings li { border-bottom: 1px solid var(--border); } .hub-doings .hub-apart { margin-top: 1rem; border-top: 1px solid var(--border); } .hub-apart, .hub-apart ~ li { color: var(--muted); }
+a.hub-doing, .hub-doing > summary { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 2.75rem; color: inherit; text-decoration: none; cursor: pointer; }
+.hub-menu .hub-quote { display: flex; min-height: 1.75rem; }
+.hub-doings .hub-signers { padding: 0; color: inherit; font-size: inherit; }
+a.hub-doing:hover, .hub-doing > summary:hover { text-decoration: underline; }
+.hub-doing > form { padding: .25rem 0 1rem; color: var(--text); } .hub-doing > form p { margin: 0; } .hub-doing textarea { box-sizing: border-box; width: 100%; font: inherit; font-size: max(1rem, 16px); }
+.hub-who-signed li { display: flex; align-items: center; gap: .6rem; min-height: 2.75rem; } .hub-signed { display: inline-flex; align-items: center; gap: .4rem; margin-left: auto; }
+.hub-reported { margin: .25rem 0; }
 .hub-offline { position: absolute; z-index: 1; inset: 4.8rem 1rem auto; pointer-events: none; margin: auto; width: fit-content; padding: .5rem 1rem; border-radius: var(--radius); background: var(--text); color: var(--bg); }
 
 @media (max-width: 60rem) { .hub, .hub:not(:has(.hub-here)) { grid-template-columns: 14rem minmax(0, 1fr); } .hub-here { display: none; } }
@@ -99,4 +157,5 @@ a.hub-name { color: inherit; font-weight: 700; text-decoration: none; } a.hub-na
   .hub-room { height: 100%; }
   .hub-back { display: inline-block; }
   .hub-top, .hub-scroll, .hub-say, .hub-note, .hub-error { padding-inline: 1rem; }
+  .hub-acts { left: 0; bottom: 100%; justify-content: space-between; } .hub-act { flex: 1 1 auto; min-width: 0; padding-inline: .3rem; } .hub-act .hub-arrow { display: none; }
 }
