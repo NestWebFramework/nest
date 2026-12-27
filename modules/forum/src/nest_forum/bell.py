@@ -71,12 +71,7 @@ def _notices(host: Any, db: Any, ask: dict[str, Any], limit: int) -> list[dict[s
     with db.session() as s:
         boards = {b.id: b for b in s.scalars(select(Board).where(Board.id.in_({t.board_id for _n, _p, t in found})))}
     account = host.state["public_names"] == "account"
-    names: dict[tuple[bool, int], str] = {}
-    for public in (True, False):  # on a board with a scope, as the application knows its people
-        ids = {n.actor_id for n, _p, t in found if n.kind != "step" and n.actor_id and (boards[t.board_id].scope is None) is public}
-        if ids:
-            named = web.named_as(host, db, list(ids), account=public and account, nameless=words("A player"))
-            names |= {(public, uid): u.label for uid, u in named.items()}
+    names = web.notice_names(host, db, found, account=account, nameless=words("A player"))
     out = []
     for n, p, t in found:
         b = boards[t.board_id]
@@ -86,10 +81,10 @@ def _notices(host: Any, db: Any, ask: dict[str, Any], limit: int) -> list[dict[s
             module, _sep, word = n.what.partition(":")
             sentence, by = [{"text": topic[0], "as": topic[1]}, {"text": f": {words.scoped(module)[0](word)}", "as": ""}], None
         elif n.kind in SAID:
-            who = (names.get((public, n.actor_id)) or _("Someone"), "who")
+            who = (names[n.id].label if n.id in names else _("Someone"), "who")
             said = quoting.first_words(p, faces=bool(host.state["smileys"])) if n.kind in WORDLESS else ""
             sentence = _parts(_(WORDLESS[n.kind] if n.kind in WORDLESS and not said else SAID[n.kind]), who=who, topic=topic, words=(said, "words"))
-            by = n.actor_id if public and account and (public, n.actor_id) in names else None  # (an icon would tell whose a character is)
+            by = n.actor_id if public and account and n.id in names else None  # (an icon would tell whose a character is)
         else:
             continue
         out.append({"at": n.created_at, "kind": f"forum.{n.kind}", "parts": sentence, "href": f"{host.state['base']}/p/{p.id}", "new": not n.read,
@@ -101,10 +96,12 @@ def _signs(host: Any, db: Any, ask: dict[str, Any]) -> list[dict[str, Any]]:
     """One soft line: how many signs were put yesterday, by the site's clock, under what this member wrote. It leads to the latest of them."""
     if not signs.offered(host.state["signs"]):
         return []
-    without, blocked = _apart(host, db, ask)
     zone = getattr(host._nest, "timezone", None) or UTC  # noqa: SLF001 - a module has no other way to the site's zone without a request
     today = datetime.now(zone).date()
     start, end = (datetime.combine(day, time(), zone).astimezone(UTC).replace(tzinfo=None) for day in (today - timedelta(days=1), today))
+    without, blocked = _apart(host, db, ask)
+    signed = select(Topic.board_id).join(Post, Post.topic_id == Topic.id).join(Thanks, Thanks.post_id == Post.id)
+    without |= places.refused(host, db, ask["user"], signed.where(Post.author_id == ask["user"].id, Thanks.at >= start, Thanks.at < end))
     put = (
         select(Thanks.post_id, Thanks.at, func.count().over()).join(Post, Post.id == Thanks.post_id).join(Topic, Topic.id == Post.topic_id)
         .where(Post.author_id == ask["user"].id, Thanks.at >= start, Thanks.at < end, Thanks.sign.in_(list(signs.NAMES)), Post.hidden.is_(False), Topic.hidden.is_(False),

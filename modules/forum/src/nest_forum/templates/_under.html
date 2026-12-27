@@ -3,13 +3,13 @@
 {% from "forum/_signs.html" import sign as drawn %}
 {% set u = signs[p.id] %}
 <div class="forum-signs" id="signs-{{ p.id }}">
-  {% if u.may %}<form class="inline forum-sign-row" method="post" action="{{ base }}/p/{{ p.id }}/sign" hx-post="{{ base }}/p/{{ p.id }}/sign" hx-target="#signs-{{ p.id }}" hx-swap="outerHTML">{{ csrf_field }}{% endif %}
+  {% if u.may or u.back %}<form class="inline forum-sign-row" method="post" action="{{ base }}/p/{{ p.id }}/sign" hx-post="{{ base }}/p/{{ p.id }}/sign" hx-target="#signs-{{ p.id }}" hx-swap="outerHTML">{{ csrf_field }}{% endif %}
   {% for key, n in u.n.items() %}
-  {% if key in u.may or (u.may and key == u.mine) %}<button class="forum-sign{% if key == u.mine %} on{% endif %}" id="sign-{{ p.id }}-{{ key }}" name="sign" value="{{ key }}" aria-pressed="{{ 'true' if key == u.mine else 'false' }}" title="{{ _(sign_names[key]) }}">{{ drawn(key) }}<span class="forum-sign-name">{{ _(sign_names[key]) }}</span> <span class="forum-sign-n">{{ n }}</span></button>
+  {% if key in u.may or ((u.may or u.back) and key == u.mine) %}<button class="forum-sign{% if key == u.mine %} on{% endif %}" id="sign-{{ p.id }}-{{ key }}" name="sign" value="{{ key }}" aria-pressed="{{ 'true' if key == u.mine else 'false' }}" title="{{ _(sign_names[key]) }}">{{ drawn(key) }}<span class="forum-sign-name">{{ _(sign_names[key]) }}</span> <span class="forum-sign-n">{{ n }}</span></button>
   {% else %}<span class="forum-sign" title="{{ _(sign_names[key]) }}">{{ drawn(key) }}<span class="forum-sign-name">{{ _(sign_names[key]) }}</span> <span class="forum-sign-n">{{ n }}</span></span>{% endif %}
   {% endfor %}
   {% if u.may %}<details class="forum-sign-add"><summary class="forum-act" id="sign-{{ p.id }}-add" title="{{ _('Put a sign') }}" aria-label="{{ _('Put a sign') }}">{{ drawn(u.may[0]) }}<span aria-hidden="true">+</span></summary>
-    <span class="forum-sign-all">{% for key in u.may %}<button class="forum-sign{% if key == u.mine %} on{% endif %}" name="sign" value="{{ key }}" aria-pressed="{{ 'true' if key == u.mine else 'false' }}">{{ drawn(key) }}<span class="forum-sign-called">{{ _(sign_names[key]) }}</span></button>{% endfor %}</span></details></form>{% endif %}
+    <span class="forum-sign-all">{% for key in u.may %}<button class="forum-sign{% if key == u.mine %} on{% endif %}" name="sign" value="{{ key }}" aria-pressed="{{ 'true' if key == u.mine else 'false' }}">{{ drawn(key) }}<span class="forum-sign-called">{{ _(sign_names[key]) }}</span></button>{% endfor %}</span></details>{% endif %}{% if u.may or u.back %}</form>{% endif %}
   {% if u.unnamed %}<span class="forum-sign-old muted">{% if u.n %}{{ _("and {n} from before", n=u.unnamed) }}{% else %}{{ ngettext("{n} thank you from before", "{n} thanks from before", u.unnamed) }}{% endif %}</span>{% endif %}
   {% if u.n and user is defined and user %}<a class="forum-sign-who" rel="nofollow" href="{{ base }}/p/{{ p.id }}/signs" hx-get="{{ base }}/p/{{ p.id }}/signs" hx-target="#who-{{ p.id }}">{{ _("Whose they are") }}</a><div class="forum-who" id="who-{{ p.id }}"></div>{% endif %}
   {% if sign_error is defined and sign_error %}<p class="forum-sign-error" role="alert">{{ sign_error }}</p>{% endif %}

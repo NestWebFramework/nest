@@ -245,8 +245,10 @@ def setup(host: ModuleHost) -> None:
         return quoting.render(text, quoted or None, host.state["base"], faces=faces) if host.state["answers"] else quoting.own(text, faces=faces)
 
     def forum_text(body: Any, quoted: Any = None, named: Any = None) -> Markup:
-        """A post as a page shows it (``shown``); ``named``: with the names in it marked (naming.Named)."""
-        return named.marked(shown(body, quoted)) if named else shown(body, quoted)
+        """A post as a page shows it (``shown``); ``named``: with the names in it marked (naming.Named). Where ``quoted`` does not say
+        whether they are real (the reports, a post's history), quotes stand as they were typed: a moderator is not led by one made up."""
+        html = shown(body, quoted) if quoted is not None or str(body or "").lstrip().startswith("<") else quoting.own(str(body or ""), faces=bool(host.state["smileys"]))
+        return named.marked(html) if named else html
 
     host.state["shown"] = shown
     host.template_filter("forum_text", forum_text)

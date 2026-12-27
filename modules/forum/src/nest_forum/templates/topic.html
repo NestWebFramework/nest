@@ -89,7 +89,7 @@
   {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
   {% include "forum/_name.html" %}
   {% if answers is defined and answers %}{% include "forum/_answering.html" %}{% endif %}
-  <div class="field"><label for="reply-body">{{ _("Reply") }}</label><textarea id="reply-body" name="body" rows="5" required{% if editor_on is defined %} data-rich{% elif forum_faces is defined and forum_faces and smileys_on is defined %} data-smileys{% endif %}{% if answers is defined and answers %} placeholder="{{ _('Write here…') }}"{% endif %}>{{ body }}</textarea></div>
+  <div class="field"><label for="reply-body">{{ _("Reply") }}</label><textarea id="reply-body" name="body" rows="5" required{% if editor_on is defined %} data-rich{% elif forum_faces is defined and forum_faces and smileys_on is defined %} data-smileys{% endif %}{% if answers is defined and answers %} placeholder="{{ _('Write here…') }}"{% if quote|default(none) %} aria-describedby="reply-for"{% endif %}{% endif %}>{{ body }}</textarea></div>
   {% if pictures is defined and pictures %}<div class="field"><label for="reply-images">{{ _("Pictures (at most {n}, {mb} MB each)", n=limits.per_post, mb=limits.most_bytes // 1048576) }}</label><input id="reply-images" name="images" type="file" accept="{{ limits.types|map("lower")|map("replace", "jpeg", "image/jpeg")|map("replace", "png", "image/png")|map("replace", "webp", "image/webp")|map("replace", "gif", "image/gif")|join(",") }}" multiple></div>{% endif %}
   {% if place is defined and place %}<p class="muted{% if answers|default(false) %} forum-place{% endif %}">{{ readers(place) }}{% if place.note %} {{ place.note }}{% endif %}</p>{% endif %}
   <button type="submit">{{ _("Send") }}</button>

@@ -100,6 +100,7 @@ document.addEventListener("htmx:oobBeforeSwap", (e) => {
     form.querySelector(".forum-answering-words").textContent = chosen || words;
     form.elements.quote.value = id;
     form.elements.quoted.value = chosen;
+    if (id) form.elements.body.setAttribute("aria-describedby", "reply-for"); else form.elements.body.removeAttribute("aria-describedby");
   };
   document.addEventListener("click", (e) => {
     for (const d of document.querySelectorAll(".forum-more[open]")) if (!d.contains(e.target)) d.open = false;
@@ -137,15 +138,28 @@ document.addEventListener("htmx:oobBeforeSwap", (e) => {
     else if (document.activeElement?.closest?.("form.forum-near")) box().classList.remove("forum-near");
   });
   // the box comes back from the server: one refused stays where it was, to be sent again
-  let was = false;
-  document.addEventListener("htmx:beforeSwap", (e) => { if (e.detail.target?.id === "reply") was = !!box()?.classList.contains("forum-near"); });
+  // what was typed since it was sent is put back: all of it over a refusal, else without what went
+  let was = false, sent = null, typed = null;
+  document.addEventListener("htmx:beforeRequest", (e) => { if (e.detail.elt === box()) sent = e.detail.elt.elements.body.value; });
+  document.addEventListener("htmx:beforeSwap", (e) => {
+    if (e.detail.target?.id !== "reply") return;
+    const form = box(), ta = form?.elements.body;
+    was = !!form?.classList.contains("forum-near");
+    typed = ta && sent !== null && !ta.dataset.richOn && ta.value !== sent ? ta.value : null;
+  });
   document.addEventListener("htmx:afterSettle", (e) => {
     // the signs were drawn anew after a press: who goes by keyboard goes on from there (and never away from the box)
     const id = e.detail.target?.id || "";
     if (id.startsWith("signs-") && document.activeElement === document.body) document.getElementById(`sign-${id.slice(6)}-add`)?.focus({ preventScroll: true });
-    const form = box();
-    if (id === "reply" && !form?.elements.quote?.value) asked(null); // sent
-    if (was && form?.querySelector("[role=alert]")) {
+    if (id !== "reply") return; // (a post that comes live settles too, also between these two)
+    const form = box(), refused = form?.querySelector("[role=alert]");
+    if (!form?.elements.quote?.value) asked(null); // sent
+    if (form && typed !== null) {
+      form.elements.body.value = !refused && typed.startsWith(sent) ? typed.slice(sent.length).trimStart() : typed;
+      if (was) form.classList.add("forum-near");
+    }
+    typed = null;
+    if (was && refused) {
       form.classList.add("forum-near");
       document.getElementById("reply-body").focus({ preventScroll: true });
     }

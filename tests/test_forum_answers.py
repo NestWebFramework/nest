@@ -60,7 +60,7 @@ def _post(html, post_id):
 def test_only_the_quote_s_own_form_is_understood():
     kept = "> Ana Pop (/forum/p/12):\n> one\n> two\n\nmy words"
     assert [(p.id, p.text.strip()) for p in quoting.parts(kept)] == [(12, "one\ntwo"), (0, "my words")]
-    assert quoting.own_words(kept) == "my words" and quoting.ids_in([kept, "see /forum/p/9"]) == {12}
+    assert quoting.own_words(kept) == "my words"
     html = str(quoting.render(kept, base="/forum"))
     assert html == '<blockquote class="forum-q"><p class="forum-q-who"><a href="/forum/p/12">Ana Pop</a></p><p class="forum-q-words">one<br>two</p></blockquote><p>my words</p>'
     for plain in ("> Ana wrote:\n> one\n\nyes", "> one\ntwo", "**b** [x](/forum/p/3)", "Ana (/forum/p/12):\nx", "> (/forum/p/12):\n> x", "> A (/p/123456789012):\n> x"):

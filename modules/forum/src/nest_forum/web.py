@@ -40,6 +40,7 @@ from nest_auth import (
     with_permissions,
 )
 from nest_db import Database
+from sqlalchemy import select
 from starlette.concurrency import run_in_threadpool
 
 from nest import admin_url, bound, is_htmx, local_path, render, translator
@@ -61,6 +62,7 @@ from nest_forum import (
 )
 from nest_forum.acts import Asking, on_writing, opening
 from nest_forum.finding import search_index  # noqa: F401 (also asked of here)
+from nest_forum.models import Board
 from nest_forum.service import ForumError
 
 MOST = 2**31 - 1  # a number of a row, as the databases keep it
@@ -204,6 +206,19 @@ def named_as(nest: Any, db: Any, ids: list[int], *, account: bool, nameless: str
             for uid, u in found.items()
         }
     return known_as(nest, db, ids)
+
+
+def notice_names(nest: Any, db: Any, found: list[Any], *, account: bool, nameless: str) -> dict[int, Any]:
+    """Of each notice (notify.notices), who did what it tells, by the notice's number: on a board with a scope as the application knows
+    its people, for the account's own name would say whose a character is. One who is gone is not among them."""
+    with db.session() as s:
+        scoped = set(s.scalars(select(Board.id).where(Board.id.in_({t.board_id for _n, _p, t in found}), Board.scope.is_not(None))))
+    out: dict[int, Any] = {}
+    for public in (True, False):
+        some = {n.id: n.actor_id for n, _p, t in found if n.kind != "step" and n.actor_id and (t.board_id not in scoped) is public}
+        named = named_as(nest, db, list(set(some.values())), account=public and account, nameless=nameless) if some else {}
+        out |= {i: named[uid] for i, uid in some.items() if uid in named}
+    return out
 
 
 def _label(u: Any) -> str:
@@ -1148,7 +1163,7 @@ def _answers(request: Request, db: Any, t: Any, b: Any, rows: list[Any], may: bo
     if not state.get("answers"):
         return {}
     _, blocked = translator(request).scoped("forum")[0], blocked_by(request)
-    quoted, authors = quoting.seen(db, state["base"], t.id, [p.body for p in rows], blocked,
+    quoted, authors = quoting.seen(db, state["base"], t.id, rows, blocked,
                                    gone_says=_("This post is no longer here"), blocked_says=_("A post from someone you blocked"))
     wrote = {p.author_id for p in rows}
     known = dict(names or {})
@@ -1665,12 +1680,15 @@ def notices_page(request: Request, user: CurrentUser = Depends(require_user), db
     gone = places.shut(request.app.state.nest, db, user, place_memo(request)) if _state(request).get("answers") else closed(request)
     rows = notify.notices(db, user.id, without=gone, blocked=blocked_by(request))
     names = names_for(request, db, None, [n.actor_id for n, _p, _t in rows if n.kind != "step"])
+    whose = {n.id: names[n.actor_id] for n, _p, _t in rows if n.actor_id in names}
+    if _state(request).get("answers"):  # (each by the name they have where it happened, as in the bell)
+        whose = notice_names(request.app.state.nest, db, rows, account=_state(request)["public_names"] == "account", nameless=translator(request)("A player"))
     steps = {}
     for n, _p, _t in rows:
         if n.kind == "step":
             module, _sep, word = n.what.partition(":")
             steps[n.id] = translator(request).scoped(module)[0](word)
-    return render(request, "forum/notices.html", rows=rows, names=names, steps=steps, base=_state(request)["base"], **bar(request, db))
+    return render(request, "forum/notices.html", rows=rows, names=names, whose=whose, steps=steps, base=_state(request)["base"], **bar(request, db))
 
 
 @router.post("/notices")
@@ -1772,8 +1790,11 @@ def _only_counted(db: Any, b: Any, p: Any) -> bool:
 
 
 def _put_sign(request: Request, db: Any, user: CurrentUser, b: Any, p: Any, sign: str) -> str:
-    """A member's sign under a post, counted among those of this minute; the one there now ("": taken back)."""
+    """A member's sign under a post, counted among those of this minute; the one there now ("": taken back). One kept from writing
+    puts none, and may take theirs back."""
     known, most = signs_on(request), int(_state(request).get("signs_per_minute") or 0)
+    if _held(request, db, user, b) is not None and signs.take_back(db, p.id, user.id, sign):
+        return ""
     _not_muted(request, db, user, b)
     if most > 0:
         from nest_auth import make_throttle  # noqa: PLC0415 - counted in the database, for every worker

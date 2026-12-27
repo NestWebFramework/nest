@@ -46,7 +46,10 @@ def daily(ctx: Any) -> str:
         from nest_auth import active_user  # noqa: PLC0415
 
         user = active_user(db, uid)
-        return places.closed(host, db, host.lookup("auth.rights", user) if user is not None else None)
+        user = (host.lookup("auth.rights", user) or user) if user is not None else None
+        if user is not None and (host.state or {}).get("answers"):  # (what the notices' page and the bell leave out)
+            return places.shut(host, db, user)
+        return places.closed(host, db, user)
 
     sent = notify.daily(db, emails=emails, send=lambda to, subject, text: mail.send(to, subject, text), words=words,
                         without=without, blocked=lambda uid: places.blocked(host, uid))

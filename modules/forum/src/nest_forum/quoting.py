@@ -7,22 +7,24 @@ Kept in the answer's own text, so that one who edits it sees what is there::
     > a line each.
 
 Only these lines are understood, a first one that names and leads to a post, then its words; every other text stays as it was
-typed. The server writes them (``compose``), from the post itself: nobody is made to say what they did not. Shown, the name is
-the one its writer has now, and the link is made here, from the post's number alone. Posts written in the editor carry their quotes
-as the HTML it gives, which this leaves as it is."""
+typed. The server writes them (``compose``), from the post itself; since anybody may type the same, a quote is shown as one only
+where that post has those words, or had them since the answer was written (``seen``): nobody is made to say what they did not. Shown,
+the name is the one its writer has now, and the link is made here, from the post's number alone. Posts written in the editor carry
+their quotes as the HTML it gives, which this leaves as it is."""
 
 from __future__ import annotations
 
 import re
 from collections.abc import Collection
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any
 
 from markupsafe import Markup, escape
 from sqlalchemy import select
 
 from nest.text import clip, html_to_text, only_emoji, render_plain, smileys, smileys_html
-from nest_forum.models import Post
+from nest_forum.models import Post, PostEdit
 
 HEAD = re.compile(r"^> (?P<who>\S[^\n]{0,119}) \([^\s()]{0,200}/p/(?P<id>\d{1,10})\):$")
 FIRST_WORDS = 90  # shown above the box where one answers
@@ -37,6 +39,7 @@ class Part:
     text: str
     id: int = 0
     who: str = ""
+    typed: str = ""  # of a quote: its lines, as they stand in the post
 
 
 @dataclass(frozen=True)
@@ -51,7 +54,8 @@ class Look:
 @dataclass(frozen=True)
 class Quoted:
     """The posts quoted on a page as this reader sees them: ``names`` of those they may read, ``blocked`` those whose
-    writer they blocked. Any other is no longer there, whatever became of it. ``looks``: whose colour each quote has."""
+    writer they blocked. Any other is no longer there, whatever became of it. ``looks``: whose colour each quote has. ``not_said``:
+    the quotes (a post, the words) of what that post never said: they are shown as the text they were typed as."""
 
     base: str = ""
     names: dict[int, str] = field(default_factory=dict)
@@ -59,6 +63,7 @@ class Quoted:
     gone_says: str = ""
     blocked_says: str = ""
     looks: dict[int, Look] = field(default_factory=dict)
+    not_said: Collection[tuple[int, str]] = ()
 
 
 def parts(text: str) -> list[Part]:
@@ -72,7 +77,7 @@ def parts(text: str) -> list[Part]:
             own.append(lines[at])
             at += 1
             continue
-        said = []
+        said, begins = [], at
         at += 1
         while at < len(lines) and lines[at].startswith(">") and HEAD.match(lines[at].rstrip()) is None:
             said.append(lines[at][1:].removeprefix(" "))
@@ -80,7 +85,7 @@ def parts(text: str) -> list[Part]:
         if "\n".join(own).strip():
             out.append(Part("\n".join(own)))
         own = []
-        out.append(Part("\n".join(said).strip(), int(head["id"]), head["who"]))
+        out.append(Part("\n".join(said).strip(), int(head["id"]), head["who"], "\n".join(lines[begins:at])))
     if "\n".join(own).strip():
         out.append(Part("\n".join(own)))
     return out
@@ -94,34 +99,36 @@ def own_words(text: str) -> str:
     return "\n\n".join(p.text.strip() for p in parts(text) if not p.id)
 
 
-def ids_in(texts: Collection[str]) -> set[int]:
-    return {p.id for text in texts if "/p/" in str(text or "") for p in parts(text) if p.id}
-
-
 def _short(text: str, most: int) -> str:
     return text if len(text) <= most else re.sub(r"\s+\S*$", "", clip(text, most)) + "…"
 
 
 def first_words(p: Post, most: int = FIRST_WORDS, *, faces: bool = False) -> str:
     """The beginning of a post, in one line; ``faces``: with its typed faces as emoji."""
-    words = _words(p)
+    words = _words(p.body)
     return _short(" ".join((smileys(words) if faces else words).split()), most)
 
 
-def _words(p: Post) -> str:
+def _words(body: str) -> str:
     """A post's own words as text: a quote is never quoted again."""
     from nest_forum import finding  # noqa: PLC0415 - which reads the quotes too
 
-    if p.body.lstrip().startswith("<"):
-        return finding.plain(re.sub(r"<blockquote\b.*?</blockquote>", "", p.body, flags=re.S | re.I))
-    return own_words(p.body)
+    if body.lstrip().startswith("<"):
+        return finding.plain(re.sub(r"<blockquote\b.*?</blockquote>", "", body, flags=re.S | re.I))
+    return own_words(body)
+
+
+def _has(body: str, said: str) -> bool:
+    """Whether a post with this text has these words, as it was typed or as it is shown, however the lines are broken."""
+    said, words = " ".join(said.split()), _words(body)
+    return any(said in " ".join(x.split()) for x in (words, smileys(words)))
 
 
 def compose(p: Post, who: str, href: str, chosen: str, body: str, *, html: bool = False, wrote: str = "") -> str:
     """An answer to ``p`` as it is kept: its words (``chosen``, when they are indeed in it), then ``body``. ``html``: as
     the editor would have written it."""
-    words, chosen = _words(p).strip(), chosen.strip()
-    if chosen and any(" ".join(chosen.split()) in " ".join(x.split()) for x in (words, smileys(words))):  # (as typed, or as shown)
+    words, chosen = _words(p.body).strip(), chosen.strip()
+    if chosen and _has(p.body, chosen):
         words = _short(chosen, CHOSEN)
     else:
         words = _short(words, WORDS)
@@ -130,20 +137,40 @@ def compose(p: Post, who: str, href: str, chosen: str, body: str, *, html: bool 
     if html:
         said = Markup("<br>").join(lines)
         return str(Markup('<blockquote><p><a href="{}">{}</a> {}:</p><p>{}</p></blockquote>').format(href, who, wrote, said)) + body
-    return "\n".join([f"> {who} ({href}):", *(f"> {line}" for line in lines)]) + f"\n\n{body.strip()}"
+    # (a line of theirs that would begin a quote of its own stays one of their words)
+    return "\n".join([f"> {who} ({href}):", *(f">  {line}" if HEAD.match(f"> {line}") else f"> {line}" for line in lines)]) + f"\n\n{body.strip()}"
 
 
-def seen(db: Any, base: str, topic_id: int, bodies: Collection[str], blocked: Collection[int], *, gone_says: str, blocked_says: str) -> tuple[Quoted, dict[int, int]]:
+def seen(db: Any, base: str, topic_id: int, rows: Collection[Post], blocked: Collection[int], *, gone_says: str, blocked_says: str) -> tuple[Quoted, dict[int, int]]:
     """What a page needs to show the quotes in these posts of a topic, and who wrote each post quoted, for ``names`` to be
     filled. One hidden, deleted or of another topic is not among them: no quote says what became of it."""
-    ids = ids_in(bodies)
-    found: dict[int, int] = {}
-    if ids:
-        with db.session() as s:
-            q = select(Post.id, Post.author_id).where(Post.id.in_(ids), Post.topic_id == topic_id, Post.hidden.is_(False))
-            found = dict(s.execute(q).all())
-    shut = {i for i, author in found.items() if author in blocked}
-    return Quoted(base, {}, shut, gone_says, blocked_says), {i: a for i, a in found.items() if i not in shut}
+    quotes: dict[tuple[int, str], datetime] = {}  # and when the first answer with each was written
+    for p in rows:
+        for x in parts(p.body) if "/p/" in (p.body or "") else ():
+            if x.id:
+                quotes[(x.id, x.text)] = min(quotes.get((x.id, x.text), p.created_at), p.created_at)
+    if not quotes:
+        return Quoted(base, {}, (), gone_says, blocked_says), {}
+    with db.session() as s:
+        q = select(Post).where(Post.id.in_({i for i, _said in quotes}), Post.topic_id == topic_id, Post.hidden.is_(False))
+        found = {p.id: p for p in s.scalars(q)}
+        not_said = {(i, said) for i, said in quotes if i in found and not _said(found[i].body, said)}
+        if not_said:  # corrected since, or never said
+            edits: dict[int, list[PostEdit]] = {}
+            for e in s.scalars(select(PostEdit).where(PostEdit.post_id.in_({i for i, _said in not_said})).order_by(PostEdit.id)):
+                edits.setdefault(e.post_id, []).append(e)
+            for i, said in list(not_said):
+                had = edits.get(i, [])
+                until = [*(e.edited_at for e in had[1:]), found[i].edited_at or found[i].created_at]
+                # (what it no longer said when the answer was written is not told by a guess either)
+                if any(end >= quotes[(i, said)] and _said(e.body, said) for e, end in zip(had, until, strict=False)):
+                    not_said.discard((i, said))
+    shut = {i for i, p in found.items() if p.author_id in blocked}
+    return Quoted(base, {}, shut, gone_says, blocked_says, not_said=not_said), {i: p.author_id for i, p in found.items() if i not in shut}
+
+
+def _said(body: str, said: str) -> bool:
+    return _has(body, said) or (said.endswith("…") and _has(body, said[:-1]))  # (the mark of words left out: ``_short``)
 
 
 def render(text: str, quoted: Quoted | None = None, base: str = "", *, faces: bool = False) -> Markup:
@@ -152,7 +179,7 @@ def render(text: str, quoted: Quoted | None = None, base: str = "", *, faces: bo
     never in the name over a quote: a piece is whole lines, and a face is reckoned within its line, so it is as in the whole text."""
     if "/p/" not in text:
         return own(text, faces=faces)
-    pieces = parts(text)
+    pieces = [Part(p.typed) if quoted is not None and (p.id, p.text) in quoted.not_said and p.id in quoted.names else p for p in parts(text)]
     alone = only_emoji(smileys("\n".join(p.text for p in pieces if not p.id))) if faces else False
     out = []
     for p in pieces:

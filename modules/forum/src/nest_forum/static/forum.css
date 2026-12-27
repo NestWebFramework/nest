@@ -84,7 +84,7 @@ details > summary.forum-act::-webkit-details-marker { display: none; }
 .forum-near textarea { height: 6rem; min-height: 0; } .forum-near label[for="reply-body"] { display: none; }
 .forum-near .field:has(> .smileys-button) { display: flex; gap: .35rem; margin: .5rem 0; } .forum-near .field > textarea { flex: 1; min-width: 0; } /* the emoji beside the box, not a line of their own */
 .forum-sent:empty { display: none; } .forum-sent { position: sticky; bottom: var(--forum-bottom, 0px); z-index: 4; width: fit-content; padding: .5rem .9rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius, 3px); }
-.post:target { outline: 2px solid var(--accent); outline-offset: .25rem; }
+.forum-p:target { outline: 2px solid var(--accent); outline-offset: .25rem; }
 /* the signs under a post (the setting `signs`); one's own by its edge, its weight and a tick, not by colour alone */
 .forum-sheet { position: absolute; } .forum-sign-pic { display: block; flex: none; width: 1.4rem; height: 1.4rem; }
 .forum-signs, .forum-signs .forum-sign-row, .forum-sign-all { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; } .forum-sign-row { margin: 0; }

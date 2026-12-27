@@ -60,19 +60,23 @@ def closed(nest: Any, db: Any, user: Any, memo: dict[Any, Any] | None = None) ->
 
 def shut(nest: Any, db: Any, user: Any, memo: dict[Any, Any] | None = None) -> frozenset[int]:
     """The boards a member is told nothing of any more: the public ones closed to them (``closed``), and those with a scope that
-    they have notices of but may not read now (``forum.access``, asked once a scope). Moderators read these."""
+    they have notices of but may not read now (``refused``). Moderators read these."""
     memo = {} if memo is None else memo
     key = ("forum.shut", user.id)
     if key not in memo:
-        out = set(closed(nest, db, user, memo))
-        if not user.can("forum.moderate"):
-            with db.session() as s:
-                about = select(Topic.board_id).join(Post, Post.topic_id == Topic.id).join(Notice, Notice.post_id == Post.id).where(Notice.user_id == user.id)
-                scoped = s.execute(select(Board.id, Board.scope).where(Board.scope.is_not(None), Board.id.in_(about))).all()
-            reads = {scope: bool((nest.lookup("forum.access", {"user": user.id, "scope": scope}) or {}).get("read")) for scope in {scope for _i, scope in scoped}}
-            out |= {i for i, scope in scoped if not reads[scope]}
-        memo[key] = frozenset(out)
+        about = select(Topic.board_id).join(Post, Post.topic_id == Topic.id).join(Notice, Notice.post_id == Post.id).where(Notice.user_id == user.id)
+        memo[key] = closed(nest, db, user, memo) | refused(nest, db, user, about)
     return memo[key]
+
+
+def refused(nest: Any, db: Any, user: Any, about: Any) -> frozenset[int]:
+    """Of the boards ``about`` selects, those with a scope that this member may not read now (``forum.access``, asked once a scope)."""
+    if user.can("forum.moderate"):
+        return frozenset()
+    with db.session() as s:
+        scoped = s.execute(select(Board.id, Board.scope).where(Board.scope.is_not(None), Board.id.in_(about))).all()
+    reads = {scope: bool((nest.lookup("forum.access", {"user": user.id, "scope": scope}) or {}).get("read")) for scope in {scope for _i, scope in scoped}}
+    return frozenset(i for i, scope in scoped if not reads[scope])
 
 
 def blocked(nest: Any, user_id: int | None, memo: dict[Any, Any] | None = None) -> frozenset[int]:

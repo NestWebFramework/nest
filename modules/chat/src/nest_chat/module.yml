@@ -67,6 +67,11 @@ settings:
   signs_per_minute: {type: int, default: 30, description: Reactions a member may give or take back a minute.}
   edit_minutes: {type: int, default: 0, description: "Minutes one may correct a message of one's own; it is marked as corrected. 0: never."}
   delete_own: {type: bool, default: false, description: "One may delete a message of one's own, at any time. If it was reported, the moderators keep a copy until they judge it, 30 days at most."}
+  tell_blocked:
+    type: bool
+    default: false
+    restart: true
+    description: "Whom a member blocks in the chat is blocked for them in the other modules that ask (people.blocked): the forum folds their posts, the meetings leave out their names. Only where a chat's speaker is the account itself. Off: the application says it, or nobody."
 
 locales:
   - {locale: ro, file: locales/ro.json}

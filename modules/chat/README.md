@@ -38,6 +38,7 @@ modules:
 | `signs_per_minute` | int | `30` |
 | `edit_minutes` | int | `0` |
 | `delete_own` | bool | `False` |
+| `tell_blocked` | bool | `False` |
 
 What each does: the reference page, or the admin panel's Settings.
 <!-- /nest:readme -->
@@ -104,8 +105,8 @@ Whoever shows the rooms answers `chat.said` (a message, just written), `chat.jud
 `chat.blocked` (`{user_id, speaker, on}`), and after its own `service.say` or `service.block` gathers the same.
 The chat answers `account.join`: of two accounts made one, what was said, the blocks by and of either, the reports and the longer
 of two mutes go on with the one that stays, and what was said is shown under its name.
-It answers `people.blocked` too (an account's number → the numbers of the accounts it blocked): with it, whoever one blocks in the chat is also blocked in the modules that ask, as the forum and
-the meetings do. Only the site's own speakers (`u7`) are accounts; one under a name of the application's own (`game.c12`) is not told.
+With the setting `tell_blocked` (off by default, read at the start) it answers `people.blocked` too (an account's number → the numbers of the accounts it blocked): whoever one blocks in the chat is then also blocked in the modules
+that ask, as the forum and the meetings do. An application that answers it itself has `service.accounts_blocked(db, account)`. Only the site's own speakers (`u7`) are accounts; one under a name of the application's own (`game.c12`) is not told.
 It answers `account.forget` (the messages stay, under a deleted account; its blocks, its mutes and the reports it sent go) and `account.export`.
 Once a day the mutes that ended go too, with their reasons.
 The service gives them `message`, `unread`, `tidy`, `erase` and `forget`; `judge_message` and `mute_author` are the

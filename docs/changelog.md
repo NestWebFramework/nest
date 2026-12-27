@@ -20,7 +20,7 @@ This documentation is for **Nest %NEST_VERSION%**.
   `timezone`.
 
 - **Answers beside the posts of the forum (forum 0.15.0).** With the new setting `answers` (off by default) *Answer* stands under every post and opens the box where one reads, with the post's words over it; they are
-  shown as a quote with its link, also without the `editor` module, and whoever is quoted is told. Without scripts it is a link. A post that comes live is asked for by each page, with the buttons of whoever reads it; a
+  shown as a quote with its link, also without the `editor` module, and whoever is quoted is told. One typed by hand is shown as a quote only where the post really has, or had when it was answered, those words. Without scripts it is a link. A post that comes live is asked for by each page, with the buttons of whoever reads it; a
   name added by an edit tells the one named; the report is in a menu beside the date. A quote of a post hidden since, or of somebody the reader blocked, shows no words.
 - **Signs under the posts of the forum (forum 0.15.0; migration `forum_0013`).** `signs` names those offered, of `like thanks laugh bravo wonder` (empty by default: the thanks, as they were); `signs_per_minute` is the limit. One a member,
   never under one's own post; numbers for whoever reads, names for members alone. The thanks given before stay a number, without names, and so does the support of a topic.
@@ -50,8 +50,8 @@ This documentation is for **Nest %NEST_VERSION%**.
   whom the reader blocked. A correction keeps the first wording for whoever judges a report. A message deleted by its writer leaves an empty row until the room's days are over, so that its
   number is not given again. A muted member does none of it, and may still delete what is theirs. `nest_chat.view` gives a page's lines as its reader sees them, in a
   few queries however long it is; `nest_chat.acts` does the acts; who shows the rooms answers `chat.changed` and `chat.gone`. The chat's own page does it all in plain forms.
-- **Whom one blocked in the chat, for the other modules (chat 0.6.0).** The chat answers `people.blocked` itself: with the forum or the meetings in the same application, whom one blocked in the chat is blocked there too. Only speakers that are accounts
-  (`u7`); in an application whose speakers have names of its own nothing changes.
+- **Whom one blocked in the chat, for the other modules (chat 0.6.0).** With the new setting `tell_blocked` (off by default) the chat answers `people.blocked`: with the forum or the meetings in the same application, whom one blocked in the chat is
+  blocked there too. Only speakers that are accounts (`u7`) are told.
 - **A report keeps the words it was made about (chat 0.6.0).** Until it is judged, 30 days at most. The chat's own address for reports answers 404 for a message of a room one may not read.
 
 - **smileys 0.1.0 (new): typed faces as emoji.** `:)` becomes 🙂 in a `<textarea data-smileys>` as one writes (Backspace gives back what was typed), and a button beside

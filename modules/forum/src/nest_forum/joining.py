@@ -31,6 +31,7 @@ from nest_forum.models import (
     Topic,
     TopicFollow,
 )
+from nest_forum.notify import RANK
 
 
 def join(ask: dict[str, Any], db: Any, storage: Any = None) -> Callable[[], None] | None:
@@ -41,6 +42,7 @@ def join(ask: dict[str, Any], db: Any, storage: Any = None) -> Callable[[], None
                    Mute.by_id, MuteIn.by_id):
         s.execute(update(column.class_).where(column == old).values({column: new}).execution_options(synchronize_session=False))
     s.execute(delete(Notice).where(Notice.user_id == new, Notice.actor_id == new))  # nobody is told of their own
+    _once(s, new)
     move_rows(s, Thanks.user_id, old, new, Thanks.post_id)
     s.execute(delete(Thanks).where(Thanks.user_id == new, Thanks.post_id.in_(select(Post.id).where(Post.author_id == new))))
     move_rows(s, PollVote.user_id, old, new, PollVote.topic_id)
@@ -56,6 +58,21 @@ def join(ask: dict[str, Any], db: Any, storage: Any = None) -> Callable[[], None
     s.execute(update(Prefs).where(Prefs.user_id == old).values(push=False))
     move_rows(s, Prefs.user_id, old, new, ONE)
     return _profile(s, old, new, db, storage)
+
+
+def _once(s: Any, user_id: int) -> None:
+    """Both were told of the same post: once, for the stronger reason; read, if either read it."""
+    first: dict[int, Notice] = {}
+    told = select(Notice).where(Notice.user_id == user_id, Notice.kind != "step").order_by(Notice.id)
+    for n in s.scalars(told.execution_options(populate_existing=True)).all():  # (moved just now, past the session)
+        had = first.setdefault(n.post_id, n)
+        if had is n:
+            continue
+        keep, drop = (n, had) if RANK.get(n.kind, 0) > RANK.get(had.kind, 0) else (had, n)
+        keep.read, keep.mailed = had.read or n.read, had.mailed or n.mailed
+        first[n.post_id] = keep
+        s.delete(drop)
+    s.flush()
 
 
 def _profile(s: Any, old: int, new: int, db: Any, storage: Any) -> Callable[[], None] | None:

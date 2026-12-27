@@ -94,7 +94,8 @@ bottom of the window, with the post's name and first words over it, and the word
 > the words
 ```
 
-Shown as a quote with its link; whoever is quoted is told. Only that form is understood, and only for a post of the same topic; the rest of a text stays as typed. A quote
+Shown as a quote with its link; whoever is quoted is told. Only that form is understood, and only for a post of the same topic; the rest of a text stays as typed. Anybody may type that form,
+so it is shown as a quote only where the post has those words, or had them since the answer was written: else it stands as the text it was typed as. So it does in the reports and in a post's earlier versions, always. A quote
 of a post hidden or deleted since says *This post is no longer here*, one of somebody the reader blocked says so, neither with the words. With the `editor` module the quote is its HTML, as before.
 The setting also puts the report and the moderators' acts in a menu (⋯) beside the date, tells whom a post's own writer names by an edit, once, and lets
 a post that comes live be asked for by each page (`<forum>/p/<id>/shown`), so that it has the buttons of whoever reads it: the event itself carries no words any more.
@@ -102,7 +103,7 @@ Where the page has something fixed at its foot, the application's stylesheet say
 
 **Signs** (`signs`, empty by default: the thanks, as they were). The names of those offered, of `like thanks laugh bravo wonder`; there is none against. One a member
 under a post, another replaces it, the same again takes it back; `signs_per_minute` at most. None under one's own post, one hidden, or by a member kept from
-writing; under somebody's first post only `like`, `thanks` and `bravo`. Everyone who reads the topic sees how many; whose they are, only members (`<forum>/p/<id>/signs`). Nobody's total is
+writing (who may still take theirs back); under somebody's first post only `like`, `thanks` and `bravo`. Everyone who reads the topic sees how many; whose they are, only members (`<forum>/p/<id>/signs`). Nobody's total is
 shown. The thanks given before there were signs stay a number, without names, for good: nobody who gave them knew that they would be shown; so does the support of a topic, whose opening post has no signs.
 The drawings are the macro `sign` of `forum/_signs.html`: `{{ sign() }}` once in a page, then `{{ sign("like") }}`.
 
@@ -128,7 +129,7 @@ itself, escaping its pieces.
 
 **The bell.** The forum answers `bell.rows`, `bell.count` and `bell.seen` (their shapes: the README of `meetings`) from its notices: `forum.reply`, `forum.topic` (a new topic on a board one follows), `forum.quote`, `forum.mention`, `forum.step`. The rows are made at
 each showing, for whoever reads: one whose post is hidden or gone, of somebody they blocked, or on a board they may not read now is not there and is not counted; the words are read from the post and are not kept. Seen in the bell is
-seen on `<forum>/notices`, and the other way round; with `answers` on, the number in the forum's own bar leaves out the same ones. With `signs` on there is one quiet row more, `forum.signs`: how many signs were put yesterday (by the site's clock)
+seen on `<forum>/notices`, and the other way round; with `answers` on, the number in the forum's own bar and the daily mail leave out the same ones. With `signs` on there is one quiet row more, `forum.signs`: how many signs were put yesterday (by the site's clock)
 under what one wrote, never counted; for it the forum keeps when a sign was put. The rows stay as long as the notices do, the last 200.
 
 **The classes of a post** (with `answers`), for an application that draws the posts its own way. The forum's own stylesheet draws nothing with those marked *.
