@@ -70,11 +70,12 @@
         const data = new FormData(form);
         try {
           const r = await post(form.action, data), got = await r.json().catch(() => ({}));
-          if (r.ok) {
+          if (r.ok && got.id) {
             if (box.value === data.get("body")) box.value = ""; // (else more was written meanwhile)
             await news().catch(() => {});
             down();
           } else if (got.error) { error.textContent = got.error; error.hidden = false; down(); }
+          else if (r.ok || r.status >= 500) throw new Error(r.status); // not the site's answer, or it is starting again
           else { form.submit(); return; } // signed out meanwhile, say: the page itself tells it
         } catch { unsent.hidden = false; down(); }
         button.disabled = false;

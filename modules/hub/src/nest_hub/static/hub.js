@@ -107,19 +107,22 @@
     if (list && !document.hidden && low()) timer ||= setTimeout(tellRead, 8000);
   }
 
-  // what the room holds now: what was missed comes, what is gone goes
+  // what the room holds now: what was missed comes, what is gone goes. The answer is as old as the question: what came to
+  // the page meanwhile, one's own message above all, is not in it and stays
   async function again() {
+    const had = new Set(lines());
     const r = await fetch(`${at}/lines`, { headers: { Accept: "application/json" } });
     if (!r.ok) return;
     const got = await r.json(), now = got.lines, stay = low(), ids = new Set(now.map((m) => m.id));
     const first = now.length ? now[0].id : 0, was = last(), older = $(".hub-older");
-    if (got.older && first > was) { // away so long that there are others between: begun again from here
-      for (const li of lines()) li.remove();
+    // away so long that there may be others between: begun again from here
+    if (got.older && first > Number(lines()[0]?.dataset.id || 0) && !document.getElementById(`m-${first}`)) {
+      for (const li of lines()) if (Number(li.dataset.id) < first) li.remove();
       list.querySelector(".hub-new")?.remove();
       older.href = `${at}?before=${first}`;
       older.hidden = false;
     }
-    for (const li of lines()) if (Number(li.dataset.id) >= first && !ids.has(Number(li.dataset.id))) li.remove();
+    for (const li of had) if (Number(li.dataset.id) >= first && !ids.has(Number(li.dataset.id))) li.remove();
     now.forEach(put);
     empty();
     if (stay || last() > was) came(stay);
@@ -225,6 +228,9 @@
       e.preventDefault();
       form.requestSubmit();
     });
+    // the writing box keeps the focus as Send is pressed: else a phone's keyboard begins to close under the finger, the page
+    // moves, and the tap falls beside the button (nothing was sent, until the second one)
+    form.querySelector("button").addEventListener("mousedown", (e) => e.preventDefault());
     // shown at once, faint until it is there; one that did not go says so and may be sent again
     async function send(body, li) {
       li.classList.remove("hub-unsent");
@@ -234,8 +240,9 @@
         data.set("body", body);
         const r = await post(form.action, data);
         const got = await r.json().catch(() => ({}));
-        if (r.ok) { li.remove(); put(got); say(""); }
+        if (r.ok && got.id) { li.remove(); put(got); say(""); }
         else if (got.error) { li.remove(); say(got.error); box.value ||= body; } // the text stays
+        else if (r.ok || r.status >= 500) throw new Error(r.status); // not the site's answer, or it is starting again
         else { box.value = body; form.submit(); } // signed out meanwhile, say: the page itself tells it
       } catch {
         const failed = made("failed");

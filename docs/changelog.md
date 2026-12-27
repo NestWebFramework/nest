@@ -11,6 +11,15 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **The first message on a phone (hub 0.3.1).** With the keyboard up, the tap on *Send* took the focus from the writing box; where the application's
+  look then moves the page (a menu that comes back as the keyboard goes), the tap fell beside the button: nothing was sent, and only a second
+  one did. The box keeps the focus now, and the keyboard stays for the next message.
+- **A message that was there no longer goes from the page (hub 0.3.1).** The script asks what the room holds when it connects and when a phone wakes. A message sent or heard while that answer was on its
+  way was not in it, and was taken off the page until the next load. After a long time away, one's own message written before the page
+  caught up hid that others were missing in between; the page begins again from the latest now, with *Older messages* above.
+- **An answer that is not the site's (hub 0.3.1, messages 0.10.1).** A page put before the site (a proxy's check) was taken for "sent" and the words were gone; an error while the
+  site starts again sent the form a second time and could end on an error page. Both say now that it was not sent, and the words stay.
+
 - **A new key, and the devices the old one let in (keys 0.9.0).** Beside a new key that replaced another, the account's page offers to sign out every other
   device, where there is one; only when pressed, and the key stays shown. `cheie/noua.json` also answers `others`; `dispozitive/iesire-toate.json`
   is the signing out for a page's script. Nothing is offered with the first key.

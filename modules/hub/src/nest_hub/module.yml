@@ -12,7 +12,7 @@ module:
   id: nest.module.hub
   type: module
   title: Hub
-  version: 0.3.0
+  version: 0.3.1
   description: "A community's rooms over the chat: spaces, unread marks, who is here, live messages."
   license: MIT
   created: "2026-12-26"
