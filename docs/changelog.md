@@ -25,6 +25,15 @@ This documentation is for **Nest %NEST_VERSION%**.
 - **Signs under the posts of the forum (forum 0.15.0; migration `forum_0013`).** `signs` names those offered, of `like thanks laugh bravo wonder` (empty by default: the thanks, as they were); `signs_per_minute` is the limit. One a member,
   never under one's own post; numbers for whoever reads, names for members alone. The thanks given before stay a number, without names, and so does the support of a topic.
 - **Whom a member blocked, in the forum (forum 0.15.0).** Where the application answers `people.blocked`, their posts are folded, they give no notices, and are neither counted nor named under a post, for whom blocked them alone.
+- **The forum tells the site's bell (forum 0.15.0; migration `forum_0014`).** It answers `bell.rows`, `bell.count` and `bell.seen` from its notices: a reply or a new topic one follows, a quote, one's name, a step of what a topic is about. Each row
+  is made as it is shown, for whoever reads: what is hidden, gone, of somebody blocked or on a board they may not read now is not there and is not counted, and the words quoted are not kept. Seen in the bell is seen on the forum's page, and the
+  other way round. With `signs`, one quiet row says how many were put yesterday; for it the forum keeps when a sign was put (in the member's copy of their data too).
+- **Emoji in the forum (forum 0.15.0; needs nest-core 0.5.6).** With the new setting `smileys` (off by default) a typed `:)` is shown as an emoji in the posts, also those written before, in the words quoted, the search and the bell; what is kept, titles,
+  names and links stay as typed. One to three emoji alone stand larger. The writing boxes have the button of the module `smileys` where the application includes it.
+- **Names in the posts (forum 0.15.0).** With the new setting `mentions` (off by default) a name typed whole after an @ is marked, a little more for whose it is: 5 members at most in one post, 10 told by one post and its edits. The name of somebody who may
+  not read the board stays as typed. Any module may find the names in its own texts by asking `people.named`: `{"texts": [...]}` → where each stands and whose it is.
+- **Classes to draw the posts by (forum 0.15.0).** With `answers`, a post, a quote and the strip over the box say whose they are (`forum-tone-0` to `7`, `data-ink`), and a post whether it opened the topic, is one's own or is being answered. The list is in the README; nothing
+  looks otherwise by them.
 
 - **Answers in conversations of two (messages 0.11.0; migration `messages_0009`).** With `pairs`, the new setting `replies` (off by default) lets a message answer
   another of the same conversation: the arrow beside it, what is answered above the writing box, its first words over the answer. Only its number is kept: the words
@@ -41,6 +50,8 @@ This documentation is for **Nest %NEST_VERSION%**.
   whom the reader blocked. A correction keeps the first wording for whoever judges a report. A message deleted by its writer leaves an empty row until the room's days are over, so that its
   number is not given again. A muted member does none of it, and may still delete what is theirs. `nest_chat.view` gives a page's lines as its reader sees them, in a
   few queries however long it is; `nest_chat.acts` does the acts; who shows the rooms answers `chat.changed` and `chat.gone`. The chat's own page does it all in plain forms.
+- **Whom one blocked in the chat, for the other modules (chat 0.6.0).** The chat answers `people.blocked` itself: with the forum or the meetings in the same application, whom one blocked in the chat is blocked there too. Only speakers that are accounts
+  (`u7`); in an application whose speakers have names of its own nothing changes.
 - **A report keeps the words it was made about (chat 0.6.0).** Until it is judged, 30 days at most. The chat's own address for reports answers 404 for a message of a room one may not read.
 
 - **smileys 0.1.0 (new): typed faces as emoji.** `:)` becomes 🙂 in a `<textarea data-smileys>` as one writes (Backspace gives back what was typed), and a button beside

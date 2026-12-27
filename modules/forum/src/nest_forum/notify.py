@@ -31,6 +31,7 @@ from nest_forum.models import (
 log = logging.getLogger("nest.forum")
 
 RANK = {"mention": 3, "quote": 2, "reply": 1, "topic": 1}
+NAMED_BY_ONE = 10  # members one post tells of their name, its edits counted
 KEEP = 200  # notices kept per member (the oldest read ones go)
 MENTION = re.compile(r"(?<![\w@])@([^\W\d_][\w.\-]*(?: [^\W\d_][\w.\-]*){0,2})", re.UNICODE)
 QUOTED = re.compile(r"/p/(\d+)")
@@ -140,10 +141,12 @@ def post_written(
     may_read: Callable[[int], bool],
     push: Callable[[int, dict[str, Any]], None] | None = None,
     said: Callable[[str, int], dict[str, str]] | None = None,
+    named: Collection[int] | None = None,
 ) -> dict[int, str]:
     """Whom a new post tells and why ({member: kind}); its author follows its topic (by choice).
     ``text``: its words without marks; ``find``: a member by name; ``may_read``: whether a member
-    may read its board; ``push``: a notice sent to a member's devices."""
+    may read its board; ``push``: a notice sent to a member's devices; ``named``: the members it names, when they are found
+    already (naming), in place of ``find``."""
     told: dict[int, str] = {}
 
     def tell(uid: int, kind: str) -> None:
@@ -162,7 +165,7 @@ def post_written(
         tell(uid, "topic" if new_topic else "reply")
     for uid in authors:
         tell(uid, "quote")
-    for uid in mentioned(text, find):
+    for uid in mentioned(text, find) if named is None else named:
         tell(uid, "mention")
     told = {uid: k for uid, k in told.items() if may_read(uid)}
     with db.session() as s, s.begin():
@@ -197,15 +200,21 @@ def name_added(
     may_read: Callable[[int], bool],
     push: Callable[[int, dict[str, Any]], None] | None = None,
     said: Callable[[str, int], dict[str, str]] | None = None,
+    added: Collection[int] | None = None,
 ) -> list[int]:
     """A post written anew names somebody it did not name before (``was``, ``now``: its words without marks): they are told, as by a new
-    post, and once by one post however often it is edited."""
+    post, and once by one post however often it is edited. ``added``: they are found already (naming); then NAMED_BY_ONE at most are ever
+    told by one post."""
     if p.hidden or t.hidden:
         return []
-    named = sorted(uid for uid in mentioned(now, find) - mentioned(was, find) - {p.author_id} if may_read(uid))
-    told = []
+    new = mentioned(now, find) - mentioned(was, find) if added is None else set(added)
+    named = sorted(uid for uid in new - {p.author_id} if may_read(uid))
+    told: list[int] = []
     with db.session() as s, s.begin():
+        so_far = 0 if added is None else s.scalar(select(func.count()).select_from(Notice).where(Notice.post_id == p.id, Notice.kind == "mention")) or 0
         for uid in named:
+            if added is not None and so_far + len(told) >= NAMED_BY_ONE:
+                break
             had = s.scalar(select(Notice).where(Notice.user_id == uid, Notice.post_id == p.id, Notice.kind != "step").limit(1))
             if had is not None and had.kind == "mention":
                 continue
@@ -231,30 +240,42 @@ def _not_by(blocked: Collection[int]) -> list[Any]:
     return [or_(Notice.actor_id.not_in(list(blocked)), Notice.kind == "step")] if blocked else []
 
 
-def unread_count(db: Any, user_id: int, without: Collection[int] = (), blocked: Collection[int] = ()) -> int:
-    """``without``: but of these boards; ``blocked``: but what these members did."""
+def unread_count(db: Any, user_id: int, without: Collection[int] = (), blocked: Collection[int] = (), *, shown: bool = False) -> int:
+    """``without``: but of these boards; ``blocked``: but what these members did; ``shown``: only those ``notices`` would show
+    (none of a post or a topic hidden since)."""
     with db.session() as s:
+        if shown:
+            return s.scalar(_shown(select(func.count()).select_from(Notice), user_id, without, blocked).where(Notice.read.is_(False))) or 0
         q = select(func.count()).select_from(Notice).where(Notice.user_id == user_id, Notice.read.is_(False), *_not_by(blocked))
         if without:  # (nothing is told of the boards they may read no more)
             q = q.join(Post, Post.id == Notice.post_id).join(Topic, Topic.id == Post.topic_id).where(Topic.board_id.not_in(list(without)))
         return s.scalar(q) or 0
 
 
+def _shown(q: Any, user_id: int, without: Collection[int], blocked: Collection[int]) -> Any:
+    """A member's notices whose post is still there for them."""
+    return (
+        q.join(Post, Post.id == Notice.post_id).join(Topic, Topic.id == Post.topic_id)
+        .where(Notice.user_id == user_id, Post.hidden.is_(False), Topic.hidden.is_(False), Topic.board_id.not_in(list(without) or [-1]), *_not_by(blocked))
+    )
+
+
 def notices(db: Any, user_id: int, limit: int = 60, without: Collection[int] = (), blocked: Collection[int] = ()) -> list[tuple[Notice, Post, Topic]]:
     """``without``, ``blocked``: as in unread_count."""
     with db.session() as s:
         rows = s.execute(
-            select(Notice, Post, Topic).join(Post, Post.id == Notice.post_id).join(Topic, Topic.id == Post.topic_id)
-            .where(Notice.user_id == user_id, Post.hidden.is_(False), Topic.hidden.is_(False), Topic.board_id.not_in(list(without) or [-1]), *_not_by(blocked))
+            _shown(select(Notice, Post, Topic), user_id, without, blocked)
             .order_by(Notice.created_at.desc(), Notice.id.desc()).limit(limit)
         ).all()
         return [(n, p, t) for n, p, t in rows]
 
 
-def mark_read(db: Any, user_id: int, notice_id: int | None = None) -> None:
-    """A member's notices read (one, or all); beyond KEEP, the oldest read ones go."""
+def mark_read(db: Any, user_id: int, notice_id: int | None = None, *, until: Any = None) -> None:
+    """A member's notices read (one, or all; ``until``: those told until then); beyond KEEP, the oldest read ones go."""
     with db.session() as s, s.begin():
         q = update(Notice).where(Notice.user_id == user_id)
+        if until is not None:
+            q = q.where(Notice.created_at <= until, Notice.read.is_(False))
         if notice_id is not None:
             q = q.where(Notice.id == notice_id)
         s.execute(q.values(read=True))

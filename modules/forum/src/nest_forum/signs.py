@@ -15,7 +15,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
-from nest_forum.models import UNNAMED, Post, Thanks
+from nest_forum.models import UNNAMED, Post, Thanks, utcnow
 from nest_forum.service import ForumError
 
 NAMES = {"like": "I like it", "thanks": "Thanks", "laugh": "I laughed", "bravo": "Bravo", "wonder": "It surprises me"}
@@ -88,9 +88,9 @@ def _put(db: Any, post_id: int, user_id: int, sign: str, known: Collection[str],
         if sign not in known or (first == post_id and sign not in AT_FIRST):
             raise ForumError("No such sign.")
         if row is None:
-            s.add(Thanks(post_id=post_id, user_id=user_id, sign=sign))
+            s.add(Thanks(post_id=post_id, user_id=user_id, sign=sign, at=utcnow()))
         else:
-            row.sign = sign
+            row.sign, row.at = sign, utcnow()
         return sign
 
 

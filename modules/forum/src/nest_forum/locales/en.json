@@ -328,5 +328,17 @@
  "It surprises me": "It surprises me",
  "No such sign.": "No such sign.",
  "Nobody yet.": "Nobody yet.",
- "Back to the post": "Back to the post"
+ "Back to the post": "Back to the post",
+ "opened the topic": "opened the topic",
+ "{who} replied in {topic}": "{who} replied in {topic}",
+ "{who} began {topic}": "{who} began {topic}",
+ "{who} quoted you: “{words}”": "{who} quoted you: “{words}”",
+ "{who} named you: “{words}”": "{who} named you: “{words}”",
+ "{who} quoted you in {topic}": "{who} quoted you in {topic}",
+ "{who} named you in {topic}": "{who} named you in {topic}",
+ "Someone": "Someone",
+ "{n} reaction to your posts yesterday": [
+  "{n} reaction to your posts yesterday",
+  "{n} reactions to your posts yesterday"
+ ]
 }

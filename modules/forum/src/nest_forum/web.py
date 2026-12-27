@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import zlib
 from dataclasses import replace
 from functools import partial
 from typing import Any
@@ -43,12 +44,14 @@ from starlette.concurrency import run_in_threadpool
 
 from nest import admin_url, bound, is_htmx, local_path, render, translator
 from nest.host import module_state
+from nest.text import smileys
 from nest_forum import (
     community,
     finding,
     groups,
     judging,
     moderation,
+    naming,
     notify,
     places,
     quoting,
@@ -186,12 +189,16 @@ def names_for(request: Request, db: Any, b: Any, ids: list[int]) -> dict[int, An
     name where it has one (its keepers, its moderators), else as the application knows its
     person (a game: the player's character), else "A player #12"; never an email. Elsewhere,
     as the application knows its people."""
-    nest = request.app.state.nest
-    if (b is None or b.scope is None) and _state(request).get("public_names") == "account":
+    return named_as(request.app.state.nest, db, ids, account=(b is None or b.scope is None) and _state(request).get("public_names") == "account",
+                    nameless=translator(request)("A player"))
+
+
+def named_as(nest: Any, db: Any, ids: list[int], *, account: bool, nameless: str) -> dict[int, Any]:
+    """names_for, where no request is at hand; ``account``: by the accounts' own names (a public board of theirs)."""
+    if account:
         found = users_by_ids(db, ids)
         unnamed = [uid for uid, u in found.items() if not (u.name or "").strip()]
         known = known_as(nest, db, unnamed) if unnamed else {}
-        nameless = translator(request)("A player")
         return {
             uid: replace(u, name=(u.name or "").strip() or _label(known.get(uid)) or f"{nameless} #{uid}", email="")
             for uid, u in found.items()
@@ -276,7 +283,14 @@ def bar(request: Request, db: Any) -> dict[str, Any]:
             reports = moderation.count_open(db, mine)
     shut = closed(request)
     return {"bar": True, "new_count": len(reading.new_topics(db, user.id, without=shut)) if user else 0, "reports": reports,
-            "notices": notify.unread_count(db, user.id, without=shut, blocked=blocked_by(request)) if user else 0}
+            "notices": _notices_new(request, db, user, shut) if user else 0}
+
+
+def _notices_new(request: Request, db: Any, user: CurrentUser, closed_to: frozenset[int]) -> int:
+    """How many notices are new to this member; with ``answers``, of what they would find on the notices' page, as the bell counts them."""
+    if not _state(request).get("answers"):
+        return notify.unread_count(db, user.id, without=closed_to, blocked=blocked_by(request))
+    return notify.unread_count(db, user.id, without=places.shut(request.app.state.nest, db, user, place_memo(request)), blocked=blocked_by(request), shown=True)
 
 
 def _looked_after(request: Request, db: Any, user: CurrentUser) -> list[int] | None:
@@ -286,6 +300,47 @@ def _looked_after(request: Request, db: Any, user: CurrentUser) -> list[int] | N
     return [r.board.id for r in service.boards(db, scoped=True) if _moderates(request, db, r.board)]
 
 
+def _reader(request: Request, db: Any, b: Any) -> Any:
+    """Whether another member may read this board, by their number."""
+    nest, state = request.app.state.nest, _state(request)
+
+    def reads(uid: int) -> bool:
+        u = users_by_ids(db, [uid]).get(uid)
+        place = None
+        if u is not None and b.scope is None and nest.answered("place.access"):
+            u = with_permissions(request.app, u)
+            place = places.may(nest, db, b, u)
+        return u is not None and access(lambda key: nest.lookup("forum.access", key), u, b, state["public_read"], place)[0]
+
+    return reads
+
+
+def _named(request: Request, db: Any, b: Any, bodies: list[str], me: int = 0, *, fresh: bool = False) -> naming.Named | None:
+    """The names in these posts (the setting ``mentions``; None: they are not marked), of those who may read the board: any other
+    name stays as it was typed. ``me``: the reader, whose own name is marked a little more. ``fresh``: for a post just written."""
+    state, nest = _state(request), request.app.state.nest
+    if not state.get("mentions") or b is None:
+        return None
+    said = [str(state["shown"](body)) for body in bodies if "@" in (body or "")]
+    tries = [t for html in said for t in naming.candidates([text for _raw, text in naming.pieces(html) if text is not None])]
+    known = naming.people(nest, db, tries, accounts=b.scope is None and state.get("public_names") == "account", found=state["found"], fresh=fresh) if tries else {}
+    if known and not _open_to_all(request, db, b):
+        reads = _reader(request, db, b)
+        may = {uid: reads(uid) for uid in list(dict.fromkeys(known.values()))[:NAMED_LOOKED_AT]}
+        known = {k: uid for k, uid in known.items() if may.get(uid)}
+    return naming.Named(known, me)
+
+
+NAMED_LOOKED_AT = 60  # different members named on a page of a board not everyone reads, of whom it is asked whether they read it
+
+
+def _open_to_all(request: Request, db: Any, b: Any) -> bool:
+    """Whether every member reads the board: it has no scope and, where the application says who reads each, a visitor may."""
+    nest = request.app.state.nest
+    place = places.may(nest, db, b, None)
+    return b.scope is None and (place is None or place.read)
+
+
 def _telling(request: Request, db: Any, p: Any, t: Any, b: Any) -> dict[str, Any]:
     """How those a post concerns are told of it (notify): who has a name, who may read it, by what words, on their devices."""
     nest = request.app.state.nest
@@ -293,19 +348,12 @@ def _telling(request: Request, db: Any, p: Any, t: Any, b: Any) -> dict[str, Any
     _ = translator(request)
     public = b.scope is None and state.get("public_names") == "account"
     find = (lambda name: find_user(db, name) or find_person(nest, db, name)) if public else (lambda name: find_person(nest, db, name))
+    reads = _reader(request, db, b)
     readers: dict[int, bool] = {}
 
     def may_read(uid: int) -> bool:
-        if uid not in readers:
-            u = users_by_ids(db, [uid]).get(uid)
-            place = None
-            if u is not None and b.scope is None and nest.answered("place.access"):
-                u = with_permissions(request.app, u)
-                place = places.may(nest, db, b, u)
-            readers[uid] = u is not None and access(
-                lambda key: nest.lookup("forum.access", key), u, b, state["public_read"], place)[0]
-            # (nobody is told of what one they blocked did)
-            readers[uid] = readers[uid] and p.author_id not in places.blocked(nest, uid)
+        if uid not in readers:  # (nobody is told of what one they blocked did)
+            readers[uid] = reads(uid) and p.author_id not in places.blocked(nest, uid)
         return readers[uid]
 
     who = names_for(request, db, b, [p.author_id]).get(p.author_id)
@@ -338,16 +386,24 @@ def _said_in(request: Request, body: str) -> str:
 
 def tell(request: Request, db: Any, p: Any, t: Any, b: Any, *, new_topic: bool) -> None:
     """Those a new post concerns told (notify.post_written): on the site, and on their devices."""
-    notify.post_written(db, p, t, b, new_topic=new_topic, text=_said_in(request, p.body), **_telling(request, db, p, t, b))
+    named = _named(request, db, b, [p.body], fresh=True)
+    notify.post_written(db, p, t, b, new_topic=new_topic, text=_said_in(request, p.body), **_telling(request, db, p, t, b),
+                        named=named.who(str(_state(request)["shown"](p.body))) if named is not None else None)
 
 
 def tell_named(request: Request, db: Any, p: Any, b: Any, before: str, by: int) -> None:
-    """Those named by an edit of one's own post, and not before it, told (with ``answers``)."""
-    if not _state(request).get("answers") or by != p.author_id:
+    """Those named by an edit of one's own post, and not before it, told (with ``answers`` or ``mentions``)."""
+    state = _state(request)
+    if not (state.get("answers") or state.get("mentions")) or by != p.author_id:
         return
     t = service.topic(db, p.topic_id)
-    if t is not None:
-        notify.name_added(db, p, t, was=_said_in(request, before), now=_said_in(request, p.body), **_telling(request, db, p, t, b))
+    if t is None:
+        return
+    added, named = None, _named(request, db, b, [p.body, before], fresh=True)
+    if named is not None:
+        had = named.who(str(state["shown"](before)))
+        added = [uid for uid in named.who(str(state["shown"](p.body))) if uid not in had]
+    notify.name_added(db, p, t, was=_said_in(request, before), now=_said_in(request, p.body), **_telling(request, db, p, t, b), added=added)
 
 
 def storage_of(request: Request) -> Any:
@@ -607,7 +663,8 @@ def search(request: Request, db: Database = bound(Database)):
     q = request.query_params.get("q", "").strip()[:200]
     page, per_page = _page(request), 20
     found, total = finding.search(
-        search_index(request), db, _state(request)["base"], q, page=page, per_page=per_page, without=closed(request)
+        search_index(request), db, _state(request)["base"], q, page=page, per_page=per_page, without=closed(request),
+        faces=bool(_state(request).get("smileys")),
     )
     names = names_for(request, db, None, [f.author_id for f in found])
     return render(
@@ -1009,7 +1066,8 @@ def shown_topic(request: Request, db: Any, t: Any, b: Any, part: str | None = No
         pages=pages,
         base=state["base"],
         live=page == pages,
-        **_answers(request, db, t, b, rows, may_post and not t.locked, answered),
+        **_answers(request, db, t, b, rows, may_post and not t.locked, answered, names=names),
+        named=_named(request, db, b, [p.body for p in rows], user.id if user else 0),
         edit_minutes=state["edit_minutes"],
         may_edit=lambda p: service.may_edit(p, user, state["edit_minutes"], moderating),
         moderating=moderating,
@@ -1069,22 +1127,37 @@ def _name_on(request: Request, db: Any, b: Any, user_id: int) -> str:
 
 
 def _strip(request: Request, db: Any, b: Any, p: Any, chosen: str = "") -> dict[str, Any]:
-    """What stands over the box while one answers a post: its number, its writer, its first words."""
-    return {"id": p.id, "who": _name_on(request, db, b, p.author_id), "words": quoting.first_words(p), "chosen": chosen}
+    """What stands over the box while one answers a post: its number, its writer and their colour, its first words."""
+    who, faces = _name_on(request, db, b, p.author_id), bool(_state(request).get("smileys"))
+    return {"id": p.id, "who": who, "words": quoting.first_words(p, faces=faces), "chosen": smileys(chosen) if faces else chosen,
+            "look": _looks(request, b, {p.author_id: who})[p.author_id]}
 
 
-def _answers(request: Request, db: Any, t: Any, b: Any, rows: list[Any], may: bool, answered: Any = None) -> dict[str, Any]:
+def _looks(request: Request, b: Any, names: dict[int, str]) -> dict[int, quoting.Look]:
+    """Whose colour these members' posts have ({an account: the name shown}): by the account where the accounts are shown, the same as
+    in the hub's rooms; elsewhere by the name, for a colour would tell whose it is. With it the colour of their icon, if they have one."""
+    account = (b is None or b.scope is None) and _state(request).get("public_names") == "account"
+    icons = icons_for(request, b, list(names))
+    return {uid: quoting.Look(zlib.crc32((f"u{uid}" if account else name).encode()) % 8, icons[uid]["colour"] if uid in icons else "") for uid, name in names.items()}
+
+
+def _answers(request: Request, db: Any, t: Any, b: Any, rows: list[Any], may: bool, answered: Any = None, names: dict[int, Any] | None = None) -> dict[str, Any]:
     """What a page with ``answers`` shows besides: whether one may answer, whom one blocked, the quotes in these posts as this
-    reader sees them, the post being answered."""
+    reader sees them, whose colour each has, the post being answered. ``names``: the posts' authors, as names_for gives them."""
     state = _state(request)
     if not state.get("answers"):
         return {}
     _, blocked = translator(request).scoped("forum")[0], blocked_by(request)
     quoted, authors = quoting.seen(db, state["base"], t.id, [p.body for p in rows], blocked,
                                    gone_says=_("This post is no longer here"), blocked_says=_("A post from someone you blocked"))
-    names = names_for(request, db, b, list(set(authors.values()))) if authors else {}
-    quoted.names.update({i: names[a].label if a in names else "?" for i, a in authors.items()})
-    return {"answers": True, "may_answer": bool(may and current_user(request)), "blocked": blocked, "quoted": quoted,
+    wrote = {p.author_id for p in rows}
+    known = dict(names or {})
+    if others := {*authors.values(), *wrote} - set(known) - {0}:
+        known |= names_for(request, db, b, list(others))
+    looks = _looks(request, b, {uid: known[uid].label if uid in known else "?" for uid in {*authors.values(), *wrote}})
+    quoted.names.update({i: known[a].label if a in known else "?" for i, a in authors.items()})
+    quoted.looks.update({i: looks[a] for i, a in authors.items()})
+    return {"answers": True, "looks": looks, "first_id": community.opening_of(db, t.id) if rows else 0, "may_answer": bool(may and current_user(request)), "blocked": blocked, "quoted": quoted,
             "answer_at": topic_url(state["base"], t), "quote": _strip(request, db, b, answered) if answered is not None and may else None}
 
 
@@ -1100,7 +1173,8 @@ def posts_html(request: Request, db: Any, t: Any, b: Any, rows: list[Any], *, n:
         **nest.template_context(request), "names": names, "staff": staff_of(request, b, names), "base": state["base"], "moderating": judge, "topic": t, "n": n,
         "mute_hours": judging.choices(request, user, _scope(request, b)) if judge else [], "asks_why": judge and asks_why(nest),
         "may_edit": lambda x: bool(x.author_id) and write and not t.archived and service.may_edit(x, user, state["edit_minutes"], judge),
-        **_post_extras(request, db, b, rows, user), **_answers(request, db, t, b, rows, write and not t.archived and not t.locked),
+        **_post_extras(request, db, b, rows, user), **_answers(request, db, t, b, rows, write and not t.archived and not t.locked, names=names),
+        "named": _named(request, db, b, [p.body for p in rows], user.id if user else 0),
         "_": _, "ngettext": ngettext,
     }  # fmt: skip
     return {
@@ -1153,6 +1227,7 @@ def post_html(request: Request, p: Any, *, controls: bool, board: Any = None, n:
         may_edit=lambda x: controls and service.may_edit(x, user, state["edit_minutes"], _moderates(request, nest.bindings.get("nest.db"), board)),
         moderating=False,
         n=n,
+        named=_named(request, nest.bindings.get("nest.db"), board, [p.body], user.id if user else 0),
         **_post_extras(request, nest.bindings.get("nest.db"), board, [p], None,
                        plain=not controls and place is not None and place.open),  # (visitors follow it live too)
     )
@@ -1587,7 +1662,8 @@ async def follow_board(request: Request, slug: str, user: CurrentUser = Depends(
 @router.get("/notices")
 def notices_page(request: Request, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
     """A member's notices, the newest first (those not read marked)."""
-    rows = notify.notices(db, user.id, without=closed(request), blocked=blocked_by(request))
+    gone = places.shut(request.app.state.nest, db, user, place_memo(request)) if _state(request).get("answers") else closed(request)
+    rows = notify.notices(db, user.id, without=gone, blocked=blocked_by(request))
     names = names_for(request, db, None, [n.actor_id for n, _p, _t in rows if n.kind != "step"])
     steps = {}
     for n, _p, _t in rows:
@@ -1955,7 +2031,8 @@ def api_topic(request: Request, topic_id: int, db: Database = bound(Database)):
     names = names_for(request, db, b, [p.author_id for p in rows])
     counts, mine = community.thanks_of(db, [p.id for p in rows], user.id if user else None)
     text = request.app.state.nest.templates.filters["forum_text"]
-    quoted = _answers(request, db, t, b, rows, False).get("quoted")
+    quoted = _answers(request, db, t, b, rows, False, names=names).get("quoted")
+    named = _named(request, db, b, [p.body for p in rows], user.id if user else 0)
     return JSONResponse({
         "topic": {"id": t.id, "title": t.title, "status": t.status, "locked": t.locked, "archived": t.archived,
                   "board": b.slug, "board_title": b.title},
@@ -1963,7 +2040,7 @@ def api_topic(request: Request, topic_id: int, db: Database = bound(Database)):
         "page": page, "pages": pages,
         "posts": [{"id": p.id, "n": (page - 1) * per_page + i + 1, "author": names[p.author_id].label if p.author_id in names else "?",
                    "mine": bool(user and p.author_id == user.id), "at": _iso(p.created_at), "edited": p.edited_at is not None,
-                   "hidden": p.hidden, "html": str(text(p.body, quoted)), "thanks": int(counts.get(p.id, 0)), "thanked": p.id in mine}
+                   "hidden": p.hidden, "html": str(text(p.body, quoted, named)), "thanks": int(counts.get(p.id, 0)), "thanked": p.id in mine}
                   for i, p in enumerate(rows)],
     }, headers={"cache-control": "no-store"})
 

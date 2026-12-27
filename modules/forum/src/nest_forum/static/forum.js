@@ -83,8 +83,19 @@ document.addEventListener("htmx:oobBeforeSwap", (e) => {
     const text = words.textContent.replace(/\s+/g, " ").trim();
     return text.length > 90 ? text.slice(0, 90).replace(/\s+\S*$/, "") + "…" : text;
   };
-  const fill = (form, id, who, words, chosen) => {
-    form.querySelector(".forum-answering").hidden = !id;
+  // what a post and the strip have of whose they are: a class with a number, and the colour of their icon (for a stylesheet)
+  const toned = (el) => [...el.classList].find((c) => c.startsWith("forum-tone-"));
+  const asked = (post) => {
+    for (const p of document.querySelectorAll(".forum-p-asked")) p.classList.remove("forum-p-asked");
+    post?.classList.add("forum-p-asked");
+  };
+  const fill = (form, id, who, words, chosen, post) => {
+    const strip = form.querySelector(".forum-answering"), had = toned(strip);
+    if (had) strip.classList.remove(had);
+    if (post && toned(post)) strip.classList.add(toned(post));
+    if (post?.dataset.ink) strip.dataset.ink = post.dataset.ink; else delete strip.dataset.ink;
+    asked(post);
+    strip.hidden = !id;
     form.querySelector(".forum-answering-who").textContent = who;
     form.querySelector(".forum-answering-words").textContent = chosen || words;
     form.elements.quote.value = id;
@@ -113,7 +124,7 @@ document.addEventListener("htmx:oobBeforeSwap", (e) => {
       const post = link.closest(".forum-p");
       e.preventDefault();
       document.getElementById("forum-sent")?.replaceChildren();
-      if (post) fill(form, link.dataset.post, post.querySelector(".post-author").textContent.trim(), begins(post), picked?.id === post.id ? picked.text : "");
+      if (post) fill(form, link.dataset.post, post.querySelector(".post-author").textContent.trim(), begins(post), picked?.id === post.id ? picked.text : "", post);
       form.classList.add("forum-near");
       const ta = document.getElementById("reply-body");
       if (!ta.dataset.richOn) ta.focus({ preventScroll: true });
@@ -133,6 +144,7 @@ document.addEventListener("htmx:oobBeforeSwap", (e) => {
     const id = e.detail.target?.id || "";
     if (id.startsWith("signs-") && document.activeElement === document.body) document.getElementById(`sign-${id.slice(6)}-add`)?.focus({ preventScroll: true });
     const form = box();
+    if (id === "reply" && !form?.elements.quote?.value) asked(null); // sent
     if (was && form?.querySelector("[role=alert]")) {
       form.classList.add("forum-near");
       document.getElementById("reply-body").focus({ preventScroll: true });

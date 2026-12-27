@@ -2,13 +2,14 @@
 {% block title %}{{ _("Edit") }} · {{ _("Forum") }}{% endblock %}
 {% block nav %}{% if theme_setting is defined and theme_setting("menu") %}{{ super() }}{% elif menu is defined %}{% include "content/menu.html" %}{% endif %}{% include "auth/status.html" %}{% endblock %}
 {% block content %}
+{% if forum_faces is defined and forum_faces and smileys_on is defined and editor_on is not defined %}{% include "smileys/script.html" %}{% endif %}
 <h1>{{ _("Edit") }}</h1>
 <ol class="posts">
 {% block edit %}
 <li id="post-{{ p.id }}" class="post">
   <form class="stack" method="post" action="{{ base }}/p/{{ p.id }}/edit"{% if not asks_why %} hx-post="{{ base }}/p/{{ p.id }}/edit" hx-target="#post-{{ p.id }}" hx-swap="outerHTML"{% endif %}>
     {{ csrf_field }}
-    <textarea name="body" rows="6" required aria-label="{{ _('Edit') }}"{% if editor_on is defined %} data-rich{% endif %}>{{ p.body }}</textarea>
+    <textarea name="body" rows="6" required aria-label="{{ _('Edit') }}"{% if editor_on is defined %} data-rich{% elif forum_faces is defined and forum_faces and smileys_on is defined %} data-smileys{% endif %}>{{ p.body }}</textarea>
     {% if asks_why %}<label>{{ _("Why") }} <input name="why" required maxlength="500" autocomplete="off"></label>{% endif %}
     <button type="submit">{{ _("Save") }}</button>
   </form>

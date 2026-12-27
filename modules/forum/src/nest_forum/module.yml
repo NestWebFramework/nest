@@ -12,7 +12,8 @@
 # the application has it) and post on them under a name of their own, chosen once.
 # Moderators pin, lock and hide; authors edit for edit_minutes. Members may post
 # posts_per_minute at most. Off until an application asks for them: an answer written beside
-# the post it answers (answers), signs under a post in place of the thanks (signs).
+# the post it answers (answers), signs under a post in place of the thanks (signs), typed
+# faces as emoji (smileys), names marked in the posts (mentions).
 #
 module:
   name: forum
@@ -26,7 +27,7 @@ module:
   category: community
   fits: [site, game]
 # the nest-core versions it works with (a registry refuses a package without)
-nest: ">=0.2,<1"
+nest: ">=0.5.6,<1"
 
 main: nest_forum
 styles: [forum.css]  # its base look; an application restyles it
@@ -65,6 +66,8 @@ settings:
   pictures_total_mb: {type: int, default: 300, description: "All the forum's pictures, at most, in MB: beyond it no new one is taken."}
   mail_language: {type: str, default: ro, choices: [ro, en], description: "The language of the daily mail of notices."}
   answers: {type: bool, default: false, description: "Whether every post has Answer beside it: the answer is written where one reads, with the post's words quoted as a quote and its writer told; what may be done with a post stands in a menu; a post that arrives live has the same; one named by an edit is told."}
+  smileys: {type: bool, default: false, description: "Whether a typed :) is shown as an emoji in the posts, in what was written before too, in the words quoted, in the search and in the bell; what is kept stays as it was typed, and titles are shown as typed. With the module smileys the writing boxes have its button."}
+  mentions: {type: bool, default: false, description: "Whether a member's name typed whole after an @ is marked in the posts, a little more for the one it is of; at most 5 members in one post, who are told. The name of somebody who may not read the board stays as it was typed. Off: whoever is named is told, and nothing is marked."}
   signs: {type: str, default: "", description: "The signs a member may put under a post in place of the thanks, one a post, separated by spaces, of these: like thanks laugh bravo wonder. Who may read the post and has an account sees whose they are; the thanks from before stay a number. Empty: thanks alone."}
   signs_per_minute: {type: int, default: 20, description: "How many signs a member may put, change or take back in a minute (0: no limit)."}
   mute_hours: {type: str, default: "1,24,168", description: "The mutes a moderator may choose, in hours, separated by commas (an hour, a day, a week): a muted member writes nothing in the forum until it ends."}

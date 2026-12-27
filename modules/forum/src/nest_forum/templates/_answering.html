@@ -1,6 +1,6 @@
 {#- Over the box: whose post is answered and how it begins, with a way out. forum.js fills it; without it, ?answer=<the post> does. -#}
 {% set q = quote|default(none) %}
-<div class="forum-answering"{% if not q %} hidden{% endif %}>
+<div class="forum-answering{% if q %} forum-tone-{{ q.look.tone }}{% endif %}"{% if q and q.look.ink %} data-ink="{{ q.look.ink }}"{% endif %}{% if not q %} hidden{% endif %}>
   <div><p>{{ _("Answer for") }} <b class="forum-answering-who" dir="auto">{{ q.who if q else "" }}</b></p><p class="forum-answering-words muted" dir="auto">{{ (q.chosen or q.words) if q else "" }}</p></div>
   <a class="forum-act forum-answering-off" href="{{ answer_at }}#reply" title="{{ _('Without the quote') }}" aria-label="{{ _('Without the quote') }}">✕</a>
   <input type="hidden" name="quote" value="{{ q.id if q else '' }}"><input type="hidden" name="quoted" value="{{ q.chosen if q else '' }}">{% if live|default(false) %}<input type="hidden" name="here" value="1">{% endif %}

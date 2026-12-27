@@ -4,10 +4,13 @@
 {% set prof = profiles.get(p.author_id) %}
 {% set mine = user is defined and user and p.author_id == user.id %}
 {% set shut = p.author_id in blocked %}
-<li id="post-{{ p.id }}" class="post forum-p{% if p.hidden %} muted{% endif %}{% if mine %} forum-p-mine{% endif %}">
+{% set look = looks.get(p.author_id) %}
+{% set first = p.id == first_id and not p.part %}
+<li id="post-{{ p.id }}" class="post forum-p{% if look %} forum-tone-{{ look.tone }}{% endif %}{% if p.hidden %} muted{% endif %}{% if mine %} forum-p-mine{% endif %}{% if first %} forum-p-first{% endif %}{% if quote|default(none) and quote.id == p.id %} forum-p-asked{% endif %}"{% if look and look.ink %} data-ink="{{ look.ink }}"{% endif %}>
   {% if shut %}<details class="forum-blocked"><summary>{{ _("A post from someone you blocked") }} · <b>{{ _("Show") }}</b></summary>{% endif %}
   <div class="post-meta">{% if prof and prof.avatar and media_url is defined %}<img class="forum-avatar" src="{{ media_url(prof.avatar) }}" alt="" width="32" height="32" loading="lazy">{% elif icons.get(p.author_id) %}{% from "auth/icon.html" import icon %}{{ icon(icons[p.author_id]) }}{% endif %}
     <span class="post-who"><strong class="post-author" dir="auto">{% if profiles_shown %}<a href="{{ base }}/u/{{ p.author_id }}">{{ who }}</a>{% else %}{{ who }}{% endif %}</strong>{% for k in marks.get(p.author_id, []) %}{% include "forum/_mark.html" %}{% endfor %}{% if p.author_id in staff %}<small class="forum-staff">{{ _("moderator") }}</small>{% endif %}</span>
+    {% if first %}<span class="forum-opened">{{ _("opened the topic") }}</span>{% endif %}
     <a class="muted forum-when" href="{{ base }}/p/{{ p.id }}" title="{{ _('Link to this post') }}"><time datetime="{{ p.created_at.isoformat() }}">{{ p.created_at|local("%d.%m.%Y %H:%M") }}</time></a>
     {% if p.edited_at %}<span class="muted forum-corrected">{{ _("corrected") }}</span>{% endif %}
     {% if user is defined and user %}<details class="forum-more"><summary class="forum-act" title="{{ _('More about this post') }}" aria-label="{{ _('More about this post') }}">⋯</summary>
@@ -26,7 +29,7 @@
       </div></details>{% endif %}
     {% if num %}<a class="muted post-n" href="{{ base }}/p/{{ p.id }}">#{{ num }}</a>{% endif %}
   </div>
-  <div class="post-body">{{ p.body | forum_text(quoted) }}</div>
+  <div class="post-body">{{ p.body | forum_text(quoted, named|default(none)) }}</div>
   {% if images.get(p.id) and media_url is defined %}<div class="forum-images">{% for im in images[p.id] %}<a href="{{ media_url(im.key) }}" target="_blank" rel="noopener"><img src="{{ media_url(im.key, 320) }}" alt="" loading="lazy"{% if im.width %} width="{{ [im.width, 320]|min }}"{% endif %}></a>{% endfor %}</div>{% endif %}
   {% if prof and prof.signature %}<p class="forum-signature muted">{{ prof.signature }}</p>{% endif %}
   <div class="forum-foot">

@@ -13,7 +13,8 @@ application may put the boards in groups, each with its colour (groups), and sma
 beside the members' names (its answer to people.marks); and it may say who reads, writes and
 moderates each public board (place.access, see places). An answer may be written beside the post
 it answers, with its words (answers, see quoting), and a post may be given a sign (signs); whom a
-reader blocked is the application's to say (people.blocked).
+reader blocked is the application's to say (people.blocked). The forum answers the site's bell (bell.rows, bell.count,
+bell.seen: see bell), and finds the names in a text for whoever asks (people.named: see naming).
 """
 
 from __future__ import annotations
@@ -22,13 +23,13 @@ import asyncio
 import logging
 from typing import Any
 
+from markupsafe import Markup
 from nest_auth import current_user
 from starlette.concurrency import run_in_threadpool
 
 from nest import ModuleHost
 from nest.host import module_state
-from nest.text import render_plain
-from nest_forum import places, quoting
+from nest_forum import bell, naming, places, quoting
 from nest_forum.web import router
 
 log = logging.getLogger("nest.forum")
@@ -90,7 +91,8 @@ def setup(host: ModuleHost) -> None:
 
         t = translator(request)
         # a board's name or line in the page's language, where the site's catalog has it ("board@<as it is written>")
-        return {"forum_latest": forum_latest, "board_says": lambda text: t.about("board", text, text)}
+        return {"forum_latest": forum_latest, "board_says": lambda text: t.about("board", text, text),
+                "forum_faces": bool(host.state["smileys"])}  # (typed faces as emoji: a writing box has their button)
 
     def may_follow(request: Any, name: str) -> bool:
         return reads(current_user(request), name)
@@ -196,6 +198,9 @@ def setup(host: ModuleHost) -> None:
             await asyncio.sleep(24 * 3600)
 
     host.answer("forum.board", board_for)
+    bell.answer(host)
+    host.state["found"] = naming.Found()
+    host.answer("people.named", lambda ask: naming.named_in(host, host.bound("nest.db"), ask, host.state["found"]))
     host.state.update(
         host=host,  # for what another module asks with no request at hand (talk)
         base="" if host.route in (None, "/") else host.route,
@@ -219,21 +224,30 @@ def setup(host: ModuleHost) -> None:
         signs=host.live("signs", str),
         signs_per_minute=host.live("signs_per_minute", int),
         answers=host.live("answers", bool),
+        smileys=host.live("smileys", bool),
+        mentions=host.live("mentions", bool),
         realtime=host.realtime,
     )
-    def forum_text(body: Any, quoted: Any = None) -> Any:
+
+    def shown(body: Any, quoted: Any = None) -> Markup:
         """A post as shown: written in the editor (when the application has it), its cleaned HTML;
         else its plain text in paragraphs, as always; with ``answers``, what it quotes as a quote (``quoted``:
-        as this reader sees those posts, quoting.Quoted)."""
-        text = str(body or "")
+        as this reader sees those posts, quoting.Quoted); with ``smileys``, its typed faces as emoji."""
+        text, faces = str(body or ""), bool(host.state["smileys"])
         if text.lstrip().startswith("<"):  # only the editor's posts are kept as HTML (cleaned on saving)
             try:
                 from nest_editor import rich_text  # noqa: PLC0415
 
-                return rich_text(text)  # cleaned again: safe whatever the body
+                html = rich_text(text)  # cleaned again: safe whatever the body
+                return quoting.rich(html) if faces else html
             except ImportError:
                 pass
-        return quoting.render(text, quoted or None, host.state["base"]) if host.state["answers"] else render_plain(text)
+        return quoting.render(text, quoted or None, host.state["base"], faces=faces) if host.state["answers"] else quoting.own(text, faces=faces)
 
+    def forum_text(body: Any, quoted: Any = None, named: Any = None) -> Markup:
+        """A post as a page shows it (``shown``); ``named``: with the names in it marked (naming.Named)."""
+        return named.marked(shown(body, quoted)) if named else shown(body, quoted)
+
+    host.state["shown"] = shown
     host.template_filter("forum_text", forum_text)
     host.mount(router)

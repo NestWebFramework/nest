@@ -35,6 +35,7 @@
 {% endif %}
 {#- the poll, the posts and the reply's form: another module shows them on a page of its own (nest_forum.talk) -#}
 {% block talk %}
+{% if forum_faces is defined and forum_faces and smileys_on is defined and editor_on is not defined and user %}{% include "smileys/script.html" %}{% endif %}
 {% if signs is defined and signs %}{% from "forum/_signs.html" import sign %}{{ sign() }}{% endif %}
 {% if poll %}<section class="card forum-poll"><h2>{{ poll.question }}</h2>
   {% with may_vote = user and may_post, back = "" %}{% include "forum/_poll.html" %}{% endwith %}
@@ -64,7 +65,7 @@
             <input name="reason" maxlength="300"{% if asks_why is defined and asks_why %} required{% endif %} placeholder="{{ _('Why (they are told)') }}" aria-label="{{ _('Why (they are told)') }}"> <button class="secondary">{{ _("Keep from writing") }}</button></form></details>{% endif %}
         {% if moderating %}<form class="inline" method="post" action="{{ base }}/p/{{ p.id }}/hide">{{ csrf_field }}<input type="hidden" name="hidden" value="{{ '0' if p.hidden else '1' }}"><button class="forum-act">{{ _("Show") if p.hidden else _("Hide") }}</button></form>{% endif %}
       </p>
-      <div class="post-body">{{ p.body | forum_text }}</div>
+      <div class="post-body">{{ p.body | forum_text(none, named|default(none)) }}</div>
       {% if images is defined and images.get(p.id) and media_url is defined %}<div class="forum-images">{% for im in images[p.id] %}<a href="{{ media_url(im.key) }}" target="_blank" rel="noopener"><img src="{{ media_url(im.key, 320) }}" alt="" loading="lazy"{% if im.width %} width="{{ [im.width, 320]|min }}"{% endif %}></a>{% endfor %}</div>{% endif %}
       {% if prof and prof.signature %}<p class="forum-signature muted">{{ prof.signature }}</p>{% endif %}
       {% if signs is defined and signs %}{% if p.id != opening %}{% block signs scoped %}{% include "forum/_under.html" %}{% endblock %}{% endif %}
@@ -88,9 +89,9 @@
   {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
   {% include "forum/_name.html" %}
   {% if answers is defined and answers %}{% include "forum/_answering.html" %}{% endif %}
-  <div class="field"><label for="reply-body">{{ _("Reply") }}</label><textarea id="reply-body" name="body" rows="5" required{% if editor_on is defined %} data-rich{% endif %}{% if answers is defined and answers %} placeholder="{{ _('Write here…') }}"{% endif %}>{{ body }}</textarea></div>
+  <div class="field"><label for="reply-body">{{ _("Reply") }}</label><textarea id="reply-body" name="body" rows="5" required{% if editor_on is defined %} data-rich{% elif forum_faces is defined and forum_faces and smileys_on is defined %} data-smileys{% endif %}{% if answers is defined and answers %} placeholder="{{ _('Write here…') }}"{% endif %}>{{ body }}</textarea></div>
   {% if pictures is defined and pictures %}<div class="field"><label for="reply-images">{{ _("Pictures (at most {n}, {mb} MB each)", n=limits.per_post, mb=limits.most_bytes // 1048576) }}</label><input id="reply-images" name="images" type="file" accept="{{ limits.types|map("lower")|map("replace", "jpeg", "image/jpeg")|map("replace", "png", "image/png")|map("replace", "webp", "image/webp")|map("replace", "gif", "image/gif")|join(",") }}" multiple></div>{% endif %}
-  {% if place is defined and place %}<p class="muted">{{ readers(place) }}{% if place.note %} {{ place.note }}{% endif %}</p>{% endif %}
+  {% if place is defined and place %}<p class="muted{% if answers|default(false) %} forum-place{% endif %}">{{ readers(place) }}{% if place.note %} {{ place.note }}{% endif %}</p>{% endif %}
   <button type="submit">{{ _("Send") }}</button>
 </form>
 {% if sent is defined and sent %}<div hx-swap-oob="beforeend:#posts">{{ sent }}</div>{% endif %}

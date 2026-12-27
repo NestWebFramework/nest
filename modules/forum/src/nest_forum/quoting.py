@@ -21,7 +21,7 @@ from typing import Any
 from markupsafe import Markup, escape
 from sqlalchemy import select
 
-from nest.text import render_plain
+from nest.text import clip, html_to_text, only_emoji, render_plain, smileys, smileys_html
 from nest_forum.models import Post
 
 HEAD = re.compile(r"^> (?P<who>\S[^\n]{0,119}) \([^\s()]{0,200}/p/(?P<id>\d{1,10})\):$")
@@ -40,15 +40,25 @@ class Part:
 
 
 @dataclass(frozen=True)
+class Look:
+    """Whose colour a post has, a quote of it and the strip while one answers it: a number from 0 to 7 (the class
+    ``forum-tone-3``), and the colour of their icon where they show one."""
+
+    tone: int = 0
+    ink: str = ""
+
+
+@dataclass(frozen=True)
 class Quoted:
     """The posts quoted on a page as this reader sees them: ``names`` of those they may read, ``blocked`` those whose
-    writer they blocked. Any other is no longer there, whatever became of it."""
+    writer they blocked. Any other is no longer there, whatever became of it. ``looks``: whose colour each quote has."""
 
     base: str = ""
     names: dict[int, str] = field(default_factory=dict)
     blocked: Collection[int] = ()
     gone_says: str = ""
     blocked_says: str = ""
+    looks: dict[int, Look] = field(default_factory=dict)
 
 
 def parts(text: str) -> list[Part]:
@@ -89,12 +99,13 @@ def ids_in(texts: Collection[str]) -> set[int]:
 
 
 def _short(text: str, most: int) -> str:
-    return text if len(text) <= most else re.sub(r"\s+\S*$", "", text[:most]) + "…"
+    return text if len(text) <= most else re.sub(r"\s+\S*$", "", clip(text, most)) + "…"
 
 
-def first_words(p: Post, most: int = FIRST_WORDS) -> str:
-    """The beginning of a post, in one line."""
-    return _short(" ".join(_words(p).split()), most)
+def first_words(p: Post, most: int = FIRST_WORDS, *, faces: bool = False) -> str:
+    """The beginning of a post, in one line; ``faces``: with its typed faces as emoji."""
+    words = _words(p)
+    return _short(" ".join((smileys(words) if faces else words).split()), most)
 
 
 def _words(p: Post) -> str:
@@ -110,7 +121,7 @@ def compose(p: Post, who: str, href: str, chosen: str, body: str, *, html: bool 
     """An answer to ``p`` as it is kept: its words (``chosen``, when they are indeed in it), then ``body``. ``html``: as
     the editor would have written it."""
     words, chosen = _words(p).strip(), chosen.strip()
-    if chosen and " ".join(chosen.split()) in " ".join(words.split()):
+    if chosen and any(" ".join(chosen.split()) in " ".join(x.split()) for x in (words, smileys(words))):  # (as typed, or as shown)
         words = _short(chosen, CHOSEN)
     else:
         words = _short(words, WORDS)
@@ -135,22 +146,44 @@ def seen(db: Any, base: str, topic_id: int, bodies: Collection[str], blocked: Co
     return Quoted(base, {}, shut, gone_says, blocked_says), {i: a for i, a in found.items() if i not in shut}
 
 
-def render(text: str, quoted: Quoted | None = None, base: str = "") -> Markup:
+def render(text: str, quoted: Quoted | None = None, base: str = "", *, faces: bool = False) -> Markup:
     """A plain post as HTML: its text as any plain text, a quote in it as a quote. Without ``quoted`` (a page that does not
-    say who reads it) the name is the one it was written with."""
+    say who reads it) the name is the one it was written with. ``faces``: its typed faces as emoji. They are looked for in each piece,
+    never in the name over a quote: a piece is whole lines, and a face is reckoned within its line, so it is as in the whole text."""
     if "/p/" not in text:
-        return render_plain(text)
+        return own(text, faces=faces)
+    pieces = parts(text)
+    alone = only_emoji(smileys("\n".join(p.text for p in pieces if not p.id))) if faces else False
     out = []
-    for p in parts(text):
+    for p in pieces:
         if not p.id:
-            out.append(render_plain(p.text))
+            out.append(_own(p.text, faces, alone))
         elif quoted is not None and p.id in quoted.blocked:
             out.append(Markup('<blockquote class="forum-q forum-q-gone"><p>{}</p></blockquote>').format(quoted.blocked_says))
         elif quoted is not None and p.id not in quoted.names:
             out.append(Markup('<blockquote class="forum-q forum-q-gone"><p>{}</p></blockquote>').format(quoted.gone_says))
         else:
             who = quoted.names[p.id] if quoted is not None else p.who
-            said = Markup("<br>").join(escape(line) for line in p.text.split("\n"))
-            out.append(Markup('<blockquote class="forum-q"><p class="forum-q-who"><a href="{}/p/{}">{}</a></p><p class="forum-q-words">{}</p></blockquote>').format(
-                quoted.base if quoted is not None else base, p.id, who, said))
+            said = Markup("<br>").join(escape(line) for line in (smileys(p.text) if faces else p.text).split("\n"))
+            look = quoted.looks.get(p.id) if quoted is not None else None
+            whose = Markup(' forum-tone-{}"{}').format(look.tone, Markup(' data-ink="{}"').format(look.ink) if look.ink else "") if look is not None else Markup('"')
+            out.append(Markup('<blockquote class="forum-q{}><p class="forum-q-who"><a href="{}/p/{}">{}</a></p><p class="forum-q-words">{}</p></blockquote>').format(
+                whose, quoted.base if quoted is not None else base, p.id, who, said))
     return Markup("").join(out)
+
+
+def rich(html: Markup) -> Markup:
+    """The editor's HTML, already cleaned, with its typed faces as emoji."""
+    html = smileys_html(html)
+    alone = "<img" not in html and "<blockquote" not in html and only_emoji(html_to_text(html))
+    return Markup('<div class="smileys-only">{}</div>').format(html) if alone else html
+
+
+def own(text: str, *, faces: bool = False) -> Markup:
+    """Plain text without quotes; with ``faces``, one of nothing but one to three emoji larger (the smileys module's class)."""
+    return _own(text, faces, faces and only_emoji(smileys(text)))
+
+
+def _own(text: str, faces: bool, alone: bool) -> Markup:
+    shown = render_plain(text, faces=faces)
+    return Markup('<div class="smileys-only">{}</div>').format(shown) if alone else shown

@@ -256,6 +256,7 @@ class Thanks(Base):
     user_id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     # which sign (nest_forum.signs); UNNAMED: given where only the number is shown, so never told whose it is
     sign: Mapped[str] = mapped_column(String(20), default="thanks", server_default="thanks")
+    at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # of a sign alone (nest_forum.signs), for the bell's line of yesterday's
 
 
 class PostImage(Base):

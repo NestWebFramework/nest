@@ -82,6 +82,7 @@ details > summary.forum-act::-webkit-details-marker { display: none; }
 .forum-answering > div { flex: 1; min-width: 0; } .forum-answering p { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .forum-reply.forum-near { position: sticky; bottom: var(--forum-bottom, 0px); z-index: 4; padding: .75rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius, 3px); }
 .forum-near textarea { height: 6rem; min-height: 0; } .forum-near label[for="reply-body"] { display: none; }
+.forum-near .field:has(> .smileys-button) { display: flex; gap: .35rem; margin: .5rem 0; } .forum-near .field > textarea { flex: 1; min-width: 0; } /* the emoji beside the box, not a line of their own */
 .forum-sent:empty { display: none; } .forum-sent { position: sticky; bottom: var(--forum-bottom, 0px); z-index: 4; width: fit-content; padding: .5rem .9rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius, 3px); }
 .post:target { outline: 2px solid var(--accent); outline-offset: .25rem; }
 /* the signs under a post (the setting `signs`); one's own by its edge, its weight and a tick, not by colour alone */
@@ -96,3 +97,10 @@ button.forum-sign { cursor: pointer; } button.forum-sign:hover, button.forum-sig
 .forum-who-list li { display: flex; align-items: center; gap: .5rem; min-height: 2.25rem; } .forum-who-list .member-icon { width: 24px; height: 24px; } .forum-who-sign { display: inline-flex; align-items: center; gap: .3rem; margin-left: auto; }
 .forum-sign-error { flex-basis: 100%; margin: 0; }
 @media (pointer: coarse) { .forum-sign, .forum-foot .forum-act, .forum-more > summary, .forum-menu .forum-act { min-height: 2.75rem; } }
+/* whose a post, a quote and the strip over the box are: --forum-ink, by a number (as the hub's rooms) or, where they show one, by the colour
+   of their icon. Nothing here is drawn with it: an application's stylesheet does (the README lists the classes) */
+.forum-tone-0 { --forum-ink: #51656f; } .forum-tone-1 { --forum-ink: #2f62a6; } .forum-tone-2 { --forum-ink: #7a5c94; } .forum-tone-3 { --forum-ink: #3a767d; }
+.forum-tone-4 { --forum-ink: #80622f; } .forum-tone-5 { --forum-ink: #2e7550; } .forum-tone-6 { --forum-ink: #a04848; } .forum-tone-7 { --forum-ink: #9a5a10; }
+.forum-opened { display: none; }
+/* a name in a text (the setting `mentions`); one's own underlined too, not by colour alone */
+.forum-named { font-weight: 600; } .forum-named-me { padding: 0 .2em; border-radius: 3px; background: color-mix(in srgb, var(--accent) 16%, transparent); text-decoration: underline; text-underline-offset: .15em; }

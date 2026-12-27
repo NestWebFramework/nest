@@ -16,7 +16,7 @@ from nest_auth import Place, active_user, place_access, session_rights, session_
 from sqlalchemy import select
 
 from nest_forum import service
-from nest_forum.models import Board
+from nest_forum.models import Board, Notice, Post, Topic
 
 log = logging.getLogger("nest.forum")
 
@@ -54,6 +54,23 @@ def closed(nest: Any, db: Any, user: Any, memo: dict[Any, Any] | None = None) ->
             place = place_access(nest, user, f"forum:{rows[top][0]}", memo)
             if place is None or not place.read:
                 out.add(i)
+        memo[key] = frozenset(out)
+    return memo[key]
+
+
+def shut(nest: Any, db: Any, user: Any, memo: dict[Any, Any] | None = None) -> frozenset[int]:
+    """The boards a member is told nothing of any more: the public ones closed to them (``closed``), and those with a scope that
+    they have notices of but may not read now (``forum.access``, asked once a scope). Moderators read these."""
+    memo = {} if memo is None else memo
+    key = ("forum.shut", user.id)
+    if key not in memo:
+        out = set(closed(nest, db, user, memo))
+        if not user.can("forum.moderate"):
+            with db.session() as s:
+                about = select(Topic.board_id).join(Post, Post.topic_id == Topic.id).join(Notice, Notice.post_id == Post.id).where(Notice.user_id == user.id)
+                scoped = s.execute(select(Board.id, Board.scope).where(Board.scope.is_not(None), Board.id.in_(about))).all()
+            reads = {scope: bool((nest.lookup("forum.access", {"user": user.id, "scope": scope}) or {}).get("read")) for scope in {scope for _i, scope in scoped}}
+            out |= {i for i, scope in scoped if not reads[scope]}
         memo[key] = frozenset(out)
     return memo[key]
 

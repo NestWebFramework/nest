@@ -3,7 +3,7 @@
 
 Boards, topics and posts with moderation, editing, and replies that arrive live.
 
-**Version 0.15.0** · module · works with Nest `>=0.2,<1` · licence MIT
+**Version 0.15.0** · module · works with Nest `>=0.5.6,<1` · licence MIT
 
 | | |
 |---|---|
@@ -42,6 +42,8 @@ modules:
 | `pictures_total_mb` | int | `300` |
 | `mail_language` | str | `ro` |
 | `answers` | bool | `False` |
+| `smileys` | bool | `False` |
+| `mentions` | bool | `False` |
 | `signs` | str |  |
 | `signs_per_minute` | int | `20` |
 | `mute_hours` | str | `1,24,168` |
@@ -103,6 +105,53 @@ under a post, another replaces it, the same again takes it back; `signs_per_minu
 writing; under somebody's first post only `like`, `thanks` and `bravo`. Everyone who reads the topic sees how many; whose they are, only members (`<forum>/p/<id>/signs`). Nobody's total is
 shown. The thanks given before there were signs stay a number, without names, for good: nobody who gave them knew that they would be shown; so does the support of a topic, whose opening post has no signs.
 The drawings are the macro `sign` of `forum/_signs.html`: `{{ sign() }}` once in a page, then `{{ sign("like") }}`.
+
+**Emoji** (`smileys`, off by default). A typed `:)` is shown as an emoji in the posts, those written before too, in the words quoted, over the box, in the search and in the bell. What is kept
+stays as it was typed, and so do the titles, the names, links and code. A post of one to three emoji and nothing else has the class `smileys-only` around it. Where the application includes the module `smileys`, the
+writing boxes have its button (not the editor's box).
+
+**Names** (`mentions`, off by default). A member's name typed whole after an @ is marked in the posts, as text, with the class `forum-named`, and `forum-named-me` for whoever reads their own. The longest name that somebody has
+counts, up to where a word ends; one that two members have is nobody's. At most 5 members in one post, and 10 told by one post however often it is edited. Somebody who may not read the board is not told, and their name stays as it was typed;
+somebody who blocked the writer is not told either, and the writer sees no difference. With the setting off whoever is named is told, as before, and nothing is marked.
+
+Another module finds names in its own texts by asking `people.named`, whatever the setting:
+
+```python
+found = (nest.lookup("people.named", {"texts": ["Bună, @Ana Maria!", "nobody"], "most": 5}) or [])
+# [[{"start": 6, "end": 16, "id": 7}], []]: of each text, in order, where its names stand (characters, the @ with them) and whose they are
+```
+
+`texts` are plain, as they were typed; ask for all those of a page at once. What was found is kept for ten minutes, so a page seen again asks the database nothing; `"fresh": True` asks anew, for a text
+that is being written. `most` (5 when not said) counts different members; one named again is found again. `"accounts": False` looks only
+among the names the application knows its people by (`people.find`), for a place that must not tell whose account a name is. Whoever asks looks at the rest: who may read the place, who blocked whom, who is told; and marks the text
+itself, escaping its pieces.
+
+**The bell.** The forum answers `bell.rows`, `bell.count` and `bell.seen` (their shapes: the README of `meetings`) from its notices: `forum.reply`, `forum.topic` (a new topic on a board one follows), `forum.quote`, `forum.mention`, `forum.step`. The rows are made at
+each showing, for whoever reads: one whose post is hidden or gone, of somebody they blocked, or on a board they may not read now is not there and is not counted; the words are read from the post and are not kept. Seen in the bell is
+seen on `<forum>/notices`, and the other way round; with `answers` on, the number in the forum's own bar leaves out the same ones. With `signs` on there is one quiet row more, `forum.signs`: how many signs were put yesterday (by the site's clock)
+under what one wrote, never counted; for it the forum keeps when a sign was put. The rows stay as long as the notices do, the last 200.
+
+**The classes of a post** (with `answers`), for an application that draws the posts its own way. The forum's own stylesheet draws nothing with those marked *.
+
+| class | on |
+|---|---|
+| `forum-p` | a post (`li`), beside `post`; its edges and bands may be its `::before` and `::after`, which the forum does not use |
+| `forum-tone-0` … `forum-tone-7` * | a post, a quote (`forum-q`) and the strip (`forum-answering`): whose it is, of the writer, of the one quoted, of the one answered. The same number as in the hub's rooms where the accounts' own names are shown; elsewhere made of the name |
+| `data-ink="#5b3f9b"` * | on the same three, the colour of that member's icon, where they show one: `.forum-p[data-ink="#5b3f9b"] { --forum-ink: #5b3f9b }` |
+| `--forum-ink` * | a variable set by `forum-tone-N` |
+| `forum-p-first` * | the post that opened the topic; in it `forum-opened`, the words *opened the topic*, not shown until the application does (`display: inline`) |
+| `forum-p-mine` * | one's own |
+| `forum-p-asked` * | the post being answered, while the box is open for it |
+| `post-meta`, `post-who`, `post-author`, `forum-when`, `forum-corrected`, `post-n` | the head: the name and its marks, the date, *corrected*, the number |
+| `forum-more`, `forum-menu` | ⋯ and what it opens (in the head; `position: absolute` puts it elsewhere) |
+| `post-body`; `forum-q`, `forum-q-who`, `forum-q-words`, `forum-q-gone` | the words; a quote, whose, its words, one without words |
+| `forum-named`, `forum-named-me`, `smileys-only` | a name; the reader's own; nothing but emoji |
+| `forum-foot`, `forum-do`, `forum-answer`, `forum-correct` | under the words: the signs, then *Answer* and *Correct* |
+| `forum-signs`, `forum-sign`, `on`, `forum-sign-add`, `forum-sign-all`, `forum-who` | the signs, one, one's own, the way to the others, whose they are |
+| `forum-blocked` | a post folded, of somebody blocked |
+| `forum-reply`, `forum-near` | the form; while it stays at the foot of the window |
+| `forum-answering`, `forum-answering-who`, `forum-answering-words`, `forum-answering-off` | the strip over the box: for whom, their first words, the way out |
+| `forum-place` * | the line under the box that says who reads |
 
 **Whom one blocked.** The forum has no such list of its own: it asks `people.blocked` (an account's number → the accounts it blocked; all the answers are counted together). Their posts are folded, *A post from
 someone you blocked*, with a press to see them; their naming, quoting and answering tell nothing; under a post they are neither counted nor named to whom blocked them. They are never told.

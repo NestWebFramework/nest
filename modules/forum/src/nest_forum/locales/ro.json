@@ -337,5 +337,18 @@
  "It surprises me": "Mă miră",
  "No such sign.": "Nu există semnul acesta.",
  "Nobody yet.": "Nimeni încă.",
- "Back to the post": "Înapoi la mesaj"
+ "Back to the post": "Înapoi la mesaj",
+ "opened the topic": "a deschis subiectul",
+ "{who} replied in {topic}": "{who} a răspuns în {topic}",
+ "{who} began {topic}": "{who} a deschis {topic}",
+ "{who} quoted you: “{words}”": "{who} te-a citat: „{words}”",
+ "{who} named you: “{words}”": "{who} te-a numit: „{words}”",
+ "{who} quoted you in {topic}": "{who} te-a citat în {topic}",
+ "{who} named you in {topic}": "{who} te-a numit în {topic}",
+ "Someone": "Cineva",
+ "{n} reaction to your posts yesterday": [
+  "{n} reacție la mesajele tale de ieri",
+  "{n} reacții la mesajele tale de ieri",
+  "{n} de reacții la mesajele tale de ieri"
+ ]
 }

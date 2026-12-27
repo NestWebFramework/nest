@@ -90,13 +90,13 @@ def test_an_answer_carries_the_words_it_answers_and_their_writer_is_told(app):  
         assert "?answer=" not in guest.get(at).text and "forum-more" not in guest.get(at).text  # a visitor has nothing to press
         # without a script: the link fills the box
         filled = ion.get(f"{at}?answer={p.id}").text
-        assert f'name="quote" value="{p.id}"' in filled and '<b class="forum-answering-who" dir="auto">Ana</b>' in filled and 'class="forum-answering">' in filled
+        assert f'name="quote" value="{p.id}"' in filled and '<b class="forum-answering-who" dir="auto">Ana</b>' in filled and '<div class="forum-answering forum-tone-' in filled
         r = ion.post(f"/forum/t/{t.id}/reply", data={"body": "And the hay!", "quote": str(p.id)}, headers=csrf(ion), follow_redirects=False)
         assert r.status_code == 303
         first = forum.newest_post(db, t.id)
         assert first.body == f"> Ana (/forum/p/{p.id}):\n> We learnt it the hard way.\n> Wood is gathered in summer.\n\nAnd the hay!"
         shown = _post(guest.get(at).text, first.id)
-        assert f'<blockquote class="forum-q"><p class="forum-q-who"><a href="/forum/p/{p.id}">Ana</a></p><p class="forum-q-words">We learnt it' in shown and "&gt;" not in shown
+        assert f'<p class="forum-q-who"><a href="/forum/p/{p.id}">Ana</a></p><p class="forum-q-words">We learnt it' in shown and '<blockquote class="forum-q forum-tone-' in shown and "&gt;" not in shown
         # a third one, who follows nothing here, is told that he was quoted: and a quote is not quoted again
         vlad.post(f"/forum/t/{t.id}/reply", data={"body": "Hay, yes", "quote": str(first.id)}, headers=csrf(vlad))
         assert forum.newest_post(db, t.id).body == f"> Ion (/forum/p/{first.id}):\n> And the hay!\n\nHay, yes"

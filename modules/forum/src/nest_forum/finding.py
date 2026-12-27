@@ -16,6 +16,7 @@ from typing import Any
 from markupsafe import Markup, escape
 from sqlalchemy import func, or_, select
 
+from nest.text import clip, smileys, smileys_html
 from nest_forum.models import Board, Post, State, Topic
 from nest_forum.quoting import own_words
 
@@ -210,10 +211,11 @@ def ensure_indexed(index: Any, db: Any, base: str) -> None:
 
 def search(
     index: Any, db: Any, base: str, text: str, *, scope: str = PUBLIC, page: int = 1, per_page: int = 20,
-    without: Collection[int] = (),
+    without: Collection[int] = (), faces: bool = False,
 ) -> tuple[list[Found], int]:
     """The posts these words are in (every word; the last may be the start of one). ``without``: but these
-    boards'; then only the MOST best are looked through, and the count is of what may be read."""
+    boards'; then only the MOST best are looked through, and the count is of what may be read. ``faces``: typed faces
+    as emoji in the words shown (they are looked for as they were typed)."""
     text = (text or "").strip()[:200]
     if not text:
         return [], 0
@@ -226,24 +228,24 @@ def search(
                 if len(more) < STEP:
                     break
             snippets = {int(h.id): h.snippet_html() for h in hits if h.id.isdigit()}
-            found = [f for f in _rows(db, list(snippets), scope) if f.board.id not in without]
+            found = [f for f in _rows(db, list(snippets), scope, faces) if f.board.id not in without]
             shown = found[(page - 1) * per_page : page * per_page]
-            return [replace_snippet(f, snippets.get(f.post_id)) for f in shown], len(found)
+            return [replace_snippet(f, snippets.get(f.post_id), faces) for f in shown], len(found)
         total = index.count(text, kind=KIND, scope=scope)
         hits = index.query(text, kind=KIND, scope=scope, limit=per_page, offset=(page - 1) * per_page)
         snippets = {int(h.id): h.snippet_html() for h in hits if h.id.isdigit()}
-        found = _rows(db, list(snippets), scope)
-        return [replace_snippet(f, snippets.get(f.post_id)) for f in found], total
-    return _like(db, text, scope=scope, page=page, per_page=per_page, without=without)
+        found = _rows(db, list(snippets), scope, faces)
+        return [replace_snippet(f, snippets.get(f.post_id), faces) for f in found], total
+    return _like(db, text, scope=scope, page=page, per_page=per_page, without=without, faces=faces)
 
 
-def replace_snippet(f: Found, snippet: Markup | None) -> Found:
+def replace_snippet(f: Found, snippet: Markup | None, faces: bool = False) -> Found:
     if snippet:
-        f.snippet = snippet
+        f.snippet = smileys_html(snippet) if faces else snippet
     return f
 
 
-def _rows(db: Any, post_ids: list[int], scope: str) -> list[Found]:
+def _rows(db: Any, post_ids: list[int], scope: str, faces: bool = False) -> list[Found]:
     """The posts found, as they are now (those since hidden or gone left out), in that order."""
     if not post_ids:
         return []
@@ -260,17 +262,17 @@ def _rows(db: Any, post_ids: list[int], scope: str) -> list[Found]:
     for pid in post_ids:
         if pid in rows:
             p, t, b = rows[pid]
-            out.append(Found(p.id, t, b, p.author_id, p.created_at, _cut(own_words(plain(p.body)))))
+            out.append(Found(p.id, t, b, p.author_id, p.created_at, _cut(own_words(plain(p.body)), faces=faces)))
     return out
 
 
-def _cut(text: str, n: int = 220) -> Markup:
-    text = " ".join(text.split())
-    return escape(text if len(text) <= n else text[:n].rsplit(" ", 1)[0] + "…")
+def _cut(text: str, n: int = 220, *, faces: bool = False) -> Markup:
+    text = " ".join((smileys(text) if faces else text).split())
+    return escape(text if len(text) <= n else (clip(text, n) if faces else text[:n]).rsplit(" ", 1)[0] + "…")
 
 
 def _like(
-    db: Any, text: str, *, scope: str, page: int, per_page: int, without: Collection[int] = ()
+    db: Any, text: str, *, scope: str, page: int, per_page: int, without: Collection[int] = (), faces: bool = False
 ) -> tuple[list[Found], int]:
     """Without an index: every word in the post or its topic's title (as written: no folding)."""
     words = [w for w in text.lower().split() if w][:8]
@@ -291,7 +293,7 @@ def _like(
         ids = list(
             s.scalars(q.order_by(Post.created_at.desc()).offset((page - 1) * per_page).limit(per_page))
         )
-    return _rows(db, ids, scope), total
+    return _rows(db, ids, scope, faces), total
 
 
 def search_index(request: Any) -> Any:
