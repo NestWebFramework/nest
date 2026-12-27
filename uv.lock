@@ -877,7 +877,7 @@ requires-dist = [
 
 [[package]]
 name = "nest-core"
-version = "0.5.6"
+version = "0.5.7"
 source = { editable = "packages/nest-core" }
 dependencies = [
     { name = "cryptography" },
@@ -1471,7 +1471,7 @@ requires-dist = [
 
 [[package]]
 name = "nest-theme-base"
-version = "0.2.5"
+version = "0.2.6"
 source = { editable = "themes/base" }
 dependencies = [
     { name = "nest-htmx" },
@@ -1555,7 +1555,7 @@ requires-dist = [
 
 [[package]]
 name = "nest-workspace"
-version = "0.5.6"
+version = "0.5.7"
 source = { virtual = "." }
 dependencies = [
     { name = "nest-admin" },

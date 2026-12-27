@@ -11,6 +11,14 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+## 0.5.7
+
+- **The language switch links to the page itself (nest-core 0.5.7, base theme 0.2.6; on 0.4.7 as 0.4.7.1).** Where each
+  language has its address (`language_urls: prefix`), the switch's links are those addresses (`/en/x/`), no longer
+  `/_nest/language?...`, which robots.txt closes: a search engine met two closed addresses on every page. New in
+  templates: `language_address("en")`; a link with `hreflang` right after its `href` is left as written. With a cookie's
+  languages nothing changes.
+
 ## 0.5.6
 
 - **Answers, signs and corrections in the rooms (hub 0.4.0; needs chat 0.6).** What the chat's settings let be done with a message is done in the rooms: a row over the message one taps, points at or reaches by the

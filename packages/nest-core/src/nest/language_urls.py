@@ -10,7 +10,8 @@ not. ``/ro/...`` (the default's own prefix) is sent to ``/...`` for good.
 
 On the way out, an English page's links to the site get the prefix back: its ``href``,
 ``action`` and htmx addresses, its own absolute addresses (a canonical link), and a
-redirect's ``Location``. Files (``/assets/``, ``/media/``), the admin panel and Nest's own
+redirect's ``Location``; a link with ``hreflang`` right after its ``href`` names its language
+and is left as written. Files (``/assets/``, ``/media/``), the admin panel and Nest's own
 addresses (``/_nest/``) are left as they are. Every page also says, in its head, where it
 is in the other languages (``hreflang``), for search engines: the same path under each
 prefix, or, when a module says otherwise (``request.state.alternates``, a translated
@@ -44,6 +45,9 @@ KEEP = (
 )
 _ATTR = re.compile(
     rb'(\s(?:href|action|src|hx-get|hx-post|hx-put|hx-patch|hx-delete|hx-push-url|data-href)=")(/[^"]*)"'
+    # a link that says its language right after its address (the language switch) has the
+    # address it needs already
+    rb"(?!\s+hreflang=)"
 )
 _HEAD_END = re.compile(rb"</head>", re.I)
 
