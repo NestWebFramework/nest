@@ -1,0 +1,29 @@
+{% extends "layout.html" %}
+{% import "chat/_line.html" as l with context %}
+{#- One message, and all that its reader may do about it, in plain forms. -#}
+{% block title %}{{ _("Message") }} · {{ app.title }}{% endblock %}
+{% block content %}
+<section class="chat-room chat-message">
+  <h1>{{ access.title or _("Chat") }}</h1>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  {% if done == "report" %}<p role="status">{{ _("Thank you, the moderators will look at it.") }}</p>{% endif %}
+  <blockquote>{{ l.line(m, base, room, words, menu=false) }}</blockquote>
+  {% set here = base ~ "/" ~ room ~ "/m/" ~ m.id %}
+  {% if m.may.reply %}<p><a class="button" href="{{ base }}/{{ room }}?reply={{ m.id }}#chat-body">{{ _("Reply") }}</a></p>{% endif %}
+  {% if m.may.signs %}<form class="chat-signs" method="post" action="{{ here }}">{{ csrf_field }}<input type="hidden" name="do" value="sign">
+    {% for x in m.may.signs %}<button class="secondary" name="sign" value="{{ x }}">{{ l.word(x, words) }}</button>{% endfor %}</form>{% endif %}
+  {% if signers %}<h2>{{ _("Who reacted") }}</h2>
+  <ul>{% for x in signers %}<li><b dir="auto">{{ x.name }}</b> {{ l.word(x.sign, words) }}</li>{% endfor %}</ul>{% endif %}
+  {% if m.may.edit_until %}<form method="post" action="{{ here }}">{{ csrf_field }}
+    <label>{{ _("Correct the message") }} <textarea name="body" rows="3" maxlength="{{ max_length }}" required>{{ typed }}</textarea></label>
+    <button name="do" value="edit">{{ _("Correct") }}</button></form>{% endif %}
+  {% if m.may.delete %}<form method="post" action="{{ here }}">{{ csrf_field }}
+    <button class="secondary" name="do" value="delete">{{ _("Delete") }}</button> <small class="muted">{{ _("It goes for everybody and does not come back.") }}</small></form>{% endif %}
+  {% if not m.mine and done != "report" %}<form method="post" action="{{ here }}">{{ csrf_field }}
+    <label>{{ _("What is wrong with it (optional)") }} <input name="reason" maxlength="200" autocomplete="off"></label>
+    <button class="secondary" name="do" value="report">{{ _("Report") }}</button></form>
+  <form method="post" action="{{ here }}">{{ csrf_field }}
+    <button class="secondary" name="do" value="block">{{ _("Block") }}</button> <small class="muted">{{ _("You no longer see what they write; they are not told.") }}</small></form>{% endif %}
+  <p><a href="{{ base }}/{{ room }}?around={{ m.id }}#chat-{{ m.id }}">{{ _("Back to the room") }}</a></p>
+</section>
+{% endblock %}

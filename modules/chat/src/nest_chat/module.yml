@@ -6,14 +6,15 @@
 # policy (nest_chat.register(prefix, policy)); the site's own rooms (site.room.<name>,
 # site.talk.<a>.<b>) are for signed-in members. Members block a speaker (they no longer see
 # them) and report a message (the moderators hide it or keep it, and may keep its writer from
-# writing for a while: a timed mute). Plain text; a limit a minute.
+# writing for a while: a timed mute). Plain text; a limit a minute. Where the settings say so (none does by
+# default): answers, signs under a message, one's own corrected for some minutes, or deleted.
 #
 module:
   name: chat
   id: nest.module.chat
   type: module
   title: Chat
-  version: 0.5.0
+  version: 0.6.0
   description: Live chat rooms and talks between two, with their history and moderation.
   license: MIT
   created: "2026-12-01"
@@ -27,7 +28,7 @@ styles: [chat.css]  # its base look; an application restyles it
 
 provides:
   import: nest_chat
-  exports: [register, service, Access, SitePolicy, ChatError, Limits, judge_message, mute_author, lift_mute]
+  exports: [register, access, service, acts, view, Access, SitePolicy, ChatError, Limits, SIGN_WORDS, judge_message, mute_author, lift_mute, tell_changed, tell_gone]
 
 requires:
   host: [realtime]
@@ -54,6 +55,18 @@ settings:
     type: str
     default: "UTC"
     description: "The time zone a mute's end is told in (Europe/Bucharest); UTC when not known."
+  replies: {type: bool, default: false, description: "A message may answer another of its room: its first words stand above the answer."}
+  signs:
+    type: str
+    default: ""
+    description: "The reactions a member may put under a message (one for each member), in the order shown: like thanks laugh bravo wonder. Empty: none."
+  first_signs:
+    type: str
+    default: ""
+    description: "Of these, the ones for the first message somebody writes in the rooms (like thanks bravo). Empty: all."
+  signs_per_minute: {type: int, default: 30, description: Reactions a member may give or take back a minute.}
+  edit_minutes: {type: int, default: 0, description: "Minutes one may correct a message of one's own; it is marked as corrected. 0: never."}
+  delete_own: {type: bool, default: false, description: "One may delete a message of one's own, at any time. If it was reported, the moderators keep a copy until they judge it, 30 days at most."}
 
 locales:
   - {locale: ro, file: locales/ro.json}

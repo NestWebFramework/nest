@@ -1,11 +1,11 @@
-"""A room's messages, who takes part in a talk (and how far they have read), blocks, reports."""
+"""A room's messages and the signs under them, who takes part in a talk (and how far they have read), blocks, reports."""
 
 from __future__ import annotations
 
 from datetime import UTC, datetime
 
 from nest_db import model_base
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 Base = model_base("chat")
@@ -26,6 +26,28 @@ class ChatMessage(Base):
     body: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
     hidden: Mapped[bool] = mapped_column(Boolean, default=False)  # by a moderator
+    # the message it answers: no foreign key, for the answer stays when that one goes, and says so
+    reply_to: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # one more at each change of its words or signs
+    first: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())  # its account's first in the rooms
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    first_body: Mapped[str | None] = mapped_column(Text, nullable=True)  # as first written, if corrected: for who judges
+    # deleted by its writer: the row stays, with no words (SQLite would give its number to the next message)
+    gone_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class ChatSign(Base):
+    """A member's sign under a message (a like, a thank you): one for each member. With who they are in the room and the
+    name shown, as a message has them."""
+
+    __tablename__ = "chat_sign"
+
+    message_id: Mapped[int] = mapped_column(ForeignKey("chat_message.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    speaker: Mapped[str] = mapped_column(String(80))
+    name: Mapped[str] = mapped_column(String(120))
+    sign: Mapped[str] = mapped_column(String(20))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class ChatMember(Base):
@@ -60,6 +82,9 @@ class ChatReport(Base):
     reason: Mapped[str] = mapped_column(String(200), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     resolved: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    # the words it was made about (and as first written, if corrected by then): the message may be corrected or deleted since
+    body: Mapped[str | None] = mapped_column(Text, nullable=True)
+    first_body: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class ChatMute(Base):

@@ -1,0 +1,27 @@
+{% extends "layout.html" %}
+{% import "chat/_line.html" as l with context %}
+{#- A room of the site where messages may be answered, signed, corrected or deleted (room.html: where they may not). -#}
+{% block title %}{{ access.title or _("Chat") }} · {{ app.title }}{% endblock %}
+{% block content %}
+<section class="chat-room" data-room="{{ room }}">
+  <h1>{{ access.title or _("Chat") }}</h1>
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <ol class="chat-lines" aria-live="polite">
+    {% for m in lines %}
+    <li id="chat-{{ m.id }}" data-v="{{ m.v }}">{{ l.line(m, base, room, words) }}</li>
+    {% else %}<li class="muted">{{ _("Nothing said here yet.") }}</li>{% endfor %}
+  </ol>
+  {% if newer %}<p><a href="{{ base }}/{{ room }}">{{ _("To the latest messages") }}</a></p>{% endif %}
+  {% if access.write %}
+  <form class="chat-say" method="post" action="{{ base }}/{{ room }}">
+    {{ csrf_field }}
+    {% if reply %}<input type="hidden" name="reply_to" value="{{ reply.id }}">
+    <p class="chat-quote">{{ _("In reply to") }} <b dir="auto">{{ reply.name }}</b> <span dir="auto">{{ reply.body | truncate(90) }}</span>
+      <a href="{{ base }}/{{ room }}#chat-body">{{ _("Do not reply to it") }}</a></p>{% endif %}
+    <label class="visually-hidden" for="chat-body">{{ _("Message") }}</label>
+    <input id="chat-body" name="body" maxlength="{{ max_length }}" autocomplete="off" required value="{{ typed }}" placeholder="{{ _('Say something…') }}"{% if reply %} autofocus{% endif %}>
+    <button>{{ _("Send") }}</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,19 @@
+{#- One message where it may be answered, signed, corrected or deleted: with what it answers and the signs under it. -#}
+{% macro word(x, words) %}{{ _(words[x]) if x in words else x }}{% endmacro %}
+{% macro quoted(q, base, room) %}
+{% if q.state == "there" %}<p class="chat-quote"><a href="{{ base }}/{{ room }}?around={{ q.id }}#chat-{{ q.id }}"><b dir="auto">{{ q.name }}</b> <span dir="auto">{{ q.text }}</span></a>{% if q.edited %} <small class="muted">{{ _("corrected") }}</small>{% endif %}</p>
+{% elif q.state == "blocked" %}<p class="chat-quote muted">{{ _("A message from somebody you blocked") }}</p>
+{% else %}<p class="chat-quote muted">{{ _("The message is no longer here") }}</p>{% endif %}
+{% endmacro %}
+{% macro signs(m, base, room, words) %}
+{% if m.signs %}<form class="chat-signs" method="post" action="{{ base }}/{{ room }}/m/{{ m.id }}">{{ csrf_field }}<input type="hidden" name="do" value="sign">
+  {% for s in m.signs %}{% if s.mine or s.sign in m.may.signs %}<button class="secondary" name="sign" value="{{ s.sign }}" aria-pressed="{{ 'true' if s.mine else 'false' }}">{% if s.mine %}✓ {% endif %}{{ word(s.sign, words) }} {{ s.n }}</button>
+  {% else %}<span class="muted">{{ word(s.sign, words) }} {{ s.n }}</span>{% endif %}{% endfor %}</form>{% endif %}
+{% endmacro %}
+{% macro line(m, base, room, words, menu=true) %}
+<b dir="auto">{{ m.name }}</b> <time class="muted small" datetime="{{ m.at }}">{{ m.at[11:16] }}</time>{% if m.edited_at %} <small class="muted">{{ _("corrected") }}</small>{% endif %}
+{% if menu %}{{ " " }}<a class="chat-more" rel="nofollow" href="{{ base }}/{{ room }}/m/{{ m.id }}" title="{{ _('What you can do about it') }}" aria-label="{{ _('What you can do about it') }}">⋯</a>{% if m.may.reply and not m.mine %} <a class="small" rel="nofollow" href="{{ base }}/{{ room }}?reply={{ m.id }}#chat-body">{{ _("Reply") }}</a>{% endif %}{% endif %}
+{% if m.quote %}{{ quoted(m.quote, base, room) }}{% endif %}
+<div dir="auto">{{ m.body }}</div>
+{{ signs(m, base, room, words) }}
+{% endmacro %}

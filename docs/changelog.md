@@ -11,6 +11,18 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **Answers, reactions, one's own message corrected or deleted in the chat (chat 0.6.0; migration `chat_0004`).** All off by default: `replies`, `signs` with `first_signs` and `signs_per_minute`,
+  `edit_minutes`, `delete_own`; with them off the pages, the answers and the events are as before. An answer keeps no copy of what it quotes: it is read at each
+  showing, and one deleted, hidden, past its days or of somebody blocked shows no words. One sign for each member under a message, never one's own; numbers and names are without
+  whom the reader blocked. A correction keeps the first wording for whoever judges a report. A message deleted by its writer leaves an empty row until the room's days are over, so that its
+  number is not given again. A muted member does none of it, and may still delete what is theirs. `nest_chat.view` gives a page's lines as its reader sees them, in a
+  few queries however long it is; `nest_chat.acts` does the acts; who shows the rooms answers `chat.changed` and `chat.gone`. The chat's own page does it all in plain forms.
+- **A report keeps the words it was made about (chat 0.6.0).** Until it is judged, 30 days at most. The chat's own address for reports answers 404 for a message of a room one may not read.
+
+- **smileys 0.1.0 (new): typed faces as emoji.** `:)` becomes 🙂 in a `<textarea data-smileys>` as one writes (Backspace gives back what was typed), and a button beside
+  it has the usual forty. Characters alone, drawn by the reader's device: nothing fetched, nothing kept. `nest.text` says the same of what is shown, with the module or without it: `smileys`, `smileys_html`,
+  `only_emoji`, `clip` (a text cut without breaking an emoji), and `render_plain(..., faces=True)`, off by default.
+
 - **Meetings (new module: meetings 0.1.0).** The next meeting of a site's members: a name and two lines in each language, a day and an hour in the site's own time, how long, an address of the
   site where it is held. Members say that they come and take it back whenever they like; who comes is deleted the day after. Without a word from the application members see and
   administrators make; it may name audiences (`meetings.audiences`), say who reads each (`place.access`, `meetings:<key>`) and give `meetings.manage` in a part of the site. A visitor who may see one is told its name, day

@@ -3,7 +3,7 @@
 
 Live chat rooms and talks between two, with their history and moderation.
 
-**Version 0.5.0** · module · works with Nest `>=0.2,<1` · licence MIT
+**Version 0.6.0** · module · works with Nest `>=0.2,<1` · licence MIT
 
 | | |
 |---|---|
@@ -32,6 +32,12 @@ modules:
 | `history` | int | `50` |
 | `mute_hours` | str | `1,24,168` |
 | `timezone` | str | `UTC` |
+| `replies` | bool | `False` |
+| `signs` | str |  |
+| `first_signs` | str |  |
+| `signs_per_minute` | int | `30` |
+| `edit_minutes` | int | `0` |
+| `delete_own` | bool | `False` |
 
 What each does: the reference page, or the admin panel's Settings.
 <!-- /nest:readme -->
@@ -69,6 +75,27 @@ in `service.say` itself, so an application's own routes refuse a muted member to
 (UTC) for its own words. A new mute replaces an older one; an ended one is forgotten.
 With `scope=` (a word of the application's: "club:chess") `mute`, `unmute` and `muted_until` are of a mute that holds in one
 part of the site alone; `say` does not ask of those, whoever writes there does (the hub, for its rooms).
+
+**Answers, signs, one's own corrected or deleted.** All off by default: `replies`, `signs` ("like thanks laugh bravo wonder"; `first_signs`:
+those for the first message somebody writes in the rooms; `signs_per_minute`), `edit_minutes`, `delete_own`. With any of them on, the module's room has
+beside each message a link to its own page (`GET /<route>/<room>/m/<number>`), where all of it is plain forms; `POST` there takes `do`: `sign`
+(`sign`; `on`: 1 only puts it, 0 only takes it back, neither: the same again takes it back), `edit` (`body`), `delete`, `report` (`reason`), `block`; a script
+gets `{id, done, line}`. `GET …/signs` says who put which, to members who may read the room. `GET /<route>/<room>/messages` then has the lines as
+`view` gives them, and `?around=<number>` the room opened there. What is told live (`changed` `{room, ids, what}`, `gone` `{room, ids}`) has no word of a
+message in it: the page asks again.
+
+- An answer points at a message of the same room (`service.say(..., reply_to=)`) and keeps no copy of it: what it quotes is read at each showing. Deleted,
+  hidden or past its days, it is `gone`, whichever; its writer blocked by the reader, `blocked`.
+- One sign for each member under a message, never one's own; numbers and names leave out whom the reader blocked.
+- A correction keeps the first wording, for whoever judges a report, and nobody else. A message deleted by its writer leaves a row without words until the
+  room's days are over: on SQLite its number would go to the next message.
+- A report keeps the words it was made about until it is judged, 30 days at most; then the report of a deleted message goes too.
+- A muted member answers, signs and corrects nothing; they may delete what is theirs, and take a sign back.
+
+For an application or module with pages of its own (the hub), `nest_chat.acts` has `sign`, `edit` and `delete_own`; `nest_chat.view` has `lines` (a page for its
+reader, in the same few queries however long it is), `facts` and `seen_by` (one message told to many open pages), `around` and `signers`. After an act:
+`tell_changed(request, room, ids, "edit" | "signs")` or `tell_gone(request, room, ids)`; who shows the rooms answers `chat.changed` and `chat.gone`. A line's `v` grows with
+each change of its words or signs, and its quote has the `v` of the message quoted.
 
 **Rooms on another module's pages** (the hub's). The module may be included without a route: then it has no
 pages of its own. A policy may also say how many days its rooms keep their messages (`keep_days(request, room)`), and whether a moderator

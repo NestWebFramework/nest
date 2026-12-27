@@ -14,8 +14,8 @@
   <tbody>
   {% for r in rows %}{% set m = r.message %}
   <tr>
-    <td class="cell-title"><strong>{{ m.name }}</strong> <span class="muted">{{ m.at[:16] | replace("T", " ") }}</span>{% if m.hidden %} <span class="muted">({{ _("hidden") }})</span>{% endif %}
-      <div>{{ m.body }}</div>{% for why in r.reasons %}<div class="muted small">“{{ why }}”</div>{% endfor %}</td>
+    <td class="cell-title"><strong>{{ m.name }}</strong> <span class="muted">{{ m.at[:16] | replace("T", " ") }}</span>{% if m.hidden %} <span class="muted">({{ _("hidden") }})</span>{% endif %}{% if r.gone %} <span class="muted">({{ _("deleted by its writer") }})</span>{% endif %}
+      <div>{{ m.body }}</div>{% for said in r.words %}<div class="small"><span class="muted">{{ _("As reported") }}:</span> {{ said }}</div>{% endfor %}{% if r.first_words and r.first_words != m.body and r.first_words not in r.words %}<div class="small"><span class="muted">{{ _("As first written") }}:</span> {{ r.first_words }}</div>{% endif %}{% for why in r.reasons %}<div class="muted small">“{{ why }}”</div>{% endfor %}</td>
     <td class="muted" data-label="{{ _('Room') }}">{{ m.room }}</td>
     <td data-label="{{ _('Reports') }}">{{ r.count }}</td>
     <td><form class="row" method="post" action="{{ action }}/{{ m.id }}">{{ csrf_field }}{{ ui.judged() }}
