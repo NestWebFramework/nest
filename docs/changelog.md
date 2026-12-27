@@ -11,6 +11,12 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **Meetings (new module: meetings 0.1.0).** The next meeting of a site's members: a name and two lines in each language, a day and an hour in the site's own time, how long, an address of the
+  site where it is held. Members say that they come and take it back whenever they like; who comes is deleted the day after. Without a word from the application members see and
+  administrators make; it may name audiences (`meetings.audiences`), say who reads each (`place.access`, `meetings:<key>`) and give `meetings.manage` in a part of the site. A visitor who may see one is told its name, day
+  and hour alone. For another page: `meetings.next()`, `nest_meetings.next_of`, the lookup `meetings.next`. A site that does not include it changes in nothing.
+- **What a member is told of, asked of all modules.** The shapes of `bell.rows`, `bell.count` and `bell.seen`, and of `people.blocked` (an account's number → the accounts it blocked), are in the README of meetings.
+
 - **The first message on a phone (hub 0.3.1).** With the keyboard up, the tap on *Send* took the focus from the writing box; where the application's
   look then moves the page (a menu that comes back as the keyboard goes), the tap fell beside the button: nothing was sent, and only a second
   one did. The box keeps the focus now, and the keyboard stays for the next message.

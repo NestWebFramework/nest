@@ -97,15 +97,16 @@ the page shows it:
 | `held` | until when they may not (UTC), or `None` |
 | `n` | how many others come |
 | `people` | the others, the first to say so first: `{id, name, icon}` |
-| `names`, `more` | the first three names, and how many others are not among them |
+| `names`, `more` | the names to say in a line (four at most, or three and a number), and how many others there are |
 | `action` | where the form is sent: `on=1` or `on=0`, `next` the page to come back to |
 
 `POST <action>` with `Accept: application/json` answers `{coming, n, html}`, `html` being `meetings/_coming.html` drawn again; else it goes back to `next`.
-`meetings.js`, which that template asks for, puts the answer in place without loading the page.
+With an `error` (409) when it could not be done: called off or over meanwhile, or kept from writing. `meetings.js`, which that template asks for, puts the answer in place without
+loading the page, and then sends the event `meet:answered` (`detail`: `{coming, n}`) up from the element.
 
-Templates, each to be written over by the application's or its theme's `meetings/<file>`: `_next.html` (a card), `_coming.html` (who comes, and the button), `list.html`,
+Templates, each to be written over by the application's or its theme's `meetings/<file>`: `_next.html` (the next one, around `_card.html`), `_coming.html` (who comes, and the button), `list.html`,
 `meeting.html`, `form.html`. Classes: `meet`, `meet-leaf`, `meet-what`, `meet-when`, `meet-coming`, `meet-names`, `meet-mine`, `meet-faces`, `meet-off`, `meet-now`,
-`meet-list`, `meet-page`, `meet-form`, `meet-tools`.
+`meet-list`, `meet-page`, `meet-form`, `meet-tools`, `meet-next`, `meet-come` (the button's form), `meet-all`, `meet-error`.
 
 A page of the application's own may make them too: `nest_meetings.service.make`, `change`, `cancel` ask nobody's rights: whoever calls has asked.
 

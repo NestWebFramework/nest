@@ -1,6 +1,6 @@
 {#- Who comes, and the button (``meeting``; ``back``: the page to come back to, else this one). Drawn again in its place by
-    meetings.js with the server's answer; without scripts the page is loaded again. -#}
-{% set c = meeting.coming %}{% if c %}<div class="meet-coming" id="meet-{{ meeting.number }}" aria-live="polite">
+    meetings.js with the server's answer (``data-away``: what it says when there is none); without scripts the page is loaded again. -#}
+{% set c = meeting.coming %}{% if c %}<div class="meet-coming" id="meet-{{ meeting.number }}" aria-live="polite" data-away="{{ _('It was not sent. Try again in a moment.') }}">
   {% if c.n %}<p class="meet-names">{% if c.people | selectattr("icon") | list %}{% from "auth/icon.html" import icon %}<span class="meet-faces" aria-hidden="true">{% for p in c.people[:5] if p.icon %}{{ icon(p.icon) }}{% endfor %}</span> {% endif %}
     {%- if c.more %}{{ _("Coming: {names} and {n} more", names=c.names | join(", "), n=c.more) }}{% else %}{{ ngettext("Coming: {names}", "Coming: {names}", c.n, names=c.names | join(", ")) }}{% endif %}</p>{% endif %}
   {% if c.mine or c.may %}<form class="meet-come" method="post" action="{{ c.action }}">{{ csrf_field }}<input type="hidden" name="next" value="{{ back | default(request.url.path) }}">

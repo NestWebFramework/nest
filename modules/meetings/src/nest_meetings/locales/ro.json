@@ -12,6 +12,7 @@
     "Vor veni: {names}"
   ],
   "Coming: {names} and {n} more": "Vor veni: {names} și încă {n}",
+  "It was not sent. Try again in a moment.": "Nu s-a trimis. Mai încearcă o dată peste puțin timp.",
   "All who come": "Toți cei care vin",
   "You cannot say that you come while you are kept from writing.": "Nu poți spune că vii cât timp ești oprit din scris.",
   "This meeting is no longer held.": "Întâlnirea aceasta nu se mai ține.",
@@ -23,7 +24,7 @@
   "Go there": "Mergi acolo",
   "The next meeting": "Următoarea întâlnire",
   "All meetings": "Toate întâlnirile",
-  "No meeting has been set yet. The next one will be here.": "Încă nu e pusă nicio întâlnire. Aici o vei găsi pe următoarea.",
+  "No meeting has been set yet. The next one will be here.": "Încă nu e stabilită nicio întâlnire. Următoarea o vei găsi aici.",
   "If you come, you are told on the site when it begins.": "Dacă vii, te anunțăm aici, pe site, când începe.",
   "It lasts about {n} minute.": [
     "Ține cam {n} minut.",
@@ -31,7 +32,7 @@
     "Ține cam {n} de minute."
   ],
   "It lasts about {n} hour.": [
-    "Ține cam {n} oră.",
+    "Ține cam o oră.",
     "Ține cam {n} ore.",
     "Ține cam {n} de ore."
   ],
@@ -40,8 +41,8 @@
     "{n} minute",
     "{n} de minute"
   ],
-  "Make a meeting": "Pune o întâlnire",
-  "Make the meeting": "Pune întâlnirea",
+  "Make a meeting": "Stabilește o întâlnire",
+  "Make the meeting": "Stabilește întâlnirea",
   "Change the meeting": "Schimbă întâlnirea",
   "Call it off": "Anulează întâlnirea",
   "Hold it after all": "Se ține totuși",
@@ -70,9 +71,9 @@
   "The day and the hour": "Ziua și ora",
   "Minutes": "Minute",
   "The place": "Locul",
-  "Meeting made": "A pus o întâlnire",
-  "Meeting changed": "A schimbat o întâlnire",
-  "Meeting called off": "A anulat o întâlnire",
+  "Meeting made": "Întâlnire stabilită",
+  "Meeting changed": "Întâlnire schimbată",
+  "Meeting called off": "Întâlnire anulată",
   "Meeting held after all": "Întâlnirea se ține totuși",
   "{weekday}, {day} {month}": "{weekday}, {day} {month}",
   "{weekday}, {day} {month} {year}": "{weekday}, {day} {month} {year}",

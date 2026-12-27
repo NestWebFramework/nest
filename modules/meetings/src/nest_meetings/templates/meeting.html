@@ -11,7 +11,7 @@
   {% elif meeting.state == "over" %}<p class="notice" role="status">{{ _("This meeting is over.") }}</p>
   {% elif meeting.state == "on" %}<p class="notice ok" role="status">{{ _("It is on now") }}</p>{% endif %}
   {% for line in meeting.lines %}<p dir="auto">{{ line }}</p>{% endfor %}
-  {% if meeting.lines or meeting.place or meeting.coming %}<p class="muted">{% if meeting.minutes < 120 or meeting.minutes % 60 %}{{ ngettext("It lasts about {n} minute.", "It lasts about {n} minutes.", meeting.minutes) }}{% else %}{{ ngettext("It lasts about {n} hour.", "It lasts about {n} hours.", meeting.minutes // 60) }}{% endif %}</p>{% endif %}
+  {% if meeting.lines or meeting.place or meeting.coming %}<p class="muted">{% if meeting.minutes % 60 %}{{ ngettext("It lasts about {n} minute.", "It lasts about {n} minutes.", meeting.minutes) }}{% else %}{{ ngettext("It lasts about {n} hour.", "It lasts about {n} hours.", meeting.minutes // 60) }}{% endif %}</p>{% endif %}
   {% if meeting.place and not meeting.cancelled %}<p><a class="button{% if meeting.state != 'on' %} secondary{% endif %}" href="{{ meeting.place }}">{{ _("Go there") }}</a></p>{% endif %}
   {% include "meetings/_coming.html" %}
   {% if meeting.coming and meeting.coming.may and meeting.state == "ahead" %}<p class="muted">{{ _("If you come, you are told on the site when it begins.") }}</p>{% endif %}

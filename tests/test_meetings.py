@@ -2,6 +2,7 @@
 comes, and whom one who blocked somebody does not see; the bell's three questions; what goes the day after; an account's end."""
 
 import json
+import os
 import re
 import textwrap
 import threading
@@ -10,6 +11,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from alembic.autogenerate import compare_metadata
+from alembic.migration import MigrationContext
 from fastapi import Request
 from fastapi.responses import HTMLResponse
 from fastapi.testclient import TestClient
@@ -17,9 +20,11 @@ from nest_auth import join_accounts
 from nest_auth.models import AuditEntry, RolePermission
 from nest_auth.permissions import grant
 from nest_auth.sessions import active_user, create_user
+from nest_db import migrate
 from nest_meetings import coming_up, next_of, service, web
-from nest_meetings.models import Coming, Meeting, utcnow
-from sqlalchemy import func, select, update
+from nest_meetings.models import Base, Coming, Meeting, utcnow
+from sqlalchemy import create_engine, func, select, text, update
+from sqlalchemy.engine import make_url
 
 from nest import create_app
 
@@ -433,6 +438,63 @@ def test_an_account_gone_copied_and_made_one(parts):
     parts.state.nest.gather("account.forget", ion.uid, strict=True)
     parts.state.nest.gather("account.forget", ion.uid, strict=True)
     assert service.comers(parts.db, [a, b]) == {} and service.get(parts.db, b).by_id is None
+
+
+def test_on_postgres(tmp_path):
+    """With a server to try (NEST_TEST_POSTGRES_URL; a database of its own is made there): made, come to, told, tidied, joined."""
+    given = os.environ.get("NEST_TEST_POSTGRES_URL", "")
+    if not given:
+        pytest.skip("no Postgres to try (NEST_TEST_POSTGRES_URL)")
+    url, own = make_url(given).set(drivername="postgresql+psycopg"), "nest_meetings_try"
+    server = create_engine(url, isolation_level="AUTOCOMMIT")
+
+    def drop():
+        with server.connect() as conn:
+            conn.execute(text(f"DROP DATABASE IF EXISTS {own} WITH (FORCE)"))
+
+    drop()
+    with server.connect() as conn:
+        conn.execute(text(f"CREATE DATABASE {own}"))
+    root = tmp_path / "club"
+    root.mkdir()
+    (root / "module.yml").write_text(textwrap.dedent(APP).replace("db-sqlite", "db-postgres"), encoding="utf-8")
+    try:
+        app = create_app(root, environ={"NEST_APP_WORKSPACE": str(tmp_path / "ws"),
+                                        "NEST_CLUB__DB_POSTGRES__URL": url.set(drivername="postgresql", database=own).render_as_string(hide_password=False)})  # fmt: skip
+        db = app.db = app.state.nest.bindings.get("nest.db")
+        assert db.dialect() == "postgresql"
+        test_pressed_many_times_at_once(app)
+        ion, eva, n = member(app, "Ion"), member(app, "Eva"), meet(app)
+        for c in (ion, eva):
+            assert send(c, f"/meetings/{n}/come", {"on": "1"}).status_code == 303
+        assert "Coming: Ion<" in eva.get(f"/meetings/{n}").text
+        move(app, n, -0.1)
+        assert bell(app, ion)[1] == 1
+        look(app, ion)
+        assert bell(app, ion)[1] == 0 and len(bell(app, ion)[0]) == 1
+        join_accounts(app.state.nest, db, ion.uid, eva.uid)
+        assert service.comers(db, [n]) == {n: [eva.uid]}
+        move(app, n, -26)
+        assert service.tidy(db) == 1
+        app.state.nest.gather("account.forget", eva.uid, strict=True)
+        db.engine().dispose()
+    finally:
+        drop()
+        server.dispose()
+
+
+def test_the_tables_are_made_and_taken_back(app):
+    """The migration says what the models say, and leaves nothing behind."""
+
+    def there():
+        with app.db.engine().connect() as c:
+            names = {"include_name": lambda n, k, _p: k != "table" or (n.startswith("meetings_") and "alembic" not in n)}
+            return compare_metadata(MigrationContext.configure(c, opts=names), Base.metadata)
+
+    assert there() == []
+    entry = next(m for m in migrate.discover(app.state.nest.plan) if m.name == "meetings")
+    migrate.downgrade(app.db, entry, "base")
+    assert {d[0] for d in there()} == {"add_table", "add_index"}
 
 
 def test_every_text_has_its_romanian():
