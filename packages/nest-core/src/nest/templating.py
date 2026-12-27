@@ -94,10 +94,12 @@ def is_htmx(request: Request) -> bool:
     )
 
 
+class NoBlock(LookupError):
+    """The template, with those it extends, has no block of that name."""
+
+
 def render_block(env: Environment, name: str, block: str, context: Mapping[str, Any]) -> str:
     template = env.get_template(name)
-    if block not in template.blocks:
-        raise LookupError(f"{name} has no block '{block}'")
     ctx = template.new_context(dict(context))
     # A block may use what the template sets up outside any block: its
     # {% import %}s and {% set %}s. Run the template's top level until it first
@@ -110,7 +112,12 @@ def render_block(env: Environment, name: str, block: str, context: Mapping[str, 
         pass
     finally:
         top.close()
-    return "".join(template.blocks[block](ctx))
+    # The context has the blocks of the templates it extends too, once their top levels
+    # ran (a theme's page over another theme's); the first is the nearest one's.
+    found = ctx.blocks.get(block)
+    if not found:
+        raise NoBlock(f"{name} has no block '{block}'")
+    return "".join(found[0](ctx))
 
 
 def render(
@@ -142,9 +149,10 @@ def render(
         # an application shows this page inside its own screen (a game's drawer): only its
         # content, the block it names (content by default), never the frame
         block = embed.strip() or "content"
-        if block not in nest.templates.get_template(template).blocks:
+        try:
+            body = render_block(nest.templates, template, block, ctx)
+        except NoBlock:
             return HTMLResponse(f"no block '{block}' to embed", status_code=400)
-        body = render_block(nest.templates, template, block, ctx)
     elif fragment and is_htmx(request):
         body = render_block(nest.templates, template, fragment, ctx)
     else:

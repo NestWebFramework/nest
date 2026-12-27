@@ -9,6 +9,12 @@ Nest's version is nest-core's (written once, in `packages/nest-core/pyproject.to
 a version of its own, in its `module.yml` and its README; the reference pages show them.
 This documentation is for **Nest %NEST_VERSION%**.
 
+## 0.5.0.2
+
+- **A block of the page a theme's page extends (nest-core 0.5.0.2).** `render(..., fragment=...)`, `render_block` and an
+  embedded page find a block in the templates the page extends too: with the themes made over another (`morlaca-valley`,
+  `morlaca-heritage`), "Older" in a category's list answered an error in a browser with scripts.
+
 ## 0.5.0.1
 
 - **The language switch links to the page itself (nest-core 0.5.0.1, base theme 0.2.6).** Where each language has its
