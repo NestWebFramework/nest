@@ -3,7 +3,7 @@
 
 Boards, topics and posts with moderation, editing, and replies that arrive live.
 
-**Version 0.14.0** · module · works with Nest `>=0.2,<1` · licence MIT
+**Version 0.15.0** · module · works with Nest `>=0.2,<1` · licence MIT
 
 | | |
 |---|---|
@@ -41,6 +41,9 @@ modules:
 | `pictures_member_mb` | int | `10` |
 | `pictures_total_mb` | int | `300` |
 | `mail_language` | str | `ro` |
+| `answers` | bool | `False` |
+| `signs` | str |  |
+| `signs_per_minute` | int | `20` |
 | `mute_hours` | str | `1,24,168` |
 | `staff_mark` | bool | `False` |
 | `public_names` | str | `known_as` |
@@ -79,6 +82,31 @@ the form for a new topic. Both are translated by the application's catalogs, whe
 **Supporters** (`support`, off by default): a member supports a topic of such a board, once, never their own, and may take it
 back. They are the thanks to the opening post, asked for by the topic's title instead of under the post. The board can be
 ordered by them; a closed topic's stay as they were; a topic merged into another brings its own along.
+
+**Answers beside the posts** (`answers`, off by default). *Answer* stands under every post and at the top: the box opens where one reads, at the
+bottom of the window, with the post's name and first words over it, and the words selected in the post, if any. Without scripts it is a link
+(`?answer=<post>`). The server writes the quote as the answer is sent, in a form of its own at the start of the text:
+
+```
+> Name (/forum/p/12):
+> the words
+```
+
+Shown as a quote with its link; whoever is quoted is told. Only that form is understood, and only for a post of the same topic; the rest of a text stays as typed. A quote
+of a post hidden or deleted since says *This post is no longer here*, one of somebody the reader blocked says so, neither with the words. With the `editor` module the quote is its HTML, as before.
+The setting also puts the report and the moderators' acts in a menu (⋯) beside the date, tells whom a post's own writer names by an edit, once, and lets
+a post that comes live be asked for by each page (`<forum>/p/<id>/shown`), so that it has the buttons of whoever reads it: the event itself carries no words any more.
+Where the page has something fixed at its foot, the application's stylesheet says how high: `--forum-bottom`.
+
+**Signs** (`signs`, empty by default: the thanks, as they were). The names of those offered, of `like thanks laugh bravo wonder`; there is none against. One a member
+under a post, another replaces it, the same again takes it back; `signs_per_minute` at most. None under one's own post, one hidden, or by a member kept from
+writing; under somebody's first post only `like`, `thanks` and `bravo`. Everyone who reads the topic sees how many; whose they are, only members (`<forum>/p/<id>/signs`). Nobody's total is
+shown. The thanks given before there were signs stay a number, without names, for good: nobody who gave them knew that they would be shown; so does the support of a topic, whose opening post has no signs.
+The drawings are the macro `sign` of `forum/_signs.html`: `{{ sign() }}` once in a page, then `{{ sign("like") }}`.
+
+**Whom one blocked.** The forum has no such list of its own: it asks `people.blocked` (an account's number → the accounts it blocked; all the answers are counted together). Their posts are folded, *A post from
+someone you blocked*, with a press to see them; their naming, quoting and answering tell nothing; under a post they are neither counted nor named to whom blocked them. They are never told.
+Without an answer nothing changes.
 
 **Marks beside names.** Answer `people.marks` (a list of account numbers) with `{number: [{text, colour}]}`: `text` (a string, or one for
 each language) is read by screen readers and shown under the pointer. Asked once for a page; never on a private board, which

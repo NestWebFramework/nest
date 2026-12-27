@@ -11,14 +11,15 @@
 # them, quote a post into their reply, search the public boards (through nest.search when
 # the application has it) and post on them under a name of their own, chosen once.
 # Moderators pin, lock and hide; authors edit for edit_minutes. Members may post
-# posts_per_minute at most.
+# posts_per_minute at most. Off until an application asks for them: an answer written beside
+# the post it answers (answers), signs under a post in place of the thanks (signs).
 #
 module:
   name: forum
   id: nest.module.forum
   type: module
   title: Forum
-  version: 0.14.0
+  version: 0.15.0
   description: Boards, topics and posts with moderation, editing, and replies that arrive live.
   license: MIT
   created: "2026-11-13"
@@ -63,6 +64,9 @@ settings:
   pictures_member_mb: {type: int, default: 10, description: "All the pictures one member keeps, at most, in MB."}
   pictures_total_mb: {type: int, default: 300, description: "All the forum's pictures, at most, in MB: beyond it no new one is taken."}
   mail_language: {type: str, default: ro, choices: [ro, en], description: "The language of the daily mail of notices."}
+  answers: {type: bool, default: false, description: "Whether every post has Answer beside it: the answer is written where one reads, with the post's words quoted as a quote and its writer told; what may be done with a post stands in a menu; a post that arrives live has the same; one named by an edit is told."}
+  signs: {type: str, default: "", description: "The signs a member may put under a post in place of the thanks, one a post, separated by spaces, of these: like thanks laugh bravo wonder. Who may read the post and has an account sees whose they are; the thanks from before stay a number. Empty: thanks alone."}
+  signs_per_minute: {type: int, default: 20, description: "How many signs a member may put, change or take back in a minute (0: no limit)."}
   mute_hours: {type: str, default: "1,24,168", description: "The mutes a moderator may choose, in hours, separated by commas (an hour, a day, a week): a muted member writes nothing in the forum until it ends."}
   staff_mark: {type: bool, default: false, description: "Whether posts on public boards show a small mark (moderator) under the name of an account that may moderate the forum, so nobody passes for one by a similar name. Boards with a scope never show it. The mark stands only beside an active account's own name, never beside a name the application gives (a game's character): with public_names account, such an account chooses a name of its own before it posts."}
   public_names:

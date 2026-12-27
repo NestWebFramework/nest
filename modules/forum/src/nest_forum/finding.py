@@ -17,6 +17,7 @@ from markupsafe import Markup, escape
 from sqlalchemy import func, or_, select
 
 from nest_forum.models import Board, Post, State, Topic
+from nest_forum.quoting import own_words
 
 KIND = "forum.post"
 INDEXED = "search-v1"  # the forum_state key saying the index holds every post (this way)
@@ -45,16 +46,17 @@ def plain(body: str) -> str:
         return str(body or "")
 
 
-def page_of(db: Any, p: Post, per_page: int, *, own_part: bool = False) -> int:
-    """The page of its topic a post is on (counting the posts everyone sees; ``own_part``: those of its part alone)."""
+def before(db: Any, p: Post, *, own_part: bool = False, hidden: bool = False) -> int:
+    """How many posts of its topic stand before one (those everyone sees, and with ``hidden`` the others; ``own_part``: those
+    of its part alone)."""
     with db.session() as s:
-        before = (
+        return (
             s.scalar(
                 select(func.count())
                 .select_from(Post)
                 .where(
                     Post.topic_id == p.topic_id,
-                    Post.hidden.is_(False),
+                    *([] if hidden else [Post.hidden.is_(False)]),
                     *([Post.part == p.part] if own_part else []),
                     or_(
                         Post.created_at < p.created_at,
@@ -64,7 +66,11 @@ def page_of(db: Any, p: Post, per_page: int, *, own_part: bool = False) -> int:
             )
             or 0
         )
-    return before // max(1, per_page) + 1
+
+
+def page_of(db: Any, p: Post, per_page: int, *, own_part: bool = False) -> int:
+    """The page of its topic a post is on (counting the posts everyone sees; ``own_part``: those of its part alone)."""
+    return before(db, p, own_part=own_part) // max(1, per_page) + 1
 
 
 SHOWS = ("latest", "new", "unanswered", "mine")
@@ -129,7 +135,7 @@ def _documents(s: Any, base: str, post_ids: list[int]) -> tuple[list[Any], list[
                 kind=KIND,
                 id=str(p.id),
                 title=t.title,
-                body=plain(p.body),
+                body=own_words(plain(p.body)),  # (what it quotes is found where it was said)
                 url=f"{base}/p/{p.id}",
                 scope=b.scope or PUBLIC,
             )
@@ -254,7 +260,7 @@ def _rows(db: Any, post_ids: list[int], scope: str) -> list[Found]:
     for pid in post_ids:
         if pid in rows:
             p, t, b = rows[pid]
-            out.append(Found(p.id, t, b, p.author_id, p.created_at, _cut(plain(p.body))))
+            out.append(Found(p.id, t, b, p.author_id, p.created_at, _cut(own_words(plain(p.body)))))
     return out
 
 

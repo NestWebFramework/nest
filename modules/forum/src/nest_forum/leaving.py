@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import delete, select, update
 
 from nest_forum.models import (
+    UNNAMED,
     Board,
     BoardFollow,
     Mark,
@@ -89,7 +90,8 @@ def copy(db: Any, user_id: int, base: str = "") -> dict[str, Any]:
         polls = {p.topic_id: p.question for p in s.scalars(select(Poll).where(Poll.topic_id.in_([t.id for t in topics] or [-1])))}
         votes = select(Poll.question, PollOption.text).select_from(PollVote).join(Poll, Poll.topic_id == PollVote.topic_id)
         votes = votes.join(PollOption, PollOption.id == PollVote.option_id).where(PollVote.user_id == user_id)
-        thanked = select(Post.id, Topic.title).select_from(Thanks).join(Post, Post.id == Thanks.post_id).join(Topic, Topic.id == Post.topic_id)
+        thanked = select(Post.id, Topic.title, Thanks.sign).select_from(Thanks).join(Post, Post.id == Thanks.post_id).join(Topic, Topic.id == Post.topic_id)
+        put = s.execute(thanked.where(Thanks.user_id == user_id).order_by(Post.id)).all()
         return {
             "topics": [{"id": t.id, "title": t.title, "at": _at(t.created_at), **({"poll": polls[t.id]} if t.id in polls else {})} for t in topics],
             "posts": [
@@ -98,7 +100,8 @@ def copy(db: Any, user_id: int, base: str = "") -> dict[str, Any]:
                 for p, t in posts
             ],
             "votes": [{"poll": q, "choice": c} for q, c in s.execute(votes)],
-            "supported": [{"address": f"{base}/p/{n}", "topic": t} for n, t in s.execute(thanked.where(Thanks.user_id == user_id).order_by(Post.id))],
+            "supported": [{"address": f"{base}/p/{n}", "topic": t} for n, t, sign in put if sign == UNNAMED],
+            **({"signs": [{"address": f"{base}/p/{n}", "topic": t, "sign": sign} for n, t, sign in put if sign != UNNAMED]} if any(x[2] != UNNAMED for x in put) else {}),
             "follows": {
                 "topics": [t for t, _ in s.execute(titles.join(TopicFollow, TopicFollow.topic_id == Topic.id).where(TopicFollow.user_id == user_id))],
                 "boards": list(s.scalars(select(Board.title).join(BoardFollow, BoardFollow.board_id == Board.id).where(BoardFollow.user_id == user_id))),

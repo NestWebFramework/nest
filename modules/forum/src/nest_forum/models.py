@@ -244,13 +244,18 @@ class Profile(Base):
     avatar: Mapped[str] = mapped_column(String(200), default="")
 
 
+UNNAMED = "old"
+
+
 class Thanks(Base):
-    """A member thanks a post (once; never their own)."""
+    """A member thanks a post, or puts another sign under it (once; never their own)."""
 
     __tablename__ = "forum_thanks"
 
     post_id: Mapped[int] = mapped_column(ForeignKey("forum_post.id", ondelete="CASCADE"), primary_key=True)
     user_id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    # which sign (nest_forum.signs); UNNAMED: given where only the number is shown, so never told whose it is
+    sign: Mapped[str] = mapped_column(String(20), default="thanks", server_default="thanks")
 
 
 class PostImage(Base):

@@ -1,0 +1,38 @@
+{#- A post where each may be answered on the spot (the setting `answers`): its head, its words, what one may do. Included by
+    topic.html's block `post`, with its names, `num` (its number in the topic), `may_answer`, `answer_at`, `quoted`, `blocked`. -#}
+{% set who = names[p.author_id].label if p.author_id in names else "?" %}
+{% set prof = profiles.get(p.author_id) %}
+{% set mine = user is defined and user and p.author_id == user.id %}
+{% set shut = p.author_id in blocked %}
+<li id="post-{{ p.id }}" class="post forum-p{% if p.hidden %} muted{% endif %}{% if mine %} forum-p-mine{% endif %}">
+  {% if shut %}<details class="forum-blocked"><summary>{{ _("A post from someone you blocked") }} · <b>{{ _("Show") }}</b></summary>{% endif %}
+  <div class="post-meta">{% if prof and prof.avatar and media_url is defined %}<img class="forum-avatar" src="{{ media_url(prof.avatar) }}" alt="" width="32" height="32" loading="lazy">{% elif icons.get(p.author_id) %}{% from "auth/icon.html" import icon %}{{ icon(icons[p.author_id]) }}{% endif %}
+    <span class="post-who"><strong class="post-author" dir="auto">{% if profiles_shown %}<a href="{{ base }}/u/{{ p.author_id }}">{{ who }}</a>{% else %}{{ who }}{% endif %}</strong>{% for k in marks.get(p.author_id, []) %}{% include "forum/_mark.html" %}{% endfor %}{% if p.author_id in staff %}<small class="forum-staff">{{ _("moderator") }}</small>{% endif %}</span>
+    <a class="muted forum-when" href="{{ base }}/p/{{ p.id }}" title="{{ _('Link to this post') }}"><time datetime="{{ p.created_at.isoformat() }}">{{ p.created_at|local("%d.%m.%Y %H:%M") }}</time></a>
+    {% if p.edited_at %}<span class="muted forum-corrected">{{ _("corrected") }}</span>{% endif %}
+    {% if user is defined and user %}<details class="forum-more"><summary class="forum-act" title="{{ _('More about this post') }}" aria-label="{{ _('More about this post') }}">⋯</summary>
+      <div class="forum-menu">
+        <a class="forum-act forum-copy" href="{{ base }}/p/{{ p.id }}" data-copied="{{ _('Copied') }}">{{ _("Copy the link to it") }}</a>
+        {% if signs and p.id != opening and signs[p.id].n %}<a class="forum-act forum-menu-who" rel="nofollow" href="{{ base }}/p/{{ p.id }}/signs" hx-get="{{ base }}/p/{{ p.id }}/signs" hx-target="#who-{{ p.id }}">{{ _("Who reacted") }}</a>{% endif %}
+        {% if moderating and p.edited_at %}<a class="forum-act" href="{{ base }}/p/{{ p.id }}/history">{{ _("Earlier versions") }}</a>{% endif %}
+        {% if may_report and not mine %}<details class="forum-report"><summary class="forum-act">{{ _("Report it") }}</summary>
+          <form method="post" action="{{ base }}/p/{{ p.id }}/report" hx-post="{{ base }}/p/{{ p.id }}/report" hx-target="closest details" hx-swap="outerHTML">{{ csrf_field }}
+            <input name="reason" maxlength="300" placeholder="{{ _('What is wrong with it (optional)') }}" aria-label="{{ _('What is wrong with it (optional)') }}"> <button class="secondary">{{ _("Show it to the moderators") }}</button></form></details>{% endif %}
+        {% if moderating %}{% if not mine and p.author_id %}<details class="forum-mute"><summary class="forum-act">{{ _("Keep from writing") }}</summary>
+          <form method="post" action="{{ base }}/u/{{ p.author_id }}/mute">{{ csrf_field }}<input type="hidden" name="post" value="{{ p.id }}">
+            <select name="hours" aria-label="{{ _('For how long') }}">{% for hh in mute_hours %}<option value="{{ hh }}">{{ _("{n} h", n=hh) }}</option>{% endfor %}</select>
+            <input name="reason" maxlength="300"{% if asks_why is defined and asks_why %} required{% endif %} placeholder="{{ _('Why (they are told)') }}" aria-label="{{ _('Why (they are told)') }}"> <button class="secondary">{{ _("Keep from writing") }}</button></form></details>{% endif %}
+        <form class="inline" method="post" action="{{ base }}/p/{{ p.id }}/hide">{{ csrf_field }}<input type="hidden" name="hidden" value="{{ '0' if p.hidden else '1' }}"><button class="forum-act">{{ _("Show") if p.hidden else _("Hide") }}</button></form>{% endif %}
+      </div></details>{% endif %}
+    {% if num %}<a class="muted post-n" href="{{ base }}/p/{{ p.id }}">#{{ num }}</a>{% endif %}
+  </div>
+  <div class="post-body">{{ p.body | forum_text(quoted) }}</div>
+  {% if images.get(p.id) and media_url is defined %}<div class="forum-images">{% for im in images[p.id] %}<a href="{{ media_url(im.key) }}" target="_blank" rel="noopener"><img src="{{ media_url(im.key, 320) }}" alt="" loading="lazy"{% if im.width %} width="{{ [im.width, 320]|min }}"{% endif %}></a>{% endfor %}</div>{% endif %}
+  {% if prof and prof.signature %}<p class="forum-signature muted">{{ prof.signature }}</p>{% endif %}
+  <div class="forum-foot">
+    {% if p.id != opening %}{% if signs %}{% include "forum/_under.html" %}{% else %}{% include "forum/_thanks.html" %}{% endif %}{% endif %}
+    <p class="forum-do">{% if may_answer and not shut and not p.hidden %}<a class="forum-act forum-answer" rel="nofollow" href="{{ answer_at }}?answer={{ p.id }}#reply" data-post="{{ p.id }}">{{ _("Answer") }}</a>{% endif %}
+      {% if may_edit(p) %}<a class="forum-act forum-correct" href="{{ base }}/p/{{ p.id }}/edit" hx-get="{{ base }}/p/{{ p.id }}/edit" hx-target="#post-{{ p.id }}" hx-swap="outerHTML">{{ _("Correct") }}</a>{% endif %}</p>
+  </div>
+  {% if shut %}</details>{% endif %}
+</li>

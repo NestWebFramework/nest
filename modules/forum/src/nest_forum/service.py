@@ -12,6 +12,7 @@ from sqlalchemy import delete, func, select
 
 from nest.text import slugify
 from nest_forum.models import (
+    UNNAMED,
     Board,
     Notice,
     Poll,
@@ -186,7 +187,7 @@ def supporters_of(topic: Any = Topic) -> Any:
         .correlate(topic)
         .scalar_subquery()
     )
-    return select(func.count()).select_from(Thanks).where(Thanks.post_id == opening).correlate(topic).scalar_subquery()
+    return select(func.count()).select_from(Thanks).where(Thanks.post_id == opening, Thanks.sign == UNNAMED).correlate(topic).scalar_subquery()
 
 
 def topics(

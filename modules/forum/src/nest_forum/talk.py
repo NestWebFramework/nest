@@ -30,7 +30,6 @@ from nest import translator
 from nest_forum import (
     community,
     finding,
-    judging,
     moderation,
     notify,
     places,
@@ -148,8 +147,10 @@ def edit(request: Any, post_id: int, user: Any, body: str) -> Post:
         raise ForumError("This post no longer exists.")
     held(request, web._topic_and_board(db, p.topic_id)[1], user)
     moderation.keep_edit(db, p, user.id)
+    was = p.body
     p = service.edit(db, post_id, web._body(request, body), user.id)
     finding.index_posts(web.search_index(request), db, web._state(request)["base"], [p.id])
+    web.tell_named(request, db, p, web._topic_and_board(db, p.topic_id)[1], was, user.id)
     return p
 
 
@@ -315,22 +316,13 @@ def post_shown(request: Any, post_id: int) -> Markup:
 
 def posts_shown(request: Any, post_ids: Collection[int]) -> dict[int, Markup]:
     """Posts of one topic, each as the forum shows it; without those hidden from this reader."""
-    db, user = _db(request), current_user(request)
+    db = _db(request)
     with db.session() as s:
         rows = list(s.scalars(select(Post).where(Post.id.in_(list(post_ids) or [-1]))))
     if not rows:
         return {}
     t, b = web._topic_and_board(db, rows[0].topic_id)
-    can = may(request, b)
-    rows = [p for p in rows if p.topic_id == t.id and can.read and (can.judge or not (p.hidden or t.hidden))]
-    state, names_ = web._state(request), web.names_for(request, db, b, [p.author_id for p in rows])
-    ctx = {
-        "names": names_, "staff": web.staff_of(request, b, names_), "base": state["base"], "moderating": can.judge, "topic": t, "n": 0,
-        "mute_hours": judging.choices(request, user, web._scope(request, b)) if can.judge else [], "asks_why": can.judge and web.asks_why(request.app.state.nest),
-        "may_edit": lambda x: bool(x.author_id) and can.write and not t.archived and service.may_edit(x, user, state["edit_minutes"], can.judge),
-        **web._post_extras(request, db, b, rows, user),
-    }  # fmt: skip
-    return {p.id: _page(request, {**ctx, "p": p, "may_report": user is not None and bool(p.author_id), "opening": p.id if p.part else 0}, "post") for p in rows}
+    return web.posts_html(request, db, t, b, rows) if web._may(request, b)[0] else {}
 
 
 def names(request: Any, b: Board, ids: Collection[int]) -> dict[int, str]:

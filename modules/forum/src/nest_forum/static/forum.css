@@ -69,3 +69,30 @@ details > summary.forum-act::-webkit-details-marker { display: none; }
 .forum-poll-option.mine { border-left: 4px solid var(--accent); font-weight: 600; } .forum-poll-option { overflow-wrap: anywhere; }
 .forum-start { margin: 0; }
 .place { display: inline-flex; align-items: center; gap: .3rem; font-size: .85rem; font-weight: 600; white-space: nowrap; }
+/* answers beside the posts (the setting `answers`): a post's head, its menu, a quote, the box that stays in sight */
+.forum-more { margin-left: auto; position: relative; } .post-meta > .forum-more[open] { flex-basis: auto; } .forum-p .post-meta .post-n { margin-left: 0; }
+.forum-more > summary { min-width: 2.75rem; justify-content: center; }
+.forum-menu { position: absolute; right: 0; z-index: 5; display: flex; flex-direction: column; align-items: stretch; gap: .35rem; width: max-content; max-width: min(20rem, 80vw); padding: .5rem;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius, 3px); }
+.forum-menu .forum-act { white-space: normal; } .forum-menu form:not(.inline) { display: flex; flex-direction: column; gap: .35rem; padding: .35rem 0; }
+.forum-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .75rem; margin-top: .5rem; } .forum-do { display: flex; flex-wrap: wrap; gap: .35rem; margin: 0 0 0 auto; }
+.forum-blocked > summary { cursor: pointer; opacity: .85; } .forum-q-gone { font-style: italic; }
+.forum-q-who { margin: 0; font-weight: 700; } .forum-q-words { margin: .15rem 0 0; overflow-wrap: anywhere; }
+.forum-answering { display: flex; align-items: center; gap: .75rem; padding: .35rem .75rem; border-left: 3px solid var(--accent); } .forum-answering[hidden] { display: none; }
+.forum-answering > div { flex: 1; min-width: 0; } .forum-answering p { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.forum-reply.forum-near { position: sticky; bottom: var(--forum-bottom, 0px); z-index: 4; padding: .75rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius, 3px); }
+.forum-near textarea { height: 6rem; min-height: 0; } .forum-near label[for="reply-body"] { display: none; }
+.forum-sent:empty { display: none; } .forum-sent { position: sticky; bottom: var(--forum-bottom, 0px); z-index: 4; width: fit-content; padding: .5rem .9rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius, 3px); }
+.post:target { outline: 2px solid var(--accent); outline-offset: .25rem; }
+/* the signs under a post (the setting `signs`); one's own by its edge, its weight and a tick, not by colour alone */
+.forum-sheet { position: absolute; } .forum-sign-pic { display: block; flex: none; width: 1.4rem; height: 1.4rem; }
+.forum-signs, .forum-signs .forum-sign-row, .forum-sign-all { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; } .forum-sign-row { margin: 0; }
+.forum-sign { display: inline-flex; align-items: center; gap: .3rem; min-height: 2.25rem; padding: .15rem .55rem; font: inherit; font-size: .95em; line-height: 1.4; color: inherit; background: none; border: 1px solid var(--border); border-radius: 999px; box-shadow: none; }
+button.forum-sign { cursor: pointer; } button.forum-sign:hover, button.forum-sign:focus-visible { border-color: var(--accent); }
+.forum-sign.on { border: 2px solid var(--accent); font-weight: 700; } .forum-sign.on::after { content: "✓"; }
+.forum-sign-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.forum-sign-add > summary { min-height: 2.25rem; } .forum-sign-add[open] { flex-basis: 100%; } .forum-sign-all { margin-top: .35rem; }
+.forum-who { flex-basis: 100%; } .forum-who:empty { display: none; } .forum-who-list ul { list-style: none; margin: .35rem 0 0; padding: 0; }
+.forum-who-list li { display: flex; align-items: center; gap: .5rem; min-height: 2.25rem; } .forum-who-list .member-icon { width: 24px; height: 24px; } .forum-who-sign { display: inline-flex; align-items: center; gap: .3rem; margin-left: auto; }
+.forum-sign-error { flex-basis: 100%; margin: 0; }
+@media (pointer: coarse) { .forum-sign, .forum-foot .forum-act, .forum-more > summary, .forum-menu .forum-act { min-height: 2.75rem; } }

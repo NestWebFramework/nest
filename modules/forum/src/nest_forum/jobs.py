@@ -49,5 +49,5 @@ def daily(ctx: Any) -> str:
         return places.closed(host, db, host.lookup("auth.rights", user) if user is not None else None)
 
     sent = notify.daily(db, emails=emails, send=lambda to, subject, text: mail.send(to, subject, text), words=words,
-                        without=without)
+                        without=without, blocked=lambda uid: places.blocked(host, uid))
     return f"{sent} mails"

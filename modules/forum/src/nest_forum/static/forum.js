@@ -59,6 +59,92 @@ document.addEventListener("htmx:oobBeforeSwap", (e) => {
   document.addEventListener("htmx:sseMessage", () => show(document));  // a post arriving live
 })();
 
+// Answers beside the posts (the setting `answers`). Answer opens the box where one reads, at the bottom of the window (the
+// stylesheet's .forum-near), with the post's name and first words over it; the server puts the words in when it is sent. What
+// one typed stays whatever post is chosen. Without this script the link does the same by a page.
+(() => {
+  const box = () => document.querySelector("form.forum-reply");
+  const near = ".forum-answer, .forum-answering-off, .forum-sign, .forum-sign-add > summary, .forum-reply button";
+  let picked = null; // what was selected as the press began: the press itself may undo it
+  const selection = () => {
+    const sel = window.getSelection(), at = sel && !sel.isCollapsed && sel.anchorNode?.parentElement?.closest(".forum-p");
+    const words = at && at.querySelector(".post-body");
+    picked = words && words.contains(sel.anchorNode) && words.contains(sel.focusNode) ? { id: at.id, text: sel.toString().trim().slice(0, 600) } : null;
+  };
+  document.addEventListener("pointerdown", selection, true);
+  // a button near the box does not take the focus from it: the keyboard would go, and the page would move under the finger
+  document.addEventListener("mousedown", (e) => {
+    if (document.activeElement?.closest?.("form.forum-reply") && e.target.closest?.(near)) e.preventDefault();
+  });
+  const begins = (post) => {
+    const words = post.querySelector(".post-body").cloneNode(true);
+    words.querySelectorAll("blockquote").forEach((q) => q.remove());
+    for (const br of words.querySelectorAll("br, p + p")) br.before(" ");
+    const text = words.textContent.replace(/\s+/g, " ").trim();
+    return text.length > 90 ? text.slice(0, 90).replace(/\s+\S*$/, "") + "…" : text;
+  };
+  const fill = (form, id, who, words, chosen) => {
+    form.querySelector(".forum-answering").hidden = !id;
+    form.querySelector(".forum-answering-who").textContent = who;
+    form.querySelector(".forum-answering-words").textContent = chosen || words;
+    form.elements.quote.value = id;
+    form.elements.quoted.value = chosen;
+  };
+  document.addEventListener("click", (e) => {
+    for (const d of document.querySelectorAll(".forum-more[open]")) if (!d.contains(e.target)) d.open = false;
+    const link = e.target.closest?.(".forum-answer, .forum-answering-off, .forum-copy, .forum-sent a");
+    if (!link || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+    const form = box();
+    if (link.matches(".forum-copy")) {
+      if (!navigator.clipboard) return;
+      e.preventDefault();
+      navigator.clipboard.writeText(link.href).then(() => { link.textContent = link.dataset.copied; }, () => { location.href = link.href; });
+    } else if (link.matches(".forum-sent a")) {
+      const post = document.getElementById(`post-${link.dataset.post}`);
+      if (!post) return;
+      e.preventDefault();
+      post.scrollIntoView({ block: "center" });
+      link.parentElement.textContent = "";
+    } else if (form && link.matches(".forum-answering-off")) {
+      e.preventDefault();
+      fill(form, "", "", "", "");
+      form.classList.remove("forum-near");
+    } else if (form) {
+      const post = link.closest(".forum-p");
+      e.preventDefault();
+      document.getElementById("forum-sent")?.replaceChildren();
+      if (post) fill(form, link.dataset.post, post.querySelector(".post-author").textContent.trim(), begins(post), picked?.id === post.id ? picked.text : "");
+      form.classList.add("forum-near");
+      const ta = document.getElementById("reply-body");
+      if (!ta.dataset.richOn) ta.focus({ preventScroll: true });
+    }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    const open = document.querySelector(".forum-more[open]");
+    if (open) { open.open = false; open.querySelector("summary").focus(); }
+    else if (document.activeElement?.closest?.("form.forum-near")) box().classList.remove("forum-near");
+  });
+  // the box comes back from the server: one refused stays where it was, to be sent again
+  let was = false;
+  document.addEventListener("htmx:beforeSwap", (e) => { if (e.detail.target?.id === "reply") was = !!box()?.classList.contains("forum-near"); });
+  document.addEventListener("htmx:afterSettle", (e) => {
+    // the signs were drawn anew after a press: who goes by keyboard goes on from there (and never away from the box)
+    const id = e.detail.target?.id || "";
+    if (id.startsWith("signs-") && document.activeElement === document.body) document.getElementById(`sign-${id.slice(6)}-add`)?.focus({ preventScroll: true });
+    const form = box();
+    if (was && form?.querySelector("[role=alert]")) {
+      form.classList.add("forum-near");
+      document.getElementById("reply-body").focus({ preventScroll: true });
+    }
+    was = false;
+  });
+  // a post that came live and is not for this reader any more (hidden meanwhile): its place goes too
+  document.addEventListener("htmx:beforeOnLoad", (e) => {
+    if (e.detail.elt?.matches?.(".forum-coming") && e.detail.xhr.status === 404) { e.preventDefault(); e.detail.elt.remove(); }
+  });
+})();
+
 // Notices on this device (the forum's settings): the browser subscribed with the push module
 // (its service worker shows them), its address given to the forum for this member.
 (() => {

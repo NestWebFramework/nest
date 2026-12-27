@@ -1,0 +1,15 @@
+{% extends "layout.html" %}
+{% block title %}{{ _("Who reacted") }} · {{ _("Forum") }}{% endblock %}
+{% block nav %}{% if theme_setting is defined and theme_setting("menu") %}{{ super() }}{% elif menu is defined %}{% include "content/menu.html" %}{% endif %}{% include "auth/status.html" %}{% endblock %}
+{% block content %}
+<h1>{{ _("Who reacted") }}</h1>
+{% from "forum/_signs.html" import sign %}{{ sign() }}
+{% block who %}
+{% from "forum/_signs.html" import sign as drawn %}
+<details class="forum-who-list" open><summary>{{ _("Who reacted") }}</summary>
+<ul>{% for key, uid in named %}<li>{% if icons.get(uid) %}{% from "auth/icon.html" import icon %}{{ icon(icons[uid]) }}{% endif %}{% if profiles_shown %}<a href="{{ base }}/u/{{ uid }}" dir="auto">{{ names[uid].label }}</a>{% else %}<span dir="auto">{{ names[uid].label }}</span>{% endif %} <span class="forum-who-sign">{{ drawn(key) }}<span class="muted">{{ _(sign_names[key]) }}</span></span></li>
+{% else %}<li class="muted">{{ _("Nobody yet.") }}</li>{% endfor %}
+{% if unnamed %}<li class="muted">{% if named %}{{ _("and {n} from before", n=unnamed) }}{% else %}{{ ngettext("{n} thank you from before", "{n} thanks from before", unnamed) }}{% endif %}</li>{% endif %}</ul></details>
+{% endblock %}
+<p><a href="{{ base }}/p/{{ p.id }}">{{ _("Back to the post") }}</a></p>
+{% endblock %}

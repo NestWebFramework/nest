@@ -11,6 +11,7 @@ from sqlalchemy import delete, func, select
 
 from nest_forum.community import opening_id
 from nest_forum.models import (
+    UNNAMED,
     Board,
     Moderator,
     Mute,
@@ -269,9 +270,9 @@ def merge(db: Any, topic_id: int, into_id: int) -> Topic | None:
             p.topic_id = into.id
         s.flush()
         if s.get(Board, into.board_id).support and (opening := opening_id(s, into)) is not None:
-            theirs = set(s.scalars(select(Thanks.user_id).where(Thanks.post_id.in_([i for i in openings if i]))))
+            theirs = set(s.scalars(select(Thanks.user_id).where(Thanks.post_id.in_([i for i in openings if i]), Thanks.sign == UNNAMED)))
             have = set(s.scalars(select(Thanks.user_id).where(Thanks.post_id == opening)))
-            s.add_all(Thanks(post_id=opening, user_id=i) for i in theirs - have - {into.author_id})
+            s.add_all(Thanks(post_id=opening, user_id=i, sign=UNNAMED) for i in theirs - have - {into.author_id})
         visible = select(Post).where(Post.topic_id == into.id, Post.hidden.is_(False))
         into.posts = s.scalar(select(func.count()).select_from(visible.subquery())) or 0
         last = s.scalar(visible.order_by(Post.created_at.desc(), Post.id.desc()).limit(1))

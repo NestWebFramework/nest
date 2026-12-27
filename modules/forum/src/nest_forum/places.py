@@ -58,6 +58,18 @@ def closed(nest: Any, db: Any, user: Any, memo: dict[Any, Any] | None = None) ->
     return memo[key]
 
 
+def blocked(nest: Any, user_id: int | None, memo: dict[Any, Any] | None = None) -> frozenset[int]:
+    """The members this one blocked, as the application's modules say (``people.blocked``: an account's number → the numbers it
+    blocked, every answer counted). Where nobody answers, the forum knows of no block."""
+    if user_id is None or not nest.answered("people.blocked"):
+        return frozenset()
+    memo = {} if memo is None else memo
+    key = ("people.blocked", user_id)
+    if key not in memo:
+        memo[key] = frozenset(int(i) for found in nest.gather("people.blocked", user_id) for i in found) - {user_id}
+    return memo[key]
+
+
 @dataclass(eq=False)
 class Follower:
     """A topic's page open: whose (None: a visitor), which topic's, and how to reach it."""

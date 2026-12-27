@@ -14,7 +14,7 @@ from collections.abc import Callable, Collection
 from datetime import UTC
 from typing import Any
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, or_, select, update
 
 from nest_forum.models import (
     Board,
@@ -170,14 +170,51 @@ def post_written(
             s.add(Notice(user_id=uid, kind=kind, post_id=p.id, actor_id=p.author_id, created_at=utcnow()))
         if prefs(db, p.author_id).auto_follow and s.get(TopicFollow, (p.author_id, t.id)) is None:
             s.add(TopicFollow(user_id=p.author_id, topic_id=t.id))
-    if push is not None and told:
-        wants = _push_wanted(db, list(told))
-        for uid, kind in told.items():
-            if uid in wants:
-                try:
-                    push(uid, {"kind": kind, "post": p.id, "topic": t.title, **(said(kind, uid) if said else {})})
-                except Exception:  # noqa: BLE001 - a device not reached: the notice is kept on the site
-                    log.warning("forum: a notice not pushed to member %s", uid, exc_info=True)
+    _pushed(db, p, t, told, push, said)
+    return told
+
+
+def _pushed(db: Any, p: Post, t: Topic, told: dict[int, str], push: Any, said: Any) -> None:
+    if push is None or not told:
+        return
+    wants = _push_wanted(db, list(told))
+    for uid, kind in told.items():
+        if uid in wants:
+            try:
+                push(uid, {"kind": kind, "post": p.id, "topic": t.title, **(said(kind, uid) if said else {})})
+            except Exception:  # noqa: BLE001 - a device not reached: the notice is kept on the site
+                log.warning("forum: a notice not pushed to member %s", uid, exc_info=True)
+
+
+def name_added(
+    db: Any,
+    p: Post,
+    t: Topic,
+    *,
+    was: str,
+    now: str,
+    find: Callable[[str], Any],
+    may_read: Callable[[int], bool],
+    push: Callable[[int, dict[str, Any]], None] | None = None,
+    said: Callable[[str, int], dict[str, str]] | None = None,
+) -> list[int]:
+    """A post written anew names somebody it did not name before (``was``, ``now``: its words without marks): they are told, as by a new
+    post, and once by one post however often it is edited."""
+    if p.hidden or t.hidden:
+        return []
+    named = sorted(uid for uid in mentioned(now, find) - mentioned(was, find) - {p.author_id} if may_read(uid))
+    told = []
+    with db.session() as s, s.begin():
+        for uid in named:
+            had = s.scalar(select(Notice).where(Notice.user_id == uid, Notice.post_id == p.id, Notice.kind != "step").limit(1))
+            if had is not None and had.kind == "mention":
+                continue
+            if had is not None:  # told of the post already: now for the stronger reason
+                had.kind, had.read, had.created_at = "mention", False, utcnow()
+            else:
+                s.add(Notice(user_id=uid, kind="mention", post_id=p.id, actor_id=p.author_id, created_at=utcnow()))
+            told.append(uid)
+    _pushed(db, p, t, dict.fromkeys(told, "mention"), push, said)
     return told
 
 
@@ -189,19 +226,26 @@ def _push_wanted(db: Any, ids: list[int]) -> set[int]:
 # --- notices -----------------------------------------------------------------------------------
 
 
-def unread_count(db: Any, user_id: int, without: Collection[int] = ()) -> int:
+def _not_by(blocked: Collection[int]) -> list[Any]:
+    """But what those members did (a step of what a topic is about stays: it is not said by whoever made it)."""
+    return [or_(Notice.actor_id.not_in(list(blocked)), Notice.kind == "step")] if blocked else []
+
+
+def unread_count(db: Any, user_id: int, without: Collection[int] = (), blocked: Collection[int] = ()) -> int:
+    """``without``: but of these boards; ``blocked``: but what these members did."""
     with db.session() as s:
-        q = select(func.count()).select_from(Notice).where(Notice.user_id == user_id, Notice.read.is_(False))
+        q = select(func.count()).select_from(Notice).where(Notice.user_id == user_id, Notice.read.is_(False), *_not_by(blocked))
         if without:  # (nothing is told of the boards they may read no more)
             q = q.join(Post, Post.id == Notice.post_id).join(Topic, Topic.id == Post.topic_id).where(Topic.board_id.not_in(list(without)))
         return s.scalar(q) or 0
 
 
-def notices(db: Any, user_id: int, limit: int = 60, without: Collection[int] = ()) -> list[tuple[Notice, Post, Topic]]:
+def notices(db: Any, user_id: int, limit: int = 60, without: Collection[int] = (), blocked: Collection[int] = ()) -> list[tuple[Notice, Post, Topic]]:
+    """``without``, ``blocked``: as in unread_count."""
     with db.session() as s:
         rows = s.execute(
             select(Notice, Post, Topic).join(Post, Post.id == Notice.post_id).join(Topic, Topic.id == Post.topic_id)
-            .where(Notice.user_id == user_id, Post.hidden.is_(False), Topic.hidden.is_(False), Topic.board_id.not_in(list(without) or [-1]))
+            .where(Notice.user_id == user_id, Post.hidden.is_(False), Topic.hidden.is_(False), Topic.board_id.not_in(list(without) or [-1]), *_not_by(blocked))
             .order_by(Notice.created_at.desc(), Notice.id.desc()).limit(limit)
         ).all()
         return [(n, p, t) for n, p, t in rows]
@@ -273,10 +317,11 @@ def endpoints(db: Any, user_id: int) -> list[str]:
 
 def daily(db: Any, *, emails: Callable[[list[int]], dict[int, str]], send: Callable[[str, str, str], bool],
           words: Callable[[int, list[tuple[Notice, Post, Topic]]], tuple[str, str]],
-          without: Callable[[int], Collection[int]] = lambda _uid: ()) -> int:
+          without: Callable[[int], Collection[int]] = lambda _uid: (),
+          blocked: Callable[[int], Collection[int]] = lambda _uid: ()) -> int:
     """The day's mail to each member who asked for it: their notices not yet read nor mailed, in
-    one message (``words``: its subject and text; ``without``: the boards one may not read); how many
-    were sent."""
+    one message (``words``: its subject and text; ``without``: the boards one may not read; ``blocked``: whom
+    they blocked); how many were sent."""
     with db.session() as s:
         wanting = list(s.scalars(select(Prefs.user_id).where(Prefs.email_daily.is_(True))))
     if not wanting:
@@ -287,7 +332,7 @@ def daily(db: Any, *, emails: Callable[[list[int]], dict[int, str]], send: Calla
     sent = 0
     addresses = emails(sorted(waiting))
     for uid in sorted(waiting):
-        rows = [r for r in notices(db, uid, without=without(uid)) if not r[0].read and not r[0].mailed]
+        rows = [r for r in notices(db, uid, without=without(uid), blocked=blocked(uid)) if not r[0].read and not r[0].mailed]
         if not rows or not addresses.get(uid):
             continue
         subject, text = words(uid, rows)

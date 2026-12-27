@@ -11,6 +11,8 @@
 {% if place %}<p class="muted">{{ readers(place) }}</p>{% endif %}
 {% if support is defined and support %}{% if support.may %}<form class="forum-support" method="post" action="{{ base }}/t/{{ topic.id }}/support">{{ csrf_field }}<input type="hidden" name="on" value="{{ '0' if support.mine else '1' }}"><button class="{{ 'on' if support.mine else 'secondary' }}" aria-pressed="{{ 'true' if support.mine else 'false' }}">{{ _("I support it") }}{% if support.n %} · {{ support.n }}{% endif %}</button></form>
 {% else %}<p class="forum-support muted">{{ _("Supporters") }}: {{ support.n }}</p>{% endif %}{% endif %}
+{% if answers is defined and answers and may_answer %}<p class="forum-answer-topic"><a class="button secondary forum-answer" href="#reply">{{ _("Answer") }}</a></p>
+{% endif %}
 {% if moderating %}
 <form class="row" method="post" action="{{ base }}/t/{{ topic.id }}/moderate">{{ csrf_field }}
   <button class="secondary" name="action" value="{{ 'unpin' if topic.pinned else 'pin' }}">{{ _("Unpin") if topic.pinned else _("Pin") }}</button>
@@ -33,6 +35,7 @@
 {% endif %}
 {#- the poll, the posts and the reply's form: another module shows them on a page of its own (nest_forum.talk) -#}
 {% block talk %}
+{% if signs is defined and signs %}{% from "forum/_signs.html" import sign %}{{ sign() }}{% endif %}
 {% if poll %}<section class="card forum-poll"><h2>{{ poll.question }}</h2>
   {% with may_vote = user and may_post, back = "" %}{% include "forum/_poll.html" %}{% endwith %}
   {% if may_close_poll %}<form class="inline" method="post" action="{{ base }}/t/{{ topic.id }}/poll">{{ csrf_field }}<input type="hidden" name="closed" value="{{ '0' if poll.closed else '1' }}"><button class="forum-act">{{ _("Open the poll again") if poll.closed else _("Close the poll") }}</button></form> <a class="forum-act" href="{{ base }}/t/{{ topic.id }}/poll/edit">{{ _("Edit the poll") }}</a>{% endif %}
@@ -41,7 +44,7 @@
 {% if user and not (elsewhere is defined and elsewhere) %}<form class="inline forum-follow" method="post" action="{{ base }}/t/{{ topic.id }}/follow">{{ csrf_field }}<input type="hidden" name="on" value="{{ '0' if following else '1' }}"><button class="forum-act">{{ _("Stop following") if following else _("Follow this topic") }}</button></form>{% endif %}
 <div{% if live %} hx-ext="sse" sse-connect="/_nest/events?topic=forum.topic.{{ topic.id }}"{% endif %}>
   <ol id="posts" class="posts" data-wrote="{{ _('wrote') }}"{% if live %} sse-swap="post" hx-swap="beforeend"{% endif %}>
-    {% for p in posts %}{% block post scoped %}
+    {% for p in posts %}{% block post scoped %}{% if answers is defined and answers %}{% set num = first_n + loop.index if loop is defined and first_n is defined else n|default(0) %}{% include "forum/_post.html" %}{% else %}
     <li id="post-{{ p.id }}" class="post{% if p.hidden %} muted{% endif %}">
       {% if loop is defined and first_n is defined %}{% set num = first_n + loop.index %}{% else %}{% set num = n if n is defined else 0 %}{% endif %}
       {% set prof = profiles.get(p.author_id) if profiles is defined and profiles else none %}
@@ -64,11 +67,10 @@
       <div class="post-body">{{ p.body | forum_text }}</div>
       {% if images is defined and images.get(p.id) and media_url is defined %}<div class="forum-images">{% for im in images[p.id] %}<a href="{{ media_url(im.key) }}" target="_blank" rel="noopener"><img src="{{ media_url(im.key, 320) }}" alt="" loading="lazy"{% if im.width %} width="{{ [im.width, 320]|min }}"{% endif %}></a>{% endfor %}</div>{% endif %}
       {% if prof and prof.signature %}<p class="forum-signature muted">{{ prof.signature }}</p>{% endif %}
-      {% if not (opening is defined and p.id == opening) %}{% block thanks scoped %}<div class="forum-thanks" id="thanks-{{ p.id }}">{% set nthanks = thanks.get(p.id, 0) if thanks is defined else 0 %}
-        {% if may_report is defined and may_report and user is defined and user and p.author_id != user.id %}<form class="inline" method="post" action="{{ base }}/p/{{ p.id }}/thanks" hx-post="{{ base }}/p/{{ p.id }}/thanks" hx-target="#thanks-{{ p.id }}" hx-swap="outerHTML">{{ csrf_field }}<button class="forum-act{% if thanked is defined and p.id in thanked %} on{% endif %}" aria-pressed="{{ 'true' if thanked is defined and p.id in thanked else 'false' }}">{{ _("Thanks") }}{% if nthanks %} · {{ nthanks }}{% endif %}</button></form>
-        {% elif nthanks %}<span class="muted">{{ _("Thanks") }} · {{ nthanks }}</span>{% endif %}</div>{% endblock %}{% endif %}
+      {% if signs is defined and signs %}{% if p.id != opening %}{% block signs scoped %}{% include "forum/_under.html" %}{% endblock %}{% endif %}
+{% elif not (opening is defined and p.id == opening) %}{% block thanks scoped %}{% include "forum/_thanks.html" %}{% endblock %}{% endif %}
     </li>
-    {% endblock %}{% endfor %}
+    {% endif %}{% endblock %}{% endfor %}
   </ol>
 </div>
 {% if pages > 1 %}<nav class="row between pager" aria-label="{{ _('Pages') }}">
@@ -76,20 +78,23 @@
   <span class="muted">{{ page }} / {{ pages }}</span>
   {% if page < pages %}<a class="forum-act" href="?page={{ page + 1 }}">{{ _("Next") }} →</a>{% endif %}
 </nav>{% endif %}
+{% if answers is defined and answers %}<p id="forum-sent" class="forum-sent" role="status"></p>{% endif %}
 {% if user and may_post and not topic.locked and not topic.archived %}
 {% block reply %}
 {% from "auth/place.html" import readers %}
-<form id="reply" class="stack" method="post" action="{{ base }}/t/{{ topic.id }}/reply" enctype="multipart/form-data"
+<form id="reply" class="stack{{ ' forum-reply' if answers|default(false) else '' }}" method="post" action="{{ base }}/t/{{ topic.id }}/reply" enctype="multipart/form-data"
       hx-post="{{ base }}/t/{{ topic.id }}/reply" hx-target="#reply" hx-swap="outerHTML" hx-encoding="multipart/form-data">
   {{ csrf_field }}
   {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
   {% include "forum/_name.html" %}
-  <div class="field"><label for="reply-body">{{ _("Reply") }}</label><textarea id="reply-body" name="body" rows="5" required{% if editor_on is defined %} data-rich{% endif %}>{{ body }}</textarea></div>
+  {% if answers is defined and answers %}{% include "forum/_answering.html" %}{% endif %}
+  <div class="field"><label for="reply-body">{{ _("Reply") }}</label><textarea id="reply-body" name="body" rows="5" required{% if editor_on is defined %} data-rich{% endif %}{% if answers is defined and answers %} placeholder="{{ _('Write here…') }}"{% endif %}>{{ body }}</textarea></div>
   {% if pictures is defined and pictures %}<div class="field"><label for="reply-images">{{ _("Pictures (at most {n}, {mb} MB each)", n=limits.per_post, mb=limits.most_bytes // 1048576) }}</label><input id="reply-images" name="images" type="file" accept="{{ limits.types|map("lower")|map("replace", "jpeg", "image/jpeg")|map("replace", "png", "image/png")|map("replace", "webp", "image/webp")|map("replace", "gif", "image/gif")|join(",") }}" multiple></div>{% endif %}
   {% if place is defined and place %}<p class="muted">{{ readers(place) }}{% if place.note %} {{ place.note }}{% endif %}</p>{% endif %}
   <button type="submit">{{ _("Send") }}</button>
 </form>
 {% if sent is defined and sent %}<div hx-swap-oob="beforeend:#posts">{{ sent }}</div>{% endif %}
+{% if sent_id is defined and sent_id %}<p id="forum-sent" class="forum-sent" role="status" hx-swap-oob="true">{{ _("Sent.") }} <a href="{{ base }}/p/{{ sent_id }}" data-post="{{ sent_id }}">{{ _("See your post") }}</a></p>{% endif %}
 {% endblock %}
 {% elif not user %}<p class="muted">{{ _("Sign in to reply.") }}</p>
 {% elif not may_post and board.scope and not topic.archived %}<p class="muted forum-readonly">{{ _("You may read here; only some of its members may write.") }}</p>{% endif %}

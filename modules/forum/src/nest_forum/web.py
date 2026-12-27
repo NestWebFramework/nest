@@ -51,8 +51,10 @@ from nest_forum import (
     moderation,
     notify,
     places,
+    quoting,
     reading,
     service,
+    signs,
 )
 from nest_forum.acts import Asking, on_writing, opening
 from nest_forum.finding import search_index  # noqa: F401 (also asked of here)
@@ -133,6 +135,17 @@ def closed(request: Request) -> frozenset[int]:
     """The public boards this visitor may not read: in no list, count or search of theirs."""
     nest = request.app.state.nest
     return places.closed(nest, nest.bindings.get("nest.db"), current_user(request), place_memo(request))
+
+
+def blocked_by(request: Request) -> frozenset[int]:
+    """Whom this visitor blocked (people.blocked), asked once a request."""
+    user = current_user(request)
+    return places.blocked(request.app.state.nest, user.id if user else None, place_memo(request))
+
+
+def signs_on(request: Request) -> tuple[str, ...]:
+    """The signs members put under a post here; none: the thanks alone."""
+    return signs.offered(_state(request).get("signs"))
 
 
 def names_only(request: Request) -> bool:
@@ -263,7 +276,7 @@ def bar(request: Request, db: Any) -> dict[str, Any]:
             reports = moderation.count_open(db, mine)
     shut = closed(request)
     return {"bar": True, "new_count": len(reading.new_topics(db, user.id, without=shut)) if user else 0, "reports": reports,
-            "notices": notify.unread_count(db, user.id, without=shut) if user else 0}
+            "notices": notify.unread_count(db, user.id, without=shut, blocked=blocked_by(request)) if user else 0}
 
 
 def _looked_after(request: Request, db: Any, user: CurrentUser) -> list[int] | None:
@@ -273,8 +286,8 @@ def _looked_after(request: Request, db: Any, user: CurrentUser) -> list[int] | N
     return [r.board.id for r in service.boards(db, scoped=True) if _moderates(request, db, r.board)]
 
 
-def tell(request: Request, db: Any, p: Any, t: Any, b: Any, *, new_topic: bool) -> None:
-    """Those a new post concerns told (notify.post_written): on the site, and on their devices."""
+def _telling(request: Request, db: Any, p: Any, t: Any, b: Any) -> dict[str, Any]:
+    """How those a post concerns are told of it (notify): who has a name, who may read it, by what words, on their devices."""
     nest = request.app.state.nest
     state = _state(request)
     _ = translator(request)
@@ -291,6 +304,8 @@ def tell(request: Request, db: Any, p: Any, t: Any, b: Any, *, new_topic: bool) 
                 place = places.may(nest, db, b, u)
             readers[uid] = u is not None and access(
                 lambda key: nest.lookup("forum.access", key), u, b, state["public_read"], place)[0]
+            # (nobody is told of what one they blocked did)
+            readers[uid] = readers[uid] and p.author_id not in places.blocked(nest, uid)
         return readers[uid]
 
     who = names_for(request, db, b, [p.author_id]).get(p.author_id)
@@ -312,8 +327,27 @@ def tell(request: Request, db: Any, p: Any, t: Any, b: Any, *, new_topic: bool) 
                     "message": {"title": _("Forum"), "body": data.get("body", ""), "url": f"{state['base']}/p/{p.id}",
                                 "tag": f"forum-{t.id}"}})
 
-    notify.post_written(db, p, t, b, new_topic=new_topic, text=finding.plain(p.body), find=find,
-                        may_read=may_read, push=push, said=said)
+    return {"find": find, "may_read": may_read, "push": push, "said": said}
+
+
+def _said_in(request: Request, body: str) -> str:
+    """A post's words, where names are looked for: not in those it quotes."""
+    words = finding.plain(body)
+    return quoting.own_words(words) if _state(request).get("answers") else words
+
+
+def tell(request: Request, db: Any, p: Any, t: Any, b: Any, *, new_topic: bool) -> None:
+    """Those a new post concerns told (notify.post_written): on the site, and on their devices."""
+    notify.post_written(db, p, t, b, new_topic=new_topic, text=_said_in(request, p.body), **_telling(request, db, p, t, b))
+
+
+def tell_named(request: Request, db: Any, p: Any, b: Any, before: str, by: int) -> None:
+    """Those named by an edit of one's own post, and not before it, told (with ``answers``)."""
+    if not _state(request).get("answers") or by != p.author_id:
+        return
+    t = service.topic(db, p.topic_id)
+    if t is not None:
+        notify.name_added(db, p, t, was=_said_in(request, before), now=_said_in(request, p.body), **_telling(request, db, p, t, b))
 
 
 def storage_of(request: Request) -> Any:
@@ -461,13 +495,17 @@ def _local(request: Request, when: Any) -> str:
     return (at.astimezone(tz) if tz is not None else at).strftime("%d.%m.%Y %H:%M")
 
 
-def _not_muted(request: Request, db: Any, user: Any, b: Any = None) -> None:
-    """A member a moderator kept from writing (everywhere, or in the board's part of the site): told until
-    when (ForumError)."""
+def _held(request: Request, db: Any, user: Any, b: Any = None) -> Any:
+    """Until when a moderator keeps this member from writing (everywhere, or in the board's part of the site); None: nobody does."""
     place, scope = place_of(request, b), _scope(request, b)
     ends = [moderation.muted_until(db, user.id), moderation.muted_until(db, user.id, scope) if scope else None,
             place.held if place is not None else None]
-    until = max((x for x in ends if x is not None), default=None)
+    return max((x for x in ends if x is not None), default=None)
+
+
+def _not_muted(request: Request, db: Any, user: Any, b: Any = None) -> None:
+    """A member a moderator kept from writing: told until when (ForumError)."""
+    until = _held(request, db, user, b)
     if until is not None:
         raise ForumError("A moderator has kept you from writing in the forum until {until}.", until=_local(request, until))
 
@@ -913,7 +951,7 @@ def topic_page(request: Request, topic_id: int, slug: str = "", db: Database = b
         if newest is not None and newest.edited_at is not None:
             return RedirectResponse(f"{state['base']}/p/{newest.id}", status_code=303)
     if home:
-        asked = {k: request.query_params[k] for k in ("page", "last") if k in request.query_params}
+        asked = {k: request.query_params[k] for k in ("page", "last", "answer") if k in request.query_params}
         return RedirectResponse(home + (f"?{urlencode(asked)}" if asked else ""), status_code=303)
     return render(request, "forum/topic.html", **shown_topic(request, db, t, b))
 
@@ -932,6 +970,9 @@ def shown_topic(request: Request, db: Any, t: Any, b: Any, part: str | None = No
         if request.query_params.get("last")
         else _page(request)
     )
+    answered = _answered(request, db, t, user)  # (without a script: the page of the post one answers, the form filled)
+    if answered is not None and "page" not in request.query_params and (part is None or part == answered.part):
+        page = min(finding.page_of(db, answered, per_page, own_part=part is not None), pages)
     rows, _ = service.posts(db, t.id, page=page, per_page=per_page, include_hidden=moderating, part=part)
     service.count_view(db, t.id)
     if user is not None and rows:
@@ -968,6 +1009,7 @@ def shown_topic(request: Request, db: Any, t: Any, b: Any, part: str | None = No
         pages=pages,
         base=state["base"],
         live=page == pages,
+        **_answers(request, db, t, b, rows, may_post and not t.locked, answered),
         edit_minutes=state["edit_minutes"],
         may_edit=lambda p: service.may_edit(p, user, state["edit_minutes"], moderating),
         moderating=moderating,
@@ -987,10 +1029,112 @@ def _post_extras(request: Request, db: Any, b: Any, rows: list[Any], user: Any, 
     of an opening that gathers supporters stand by the topic's title), their authors' profiles and marks (``plain``: not these two)."""
     ids = [p.id for p in rows]
     counts, mine = community.thanks_of(db, ids, user.id if user else None)
+    known, under = signs_on(request), {}
+    if known:
+        under = signs.of(db, rows, known, user.id if user else None, blocked=blocked_by(request) if user else (),
+                         may=user is not None and _held(request, db, user, b) is None)
     shown = profiles_shown(request, b) and not plain
     opening = community.opening_of(db, rows[0].topic_id) if rows and b is not None and b.support else 0
-    return {"opening": opening, "icons": icons_for(request, b, [*(p.author_id for p in rows), *also]), "marks": {} if plain else marks_of(request, b, [p.author_id for p in rows]), "images": community.images_of(db, ids), "thanks": counts, "thanked": mine, "profiles_shown": shown,
+    return {"opening": opening, "icons": icons_for(request, b, [*(p.author_id for p in rows), *also]), "marks": {} if plain else marks_of(request, b, [p.author_id for p in rows]), "images": community.images_of(db, ids), "thanks": counts, "thanked": mine, "signs": under, "sign_names": signs.NAMES, "profiles_shown": shown,
             "profiles": community.profiles(db, [p.author_id for p in rows]) if shown else {}}
+
+
+# --- answers beside the posts (the setting ``answers``) -------------------------------------------
+
+
+def _answered(request: Request, db: Any, t: Any, user: Any) -> Any:
+    """The post an address asks to answer (?answer=<its number>), when it may be answered; None else."""
+    asked = _number(request.query_params.get("answer"))
+    if not asked or user is None or not _state(request).get("answers"):
+        return None
+    try:
+        return _to_quote(request, db, t, asked)
+    except ForumError:
+        return None
+
+
+def _to_quote(request: Request, db: Any, t: Any, post_id: int) -> Any:
+    """A post one answers with its words: in this topic, seen by all, its writer not blocked by who answers (ForumError)."""
+    p = service.post(db, post_id)
+    if p is None or p.topic_id != t.id or p.hidden:
+        raise ForumError("This post no longer exists.")
+    if p.author_id in blocked_by(request):
+        raise ForumError("You blocked who wrote this post.")
+    return p
+
+
+def _name_on(request: Request, db: Any, b: Any, user_id: int) -> str:
+    who = names_for(request, db, b, [user_id]).get(user_id)
+    return who.label if who is not None else "?"
+
+
+def _strip(request: Request, db: Any, b: Any, p: Any, chosen: str = "") -> dict[str, Any]:
+    """What stands over the box while one answers a post: its number, its writer, its first words."""
+    return {"id": p.id, "who": _name_on(request, db, b, p.author_id), "words": quoting.first_words(p), "chosen": chosen}
+
+
+def _answers(request: Request, db: Any, t: Any, b: Any, rows: list[Any], may: bool, answered: Any = None) -> dict[str, Any]:
+    """What a page with ``answers`` shows besides: whether one may answer, whom one blocked, the quotes in these posts as this
+    reader sees them, the post being answered."""
+    state = _state(request)
+    if not state.get("answers"):
+        return {}
+    _, blocked = translator(request).scoped("forum")[0], blocked_by(request)
+    quoted, authors = quoting.seen(db, state["base"], t.id, [p.body for p in rows], blocked,
+                                   gone_says=_("This post is no longer here"), blocked_says=_("A post from someone you blocked"))
+    names = names_for(request, db, b, list(set(authors.values()))) if authors else {}
+    quoted.names.update({i: names[a].label if a in names else "?" for i, a in authors.items()})
+    return {"answers": True, "may_answer": bool(may and current_user(request)), "blocked": blocked, "quoted": quoted,
+            "answer_at": topic_url(state["base"], t), "quote": _strip(request, db, b, answered) if answered is not None and may else None}
+
+
+def posts_html(request: Request, db: Any, t: Any, b: Any, rows: list[Any], *, n: int = 0) -> dict[int, Markup]:
+    """Posts of one topic as this reader sees them, with what they may do about each; without those hidden from them (whether they
+    may read the board is asked before). ``n``: the number of the one asked for in its topic."""
+    user, state, nest = current_user(request), _state(request), request.app.state.nest
+    write, judge = _may(request, b)[1], _moderates(request, db, b)
+    rows = [p for p in rows if p.topic_id == t.id and (judge or not (p.hidden or t.hidden))]
+    names = names_for(request, db, b, [p.author_id for p in rows])
+    _, ngettext = translator(request).scoped("forum")
+    ctx = {
+        **nest.template_context(request), "names": names, "staff": staff_of(request, b, names), "base": state["base"], "moderating": judge, "topic": t, "n": n,
+        "mute_hours": judging.choices(request, user, _scope(request, b)) if judge else [], "asks_why": judge and asks_why(nest),
+        "may_edit": lambda x: bool(x.author_id) and write and not t.archived and service.may_edit(x, user, state["edit_minutes"], judge),
+        **_post_extras(request, db, b, rows, user), **_answers(request, db, t, b, rows, write and not t.archived and not t.locked),
+        "_": _, "ngettext": ngettext,
+    }  # fmt: skip
+    return {
+        p.id: Markup(nest.render_block("forum/topic.html", "post", **{**ctx, "p": p, "may_report": user is not None and bool(p.author_id), "opening": p.id if p.part else ctx["opening"]}))
+        for p in rows
+    }
+
+
+def _numbered(request: Request, db: Any, b: Any, p: Any) -> int:
+    """The number a post has in its topic, for this reader."""
+    return finding.before(db, p, own_part=bool(b.owner), hidden=_moderates(request, db, b)) + 1
+
+
+def _told_live(request: Request, db: Any, p: Any, t: Any, b: Any, *, n: int) -> str:
+    """A new post for the open pages of its topic. With ``answers``, each asks for it as its own reader sees it (what they may do
+    with it, whom they blocked); the event, one for all, says only that it is there."""
+    if not _state(request).get("answers"):
+        return post_html(request, p, controls=False, board=b, n=n)
+    at, said = f"{_state(request)['base']}/p/{p.id}", translator(request).scoped("forum")[0]("A new post")
+    return str(Markup('<li id="post-{}" class="post forum-coming" hx-get="{}/shown" hx-trigger="load" hx-swap="outerHTML"><a href="{}">{}</a></li>').format(p.id, at, at, said))
+
+
+@router.get("/p/{post_id:int}/shown")
+def post_shown(request: Request, post_id: int, db: Database = bound(Database)):
+    """One post, as its topic's page shows it to who asks: for one that came while the page was open."""
+    p = service.post(db, post_id)
+    if p is None or not _state(request).get("answers"):
+        raise HTTPException(404)
+    t, b = _topic_and_board(db, p.topic_id)
+    _board_or_404(request, b)
+    html = posts_html(request, db, t, b, [p], n=_numbered(request, db, b, p)).get(p.id)
+    if html is None:
+        raise HTTPException(404)
+    return Response(html, media_type="text/html", headers={"cache-control": "no-store"})
 
 
 def post_html(request: Request, p: Any, *, controls: bool, board: Any = None, n: int = 0) -> str:
@@ -1030,20 +1174,30 @@ async def reply(
     b = await run_in_threadpool(service.board_by_id, db, t.board_id)
     b = await run_in_threadpool(lambda: _board_or_404(request, b, post=True))
     need_name = needs_name(request, b, user)
+    answered, chosen, more = None, str(form.get("quoted", "")), {}
+    if state.get("answers"):  # (the box comes back as it was)
+        more = {"answers": True, "answer_at": topic_url(state["base"], t), "live": form.get("here") == "1", "place": place_shown(request, place_of(request, b)),
+                "pictures": pictures_on(request), "limits": limits_of(request)}
     try:
         await run_in_threadpool(service.not_too_many, db, user.id, state["posts_per_minute"])
         await run_in_threadpool(_not_muted, request, db, user, b)
+        full = body
+        if state.get("answers") and _number(form.get("quote")):
+            answered = await run_in_threadpool(_to_quote, request, db, t, _number(form.get("quote")))
+            full = await run_in_threadpool(_with_quote, request, db, b, answered, chosen, body)
         pictures = await _pictures(request, form, allowed=pictures_on(request))
         if need_name:
             await run_in_threadpool(lambda: take_name(db, user, str(form.get("forum_name", "")),
                                                       nest=request.app.state.nest, marked=_marked(request, user)))
             need_name = False
-        p = await run_in_threadpool(service.reply, db, topic_id, user.id, body, per_minute=state["posts_per_minute"])
+        p = await run_in_threadpool(service.reply, db, topic_id, user.id, full, per_minute=state["posts_per_minute"])
         if pictures:
             await run_in_threadpool(community.add_images, db, storage_of(request), p.id, pictures, limits_of(request))
     except ForumError as e:
         message = translator(request)(e.message, **e.params)
         if is_htmx(request):
+            if answered is not None:
+                more["quote"] = await run_in_threadpool(_strip, request, db, b, answered, chosen)
             return render(
                 request,
                 "forum/topic.html",
@@ -1054,17 +1208,19 @@ async def reply(
                 need_name=need_name,
                 forum_name=str(form.get("forum_name", "")),
                 base=state["base"],
+                **more,
             )
         raise HTTPException(400, message) from None
     await run_in_threadpool(finding.index_posts, search_index(request), db, state["base"], [p.id])
     await run_in_threadpool(reading.see, db, user.id, t.id, p.created_at)  # one's own post is read
     await run_in_threadpool(lambda: tell(request, db, p, t, b, new_topic=False))
     # Everyone reading the topic, the poster included, gets the post over SSE.
-    html = await run_in_threadpool(
-        lambda: post_html(request, p, controls=False, board=b, n=0 if b.owner else t.posts + 1)
-    )
+    html = await run_in_threadpool(partial(_told_live, request, db, p, t, b, n=0 if b.owner else t.posts + 1))
     state["realtime"].publish(f"forum.topic.{topic_id}", "post", html)
     if is_htmx(request):
+        if more:  # one's own, with what one may do with it; on the topic's last page alone, for it stands at its end
+            own = await run_in_threadpool(lambda: posts_html(request, db, t, b, [p], n=_numbered(request, db, b, p)))
+            html, more["sent_id"] = own.get(p.id, "") if more["live"] else "", p.id
         return render(
             request,
             "forum/topic.html",
@@ -1075,8 +1231,17 @@ async def reply(
             need_name=False,
             base=state["base"],
             sent=Markup(html),  # (one's own post at once, whether or not the stream is up)
+            **more,
         )
     return RedirectResponse(f"{topic_url(state['base'], t)}?last=1#post-{p.id}", status_code=303)
+
+
+def _with_quote(request: Request, db: Any, b: Any, answered: Any, chosen: str, body: str) -> str:
+    """An answer with the words it answers over it."""
+    if not body.strip():
+        raise ForumError("Write something first.")
+    return quoting.compose(answered, _name_on(request, db, b, answered.author_id), f"{_state(request)['base']}/p/{answered.id}", chosen, body,
+                           html=body.lstrip().startswith("<") and request.app.state.nest.answered("editor.clean"), wrote=translator(request).scoped("forum")[0]("wrote"))
 
 
 @router.get("/p/{post_id:int}/edit")
@@ -1118,7 +1283,7 @@ async def save_edit(
         return b
 
     b = await run_in_threadpool(board_of)
-    form = await request.form()
+    form, was = await request.form(), p.body
     try:
         await run_in_threadpool(_not_muted, request, db, user, b)
         body = _body(request, str(form.get("body", "")))
@@ -1137,7 +1302,11 @@ async def save_edit(
     except ForumError as e:
         raise HTTPException(400, translator(request)(e.message, **e.params)) from None
     await run_in_threadpool(finding.index_posts, search_index(request), db, state["base"], [p.id])
+    await run_in_threadpool(tell_named, request, db, p, b, was, user.id)
     if is_htmx(request):
+        if state.get("answers"):
+            html = await run_in_threadpool(lambda: posts_html(request, db, service.topic(db, p.topic_id), b, [p], n=_numbered(request, db, b, p)).get(p.id, ""))
+            return Response(html, media_type="text/html")
         return Response(
             await run_in_threadpool(lambda: post_html(request, p, controls=True, board=b)),
             media_type="text/html",
@@ -1418,7 +1587,7 @@ async def follow_board(request: Request, slug: str, user: CurrentUser = Depends(
 @router.get("/notices")
 def notices_page(request: Request, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
     """A member's notices, the newest first (those not read marked)."""
-    rows = notify.notices(db, user.id, without=closed(request))
+    rows = notify.notices(db, user.id, without=closed(request), blocked=blocked_by(request))
     names = names_for(request, db, None, [n.actor_id for n, _p, _t in rows if n.kind != "step"])
     steps = {}
     for n, _p, _t in rows:
@@ -1504,6 +1673,8 @@ async def thank_post(request: Request, post_id: int, user: CurrentUser = Depends
     await run_in_threadpool(lambda: _board_or_404(request, b))
     if _t.hidden or p.hidden:
         raise HTTPException(404)
+    if signs_on(request) and not await run_in_threadpool(_only_counted, db, b, p):  # (a page opened before there were signs)
+        return await run_in_threadpool(_sign, request, db, user, b, p, "thanks")
     try:
         await run_in_threadpool(_may_support, request, db, user, b, p)
         now = await run_in_threadpool(community.thank, db, post_id, user.id)
@@ -1514,6 +1685,74 @@ async def thank_post(request: Request, post_id: int, user: CurrentUser = Depends
         return render(request, "forum/topic.html", fragment="thanks", p=p, thanks=counts, thanked={post_id} if now else set(),
                       base=_state(request)["base"], user=user, may_report=True)
     return RedirectResponse(f"{_state(request)['base']}/p/{post_id}", status_code=303)
+
+
+# --- signs under a post (the setting ``signs``) ----------------------------------------------------
+
+
+def _only_counted(db: Any, b: Any, p: Any) -> bool:
+    """Whether what is put under a post is no sign: the support of its topic, or what a module's own page shows (talk)."""
+    return bool(p.part) or (b.support and community.opening_of(db, p.topic_id) == p.id)
+
+
+def _put_sign(request: Request, db: Any, user: CurrentUser, b: Any, p: Any, sign: str) -> str:
+    """A member's sign under a post, counted among those of this minute; the one there now ("": taken back)."""
+    known, most = signs_on(request), int(_state(request).get("signs_per_minute") or 0)
+    _not_muted(request, db, user, b)
+    if most > 0:
+        from nest_auth import make_throttle  # noqa: PLC0415 - counted in the database, for every worker
+
+        counter = make_throttle(db, None, most, 60)
+        if counter.blocked(key := f"forum-sign|{user.id}"):
+            raise ForumError("Slow down a little; try again in a minute.")
+        counter.fail(key)
+    return signs.put(db, p.id, user.id, sign, known)
+
+
+def _sign(request: Request, db: Any, user: CurrentUser, b: Any, p: Any, sign: str) -> Response:
+    said = None
+    try:
+        _put_sign(request, db, user, b, p, sign)
+    except ForumError as e:
+        said = translator(request)(e.message, **e.params)
+        if not is_htmx(request):
+            raise HTTPException(400, said) from None
+    if is_htmx(request):
+        return render(request, "forum/topic.html", fragment="signs", p=p, base=_state(request)["base"], sign_error=said, **_post_extras(request, db, b, [p], user))
+    return RedirectResponse(f"{_state(request)['base']}/p/{p.id}", status_code=303)
+
+
+def _signed_post(request: Request, db: Any, post_id: int) -> tuple[Any, Any]:
+    """A post with signs under it, and its board, for who may read it; 404 for all else."""
+    p = service.post(db, post_id)
+    if p is None or not signs_on(request):
+        raise HTTPException(404)
+    t, b = _topic_and_board(db, p.topic_id)
+    _board_or_404(request, b)
+    if t.hidden or p.hidden or _only_counted(db, b, p):
+        raise HTTPException(404)
+    return p, b
+
+
+@router.post("/p/{post_id:int}/sign")
+async def sign_post(request: Request, post_id: int, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
+    """A member's sign under a post (``sign``): another takes its place, the same again takes it back."""
+    p, b = await run_in_threadpool(_signed_post, request, db, post_id)
+    form = await request.form()
+    return await run_in_threadpool(_sign, request, db, user, b, p, str(form.get("sign", ""))[:20])
+
+
+@router.get("/p/{post_id:int}/signs")
+def who_signed(request: Request, post_id: int, db: Database = bound(Database)):
+    """Whose the signs under a post are: for an account that may read it, without those it blocked."""
+    p, b = _signed_post(request, db, post_id)
+    user = current_user(request)
+    if user is None:
+        raise HTTPException(404)
+    named, unnamed = signs.who(db, p.id, blocked_by(request))
+    names = names_for(request, db, b, [uid for _s, uid in named])
+    return render(request, "forum/signs.html", fragment="who", p=p, named=[(s, uid) for s, uid in named if uid in names], unnamed=unnamed, names=names,
+                  sign_names=signs.NAMES, icons=icons_for(request, b, [uid for _s, uid in named]), profiles_shown=profiles_shown(request, b), base=_state(request)["base"])
 
 
 @router.post("/t/{topic_id:int}/support")
@@ -1652,7 +1891,7 @@ def member_page(request: Request, user_id: int, db: Database = bound(Database)):
     if user_id not in found:
         raise HTTPException(404)
     topics = [t for t, _b in finding.activity(db, "mine", user_id=user_id, page=1, per_page=10, without=closed(request))[0]]
-    return render(request, "forum/profile.html", member=found[user_id], marks=marks_of(request, None, [user_id]), icon=icons_for(request, None, [user_id]).get(user_id), write_to=_write_to(request, user_id), profile=community.profile(db, user_id),
+    return render(request, "forum/profile.html", member=found[user_id], signs_on=bool(signs_on(request)), marks=marks_of(request, None, [user_id]), icon=icons_for(request, None, [user_id]).get(user_id), write_to=_write_to(request, user_id), profile=community.profile(db, user_id),
                   stats=community.stats(db, user_id, closed(request)), topics=topics, base=_state(request)["base"], **bar(request, db))
 
 
@@ -1716,6 +1955,7 @@ def api_topic(request: Request, topic_id: int, db: Database = bound(Database)):
     names = names_for(request, db, b, [p.author_id for p in rows])
     counts, mine = community.thanks_of(db, [p.id for p in rows], user.id if user else None)
     text = request.app.state.nest.templates.filters["forum_text"]
+    quoted = _answers(request, db, t, b, rows, False).get("quoted")
     return JSONResponse({
         "topic": {"id": t.id, "title": t.title, "status": t.status, "locked": t.locked, "archived": t.archived,
                   "board": b.slug, "board_title": b.title},
@@ -1723,7 +1963,7 @@ def api_topic(request: Request, topic_id: int, db: Database = bound(Database)):
         "page": page, "pages": pages,
         "posts": [{"id": p.id, "n": (page - 1) * per_page + i + 1, "author": names[p.author_id].label if p.author_id in names else "?",
                    "mine": bool(user and p.author_id == user.id), "at": _iso(p.created_at), "edited": p.edited_at is not None,
-                   "hidden": p.hidden, "html": str(text(p.body)), "thanks": int(counts.get(p.id, 0)), "thanked": p.id in mine}
+                   "hidden": p.hidden, "html": str(text(p.body, quoted)), "thanks": int(counts.get(p.id, 0)), "thanked": p.id in mine}
                   for i, p in enumerate(rows)],
     }, headers={"cache-control": "no-store"})
 
@@ -1763,7 +2003,7 @@ async def api_reply(request: Request, topic_id: int, user: CurrentUser = Depends
                                     per_minute=state["posts_per_minute"])
     except ForumError as e:
         return _api_error(request, e)
-    html = await run_in_threadpool(lambda: post_html(request, p, controls=False, board=b, n=t.posts + 1))
+    html = await run_in_threadpool(partial(_told_live, request, db, p, t, b, n=t.posts + 1))
     state["realtime"].publish(f"forum.topic.{topic_id}", "post", html)
     await run_in_threadpool(finding.index_posts, search_index(request), db, state["base"], [p.id])
     await run_in_threadpool(reading.see, db, user.id, t.id, p.created_at)
@@ -1809,8 +2049,11 @@ async def api_thanks(request: Request, post_id: int, user: CurrentUser = Depends
     if _t.hidden or p.hidden:
         raise HTTPException(404)
     try:
-        await run_in_threadpool(_may_support, request, db, user, b, p)
-        now = await run_in_threadpool(community.thank, db, post_id, user.id)
+        if signs_on(request) and not await run_in_threadpool(_only_counted, db, b, p):
+            now = await run_in_threadpool(_put_sign, request, db, user, b, p, "thanks") == "thanks"
+        else:
+            await run_in_threadpool(_may_support, request, db, user, b, p)
+            now = await run_in_threadpool(community.thank, db, post_id, user.id)
     except ForumError as e:
         return _api_error(request, e)
     counts, _m = await run_in_threadpool(community.thanks_of, db, [post_id], user.id)

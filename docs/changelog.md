@@ -11,6 +11,13 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **Answers beside the posts of the forum (forum 0.15.0).** With the new setting `answers` (off by default) *Answer* stands under every post and opens the box where one reads, with the post's words over it; they are
+  shown as a quote with its link, also without the `editor` module, and whoever is quoted is told. Without scripts it is a link. A post that comes live is asked for by each page, with the buttons of whoever reads it; a
+  name added by an edit tells the one named; the report is in a menu beside the date. A quote of a post hidden since, or of somebody the reader blocked, shows no words.
+- **Signs under the posts of the forum (forum 0.15.0; migration `forum_0013`).** `signs` names those offered, of `like thanks laugh bravo wonder` (empty by default: the thanks, as they were); `signs_per_minute` is the limit. One a member,
+  never under one's own post; numbers for whoever reads, names for members alone. The thanks given before stay a number, without names, and so does the support of a topic.
+- **Whom a member blocked, in the forum (forum 0.15.0).** Where the application answers `people.blocked`, their posts are folded, they give no notices, and are neither counted nor named under a post, for whom blocked them alone.
+
 - **Answers in conversations of two (messages 0.11.0; migration `messages_0009`).** With `pairs`, the new setting `replies` (off by default) lets a message answer
   another of the same conversation: the arrow beside it, what is answered above the writing box, its first words over the answer. Only its number is kept: the words
   are read at each showing from the reader's own copy, so one deleted there or hidden by a moderator says *This message is not here any more*. One message alone may

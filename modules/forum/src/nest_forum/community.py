@@ -22,6 +22,7 @@ from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 
 from nest_forum.models import (
+    UNNAMED,
     Board,
     Poll,
     PollOption,
@@ -120,28 +121,34 @@ def thank(db: Any, post_id: int, user_id: int) -> bool:
         if p is None or p.author_id == user_id:
             raise ForumError("Not one's own post.")
         t = s.get(Topic, p.topic_id)
-        if (t.locked or t.archived) and s.get(Board, t.board_id).support and opening_id(s, t) == post_id:
+        supports = s.get(Board, t.board_id).support and opening_id(s, t) == post_id
+        if (t.locked or t.archived) and supports:
             raise ForumError("This topic is closed.")  # its supporters are counted as they were then
         row = s.get(Thanks, (post_id, user_id))
+        if supports and row is not None and row.sign != UNNAMED:  # put there before the board asked for support: now it is
+            row.sign = UNNAMED
+            return True
         if row is None:
-            s.add(Thanks(post_id=post_id, user_id=user_id))
+            s.add(Thanks(post_id=post_id, user_id=user_id, sign=UNNAMED))
             return True
         s.delete(row)
         return False
 
 
-def thanks_of(db: Any, post_ids: list[int], user_id: int | None) -> tuple[dict[int, int], set[int]]:
-    """For these posts: how many thanked each, and which this member thanked."""
+def thanks_of(db: Any, post_ids: list[int], user_id: int | None, *only: Any) -> tuple[dict[int, int], set[int]]:
+    """For these posts: how many thanked each, and which this member thanked (``only``: conditions on the thanks)."""
     if not post_ids:
         return {}, set()
     with db.session() as s:
-        counts = dict(s.execute(select(Thanks.post_id, func.count()).where(Thanks.post_id.in_(post_ids))
+        counts = dict(s.execute(select(Thanks.post_id, func.count()).where(Thanks.post_id.in_(post_ids), *only)
                                 .group_by(Thanks.post_id)).all())
-        mine = set(s.scalars(select(Thanks.post_id).where(Thanks.post_id.in_(post_ids), Thanks.user_id == user_id))) if user_id else set()
+        mine = set(s.scalars(select(Thanks.post_id).where(Thanks.post_id.in_(post_ids), Thanks.user_id == user_id, *only))) if user_id else set()
         return counts, mine
 
 
 # --- a topic's supporters: the thanks to its opening post, on the boards that ask for them -------
+
+IS_SUPPORT = Thanks.sign == UNNAMED  # a sign with a name, put there while the board asked for no support, is none
 
 
 def opening_id(s: Any, t: Topic) -> int | None:
@@ -163,7 +170,7 @@ def supporters(db: Any, topic_ids: list[int], user_id: int | None = None) -> tup
         opening = dict(s.execute(
             select(func.min(Post.id), Topic.id).select_from(Post).join(Topic, (Topic.id == Post.topic_id) & (Topic.author_id == Post.author_id))
             .where(Topic.id.in_(topic_ids)).group_by(Topic.id)).all())  # fmt: skip
-    counts, mine = thanks_of(db, list(opening), user_id)
+    counts, mine = thanks_of(db, list(opening), user_id, IS_SUPPORT)
     return {opening[p]: n for p, n in counts.items()}, {opening[p] for p in mine}
 
 
@@ -172,7 +179,8 @@ def support(db: Any, topic_id: int, user_id: int, on: bool = True) -> None:
     with db.session() as s:
         t = s.get(Topic, topic_id)
         post_id = opening_id(s, t) if t is not None and not t.hidden else None
-        already = post_id is not None and s.get(Thanks, (post_id, user_id)) is not None
+        row = s.get(Thanks, (post_id, user_id)) if post_id is not None else None
+        already = row is not None and row.sign == UNNAMED
     if post_id is None:
         raise ForumError("This topic no longer exists.")
     if already != on:

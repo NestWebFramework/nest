@@ -11,7 +11,9 @@ edit_minutes. Members see what is new to them (reading), quote a post into their
 search the public boards (finding: through nest.search when the application has it). The
 application may put the boards in groups, each with its colour (groups), and small marks
 beside the members' names (its answer to people.marks); and it may say who reads, writes and
-moderates each public board (place.access, see places).
+moderates each public board (place.access, see places). An answer may be written beside the post
+it answers, with its words (answers, see quoting), and a post may be given a sign (signs); whom a
+reader blocked is the application's to say (people.blocked).
 """
 
 from __future__ import annotations
@@ -26,7 +28,7 @@ from starlette.concurrency import run_in_threadpool
 from nest import ModuleHost
 from nest.host import module_state
 from nest.text import render_plain
-from nest_forum import places
+from nest_forum import places, quoting
 from nest_forum.web import router
 
 log = logging.getLogger("nest.forum")
@@ -214,11 +216,15 @@ def setup(host: ModuleHost) -> None:
         pictures_total_mb=host.live("pictures_total_mb", int),
         public_names=host.live("public_names", str),
         staff_mark=host.live("staff_mark", bool),
+        signs=host.live("signs", str),
+        signs_per_minute=host.live("signs_per_minute", int),
+        answers=host.live("answers", bool),
         realtime=host.realtime,
     )
-    def forum_text(body: Any) -> Any:
+    def forum_text(body: Any, quoted: Any = None) -> Any:
         """A post as shown: written in the editor (when the application has it), its cleaned HTML;
-        else its plain text in paragraphs, as always."""
+        else its plain text in paragraphs, as always; with ``answers``, what it quotes as a quote (``quoted``:
+        as this reader sees those posts, quoting.Quoted)."""
         text = str(body or "")
         if text.lstrip().startswith("<"):  # only the editor's posts are kept as HTML (cleaned on saving)
             try:
@@ -227,7 +233,7 @@ def setup(host: ModuleHost) -> None:
                 return rich_text(text)  # cleaned again: safe whatever the body
             except ImportError:
                 pass
-        return render_plain(text)
+        return quoting.render(text, quoted or None, host.state["base"]) if host.state["answers"] else render_plain(text)
 
     host.template_filter("forum_text", forum_text)
     host.mount(router)

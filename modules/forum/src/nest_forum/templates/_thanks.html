@@ -1,0 +1,3 @@
+<div class="forum-thanks" id="thanks-{{ p.id }}">{% set nthanks = thanks.get(p.id, 0) if thanks is defined else 0 %}
+        {% if may_report is defined and may_report and user is defined and user and p.author_id != user.id %}<form class="inline" method="post" action="{{ base }}/p/{{ p.id }}/thanks" hx-post="{{ base }}/p/{{ p.id }}/thanks" hx-target="#thanks-{{ p.id }}" hx-swap="outerHTML">{{ csrf_field }}<button class="forum-act{% if thanked is defined and p.id in thanked %} on{% endif %}" aria-pressed="{{ 'true' if thanked is defined and p.id in thanked else 'false' }}">{{ _("Thanks") }}{% if nthanks %} · {{ nthanks }}{% endif %}</button></form>
+        {% elif nthanks %}<span class="muted">{{ _("Thanks") }} · {{ nthanks }}</span>{% endif %}</div>
