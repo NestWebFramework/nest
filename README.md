@@ -1,6 +1,6 @@
 # Nest
 
-**Version 0.5.5** · [changelog](CHANGELOG.md) · licence [MIT](LICENSE) · documentation at [nest-framework.org](https://nest-framework.org/docs/)
+**Version 0.5.6** · [changelog](CHANGELOG.md) · licence [MIT](LICENSE) · documentation at [nest-framework.org](https://nest-framework.org/docs/)
 
 A lightweight, manifest-driven host for web applications in Python: FastAPI,
 server-rendered pages, htmx and Server-Sent Events, Vue only where a page
@@ -102,7 +102,7 @@ uv run nest new module notes --into modules
 
 ```
 packages/nest-core/   the host: manifests, contracts, catalog, resolution, bindings, security, SSE, CLI
-modules/              reusable modules (htmx, auth, avatars, keys, vouch, forms, content, media, gallery, maps, geo, comments, rating, redirects, forum, chat, hub, messages, docs, seo, translations, notifications, push, pwa, consent, releases, track, proposals, admin, agent, scheduler, keeper, registry)
+modules/              reusable modules (htmx, auth, avatars, keys, vouch, forms, content, media, gallery, maps, geo, comments, rating, redirects, forum, chat, hub, meetings, smileys, messages, docs, seo, translations, notifications, push, pwa, consent, releases, track, proposals, admin, agent, scheduler, keeper, registry)
 interfaces/           interfaces (cache, db, pubsub, search, storage)
 providers/            providers (cache-memory, redis, db-sqlite, db-postgres, db-mariadb, search-sqlite, storage-local)
 themes/               themes (base, paper, slate)

@@ -1,6 +1,6 @@
 [project]
 name = "nest-workspace"
-version = "0.5.5"
+version = "0.5.6"
 description = "Nest 0.4.7, the workspace: the core, its modules, interfaces, providers, themes and applications."
 license = "MIT"
 requires-python = ">=3.12"
@@ -56,6 +56,8 @@ dependencies = [
     "nest-rating",
     "nest-keys",
     "nest-vouch",
+    "nest-meetings",
+    "nest-smileys",
     "nest-releases",
     "nest-track",
     "nest-proposals",
@@ -125,6 +127,8 @@ nest-push = { workspace = true }
 nest-rating = { workspace = true }
 nest-keys = { workspace = true }
 nest-vouch = { workspace = true }
+nest-meetings = { workspace = true }
+nest-smileys = { workspace = true }
 nest-releases = { workspace = true }
 nest-track = { workspace = true }
 nest-proposals = { workspace = true }

@@ -27,7 +27,7 @@ module:
   category: community
   fits: [site, game]
 # the nest-core versions it works with (a registry refuses a package without)
-nest: ">=0.5,<1"
+nest: ">=0.5.6,<1"
 
 main: nest_messages
 styles: [messages.css]  # its base look; an application restyles it
