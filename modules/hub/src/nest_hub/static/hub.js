@@ -556,6 +556,8 @@
   // --- what is written: a message, an answer, one's own corrected ---
   const box = form?.elements.body, strip = $(".hub-answering"), to = strip && form.elements.reply_to;
   let aim = null, fixing = null; // the message one answers; the one being corrected, with what the box held before
+  let unnamed = () => {}; // the names offered after an @ (below) go: they were for what the box held
+  const fill = (text) => { box.value = text; unnamed(); };
   const what = (li) => ({
     id: li.dataset.id, name: li.querySelector(".hub-name").textContent, text: short(li.querySelector(".hub-body").textContent),
     ink: li.dataset.ink, mine: li.matches(".hub-mine"),
@@ -578,7 +580,7 @@
     strip.querySelector(".hub-answering-words").textContent = o.text;
   }
   function answer(o, focus = true) { // null: none
-    if (fixing) box.value = fixing.kept;
+    if (fixing) fill(fixing.kept);
     fixing = null;
     aim = o;
     to.value = o ? o.id : "";
@@ -589,7 +591,7 @@
   function correct(li) {
     if (fixing) answer(fixing.aim, false);
     fixing = { id: li.dataset.id, kept: box.value, aim };
-    box.value = li.dataset.typed ?? li.querySelector(".hub-body").textContent;
+    fill(li.dataset.typed ?? li.querySelector(".hub-body").textContent);
     above(what(li), "hub-correcting");
     write(true);
   }
@@ -626,12 +628,19 @@
   function putBack() {
     let had = null;
     try { had = JSON.parse(sessionStorage.getItem(kept)); } catch { /* there is none */ }
-    if (!had || box.value) return;
+    // the words of the address (?say=) are in the box: once, a page loaded again does not begin with them anew
+    const given = box.value, both = (text) => given && !text.includes(given) ? `${text.trimEnd()} ${given}`.trimStart() : text;
+    if (/[?&]say=/.test(location.search)) {
+      const now = new URL(location.href);
+      now.searchParams.delete("say");
+      history.replaceState(null, "", now);
+    }
+    if (!had) return;
     forget();
     if (strip && !aim && had.aim) answer(had.aim, false);
     const li = strip && had.fixing && byId(had.fixing.id);
-    if (li?.dataset.until) { correct(li); fixing.kept = had.fixing.kept; }
-    box.value = had.text;
+    if (li?.dataset.until) { correct(li); fixing.kept = both(had.fixing.kept); }
+    fill(fixing ? had.text : both(had.text));
   }
   function signedOut(r) { // meanwhile, or no more allowed: the page itself says it, and what was written waits for them
     if (r.status !== 401 && r.status !== 403) return false;
@@ -688,6 +697,7 @@
       box.setAttribute("aria-controls", names.id);
       mark(0);
     };
+    unnamed = shut;
     box.addEventListener("input", look);
     box.addEventListener("click", () => { if (asks) look(); });
     box.addEventListener("blur", shut);
@@ -729,13 +739,13 @@
           li.remove();
           say(got.error);
           if (!box.value) { // the text stays
-            box.value = body;
+            fill(body);
             if (answered && !aim && got.code !== "no_original") answer(answered, false);
           }
         } else if (r.ok || r.status >= 500) throw new Error(r.status); // not the site's answer, or it is starting again
         else { // the page itself tells it; signed out meanwhile, the text waits for them
           if (fixing) fixing.kept = body;
-          else box.value = box.value ? `${body}\n${box.value}` : body;
+          else fill(box.value ? `${body}\n${box.value}` : body);
           if (answered && !aim && !fixing) answer(answered, false);
           if (signedOut(r)) return;
           if (fixing) giveUp();
@@ -757,11 +767,12 @@
     let turn = Promise.resolve(); // one after another, as they were written
     const queue = (...one) => { sending++; turn = turn.then(() => send(...one)); };
     form.addEventListener("submit", (e) => {
+      unnamed();
       if (fixing) { e.preventDefault(); mend(); return; }
       if (!live) { leaving = true; forget(); return; } // from the older messages: sent as a form, back to the latest
       e.preventDefault();
       const body = box.value.trim(), li = made("mine"), answered = aim;
-      box.value = "";
+      fill("");
       box.focus();
       if (!body) return;
       const faces = "smileys" in box.dataset && window.nestSmileys, shown = faces ? faces.smileys(body) : body, text = li.querySelector(".hub-body");
@@ -820,7 +831,7 @@
     const to = new URL(a.href), text = to.origin === location.origin && to.pathname === at ? to.searchParams.get("say") : null;
     if (!text || !box || !live) return false;
     if (fixing) giveUp();
-    box.value = box.value && box.value !== begun ? `${box.value.trimEnd()} ${text}` : text;
+    fill(box.value && box.value !== begun ? `${box.value.trimEnd()} ${text}` : text);
     begun = box.value;
     for (const x of hub.querySelectorAll(".hub-beginning a")) x.classList.toggle("hub-begun", x === a);
     write(true);

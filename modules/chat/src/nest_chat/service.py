@@ -225,13 +225,25 @@ def erase(db: Database, user_id: int, prefix: str) -> dict[str, list[int]]:
 STEP = 500  # numbers asked of the database at once
 
 
-def signed(s: Any, user_id: int) -> dict[str, list[int]]:
-    """The messages an account put a sign under, by room, in a session; each gets a new version, for its signs are about to change."""
+def signed(s: Any, user_id: int, prefix: str = "") -> dict[str, list[int]]:
+    """The messages an account put a sign under, by room (those whose key begins with ``prefix``), in a session; each gets a new version,
+    for its signs are about to change."""
+    here = ChatMessage.room.startswith(prefix, autoescape=True)
     out: dict[str, list[int]] = {}
-    for number, room in s.execute(select(ChatMessage.id, ChatMessage.room).join(ChatSign, ChatSign.message_id == ChatMessage.id).where(ChatSign.user_id == user_id)):
+    for number, room in s.execute(select(ChatMessage.id, ChatMessage.room).join(ChatSign, ChatSign.message_id == ChatMessage.id).where(ChatSign.user_id == user_id, here)):
         out.setdefault(room, []).append(number)
     under = select(ChatSign.message_id).where(ChatSign.user_id == user_id)
-    s.execute(update(ChatMessage).where(ChatMessage.id.in_(under)).values(version=ChatMessage.version + 1).execution_options(synchronize_session=False))
+    s.execute(update(ChatMessage).where(ChatMessage.id.in_(under), here).values(version=ChatMessage.version + 1).execution_options(synchronize_session=False))
+    return out
+
+
+def unsign(db: Database, user_id: int, prefix: str) -> dict[str, list[int]]:
+    """All the signs an account put in the rooms whose key begins with ``prefix`` taken back (with ``erase``, where one deletes all they
+    left there): the messages they stood under, by room, for the pages that show them."""
+    with db.session() as s, s.begin():
+        out = signed(s, user_id, prefix)
+        there = select(ChatMessage.id).where(ChatMessage.room.startswith(prefix, autoescape=True))
+        s.execute(delete(ChatSign).where(ChatSign.user_id == user_id, ChatSign.message_id.in_(there)).execution_options(synchronize_session=False))
     return out
 
 

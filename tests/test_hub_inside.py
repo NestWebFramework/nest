@@ -8,14 +8,18 @@ from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
+from nest_auth import remove_account, users_by_ids
+from nest_auth.models import User
 from nest_chat import service as chat
-from nest_chat.models import ChatMessage, utcnow
+from nest_chat.models import ChatMessage, ChatSign, utcnow
 from nest_hub import bell, naming
 from nest_hub.live import LINGER, Live
 from nest_hub.models import HubNotice
 from sqlalchemy import event, select
 from test_hub import APP, _fresh_minute, client, csrf, kinds, opened, post, say  # noqa: F401
 from test_hub_answers import ON, act, answer, line, lines, older, shown, site
+
+from nest import create_app
 
 SET = "{grouped: true, smileys: true, mentions: true, first_days: 7}"
 MORE = "bind:\n"
@@ -145,6 +149,95 @@ def test_one_answered_is_told_once_and_a_name_added_later_is_told(app, people):
     act(ana, m["id"], do="edit", body="Eu, @Mod")
     act(ana, m["id"], do="sign", sign="like")
     assert len(told(ana)) == 2
+
+
+def test_whoever_is_told_is_looked_for_anew(app, people):
+    """What is shown may be what was known a moment ago; whom a message tells may not: the name is another's now, or its member reads less."""
+    ana, ion, mod = people.ana, people.ion, people.mod
+    say(ana, "Salut @Ion @Mod")
+    with ana.db.session() as s, s.begin():
+        s.get(User, ion.uid).name = "Vasile"
+    new = client(app, "alt@example.ro", name="Ion")
+    m = say(ana, "Numai pentru tine, @Ion")
+    assert [who for who, n, _k in told(ana) if n == m["id"]] == [new.uid]
+    # they read the room no more, and nobody said so to the hub
+    says(app, place_access=lambda ask: {"read": ask["user"] is not None and ask["user"].id != mod.uid, "write": True})
+    first = m
+    m = say(ana, "@Mod, și tu?")
+    assert m["parts"] == [{"text": "@Mod, și tu?"}] and all(n != m["id"] for _w, n, _k in told(ana))
+    act(ana, first["id"], do="edit", body="Pentru @Ion și @Mod")
+    assert [who for who, n, _k in told(ana) if n == first["id"]] == [new.uid]
+    # an account that is no more: its name is nobody's at once
+    remove_account(ana.db, new.uid)
+    m = say(ana, "Unde ești, @Ion?")
+    assert m["parts"] == [{"text": "Unde ești, @Ion?"}] and all(n != m["id"] for _w, n, _k in told(ana))
+
+
+def test_a_name_taken_out_by_a_correction_is_told_no_more_and_not_told_anew(app, people, monkeypatch):
+    ana, ion, mod = people.ana, people.ion, people.mod
+
+    def bells(c):
+        user = users_by_ids(ana.db, [c.uid])[c.uid]
+        found = [r for some in app.state.nest.gather("bell.rows", {"user": user, "language": "ro", "memo": {}}) for r in some if r["kind"].startswith("hub.")]
+        assert app.state.nest.module_state["hub"] and sum(r["new"] for r in found) == sum(app.state.nest.gather("bell.count", {"user": user, "memo": {}}))
+        return ["".join(p["text"] for p in r["parts"]) for r in found]
+
+    m = say(ana, "@Ion @Mod veniți")
+    assert len(bells(ion)) == 1
+    act(ana, m["id"], do="edit", body="Cu totul altceva, @Mod")
+    assert bells(ion) == [] and bells(mod) == ["Ana te-a numit: „Cu totul altceva, @Mod”"]
+    # named again: the same row, and their pages are not rung anew
+    _p, hears = opened(app, ion.uid)
+    act(ana, m["id"], do="edit", body="Ba da, @Ion")
+    assert bells(ion) == ["Ana te-a numit: „Ba da, @Ion”"] and bells(mod) == [] and "bell" not in kinds(hears)
+    # who finds the names fails: nothing is known, and nothing is taken back
+    finds = app.state.nest._lookups["people.named"]
+    says(app, people_named=lambda _ask: 1 / 0)
+    act(ana, m["id"], do="edit", body="Ba da, @Ion!")
+    app.state.nest._lookups["people.named"] = finds
+    assert len(bells(ion)) == 1
+    # one answered stays told of the answer, named or not
+    a = answer(ana, say(ion, "Când?")["id"], "Acum, @Ion").json()
+    act(ana, a["id"], do="edit", body="Mâine")
+    assert "Ana ți-a răspuns: „Mâine”" in bells(ion)
+
+
+def test_what_one_reads_changed_is_known_to_every_worker(tmp_path):
+    one = site(tmp_path, ALL)
+    two = create_app(tmp_path / "club", environ={"NEST_APP_WORKSPACE": str(tmp_path / "ws")})
+    lives = [a.state.nest.module_state["hub"]["live"] for a in (one, two)]
+    for a, b in (lives, lives[::-1]):
+        a.tell = lambda what, a=a, b=b: (a._heard(json.loads(json.dumps(what))), b._heard(json.loads(json.dumps(what))))[0]
+    ana, ion, reads = client(one, "ana@example.ro", name="Ana"), client(one, "ion@example.ro", name="Ion"), {"ion": True}
+    for app in (one, two):
+        says(app, place_access=lambda ask: {"read": ask["user"] is not None and (reads["ion"] or ask["user"].id != ion.uid), "write": True})
+    there = client(two, "ana@example.ro")
+    m = say(ana, "@Ion")
+
+    def marked():
+        return [["named" in p for p in line(c, m["id"])["parts"]] for c in (ana, there)]
+
+    assert marked() == [[True], [True]]
+    reads["ion"] = False
+    one.state.nest.gather("place.changed", ion.uid)
+    assert marked() == [[False], [False]]
+
+
+def test_all_one_wrote_deleted_takes_their_signs_too(app, people):
+    ana, ion, mod = people.ana, people.ion, people.mod
+    mine, theirs, there = say(ion, "Al meu"), say(ana, "Al Anei"), say(ana, "Și aici", "help")
+    act(ion, theirs["id"], do="sign", sign="like"), act(ion, there["id"], "help", do="sign", sign="thanks")
+    act(mod, theirs["id"], do="sign", sign="like"), act(ana, mine["id"], do="sign", sign="like")
+    _p, hears = opened(app, ana.uid)
+    with ana.db.session() as s, s.begin():  # one outside the hub's rooms is not the hub's to take
+        s.add(ChatMessage(id=900, room="site.lounge", speaker=f"u{ana.uid}", user_id=ana.uid, name="Ana", body="x"))
+        s.add(ChatSign(message_id=900, user_id=ion.uid, speaker=f"u{ion.uid}", name="Ion", sign="like"))
+    assert app.state.nest.module_state["hub"]["erase"](ion.uid) == 1
+    with ana.db.session() as s:
+        assert sorted((x.message_id, x.user_id) for x in s.scalars(select(ChatSign))) == [(theirs["id"], mod.uid), (900, ion.uid)]
+    assert [x["n"] for x in line(ana, theirs["id"])["signs"]] == [1]
+    now = [json.loads(d) for e, d in hears if e == "changed"]
+    assert [(m["id"], [x["n"] for x in m["signs"]]) for m in now] == [(theirs["id"], [1])], "the open pages are told"
 
 
 def test_five_are_named_and_a_message_corrected_over_and_over_tells_no_more_than_ten(app, people):

@@ -144,10 +144,11 @@ def setup(host: ModuleHost) -> None:
         return line(m, zone=local_zone(limits().timezone), staff=staff(slug), ask=lambda url: card(url, slug), by_day=by_day,
                     faces=bool(host.state["smileys"]), first_days=host.state["first_days"])  # fmt: skip
 
-    def with_names(said: list[dict[str, Any]], slug: str) -> list[dict[str, Any]]:
-        """These messages of a room with the members they name, looked for all at once."""
-        found = naming.find(catalogue.rooms.get(slug), [worded(m["body"]) for m in said])
-        return [{**m, "names": names} if names else m for m, names in zip(said, found, strict=True)]
+    def with_names(said: list[dict[str, Any]], slug: str, *, fresh: bool = False) -> list[dict[str, Any]]:
+        """These messages of a room with the members they name (``names``; not there where it is not known), looked for all at once.
+        ``fresh``: anew, for those who are told."""
+        found = naming.find(catalogue.rooms.get(slug), [worded(m["body"]) for m in said], fresh=fresh)
+        return said if found is None else [{**m, "names": names} for m, names in zip(said, found, strict=True)]
 
     def renamed(said: list[dict[str, Any]], request: Any = None) -> list[dict[str, Any]]:
         """These messages, and those they answer, under the names their writers have now, not those they were written with."""
@@ -172,9 +173,10 @@ def setup(host: ModuleHost) -> None:
         slug = str(key).removeprefix(PREFIX)
         return slug if slug != key and slug in catalogue.rooms else None
 
-    def tell_lines(event: str, slug: str, some: list[Any]) -> list[dict[str, Any]]:
-        """Messages (or their numbers) with what is known of them, once for all pages: each is told what its reader may see."""
-        facts = with_names(pictured(marked(renamed(view.facts(db, some, words=worded)))), slug)
+    def tell_lines(event: str, slug: str, some: list[Any], *, written: bool = True) -> list[dict[str, Any]]:
+        """Messages (or their numbers) with what is known of them, once for all pages: each is told what its reader may see.
+        ``written``: their words are new, and whom they name is told."""
+        facts = with_names(pictured(marked(renamed(view.facts(db, some, words=worded)))), slug, fresh=written)
         for fact in facts:
             known = {k: v for k, v in fact.items() if k not in ("name", "icon", "marks", "names")}
             live.tell({"kind": "line", "event": event, "room": slug, "line": show(fact, in_room=True), "fact": known})
@@ -185,7 +187,7 @@ def setup(host: ModuleHost) -> None:
         room, original = catalogue.rooms.get(slug), (m.get("quote") or {}).get("account")
         if room is None or account is None:
             return
-        if original and original != account and naming.readers(room, [original]):
+        if original and original != account and naming.readers(room, [original], fresh=True):
             bell.answered(db, m["id"], room.key, original, account)
         naming.tell(room, m["id"], [whose for _start, _end, whose in m.get("names", ())], account)
 
@@ -196,7 +198,7 @@ def setup(host: ModuleHost) -> None:
             for fact in tell_lines("said", slug, [m]):
                 tell_bell(slug, fact, fact["account"])
         else:
-            m = with_names(pictured(marked([m])), slug)[0]
+            m = with_names(pictured(marked([m])), slug, fresh=True)[0]
             live.tell({"kind": "said", "room": slug, "speaker": m["speaker"], "line": show(m, in_room=True)})
             tell_bell(slug, m, next(iter(accounts([m])), None))
 
@@ -207,11 +209,15 @@ def setup(host: ModuleHost) -> None:
         if len(what["ids"]) > AT_ONCE:
             live.tell({"kind": "again", "room": slug})
         else:
-            facts = tell_lines("changed", slug, list(what["ids"]))
-            for fact in facts if what.get("what") == "edit" and live.parted() else ():
+            corrected = what.get("what") == "edit"
+            facts = tell_lines("changed", slug, list(what["ids"]), written=corrected)
+            for fact in facts if corrected and live.parted() else ():
                 live.tell({"kind": "word", "room": slug, "word": word(show(fact)) | {"again": True}, "speaker": fact["speaker"]})
-            for fact in facts if what.get("what") == "edit" else ():  # (a name added; those told already are not told again)
-                naming.tell(catalogue.rooms[slug], fact["id"], [whose for _start, _end, whose in fact.get("names", ())], fact["account"] or 0)
+            for fact in facts if corrected else ():  # (a name added is told, one taken out no more; those told already are not told again)
+                if "names" in fact:
+                    named = [whose for _start, _end, whose in fact["names"]]
+                    bell.corrected(db, fact["id"], named)
+                    naming.tell(catalogue.rooms[slug], fact["id"], named, fact["account"] or 0)
 
     def gone(what: Any) -> None:
         """Deleted by their writer."""
@@ -239,15 +245,18 @@ def setup(host: ModuleHost) -> None:
     # --- an account's own words, and its end ----------------------------------------------
 
     def wipe(user_id: int) -> int:
+        under = chat.unsign(db, user_id, PREFIX)
         gone = chat.erase(db, user_id, PREFIX)
         bell.gone(db, [n for ids in gone.values() for n in ids])
         for key, ids in gone.items():
             if slug := slug_of(key):
                 live.tell({"kind": "gone", "room": slug, "ids": ids})
+        for key, ids in under.items():
+            host.gather("chat.changed", {"room": key, "ids": ids, "what": "signs"})
         return sum(len(ids) for ids in gone.values())
 
     def forget(user_id: Any) -> bool:
-        """account.forget: what a member wrote here goes with them, and what they read (whom they blocked: the chat)."""
+        """account.forget: what a member wrote here goes with them, their signs, and what they read (whom they blocked: the chat)."""
         live.close(int(user_id))
         wipe(int(user_id))
         marks.forget(int(user_id))
@@ -345,14 +354,15 @@ def setup(host: ModuleHost) -> None:
         if not unseen(user_id) and user_id in (called := names(None, [user_id])):
             live.seen(user_id, called[user_id], icons_beside(host, [user_id]).get(user_id))
 
-    live.look, live.rooms, live.limits, live.back, live.page_of = close_gone, rooms_changed, limits, back, page_of
+    def reads_other(user_id: int | None) -> None:
+        """What this member (None: every member) may read has changed; said in this worker or in another."""
+        naming.forget(user_id)
+        close_gone(user_id)
+
+    live.look, live.rooms, live.limits, live.back, live.page_of = reads_other, rooms_changed, limits, back, page_of
     live.parted = lambda: bool(host.state["last_words"])
     # what this member may read has changed (None: every member): their open pages are looked at now
-    def reads_changed(user_id: Any) -> None:
-        naming.forget(user_id)
-        live.tell({"kind": "changed", "user_id": user_id})
-
-    host.answer("place.changed", reads_changed)
+    host.answer("place.changed", lambda user_id: live.tell({"kind": "changed", "user_id": user_id}))
 
     def held(may: Any, user_id: int) -> Any:
         """Until when this member may not write where ``may`` holds (nest_auth.Place), or None: a mute for

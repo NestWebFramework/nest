@@ -111,7 +111,7 @@ With the setting `tell_blocked` (off by default, read at the start) it answers `
 that ask, as the forum and the meetings do. An application that answers it itself has `service.accounts_blocked(db, account)`. Only the site's own speakers (`u7`) are accounts; one under a name of the application's own (`game.c12`) is not told.
 It answers `account.forget` (the messages stay, under a deleted account; its blocks, its mutes and the reports it sent go) and `account.export`.
 Once a day the mutes that ended go too, with their reasons.
-The service gives them `message`, `unread`, `lasts` (the last message of each room, for a reader), `first_unanswered` (members' first messages nobody answered), `tidy`, `erase` and `forget`; `judge_message` and `mute_author` are the
+The service gives them `message`, `unread`, `lasts` (the last message of each room, for a reader), `first_unanswered` (members' first messages nobody answered), `tidy`, `erase`, `unsign` (the signs an account put in the rooms with one prefix) and `forget`; `judge_message` and `mute_author` are the
 moderators' acts, with the audit log.
 
 `service.around(db, message, each)` gives what was said just before and after a message, for the one who judges it. An application that

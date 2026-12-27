@@ -174,7 +174,7 @@ Where the application has a page of its own for all reports, it answers `reports
 sees none): the link to the reports leads there. It may also say who the team of a place is (`place.team`), for the mark beside their
 names; without that answer, those who hold `hub.team`.
 
-**Something to say, brought from another page**: `/<route>/<slug>?say=<text>` opens the room with the text in the writing box; it goes when one presses Send, never by itself. An application's `hub/_beginning.html` stands
+**Something to say, brought from another page**: `/<route>/<slug>?say=<text>` opens the room with the text in the writing box, after what was not sent there, if there is any; it goes when one presses Send, never by itself. An application's `hub/_beginning.html` stands
 after the last message, for a member who may write there (it knows `room`: `slug`, `title`); a link of this kind in it puts its words in the box without leaving the page. Where it says nothing it is not on the page, and it goes with
 one's first message.
 
@@ -185,7 +185,8 @@ box has the button of the module [smileys](../smileys/README.md) where the appli
 
 **Names after an @** (`mentions`): a member's name typed whole is marked in the message, a little more for whose it is, 5 in one message at most, and they are told by the bell, once by one message, at most 10 by one corrected over and over. The
 names on the page are offered as one types. They are found by whoever answers `people.named`: the forum module does, with its own setting on or off; where nobody answers, nothing is marked. The name of one who may not read the room stays as typed;
-one who blocked the writer is told nothing, and the writer learns nothing of that. Names are looked for at each showing: a name changed since is no longer marked.
+one who blocked the writer is told nothing, and the writer learns nothing of that. Names are looked for at each showing, by what was found a moment ago; whoever is told of a message is looked for anew (`fresh`), so that a name which passed to another member
+tells the one who has it now. A name taken out by a correction leaves the bell; put back, it is there again, and nobody is told a second time.
 
 **Somebody's first words** (`first_days`): the first message a member writes in the rooms has a mark beside it for so many days, for whoever reads the room. Which one it is is kept from the moment the setting is on. It is reckoned from the messages
 still kept: one who comes back after all of theirs were deleted is new again.
@@ -232,7 +233,7 @@ read is read.
 from nest_hub import day_said, erase, first_words, latest
 
 latest(request)          # the last line of each room the reader may read, newest first: slug, title, space, called, colour, href, closed, name, time, text
-erase(request, user.id)  # all a member wrote in the rooms, gone from the open pages too
+erase(request, user.id)  # all a member wrote in the rooms and the signs they put there, gone from the open pages too
 first_words(request)     # members' first messages of the last 7 days that nobody answered, in the rooms this reader looks after: slug, title, called, colour, href, name, at, text
 day_said(request, at)    # a day (at: a moment in UTC) as a closed room says it: "26 March"
 ```

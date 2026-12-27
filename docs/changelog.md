@@ -21,15 +21,17 @@ This documentation is for **Nest %NEST_VERSION%**.
 - **Messages in groups, by days (hub 0.4.0).** The new setting `grouped`, off by default: what one member writes within five minutes stands under one head, and a line over each day says *Today*, *Yesterday* or *Thursday, 24 December*, in the chat's
   `timezone`.
 - **The hub tells the site's bell (hub 0.4.0; migration `hub_0003`).** It answers `bell.rows`, `bell.count` and `bell.seen`: an answer to what one wrote in the rooms, one's name in a message, and one quiet line for the signs since the last look. Only which message it
-  is is kept, for 30 days; what is hidden, gone, of somebody blocked or in a room no longer read is neither shown nor counted. The open pages are told, and pass it on as the event `nest:bell`. With the chat's `replies` and `signs` off nothing is kept or said.
+  is is kept, for 30 days; what is hidden, gone, of somebody blocked or in a room no longer read is neither shown nor counted, and so is a name that a correction took out. The open pages are told, and pass it on as the event `nest:bell`. With the chat's `replies` and `signs` off nothing is kept or said.
 - **A line pinned at the head of a room (hub 0.4.0).** `keeping.pin` and `keeping.unpin`: one line in the site's languages, an address of the site it leads to, a day when it goes by itself; a part with the form's fields for the application's own page.
 - **The list of rooms with their last words (hub 0.4.0).** With the new setting `last_words` (off by default) each room says who spoke last, what and when, and over the list stands how many are here now, for the rooms its reader reads; `quiet_days` folds those silent for
   so long, until something new is said. Live, without a question for each message, and with as many questions to the database for thirty rooms as for three.
 - **Emoji, names and somebody's first words in the rooms (hub 0.4.0; needs nest-core 0.5.6).** Three more settings, off by default. `smileys`: a typed `:)` is shown as an emoji, in what was written before too and in the words quoted, and the box has the button
-  of the module `smileys` where the application includes it. `mentions`: a member's name typed whole after an @ is marked and told by the bell, 5 in a message at most, and the names on the page are offered as one types; the forum module finds them (`people.named`).
+  of the module `smileys` where the application includes it. `mentions`: a member's name typed whole after an @ is marked and told by the bell, 5 in a message at most, and the names on the page are offered as one types; the forum module finds them (`people.named`), and whoever is told is
+  looked for anew: a name that passed to another member tells the one who has it now.
   `first_days`: a mark beside the first message somebody writes, for so many days.
 - **A member's card, a beginning, a draft (hub 0.4.0).** Where the application answers `people.page` a name leads to its member's page, whose block `card` is shown over the room. `hub/_top.html` and `hub/_beginning.html` are two more places of an application's own in a room;
-  a link there with `?say=` puts its words in the box, and nothing is sent by itself. What was written and not sent is in the box again when the page is.
+  a link there with `?say=` puts its words in the box, after what is there, and nothing is sent by itself. What was written and not sent is in the box again when the page is.
+- **All one wrote deleted takes the signs too (hub 0.4.0, chat 0.6.0).** `nest_hub.erase` takes back the signs that member put in the rooms, as the forum does; `nest_chat.service.unsign` does it for the rooms of one prefix.
 - **Not to be shown as here (hub 0.4.0).** The hub asks `people.unseen`, hears `people.unseen_changed`, and answers `hub.here`: who has a room open now, on whatever worker, without those who would rather not have it said.
 - **First messages without an answer (hub 0.4.0, chat 0.6.0).** `nest_hub.first_words(request)`: members' first messages of the last 7 days that nobody answered, in the rooms this reader looks after, for a page of the team. `nest_chat.service` has `lasts` and
   `first_unanswered`, and counts the unread of all rooms in one question.
@@ -74,7 +76,7 @@ This documentation is for **Nest %NEST_VERSION%**.
   `only_emoji`, `clip` (a text cut without breaking an emoji), and `render_plain(..., faces=True)`, off by default.
 
 - **Meetings (new module: meetings 0.1.0).** The next meeting of a site's members: a name and two lines in each language, a day and an hour in the site's own time, how long, an address of the
-  site where it is held. Members say that they come and take it back whenever they like; who comes is deleted the day after. Without a word from the application members see and
+  site where it is held. Members say that they come and take it back whenever they like; whoever does is told by the bell when it begins, and when it is called off; who comes is deleted the day after. Without a word from the application members see and
   administrators make; it may name audiences (`meetings.audiences`), say who reads each (`place.access`, `meetings:<key>`) and give `meetings.manage` in a part of the site. A visitor who may see one is told its name, day
   and hour alone. For another page: `meetings.next()`, `nest_meetings.next_of`, the lookup `meetings.next`. A site that does not include it changes in nothing.
 - **What a member is told of, asked of all modules.** The shapes of `bell.rows`, `bell.count` and `bell.seen`, and of `people.blocked` (an account's number → the accounts it blocked), are in the README of meetings.

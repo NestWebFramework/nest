@@ -62,15 +62,21 @@ def setup(host: ModuleHost) -> None:
 
     def rows(ask: dict[str, Any]) -> list[dict[str, Any]]:
         language = ask.get("language") or host.default_language
-        sentence = host.translator(language).scoped("meetings")[0]("It has begun: {title}")
+        _ = host.translator(language).scoped("meetings")[0]
+        began, off = _("It has begun: {title}"), _("It is no longer held: {title}")
+        told = [(m.starts_at, "start", began, m, new) for m, new in service.begun(host, db, ask["user"], ask.get("memo"))]
+        told += [(m.cancelled_at, "off", off, m, new) for m, new in service.called_off(host, db, ask["user"], ask.get("memo"))]
         return [
-            {"at": m.starts_at, "kind": "meetings.start", "parts": parts(sentence, title=(service.said(m.titles, language), "title")),
+            {"at": at, "kind": f"meetings.{kind}", "parts": parts(sentence, title=(service.said(m.titles, language), "title")),
              "href": f"{host.state['base']}/{m.id}", "new": new, "where": "", "by": None, "quiet": False}
-            for m, new in service.begun(host, db, ask["user"], ask.get("memo"))[: ask.get("limit") or None]
+            for at, kind, sentence, m, new in sorted(told, key=lambda t: t[0], reverse=True)[: ask.get("limit") or None]
         ]  # fmt: skip
 
+    def count(ask: dict[str, Any]) -> int:
+        return sum(new for some in (service.begun, service.called_off) for _m, new in some(host, db, ask["user"], ask.get("memo")))
+
     host.answer("bell.rows", rows)
-    host.answer("bell.count", lambda ask: sum(new for _m, new in service.begun(host, db, ask["user"], ask.get("memo"))))
+    host.answer("bell.count", count)
     host.answer("bell.seen", lambda ask: service.seen(db, ask["user"].id, ask["at"]))
 
     # --- an account -----------------------------------------------------------------------------

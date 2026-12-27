@@ -181,6 +181,75 @@ def test_a_name_is_offered_after_an_at(tab):  # noqa: F811
     assert tab.page.locator(".hub-named").all_inner_texts() == ["@Ion", "@Mia", "@mia"] and not tab.wrong
 
 
+def test_the_names_go_with_the_words_they_were_offered_for(tab):  # noqa: F811
+    one = say(tab.who["ion"], "aici")["id"]
+    tab.go()
+    offered = tab.page.locator(".hub-names li")
+    tab.write("cine e @i")  # sent with the first press, names or not
+    assert not offered.count() and value(tab) == ""
+    tab.wait(0.5)
+    tab.page.keyboard.press("Tab" if tab.phone else "Enter")
+    assert value(tab) == "" and lines(tab.who["ana"])[-1]["parts"][0]["text"] == "cine e @i", "no name comes in the empty box"
+    mine = lines(tab.who["ana"])[-1]["id"]
+    for _ in range(3):
+        say(tab.who["ion"], "așa")  # (the names are over the last ones)
+    tab.wait(0.3)
+    # the box gets other words: a correction, and what it held before it
+    tab.page.click(BOX)
+    tab.page.keyboard.type("@i")
+    assert offered.count() == 1
+    tab.press(tab.row(mine).locator('[data-do="edit"]'))
+    assert not offered.count() and value(tab) == "cine e @i"
+    tab.page.keyboard.type("o")
+    assert offered.count() == 1
+    tab.press(tab.page.locator(".hub-answering-off"))
+    assert not offered.count() and value(tab) == "@i"
+    tab.page.keyboard.type("o")
+    tab.press(tab.row(one).locator('[data-do="answer"]'))
+    assert value(tab) == "@io" and tab.page.locator(".hub-answering").is_visible()
+    tab.press(offered.first) if offered.count() else tab.page.keyboard.type("n ")
+    tab.page.click(SEND)
+    tab.wait(0.5)
+    last = lines(tab.who["ana"])[-1]
+    assert last["quote"]["id"] == one and [p["text"] for p in last["parts"] if p.get("named")] and not tab.wrong
+
+
+def test_a_name_is_chosen_while_a_phone_s_keyboard_composes(tab):  # noqa: F811
+    if tab.page.context.browser.browser_type.name != "chromium":
+        pytest.skip("the composition is Chromium's to make")
+    say(tab.who["ion"], "aici")
+    tab.go()
+    tab.page.click(BOX)
+    keys = tab.context.new_cdp_session(tab.page)
+    tab.page.keyboard.type("Salut ")
+    for text in ("@", "@i", "@io"):  # as Android's keyboards write: every word is one composition
+        keys.send("Input.imeSetComposition", {"text": text, "selectionStart": len(text), "selectionEnd": len(text)})
+    assert value(tab) == "Salut @io"
+    tab.press(tab.page.locator(".hub-names li").first)
+    assert value(tab) == "Salut @Ion " and not tab.page.locator(".hub-names li").count()
+    keys.send("Input.imeSetComposition", {"text": "vii", "selectionStart": 3, "selectionEnd": 3})
+    tab.page.click(SEND)  # the word is not ended yet
+    tab.wait(0.5)
+    assert "".join(p["text"] for p in lines(tab.who["ana"])[-1]["parts"]) == "Salut @Ion vii" and value(tab) == "" and not tab.wrong
+
+
+def test_the_words_of_an_address_do_not_take_the_place_of_what_was_not_sent(tab):  # noqa: F811
+    tab.go()
+    tab.page.click(BOX)
+    tab.page.keyboard.type("o ciornă lungă")
+    tab.page.goto(tab.at + "/discutii/help")
+    tab.page.goto(tab.at + ROOM + "?say=Bun%C4%83%20tuturor")
+    assert value(tab) == "o ciornă lungă Bună tuturor" and tab.page.url.endswith(ROOM)
+    tab.page.reload()
+    assert value(tab) == "o ciornă lungă Bună tuturor", "once"
+    tab.page.click(SEND)
+    tab.wait(0.5)
+    tab.page.reload()
+    assert value(tab) == "" and tab.shown("o ciornă lungă Bună tuturor") == 1
+    tab.page.goto(tab.at + ROOM + "?say=Bun%C4%83")
+    assert value(tab) == "Bună"
+
+
 def test_a_beginning_is_put_in_the_box_and_goes_when_one_sends(tab):  # noqa: F811
     tab.go()
     begins = tab.page.locator(".hub-beginning a")

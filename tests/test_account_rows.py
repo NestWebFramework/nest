@@ -16,6 +16,7 @@ from nest_forum import community
 from nest_forum import service as forum
 from nest_keys import service as keys
 from nest_keys.models import Invite
+from nest_meetings import service as meetings
 from nest_messages import pairs
 from nest_messages.models import Dispatch, Group, Shown
 from nest_proposals import service as proposals
@@ -77,6 +78,8 @@ ACCOUNTS = {
     "keys_challenge": {"user_id": (GONE, GONE)},
     "keys_invite": {"used_by": (NOBODY, OTHER)},
     "keys_passkey": {"user_id": (GONE, GONE)},
+    "meetings_coming": {"user_id": (GONE, OTHER)},
+    "meetings_meeting": {"by_id": (NOBODY, OTHER)},
     "messages_block": {"user_id": (GONE, OTHER), "blocked_id": (GONE, OTHER)},
     "messages_choice": {"user_id": (GONE, OTHER)},
     "messages_conversation": {"starter_id": (NOBODY, OTHER)},
@@ -119,6 +122,7 @@ NUMBERS = {
 @pytest.fixture
 def club(tmp_path):
     whole = RECEIVER.replace("  - {name: comments,", "  - {name: content, route: /}\n  - {name: media, route: /media}\n  - {name: comments,")
+    whole = whole.replace("  - {name: comments,", "  - {name: meetings, route: /meetings}\n  - {name: comments,")
     whole += "  nest.search: {providers: [search-sqlite]}\n  nest.storage: {providers: [storage-local]}\n"
     return Site(make(tmp_path, "club", whole, NEST_CLUB__VOUCH__KEYS=f"north={KEY}, south={KEY2}, west={KEY}"), CLUB)
 
@@ -158,10 +162,12 @@ def filled(club, uid, third, without=()):
     """A row for each of these columns, saying ``uid``'s number: {(table, column): the rows that do}. The things they are
     about (a post, a room's message) are the third's."""
     db, nest = club.db, club.nest
+    held = meetings.make(db, "members", {"en": "Chess"}, starts=utcnow() + timedelta(days=1), by=third)
     b = forum.ensure_board(db, "Chess")
     t, p = forum.start_topic(db, b, third, "Theirs", "Opening")
     community.open_poll(db, t.id, "Which?", ["a", "b"])
     known = {"post_id": p.id, "topic_id": t.id, "board_id": b.id, "option_id": community.poll(db, t.id, None)["options"][0]["id"]}
+    known["meeting_id"] = held
     known["message_id"] = [chat.say(db, "hub.lounge", f"u{third}", "Tudor", "Hi", user_id=third)["id"] for _ in (1, 2)][-1]
     known["conversation_id"] = pairs.write(db, uid, third, "Hi").conversation_id
     assert pairs.write(db, third, uid, "Hi").id == known["message_id"]  # (one number for both tables)

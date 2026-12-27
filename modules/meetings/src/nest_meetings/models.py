@@ -38,4 +38,4 @@ class Coming(Base):
     meeting_id: Mapped[int] = mapped_column(ForeignKey("meetings_meeting.id", ondelete="CASCADE"), primary_key=True)
     user_id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
-    seen_at: Mapped[datetime | None] = mapped_column(DateTime)  # when they looked at the bell last with it begun
+    seen_at: Mapped[datetime | None] = mapped_column(DateTime)  # when they looked at the bell last with it begun, or called off

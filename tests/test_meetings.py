@@ -304,9 +304,16 @@ def test_changed_and_called_off(parts):
     page = ana.get(f"/meetings/{n}").text
     assert "called off" in page and "<button name=\"on\"" not in page and "Called off" in ana.get("/meetings/").text
     assert send(ana, f"/meetings/{n}/come", {"on": "1"}, headers={"accept": "application/json"}).status_code == 409
+    [row], count = bell(parts, ana, "ro")
+    assert count == 1 and row["kind"] == "meetings.off" and row["href"] == f"/meetings/{n}" and "".join(p["text"] for p in row["parts"]).startswith("Nu se mai ține: ")
     move(parts, n, -0.5)
-    assert bell(parts, ana) == ([], 0)
+    assert [r["kind"] for r in bell(parts, ana)[0]] == ["meetings.off"], "not that it has begun"
+    look(parts, ana)
+    assert bell(parts, ana)[1] == 0
+    with parts.db.session() as s, s.begin():
+        s.execute(update(Coming).values(seen_at=in_hours(-1)))
     send(boss, f"/meetings/{n}/cancel", {"on": "0"})
+    assert [r["kind"] for r in bell(parts, ana)[0]] == ["meetings.start"]
     assert bell(parts, ana)[1] == 1
     # one that is on is changed without touching its hour; one that is over is not
     m = service.get(parts.db, n)
@@ -389,6 +396,29 @@ def test_the_bell_tells_those_who_come_when_it_begins(parts):
         s.execute(update(Coming).values(seen_at=None))
     rows, count = bell(parts, ana, limit=1)
     assert count == 2 and [r["href"] for r in rows] == [f"/meetings/{other}"]
+
+
+def test_one_called_off_is_told_to_those_who_come_and_may_still_see_it(parts):
+    ana, ion = member(parts, "Ana"), member(parts, "Ion")
+    parts.players.update({ana.uid, ion.uid})
+    n = meet(parts, "chess", hours=5)
+    for c in (ana, ion):
+        send(c, f"/meetings/{n}/come", {"on": "1"})
+    look(parts, ana)
+    service.cancel(parts.db, n)
+    parts.players.discard(ion.uid)  # nobody said yet that they read less
+    assert bell(parts, ana)[1] == 1 and bell(parts, ion) == ([], 0) and bell(parts, member(parts, "Mia")) == ([], 0)
+    look(parts, ana)
+    rows, count = bell(parts, ana)
+    assert count == 0 and [r["new"] for r in rows] == [False]
+    # looked at, then held after all: that it begins is told all the same
+    service.cancel(parts.db, n, on=False)
+    assert bell(parts, ana) == ([], 0)
+    move(parts, n, 0.5), service.tidy(parts.db)
+    with parts.db.session() as s, s.begin():
+        s.execute(update(Coming).values(seen_at=in_hours(-1)))
+    move(parts, n, -0.1)
+    assert [(r["kind"], r["new"]) for r in bell(parts, ana)[0]] == [("meetings.start", True)]
 
 
 def test_the_bell_says_nothing_of_what_one_may_no_longer_see(parts):

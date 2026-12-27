@@ -2,7 +2,9 @@
 
 The names are found by whoever answers ``people.named`` (the forum does), by the longest that somebody has; where nobody does,
 they are plain text. The name of a member who may not read the room stays as it was typed, and nobody is told: the one who wrote
-learns nothing of it. Nothing is kept of what is found: it is looked for at each showing, by the names the members have then."""
+learns nothing of it. Nothing is kept of what is found: it is looked for at each showing, by the names the members have then. A page
+may be shown by what was found a moment ago; whoever is told of a message is looked for anew (``fresh``): a name may have passed to
+another member since, or its member may no longer read the room."""
 
 from __future__ import annotations
 
@@ -34,26 +36,29 @@ class Names:
         """Whether names are looked for here at all."""
         return self._on() and self._host.answered("people.named")
 
-    def find(self, room: Room | None, texts: list[str]) -> list[list[Name]]:
-        """In each text, as it is shown, the names of those who read the room."""
+    def find(self, room: Room | None, texts: list[str], *, fresh: bool = False) -> list[list[Name]] | None:
+        """In each text, as it is shown, the names of those who read the room; None: it is not known (nobody looks for names here, or
+        whoever does failed). ``fresh``: asked anew, for those who are told."""
+        if room is None or not self.on():
+            return None
         out: list[list[Name]] = [[] for _ in texts]
-        asked = [i for i, text in enumerate(texts) if "@" in text] if room is not None and self.on() else []
+        asked = [i for i, text in enumerate(texts) if "@" in text]
         if not asked:
             return out
         try:
-            found = self._host.lookup("people.named", {"texts": [texts[i] for i in asked], "most": MOST}) or []
+            found = self._host.lookup("people.named", {"texts": [texts[i] for i in asked], "most": MOST, "fresh": fresh}) or []
         except Exception:  # noqa: BLE001 - the messages are shown without
             self._host.log.exception("people.named failed")
-            return out
-        reads = self.readers(room, [x["id"] for some in found for x in some])
+            return None
+        reads = self.readers(room, [x["id"] for some in found for x in some], fresh=fresh)
         for i, some in zip(asked, found, strict=False):
             out[i] = [(x["start"], x["end"], x["id"]) for x in some if x["id"] in reads]
         return out
 
-    def readers(self, room: Room, ids: Iterable[int]) -> set[int]:
-        """Those of these accounts who may read the room now."""
+    def readers(self, room: Room, ids: Iterable[int], *, fresh: bool = False) -> set[int]:
+        """Those of these accounts who may read the room now (as it was known a moment ago, unless ``fresh``)."""
         now, some = time.monotonic(), list(dict.fromkeys(ids))[:LOOKED_AT]
-        known = {i: said for i in some if (said := self._reads.get((room.slug, i))) is not None and now - said[0] < FOR}
+        known = {i: said for i in some if not fresh and (said := self._reads.get((room.slug, i))) is not None and now - said[0] < FOR}
         if left := [i for i in some if i not in known]:
             users = users_by_ids(self._db, left)
             if len(self._reads) > 5000:
@@ -71,7 +76,7 @@ class Names:
             self._reads.pop(key, None)
 
     def tell(self, room: Room, message_id: int, ids: Collection[int], by: int) -> None:
-        """To the bell of those named, once each by one message. ``ids``: as ``find`` gave them."""
+        """To the bell of those named, once each by one message. ``ids``: as ``find`` gave them, ``fresh``."""
         if not (ids := list(dict.fromkeys(i for i in ids if i != by))):
             return
         with self._db.session() as s:

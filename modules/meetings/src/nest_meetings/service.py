@@ -256,10 +256,20 @@ def begun(nest: Any, db: Any, user: Any, memo: dict[Any, Any] | None = None) -> 
     return [(m, seen is None or seen < m.starts_at) for m, seen in rows if gate(nest, user, m.audience, memo).read]
 
 
+def called_off(nest: Any, db: Any, user: Any, memo: dict[Any, Any] | None = None) -> list[tuple[Meeting, bool]]:
+    """The meetings they said they come to that were called off since, the latest first, as ``begun`` gives them."""
+    with db.session() as s:
+        q = select(Meeting, Coming.seen_at).join(Coming, Coming.meeting_id == Meeting.id)
+        q = q.where(Coming.user_id == user.id, Meeting.cancelled_at.is_not(None), Meeting.ends_at > utcnow() - KEEP)
+        rows = s.execute(q.order_by(Meeting.cancelled_at.desc(), Meeting.id.desc())).all()
+    memo = {} if memo is None else memo
+    return [(m, seen is None or seen < m.cancelled_at) for m, seen in rows if gate(nest, user, m.audience, memo).read]
+
+
 def seen(db: Any, user_id: int, at: datetime) -> None:
     at = min(at, utcnow())
     with db.session() as s, s.begin():
-        theirs = select(Meeting.id).where(Meeting.starts_at <= at)
+        theirs = select(Meeting.id).where(or_(Meeting.starts_at <= at, Meeting.cancelled_at <= at))
         q = update(Coming).where(Coming.user_id == user_id, Coming.meeting_id.in_(theirs), or_(Coming.seen_at.is_(None), Coming.seen_at < at))
         s.execute(q.values(seen_at=at).execution_options(synchronize_session=False))
 

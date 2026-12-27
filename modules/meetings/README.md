@@ -146,4 +146,4 @@ Every text is plain: the page escapes it, and nothing in it is markup. All eight
 ```
 
 This module tells those who said they come that the meeting has begun, from its start until their answer is deleted. One who says so when it is on already is not told. One
-moved to another time tells again. One called off tells nothing.
+moved to another time tells again. One called off is told of at once, in its place (`meetings.off`), to the same members, and no more once it is held after all.

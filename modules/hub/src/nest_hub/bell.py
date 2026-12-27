@@ -26,6 +26,7 @@ from nest_hub.rooms import PREFIX, called, gate
 
 DAYS = 30  # a notice is kept, at most
 ANSWER, NAME = "answer", "name"
+UNNAMED = "unnamed"  # told of their name in it, which a correction took out since: no row in the bell, and not told anew by the next one
 SAID = {ANSWER: "{who} answered you: “{words}”", NAME: "{who} named you: “{words}”"}
 
 
@@ -65,10 +66,18 @@ def _write(db: Any, message_id: int, room: str, ids: Collection[int], by: int, k
         refused = set(s.scalars(select(ChatBlock.user_id).where(ChatBlock.speaker == f"u{int(by)}", ChatBlock.user_id.in_(ids))))
         had = {n.user_id: n for n in s.scalars(select(HubNotice).where(HubNotice.message_id == message_id, HubNotice.user_id.in_(ids)))}
         for n in had.values():
-            n.kind = ANSWER if kind == ANSWER else n.kind
+            n.kind = kind if kind == ANSWER or n.kind == UNNAMED else n.kind
         new = sorted(set(ids) - refused - had.keys())
         s.add_all(HubNotice(user_id=i, message_id=message_id, kind=kind, at=utcnow()) for i in new)
         return new
+
+
+def corrected(db: Any, message_id: int, still: Collection[int]) -> None:
+    """A message was corrected: only these accounts have their name in it now. The others are told of it no more; that they were
+    is kept, so that a message corrected over and over tells nobody twice, and no more members than it may."""
+    with db.session() as s, s.begin():
+        its = update(HubNotice).where(HubNotice.message_id == message_id, HubNotice.kind == NAME, HubNotice.user_id.not_in(list(still)))
+        s.execute(its.values(kind=UNNAMED).execution_options(synchronize_session=False))
 
 
 def gone(db: Any, ids: Collection[int]) -> None:
@@ -98,6 +107,7 @@ def forget(db: Any, user_id: int) -> None:
 
 def join(s: Any, old: int, new: int) -> None:
     """account.join, in its session: what either was told; not of what is now their own."""
+    s.execute(delete(HubNotice).where(HubNotice.user_id.in_([old, new]), HubNotice.kind == UNNAMED).execution_options(synchronize_session=False))
     move_rows(s, HubNotice.user_id, old, new, HubNotice.message_id)
     move_rows(s, HubLook.user_id, old, new, ONE, later=HubLook.seen_at)
     own = select(ChatMessage.id).where(ChatMessage.user_id.in_([old, new]))
@@ -210,7 +220,7 @@ def _notices(user_id: int, there: Collection[str]) -> Any:
         select(HubNotice.message_id).select_from(HubNotice)
         .join(ChatMessage, ChatMessage.id == HubNotice.message_id)
         .where(
-            HubNotice.user_id == user_id, HubNotice.at > utcnow() - timedelta(days=DAYS), ChatMessage.created_at <= HubNotice.at, *SHOWN,
+            HubNotice.user_id == user_id, HubNotice.kind != UNNAMED, HubNotice.at > utcnow() - timedelta(days=DAYS), ChatMessage.created_at <= HubNotice.at, *SHOWN,
             ChatMessage.room.in_(list(there)), ChatMessage.user_id.is_distinct_from(user_id), ChatMessage.speaker.not_in(_whom_not(user_id)),
         )
     )  # fmt: skip

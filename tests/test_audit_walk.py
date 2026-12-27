@@ -34,7 +34,7 @@ EXPLAINED = {
     "forum": dict.fromkeys(
         ("web.api_new_topic", "web.api_reply", "web.api_thanks", "web.create_topic", "web.follow_board", "web.follow_topic",
          "web.notices_read", "web.poll_vote", "web.push_device", "web.read_all", "web.read_board", "web.reply",
-         "web.report_post", "web.settings_save", "web.support_topic", "web.thank_post"), OWN),
+         "web.report_post", "web.settings_save", "web.sign_post", "web.support_topic", "web.thank_post"), OWN),
     "hub": {**dict.fromkeys(("web.read", "web.say", "web.unblock"), OWN), "web.act_on": "the chat records it (judge_message, mute_author)",
             "web.judge_report": "the chat records it (judge_message, lift_mute)"},
     "issues": {"web.add_more": OWN, "web.send": OWN, "web.who": OWN, "web.page_error": "a page tells of its own error"},
@@ -42,10 +42,11 @@ EXPLAINED = {
         ("web.delete_account", "web.enter_key", "web.invited", "web.key_saved", "web.key_saved_json", "web.my_data",
          "web.new_account", "web.new_key_json", "web.passkey_enter", "web.passkey_enter_options", "web.passkey_register",
          "web.passkey_register_options", "web.panel_enter", "web.panel_options", "web.sign_out_others", "web.sign_out_others_json"), OWN),
+    "meetings": {"web.come": OWN},
     "messages": dict.fromkeys(
         ("web.archive", "web.block", "web.bulk", "web.create", "web.delete", "web.dispatch_archive", "web.dispatch_delete",
-         "web.dispatch_report", "web.reply", "web.report", "pairs_web.begin", "pairs_web.block", "pairs_web.delete", "pairs_web.left_delete",
-         "pairs_web.read", "pairs_web.report_send", "pairs_web.settings_save", "pairs_web.write"), OWN),
+         "web.dispatch_report", "web.reply", "web.report", "pairs_web.begin", "pairs_web.block", "pairs_web.delete", "pairs_web.drop", "pairs_web.left_delete",
+         "pairs_web.left_drop", "pairs_web.read", "pairs_web.report_send", "pairs_web.settings_save", "pairs_web.write"), OWN),
     "proposals": dict.fromkeys(("web.create", "web.review", "web.support"), OWN),
     "push": dict.fromkeys(("web.cancel", "web.subscribe", "web.unsubscribe", "web.waiting"), OWN),
     "rating": {"web.vote": OWN},
