@@ -30,13 +30,14 @@ modules:
 | `per_hour` | int | `60` |
 | `pairs` | bool | `False` |
 | `replies` | bool | `False` |
+| `grouped` | bool | `False` |
+| `smileys` | bool | `False` |
 | `who_default` | str | `anyone` |
 | `new_per_day` | int | `0` |
 | `reports_days` | int | `30` |
 
 What each does: the reference page, or the admin panel's Settings.
 <!-- /nest:readme -->
-
 An application may bar a member from writing (a game: a character who cannot read) by answering
 `messages.may_write` with the reason to show, or nothing to let them write.
 
@@ -84,7 +85,7 @@ and groups are not for it (`send_letter` and `send_dispatch` refuse).
 With `replies` as well (off by default; it applies at once), a message may answer another of the same conversation:
 
 - **What is kept** is the number of the message answered, `messages_message.reply_to`. The line over an answer (whose it was, its first 90
-  signs) is made at each showing from the reader's own copy, so nothing deleted or hidden comes back through it: one deleted from that copy,
+  signs, no emoji cut in two) is made at each showing from the reader's own copy, so nothing deleted or hidden comes back through it: one deleted from that copy,
   or hidden by a moderator, says only *This message is not here any more*. An answer to what is not in the writer's copy is refused, the words kept.
 - **Without scripts** `<route>/with/<account>?answer=<message>` shows the line above the writing box, which sends `reply_to`;
   `?around=<message>` is the page a message is on. With `talk.js` one answers without leaving the page, and on a phone the writing box keeps the focus.
@@ -96,6 +97,66 @@ With `replies` as well (off by default; it applies at once), a message may answe
 An application may give the line the colours of the two: `--talk-theirs` and `--talk-own`. Its parts: `talk-quote` (`talk-quote-mine`, `talk-quote-gone`) over an
 answer, `talk-answering` (`talk-answering-mine`, `-to`, `-words`, `-off`) over the box, `talk-tools` with `talk-answer` and `talk-more` beside each
 message, `talk-latest` on the last one of the other's, whose *Answer* is said in words.
+
+### In groups, by days
+
+With `grouped` (off by default; it applies at once, with `replies` or without) what one writes within 5 minutes of their last, with nothing between, stands under
+one name and hour, and a line stands over each day: *Today*, *Yesterday*, *Thursday, 24 December* (the year when it is another), then hours alone. Days and hours are in the site's
+time zone, the same from the server and in what comes live. It is a setting of its own because it changes how every conversation looks, not what may be done in one.
+
+**Each line keeps its whole head in the page.** Whether it is seen comes from the line before it, so one that goes away in the middle takes no head with it. `grouping.py` says it of a
+whole page and `group()` in `talk.js` of what comes and goes; they are changed together (`tests/test_messages_grouped_page.py` holds both to the same).
+
+The classes, for an application's own look:
+
+| class | on |
+|---|---|
+| `talk-grouped` | the conversation (`section.talk`), with the setting on |
+| `talk-day` | the line over a day, its words in a `span` |
+| `talk-new` | the line "new messages", its words in a `span` |
+| `talk-line`, `talk-mine` | a message; one's own |
+| `talk-follows` | a message under the head of the one before it |
+| `talk-followed` | a message with another under its head: the last of a group, or one alone, has it not |
+| `talk-latest` | the last of the other's (with `replies`) |
+| `talk-who` | the head: `b` the name, `time` the hour, then `talk-tools` or `talk-report` |
+| `talk-quote`, `talk-body` | what it answers; its words (`smileys-only`: one to three emoji alone) |
+| `talk-tools`, `talk-answer`, `talk-more` | the arrow and the ⋯; `talk-answer-said`: *Answer* in the menu |
+
+The colours and shapes are the theme's until an application sets these on `.talk`:
+
+| variable | what | until set |
+|---|---|---|
+| `--talk-bubble`, `--talk-bubble-line`, `--talk-bubble-text` | the other's: ground, border, words | `--surface`, `--border`, as around |
+| `--talk-own-bubble`, `--talk-own-bubble-line`, `--talk-own-bubble-text` | one's own | `--surface`, `--accent`, as around |
+| `--talk-round`, `--talk-round-joined` | the corners; those between two of a group | `--radius`, a third of it |
+| `--talk-gap`, `--talk-gap-joined` | the space over a group; between two of one | `.6rem`, `.2rem` |
+| `--talk-day`, `--talk-day-text` | the line over a day | none, `--muted` |
+| `--talk-theirs`, `--talk-own`, `--talk-quoted` | the line over an answer: the two's colours, its ground | `--accent`, `--muted`, `--bg` |
+
+Without names (the sides say whose each is; they are still read aloud), and with the hour after the last words of a group, or under them where there is no room:
+
+```css
+.talk-grouped .talk-line { display: flex; flex-wrap: wrap; justify-content: flex-end; }
+.talk-grouped .talk-body { margin-right: auto; }
+.talk-grouped .talk-who > time { order: 1; }
+.talk-grouped .talk-who > :is(.talk-tools, .talk-report) { order: 2; margin-left: -.4rem; }
+.talk-grouped .talk-follows:not(.talk-followed) .talk-who > time { position: static; width: auto; height: auto; clip-path: none; }
+.talk-grouped .talk-who > b, .talk-grouped .talk-followed .talk-who > time { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.talk-grouped .talk-quote { width: 0; min-width: 100%; }
+.talk-grouped .talk-line:has(> .talk-quote) { min-width: min(17rem, 100% - 3.1rem); }
+```
+
+### Typed faces as emoji
+
+With `smileys` (off by default; it applies at once) a typed `:)` is shown as 🙂 in the conversation, over an answer, in the list's last words and on the page of a report, in what was written
+before too. What is kept stays as it was sent, and so the moderators and the copy of one's data have it. Where the application includes the module `smileys`, the writing boxes turn faces as one
+writes and have its button, and a message of one to three emoji alone is larger (`smileys-only`).
+
+### The words
+
+An application rewords any text of this module alone in its own catalog, as `"messages::<the English>": "…"`. In Romanian the pages of conversations of two say *Raportează* for reporting. What they
+share with the letters keeps the letters' words: `messages::Reported` and `messages::Judged` (the tabs of the moderators' page), `messages::Reported message hidden`, `messages::Reported message kept` (the audit
+log), `messages::Reported messages: hide or keep` (the right).
 
 It is not sealed end to end: whoever has the database can read it. Say so on the site's privacy page.
 

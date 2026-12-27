@@ -99,7 +99,7 @@ ul.inbox li { align-items: flex-start; } ul.inbox li > a { flex: 1; min-width: 0
 .talk-drop { margin: 0; padding: 0 .7rem .7rem; } .talk-drop p { margin: 0 0 .6rem; font-size: .9rem; } .talk-drop button { min-height: 2.9rem; } .talk-drop .talk-undone { margin: .6rem 0 0; color: var(--danger); }
 .talk-quote, .talk-answering { --talk-of: var(--talk-theirs, var(--accent)); }
 .talk-quote-mine, .talk-answering-mine { --talk-of: var(--talk-own, var(--muted)); }
-.talk-quote { display: flex; align-items: center; gap: .4rem; width: fit-content; max-width: 100%; min-height: 2rem; margin: .15rem 0 .3rem; padding: .2rem .7rem; overflow: hidden; border-radius: calc(var(--radius) / 2); background: var(--bg); box-shadow: inset 4px 0 var(--talk-of); color: inherit; font-size: .9rem; text-decoration: none; }
+.talk-quote { display: flex; align-items: center; gap: .4rem; width: fit-content; max-width: 100%; min-height: 2rem; margin: .15rem 0 .3rem; padding: .2rem .7rem; overflow: hidden; border-radius: calc(var(--radius) / 2); background: var(--talk-quoted, var(--bg)); box-shadow: inset 4px 0 var(--talk-of); color: inherit; font-size: .9rem; text-decoration: none; }
 .talk-quote b { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--talk-of); }
 .talk-quote span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .talk-quote-gone { --talk-of: var(--border); color: var(--muted); }
@@ -110,3 +110,39 @@ ul.inbox li { align-items: flex-start; } ul.inbox li > a { flex: 1; min-width: 0
 .talk-answering b { color: var(--talk-of); } .talk-answering-words { color: var(--muted); }
 .talk-answering-own, .talk-answering-mine .talk-answering-other { display: none; } .talk-answering-mine .talk-answering-own { display: inline; }
 .talk-answering-off { display: grid; flex: none; place-items: center; width: 2.9rem; height: 2.9rem; color: inherit; font-size: 1.1rem; text-decoration: none; }
+/* conversations of two with `grouped`: bubbles, one's own on the right; what one writes in a row under one head, a line over each day. Each line
+   has its whole head in the page: talk-follows is under the head of the one before it, talk-followed has another under its own. The colours are
+   the theme's; an application gives others by --talk-bubble..., --talk-round..., --talk-day... (the README lists them) */
+.talk-grouped .talk-lines { gap: 0; }
+.talk-grouped .talk-line {
+  --_joined: var(--talk-round-joined, calc(var(--radius) / 3));
+  position: relative; display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; align-self: flex-start; column-gap: .5rem;
+  box-sizing: border-box; max-width: min(36rem, 100% - 3.1rem); margin-top: var(--talk-gap, .6rem); padding: .35rem .9rem .45rem;
+  border-color: var(--talk-bubble-line, var(--border)); border-radius: var(--talk-round, var(--radius)); background: var(--talk-bubble, var(--surface)); color: var(--talk-bubble-text, inherit);
+}
+.talk-grouped .talk-mine { align-self: flex-end; border-color: var(--talk-own-bubble-line, var(--accent)); background: var(--talk-own-bubble, var(--surface)); color: var(--talk-own-bubble-text, inherit); }
+.talk-grouped .talk-follows { margin-top: var(--talk-gap-joined, .2rem); }
+.talk-grouped .talk-follows:not(.talk-mine) { border-top-left-radius: var(--_joined); } .talk-grouped .talk-followed:not(.talk-mine) { border-bottom-left-radius: var(--_joined); }
+.talk-grouped .talk-follows.talk-mine { border-top-right-radius: var(--_joined); } .talk-grouped .talk-followed.talk-mine { border-bottom-right-radius: var(--_joined); }
+.talk-grouped .talk-who { display: contents; }
+.talk-grouped .talk-who > b { min-width: 0; }
+.talk-grouped .talk-follows .talk-who > :is(b, time) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } /* (still read aloud) */
+.talk-grouped :is(.talk-tools, .talk-report) { grid-column: 4; }
+.talk-grouped .talk-quote { grid-column: 1 / -1; min-width: 0; }
+.talk-grouped .talk-body { grid-column: 1 / -1; min-width: 0; }
+.talk-grouped .talk-follows .talk-body { grid-column: 1 / 4; }
+.talk-grouped .talk-follows :is(.talk-tools, .talk-report) { grid-row: 1; } .talk-grouped .talk-follows:has(.talk-quote) :is(.talk-tools, .talk-report) { grid-row: 2; }
+.talk-grouped .talk-follows .talk-body { grid-row: 1; } .talk-grouped .talk-follows:has(.talk-quote) .talk-body { grid-row: 2; } .talk-grouped .talk-follows .talk-quote { grid-row: 1; }
+/* the arrow stands beside the bubble: at the last of the other's, and where the pointer or the keyboard is; the menu has it in words for all */
+.talk-grouped .talk-tools { position: static; }
+.talk-grouped .talk-tools > .talk-answer { position: absolute; bottom: 0; left: 100%; display: none; } .talk-grouped .talk-mine .talk-tools > .talk-answer { right: 100%; left: auto; }
+.talk-grouped .talk-tools > .talk-answer span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.talk-grouped .talk-latest .talk-tools > .talk-answer { display: flex; }
+@media (hover: hover) {
+  .talk-grouped .talk-tools > .talk-answer { display: flex; } .talk-grouped .talk-line:not(.talk-latest, :hover, :focus-within) .talk-tools > .talk-answer { opacity: 0; }
+}
+.talk-grouped .talk-more > div { right: auto; left: 0; } .talk-grouped .talk-mine .talk-more > div { right: 0; left: auto; }
+.talk-grouped .talk-answer-said { justify-content: flex-start; padding: 0 .7rem; border-bottom: 1px solid var(--border); color: inherit; font-size: inherit; }
+.talk-day { display: flex; justify-content: center; margin: 1rem 0 .2rem; font-size: .85rem; line-height: 1.6; }
+.talk-day span { padding: 0 .75rem; border-radius: 1rem; background: var(--talk-day, transparent); color: var(--talk-day-text, var(--muted)); }
+.talk-grouped .talk-new { margin-top: .6rem; }

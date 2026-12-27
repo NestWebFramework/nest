@@ -6,7 +6,9 @@ The live channel of an account (messages.user.<number>) says only that there is 
 whom: the page then asks for it, as its reader. Every page is for its reader alone and kept nowhere.
 
 With the setting ``replies`` a message may answer another (``?answer=<its number>`` shows it above the writing box),
-and one alone may be deleted from one's own copy. A page then asks what the quoted line may show at each showing."""
+and one alone may be deleted from one's own copy. A page then asks what the quoted line may show at each showing.
+``grouped`` puts the messages one writes in a row under one head, and a line over each day (grouping.py); ``smileys`` shows
+typed faces as emoji. Without them the pages are as they were."""
 
 from __future__ import annotations
 
@@ -38,13 +40,15 @@ from starlette.concurrency import run_in_threadpool
 
 from nest import bound, render, translator
 from nest.host import module_state
-from nest_messages import pairs, service
+from nest.text import only_emoji, smileys
+from nest_messages import grouping, pairs, service
 from nest_messages.service import MessageError
 
 router = APIRouter()
 moderator = require("messages.judge")
 admin = APIRouter(dependencies=[Depends(moderator)])
 MOST = 2**31 - 1  # a number, as the databases keep it
+LAST = 120  # signs of a conversation's last message, in the list
 PRIVATE = {"Cache-Control": "private, no-store"}
 
 
@@ -57,8 +61,23 @@ def _say(request: Request) -> Any:
 
 
 def _page(request: Request, template: str, *, status: int = 200, **values: Any) -> Response:
+    state, now = _state(request), datetime.now(UTC)
+    faces = bool(state["smileys"])
     values.setdefault("replies", False)
-    return render(request, f"messages/{template}", status_code=status, headers=PRIVATE, base=_state(request)["base"], now=datetime.now(UTC), **values)
+    if state["grouped"] and "lines" in values:
+        values["places"] = grouping.places(values["lines"], zone=request.app.state.nest.timezone, now=now, say=_say(request), new=values.get("new"))
+    values |= {"grouped": state["grouped"], "faces": faces, "plain": smileys if faces else str, "alone": _alone if faces else _never,
+               "short": partial(pairs.first_words, most=LAST, faces=True)}  # fmt: skip
+    return render(request, f"messages/{template}", status_code=status, headers=PRIVATE, base=state["base"], now=now, **values)
+
+
+def _alone(body: str) -> bool:
+    """Whether a message is nothing but one to three emoji, as it is shown."""
+    return only_emoji(smileys(body))
+
+
+def _never(_body: str) -> bool:
+    return False
 
 
 def _json(data: Any, status: int = 200) -> JSONResponse:
@@ -261,7 +280,7 @@ def _conversation(request: Request, db: Any, user: CurrentUser, other_id: int, b
     if _state(request)["replies"]:
         if t is not None and around and not before:
             before = pairs.around_id(db, t, around)
-        values |= {"answering": pairs.quotes(db, t, [answer]).get(answer) if t is not None and answer and not before else None}
+        values |= {"answering": pairs.quotes(db, t, [answer], faces=_state(request)["smileys"]).get(answer) if t is not None and answer and not before else None}
     if t is not None:
         values |= _lines(db, t, user, before)
     values |= _quoted(request, db, t, user, values["lines"])
@@ -287,7 +306,7 @@ def _quoted(request: Request, db: Any, t: pairs.Talk | None, user: CurrentUser, 
     the numbers on the page itself; ``latest``: the last one of the other's."""
     if not _state(request)["replies"]:
         return {}
-    found = pairs.quotes(db, t, [m.reply_to for m in lines if m.reply_to]) if t is not None else {}
+    found = pairs.quotes(db, t, [m.reply_to for m in lines if m.reply_to], faces=_state(request)["smileys"]) if t is not None else {}
     latest = next((m.id for m in reversed(lines) if m.sender_id != user.id and not m.hidden), 0)
     return {"replies": True, "quotes": found, "here": {m.id for m in lines}, "latest": latest}
 

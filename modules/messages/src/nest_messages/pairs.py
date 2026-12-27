@@ -17,6 +17,7 @@ from nest_auth import users_by_ids
 from sqlalchemy import and_, delete, func, not_, or_, select, update
 from sqlalchemy.exc import IntegrityError, StatementError
 
+from nest.text import clip, smileys
 from nest_messages.models import (
     Block,
     Choice,
@@ -172,19 +173,20 @@ def messages(db: Any, t: Talk, *, before: int = 0, after: int = 0) -> tuple[list
         return rows[:PAGE][::-1], len(rows) > PAGE
 
 
-def first_words(body: str) -> str:
-    text = " ".join(body.split())
-    return text if len(text) <= WORDS else text[:WORDS].rstrip() + "…"
+def first_words(body: str, most: int = WORDS, *, faces: bool = False) -> str:
+    """On one line, no emoji cut in two; ``faces``: the typed ones as emoji (of the whole message, before it is cut)."""
+    text = " ".join((smileys(body) if faces else body).split())
+    return text if len(text) <= most else clip(text, most).rstrip() + "…"
 
 
-def quotes(db: Any, t: Talk, ids: Iterable[int]) -> dict[int, Quote]:
+def quotes(db: Any, t: Talk, ids: Iterable[int], *, faces: bool = False) -> dict[int, Quote]:
     """Of these messages, those that are in this copy and no moderator has hidden: what a quoted line may show."""
     wanted = sorted(set(ids))
     if not wanted:
         return {}
     with db.session() as s:
         rows = s.execute(select(Message.id, Message.sender_id, Message.body).where(_copy(t), Message.id.in_(wanted), Message.hidden.is_(False)))
-        return {n: Quote(n, sender, first_words(body)) for n, sender, body in rows}
+        return {n: Quote(n, sender, first_words(body, faces=faces)) for n, sender, body in rows}
 
 
 def around_id(db: Any, t: Talk, message_id: int) -> int:
@@ -428,7 +430,7 @@ def show(db: Any, t: Talk, user_id: int, message_id: int, more: set[int], reason
             if s.scalar(select(Shown.id).where(Shown.message_id == m.id, Shown.sent_at == m.created_at)) is not None:
                 return True
             shown = Shown(message_id=m.id, sent_at=m.created_at, sender_id=m.sender_id, reporter_id=user_id,
-                          reason=" ".join(str(reason or "").replace("\x00", "").split())[:300], created_at=utcnow(), hidden=False)  # fmt: skip
+                          reason=clip(" ".join(str(reason or "").replace("\x00", "").split()), 300), created_at=utcnow(), hidden=False)  # fmt: skip
             s.add(shown)
             s.flush()
             s.add_all(ShownLine(shown_id=shown.id, message_id=x.id, sender_id=x.sender_id, body=x.body, sent_at=x.created_at) for x in lines)

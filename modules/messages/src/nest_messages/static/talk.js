@@ -41,8 +41,59 @@
       strip.hidden = !li;
       if (!li) { if (location.search) history.replaceState(null, "", location.pathname); return; } // (?answer= in the address)
       strip.classList.toggle("talk-answering-mine", li.classList.contains("talk-mine"));
-      $(".talk-answering-words").textContent = [...li.querySelector(".talk-body").textContent.replace(/\s+/g, " ").trim()].slice(0, 90).join("");
+      $(".talk-answering-words").textContent = short(li.querySelector(".talk-body").innerText);
     };
+    const short = (said, most = 90) => { // as the server cuts them (nest.text's clip): no emoji cut in two
+      const text = said.replace(/\s+/g, " ").trim();
+      if ([...text].length <= most) return text;
+      let out = "", n = 0;
+      const signs = window.Intl?.Segmenter ? Array.from(new Intl.Segmenter().segment(text), (x) => x.segment) : [...text];
+      for (const x of signs) { if ((n += [...x].length) > most) break; out += x; }
+      return `${out.trimEnd()}…`;
+    };
+    // --- with messages in groups, by days (the setting `grouped`) ---
+    // A line keeps its whole head: whether that is seen, and whether a day begins over it, comes from the line before it, as
+    // grouping.py says of a whole page. Asked again after each one that comes or goes.
+    const grouped = "today" in talk.dataset, late = grouped ? Date.parse(talk.dataset.now) - Date.now() : 0; // (a clock that is wrong)
+    let days = null, today = "";
+    const day = () => { // "2026-12-24", in the site's zone
+      if (!days) {
+        const form = { year: "numeric", month: "2-digit", day: "2-digit" };
+        try { days = new Intl.DateTimeFormat("en", { ...form, timeZone: talk.dataset.zone }); } catch { days = new Intl.DateTimeFormat("en", { ...form, timeZone: "UTC" }); }
+      }
+      const parts = Object.fromEntries(days.formatToParts(Date.now() + late).map((x) => [x.type, x.value]));
+      return `${parts.year}-${parts.month}-${parts.day}`;
+    };
+    const group = () => {
+      if (!grouped) return;
+      today = day();
+      const yesterday = new Date(Date.parse(today) - 864e5).toISOString().slice(0, 10), names = { [today]: talk.dataset.today, [yesterday]: talk.dataset.yesterday };
+      const when = (li) => Date.parse(li.querySelector("time").dateTime), mine = (li) => li.classList.contains("talk-mine");
+      let before = null, between = [];
+      const tidy = (keep) => { for (const x of between) if (x.matches(".talk-day") && x !== keep) x.remove(); };
+      for (const li of [...list.children]) {
+        if (!li.dataset.id) { between.push(li); continue; }
+        const mark = between.find((x) => x.matches(".talk-new")), begins = before?.dataset.day !== li.dataset.day;
+        let over = begins ? between.find((x) => x.matches(".talk-day")) : null;
+        tidy(over);
+        if (begins) {
+          if (!over) { over = document.createElement("li"); over.className = "talk-day"; over.append(document.createElement("span")); }
+          if (over.nextElementSibling !== (mark || li)) (mark || li).before(over);
+          const said = names[li.dataset.day] || li.dataset.date;
+          if (over.textContent !== said) over.firstElementChild.textContent = said;
+        }
+        const follows = !begins && !mark && mine(before) === mine(li) && Math.abs(when(li) - when(before)) <= 3e5;
+        li.classList.toggle("talk-follows", follows);
+        before?.classList.toggle("talk-followed", follows);
+        before = li;
+        between = [];
+      }
+      before?.classList.remove("talk-followed");
+      tidy();
+    };
+    const midnight = () => { if (grouped && !document.hidden && day() !== today) group(); }; // what was "Today" is "Yesterday"
+    if (grouped) { today = day(); setInterval(midnight, 60000); document.addEventListener("visibilitychange", midnight); }
+
     const latest = () => { // the last message of the other's says in words that it may be answered
       const theirs = [...list.querySelectorAll(".talk-line:not(.talk-mine)")].filter((li) => li.querySelector(".talk-answer")).at(-1);
       for (const li of list.querySelectorAll(".talk-latest")) if (li !== theirs) li.classList.remove("talk-latest");
@@ -62,6 +113,7 @@
       if (to && to.value === String(id)) answer(null);
       told = Math.min(told, last());
       latest();
+      group();
     };
     const held = ".talk-answer, .talk-answering, .talk-quote, .talk-tools, .talk-say button";
     if (answers) {
@@ -85,7 +137,8 @@
         }
         if (!strip) return;
         e.preventDefault();
-        const stay = low();
+        const stay = low(), menu = a.closest(".talk-more");
+        if (menu) menu.open = false;
         answer(a.matches(".talk-answer") ? a.closest("[data-id]") : null);
         form.elements.body.focus({ preventScroll: true });
         if (stay) down();
@@ -122,9 +175,10 @@
       for (const li of lines) if (!document.getElementById(li.id)) list.append(li);
       if (!lines.length) return;
       if (answers) {
-        if (!strip) for (const li of lines) li.querySelector(".talk-answer")?.remove(); // one may not write to them now
+        if (!strip) for (const a of list.querySelectorAll(".talk-answer")) a.remove(); // one may not write to them now
         latest();
       }
+      group();
       $(".talk-empty")?.remove();
       const upto = $("[name=upto]");
       if (upto) upto.value = last();
@@ -145,7 +199,7 @@
     document.addEventListener("visibilitychange", look);
 
     if (form) {
-      const box = form.elements.body, error = $(".talk-error"), unsent = $(".talk-unsent"), button = form.querySelector("button");
+      const box = form.elements.body, error = $(".talk-error"), unsent = $(".talk-unsent"), button = form.querySelector("button:not([type=button])"); // (not the emoji's)
       const clear = (number) => { if (to && to.value === String(number)) answer(null); }; // (else another was chosen meanwhile)
       box.addEventListener("keydown", (e) => {
         if (e.key === "Escape" && to?.value) return answer(null);

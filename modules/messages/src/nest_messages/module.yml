@@ -70,6 +70,16 @@ settings:
     default: false
     label: Answers to a message
     description: "With conversations of two: a message may answer another one, whose first words stand above it, and one message alone may be deleted from one's own copy."
+  grouped:
+    type: bool
+    default: false
+    label: Messages in groups, by days
+    description: "With conversations of two: what one writes within 5 minutes stands under one name and hour, with a line over each day (Today, Yesterday, Thursday, 24 December) and hours alone beside the messages."
+  smileys:
+    type: bool
+    default: false
+    label: Typed faces as emoji
+    description: "With conversations of two: a typed :) is shown as an emoji, in what was written before too; what is kept stays as it was sent. With the module smileys the writing boxes have its button."
   who_default:
     type: str
     default: anyone

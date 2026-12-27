@@ -23,6 +23,10 @@ This documentation is for **Nest %NEST_VERSION%**.
   are read at each showing from the reader's own copy, so one deleted there or hidden by a moderator says *This message is not here any more*. One message alone may
   be deleted from one's own copy; the other keeps theirs. It works without scripts, and on a phone nothing pressed takes the focus from the writing box. With the
   setting off, and for letters, nothing is changed.
+- **Conversations of two in groups, by days, with emoji (messages 0.11.0; needs nest-core 0.5.6).** Two more settings with `pairs`, both off by default. `grouped`: what one writes within 5 minutes stands under one
+  name and hour, and a line over each day says *Today*, *Yesterday* or *Thursday, 24 December*, in the site's zone, the same from the server and live. Bubbles, one's own on the right, coloured by CSS variables (the README
+  lists them, and the classes). `smileys`: a typed `:)` is shown as an emoji, also in what was written before and in the words repeated from it; the writing boxes have the button of the module `smileys` where
+  the application includes it. In Romanian the conversations of two say *Raportează* for reporting; the letters keep their words.
 - **Answers, reactions, one's own message corrected or deleted in the chat (chat 0.6.0; migration `chat_0004`).** All off by default: `replies`, `signs` with `first_signs` and `signs_per_minute`,
   `edit_minutes`, `delete_own`; with them off the pages, the answers and the events are as before. An answer keeps no copy of what it quotes: it is read at each
   showing, and one deleted, hidden, past its days or of somebody blocked shows no words. One sign for each member under a message, never one's own; numbers and names are without

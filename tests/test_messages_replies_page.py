@@ -221,7 +221,7 @@ def test_a_quoted_line_leads_to_its_message(site, chromium):
     assert page.locator(f"#m-{first}").is_visible()
     # from a page of older messages one answers on the latest, with its words above the box
     page.click(f"#m-{first} .talk-answer")
-    page.wait_for_url(f"**?answer={first}#talk-say")
+    page.wait_for_url(f"**/with/{ana.uid}?answer={first}#talk-say")
     assert page.locator(".talk-answering-words").text_content().strip() == "cea veche"
     page.keyboard.press("Escape") if writing(page) else page.click(".talk-answering-off")
     assert not page.locator(".talk-answering").is_visible() and "answer" not in page.url
