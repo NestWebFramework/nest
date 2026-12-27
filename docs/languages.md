@@ -26,8 +26,10 @@ application:
 - Every page lists itself in each language in its head (`<link rel="alternate" hreflang>`,
   plus `x-default`), using `seo.site_url` when the seo module answers, else the request's
   host. A page that writes its own alternates keeps them.
-- The language switch (`/_nest/language?language=en&next=/x/`) sends to `/en/x/` and sets
-  no cookie: the address says the language.
+- The language switch links straight to the page in each language (`/en/x/`), which search
+  engines may follow; a template has the address as `language_address("en")` (none in `cookie`
+  mode). `/_nest/language?language=en&next=/x/` still sends to `/en/x/` and sets no cookie.
+- A link with `hreflang` right after its `href` names its language itself: it gets no prefix.
 
 `cookie` mode is unchanged: one address, the language in a cookie.
 

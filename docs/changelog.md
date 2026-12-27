@@ -9,6 +9,14 @@ Nest's version is nest-core's (written once, in `packages/nest-core/pyproject.to
 a version of its own, in its `module.yml` and its README; the reference pages show them.
 This documentation is for **Nest %NEST_VERSION%**.
 
+## 0.5.0.1
+
+- **The language switch links to the page itself (nest-core 0.5.0.1, base theme 0.2.6).** Where each language has its
+  address (`language_urls: prefix`), the switch's links are those addresses (`/en/x/`), no longer `/_nest/language?...`,
+  which robots.txt closes: a search engine met two closed addresses on every page. New in templates:
+  `language_address("en")`; a link with `hreflang` right after its `href` is left as written. With a cookie's languages
+  nothing changes.
+
 ## 0.5.0
 
 - **What waits, on the panel's home (admin 0.6.0).** A tile a module with something waiting (reported messages, chat
