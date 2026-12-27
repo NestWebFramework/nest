@@ -1,0 +1,36 @@
+/* smileys.css: the emoji button beside a writing box, and its panel. The colours are the theme's (--surface, --border,
+   --text, --focus), or those here; an application sets --smileys-* for others. */
+.smileys-button, .smileys-panel {
+  --_bg: var(--smileys-bg, var(--surface, #fff)); --_line: var(--smileys-line, var(--border, #d5d2ca));
+  --_text: var(--smileys-text, var(--text, #1d1c1a)); --_focus: var(--smileys-focus, var(--focus, #1f4f8a));
+  --_over: var(--smileys-over, color-mix(in srgb, var(--_text) 12%, transparent));
+}
+@media (prefers-color-scheme: dark) {
+  .smileys-button, .smileys-panel {
+    --_bg: var(--smileys-bg, var(--surface, #1e1d1b)); --_line: var(--smileys-line, var(--border, #45413a));
+    --_text: var(--smileys-text, var(--text, #ecebe6)); --_focus: var(--smileys-focus, var(--focus, #8db6ea));
+  }
+}
+/* by the panel's id, for both: a site's own rules for its buttons (a colour for all of a page's) do not paint these */
+.smileys-button:not(#smileys-panel), #smileys-panel button {
+  display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 0; min-height: 0; padding: 0;
+  border: 0; border-radius: var(--radius, 8px); background: none; box-shadow: none; color: var(--_text); cursor: pointer;
+  font: 1.4rem/1 "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; touch-action: manipulation;
+}
+.smileys-button:not(#smileys-panel) { width: 44px; height: 44px; }
+button.smileys-button { flex: none; align-self: end; margin: 0; } /* (where it stands is the page's to say) */
+#smileys-panel button { width: 100%; height: 44px; margin: 0; }
+.smileys-button:not(#smileys-panel)[aria-expanded="true"] { background: var(--_over); }
+@media (hover: hover) { .smileys-button:not(#smileys-panel):hover, #smileys-panel button:hover { background: var(--_over); } }
+.smileys-button:not(#smileys-panel):focus-visible, #smileys-panel button:focus-visible { outline: 2px solid var(--_focus); outline-offset: -2px; }
+
+.smileys-panel {
+  position: fixed; inset: auto; z-index: 1000; box-sizing: border-box; margin: 0; padding: 8px; overflow: hidden auto; overscroll-behavior: contain;
+  border: 1px solid var(--_line); border-radius: var(--radius, 8px); background: var(--_bg); color: var(--_text); box-shadow: 0 6px 24px rgb(0 0 0 / .25);
+}
+.smileys-panel[hidden] { display: none; }
+.smileys-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); }
+.smileys-row + .smileys-row { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--_line); }
+
+/* a message of nothing but one to three emoji (nest.text's only_emoji): the page puts the class */
+.smileys-only { font-size: 2em; line-height: 1.25; }

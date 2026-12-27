@@ -1,0 +1,36 @@
+#
+# smileys — ":)" turned into 🙂 as one writes, and a button with the usual emoji beside the box.
+#
+# Any form's textarea with data-smileys has it, on a page that includes "smileys/script.html". What is shown is the server's
+# to turn (nest.text: smileys, smileys_html, only_emoji), so that it is the same without scripts and in words already
+# written. An emoji is a character, drawn by the reader's own device: no pictures, nothing fetched, nothing kept.
+#
+module:
+  name: smileys
+  id: nest.module.smileys
+  type: module
+  title: Smileys
+  version: 0.1.0
+  description: Typed faces turned into emoji as one writes, and a button with the usual ones.
+  license: MIT
+  created: "2026-12-27"
+  category: community
+  fits: [any]
+
+nest: ">=0.5,<1"
+
+main: nest_smileys
+pages: false  # it serves no page of its own: included without a route
+styles: [smileys.css]  # its look on the theme's tokens, light and dark
+
+provides:
+  import: nest_smileys
+  exports: [ROWS]
+
+locales:
+  - {locale: ro, file: locales/ro.json}
+  - {locale: en, file: locales/en.json}
+
+docs:
+  title: Smileys
+  section: modules

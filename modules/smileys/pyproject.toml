@@ -1,0 +1,14 @@
+[project]
+name = "nest-smileys"
+version = "0.1.0"
+description = "Typed faces turned into emoji as one writes, and a button with the usual ones."
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = ["nest-core"]
+
+[project.entry-points."nest.modules"]
+smileys = "nest_smileys"
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"
