@@ -114,6 +114,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -166,6 +167,16 @@ SCRIPTS = {"nest-host": "#!/usr/bin/env python3", "nest-site": "#!/usr/bin/env b
 OUTPUT_LIMIT = 200_000
 JOB_TIMEOUT = 1800  # an upgrade builds an image: at most half an hour
 FAILURES_ALLOWED = 20
+
+
+def find_docker(snap: str = "/snap/docker/current/bin", login: str = "/root/snap/docker/current/.docker") -> None:
+    """Docker from the snap: its own program on the PATH (the snap's wrapper does not start in
+    this service's sandbox), and the login the wrapper keeps (for the private images)."""
+    found = shutil.which("docker")
+    if (found is None or found == "/snap/bin/docker") and os.access(os.path.join(snap, "docker"), os.X_OK):
+        os.environ["PATH"] = snap + os.pathsep + os.environ.get("PATH", os.defpath)
+        if os.path.isdir(login):
+            os.environ.setdefault("DOCKER_CONFIG", login)
 
 
 def now() -> str:
@@ -576,9 +587,15 @@ def _out(command: list[str], timeout: float = 10) -> tuple[int, str]:
         return 127, str(e)
 
 
+def unit_of(conf: dict[str, str], site: str) -> str:
+    """The site's systemd unit: nest-site's, or the one of its own its .conf names (nest-adopt)."""
+    own = f"nest-{site}.service"
+    return own if conf.get("UNIT") == own else f"nest-site@{site}.service"
+
+
 def site_state(config: Config, jobs: Jobs, site: str) -> dict:
     conf = config.site_conf(site)
-    unit = f"nest-site@{site}.service"
+    unit = unit_of(conf, site)
     run = conf.get("RUN", "systemd")
     if run == "docker":  # a plain container (nest-site's RUN=docker): its state, not a unit's
         _code, out = _out(["docker", "inspect", "-f", "{{.State.Status}}", f"nest-{site}"])
@@ -664,10 +681,13 @@ def site_resources(config: Config, site: str) -> dict:
     conf = config.site_conf(site)
     memory = conf.get("MEMORY") or ("2g" if conf.get("KIND") == "world" and conf.get("RUN", "systemd") == "docker" else "768m")
     cpus = conf.get("CPUS", "")
+    env_file = os.path.join(config.etc, f"{site}.env")
+    if conf.get("UNIT"):  # a unit of its own says them, not the .conf: "running" tells what they are
+        memory, cpus, env_file = "", "?", os.path.join(conf.get("DATA", ""), ".env")
     out = {
         "memory": memory if MEMORY.fullmatch(memory) else None,
         "cpus": "" if cpus in ("", "0") else cpus if CPUS.fullmatch(cpus) else None,  # "": no ceiling
-        "env": shown_env(read_conf(os.path.join(config.etc, f"{site}.env"))),
+        "env": shown_env(read_conf(env_file)),
         "running": None,
     }
     code, said = _out(["docker", "inspect", "-f", RUNS_WITH, f"nest-{site}"], timeout=5)
@@ -853,7 +873,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         [
                             "journalctl",
                             "-u",
-                            f"nest-site@{parts[1]}.service",
+                            unit_of(self.config.site_conf(parts[1]), parts[1]),
                             "-n",
                             str(lines),
                             "--no-pager",
@@ -1242,6 +1262,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 
 def serve() -> None:
+    find_docker()
     config = Config()
     Handler.config, Handler.jobs = config, Jobs()
     server = http.server.ThreadingHTTPServer((config.bind, config.port), Handler)

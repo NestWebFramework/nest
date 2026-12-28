@@ -74,10 +74,26 @@
 # (a machine without the unit installed, a developer's); LOCAL=1 takes REPO:TAG as built here
 # (nest-images build), never pulled. KIND (site, world) is what the keeper shows it as.
 #
+# UNIT=nest-SITE.service in a .conf: the site runs by a systemd unit of its own, written before
+# nest-site came to the server (nest-adopt SITE writes such a .conf). nest-site restarts, backs up,
+# upgrades and rolls it back through that unit; how it runs (memory, cores, network) stays said
+# there, its environment file is DATA/.env, and the commands beside it run as DATA's owner.
+#
 # A site stopped on purpose (upgrade, retag, restart, stop, restore, rollback) is in maintenance for
 # nest-watch while it lasts and NEST_MAINT_GRACE_MINUTES (5) after: STATE/watch/SITE.maint holds the
 # time (epoch seconds) its alerts are held till; NEST_MAINT_MAX_MINUTES (60) if the run is cut short.
 set -euo pipefail
+
+# Docker from the snap: its own program, not the snap's wrapper, which the helper's sandbox
+# (nest-host.service) would not let start; its login is where the wrapper keeps it
+if ! command -v docker >/dev/null || [[ $(command -v docker) == /snap/bin/docker ]]; then
+  if [[ -x /snap/docker/current/bin/docker ]]; then
+    PATH=/snap/docker/current/bin:$PATH
+    if [[ -z ${DOCKER_CONFIG:-} && -d /root/snap/docker/current/.docker ]]; then
+      export DOCKER_CONFIG=/root/snap/docker/current/.docker
+    fi
+  fi
+fi
 
 die() { echo "nest-site: $*" >&2; exit 1; }
 say() { echo "· $*"; }
@@ -118,6 +134,7 @@ ETC=${NEST_ETC:-/etc/nest}          # another folder only to try it out
 STATE=${NEST_STATE:-/var/lib/nest-site}  # what nest-site remembers (never in the data folder)
 CONF=$ETC/$SITE.conf
 ENVF=$ETC/$SITE.env
+unset UNIT  # the .conf's only
 if [[ -n $SITE && -f $CONF ]]; then
   # shellcheck source=/dev/null
   source "$CONF"
@@ -142,7 +159,12 @@ fi
 : "${CPUS:=}"                        # at most so many of the server's cores (3, 2.5; empty: no ceiling; all weigh alike)
 : "${NETWORK:=}"                     # a docker network it joins (where its database server is)
 NAME=nest-$SITE
-UNIT=nest-site@$SITE.service
+OWN_UNIT=${UNIT:-}                    # a unit of its own, not nest-site's
+if [[ -n $OWN_UNIT ]]; then
+  [[ $OWN_UNIT == "nest-$SITE.service" && $RUN == systemd ]] || die "$CONF: UNIT is nest-$SITE.service, or nothing"
+  ENVF=$DATA/.env
+fi
+UNIT=${OWN_UNIT:-nest-site@$SITE.service}
 UID_NEST=10001                       # the user the image runs as
 
 maint_for() {  # nest-watch holds the site's alerts for so many minutes from now (never failing the command)
@@ -203,9 +225,19 @@ healthy() {
   return 1
 }
 
+beside() {  # what a one-off container beside the site is given: its environment, its data, its network
+  if [[ -n $OWN_UNIT ]]; then  # as its unit runs it: DATA's owner; the application reads DATA/.env itself
+    ARGS=(--user "$(stat -c %u:%g "$DATA")" -e HOME=/data -v "$DATA:/data")
+  else
+    ARGS=(--env-file "$ENVF" -v "$DATA:/data")
+  fi
+  if [[ -n $NETWORK ]]; then ARGS+=(--network "$NETWORK"); fi
+}
+
 in_site() {  # a nest command against the site, in a one-off container beside it: its own memory
   # (a command makes the application again: inside a busy site it could pass the site's limit)
-  docker run --rm -i --env-file "$ENVF" -v "$DATA:/data" ${NETWORK:+--network "$NETWORK"} "${WITH_IMAGE:-$IMAGE:current}" nest "$@"
+  beside
+  docker run --rm -i "${ARGS[@]}" "${WITH_IMAGE:-$IMAGE:current}" nest "$@"
 }
 
 set_conf() {  # KEY=VALUE in the site's .conf (replaced, or added)
@@ -215,10 +247,16 @@ set_conf() {  # KEY=VALUE in the site's .conf (replaced, or added)
 check_resources() {  # WHO PAIR...: each a value allowed, or nothing is done
   local who=$1 pair; shift
   for pair in "$@"; do
+    [[ -z $OWN_UNIT || $pair != @(MEMORY|CPUS)=* ]] || die "$who: ${pair%%=*} of $SITE is said in its own unit, $OWN_UNIT"
     [[ $pair =~ ^MEMORY=[0-9]{1,5}[mg]$ || $pair =~ ^CPUS=([0-9]{1,2}(\.[0-9]{1,2})?)?$ \
       || $pair =~ ^(NEST_ENGINE_MIRRORS|NEST_WORKERS|NEST_THREADS|SAGA_[A-Z0-9_]+)=[A-Za-z0-9._:-]{0,100}$ ]] \
       || die "$who: MEMORY=768m|2g, CPUS=3|2.5, NEST_ENGINE_MIRRORS=N, NEST_WORKERS=N, NEST_THREADS=N, SAGA_…: $pair"
   done
+}
+
+like() {  # FILE: FILE.new gets its mode and its owner (a site's own unit reads DATA/.env as DATA's owner)
+  chmod --reference="$1" "$1.new" 2>/dev/null || chmod 600 "$1.new"
+  chown --reference="$1" "$1.new" 2>/dev/null || true
 }
 
 put_line() {  # FILE NAME VALUE: its line replaced or added; an empty value takes it away
@@ -231,7 +269,7 @@ put_line() {  # FILE NAME VALUE: its line replaced or added; an empty value take
     echo "nest-site: cannot write $file" >&2
     return 1
   fi
-  chmod --reference="$file" "$file.new" 2>/dev/null || chmod 600 "$file.new"
+  like "$file"
   mv "$file.new" "$file"
 }
 
@@ -444,6 +482,7 @@ case $CMD in
     fi
     ;;
   retire)
+    [[ -z $OWN_UNIT ]] || die "retire: $SITE runs by its own unit: nest-adopt --undo $SITE lets it go, then systemctl disable --now $OWN_UNIT"
     if docker image inspect "$IMAGE:current" >/dev/null 2>&1 && compgen -G "$DATA/data/*.db" >/dev/null; then
       say "last backup: $(basename "$(backup all)")"
     fi
@@ -470,7 +509,7 @@ case $CMD in
     touch "$ENVF"
     grep -v "^$key=" "$ENVF" >"$ENVF.new" || true
     echo "$key=$kept" >>"$ENVF.new"
-    chmod --reference="$ENVF" "$ENVF.new" 2>/dev/null || chmod 600 "$ENVF.new"
+    like "$ENVF"
     mv "$ENVF.new" "$ENVF"
     say "$key set in $ENVF"
     "$0" restart "$SITE"
@@ -502,7 +541,7 @@ case $CMD in
       [[ $value != *$'\n'* ]] || die "mail: one line each"
       grep -v "^${name}=" "$ENVF" >"$ENVF.new" || true
       [[ -n $value ]] && printf '%s=%s\n' "$name" "$value" >>"$ENVF.new"
-      chmod --reference="$ENVF" "$ENVF.new" 2>/dev/null || chmod 600 "$ENVF.new"
+      like "$ENVF"
       mv "$ENVF.new" "$ENVF"
       if [[ $name == NEST_SMTP_URL ]]; then say "$name: ${value:+set}"; else say "$name: ${value:-(none)}"; fi
     done
@@ -528,7 +567,7 @@ case $CMD in
       mv "$ENVF.tmp" "$ENVF.new"
       say "$key set"
     done
-    chmod --reference="$ENVF" "$ENVF.new" 2>/dev/null || chmod 600 "$ENVF.new"
+    like "$ENVF"
     mv "$ENVF.new" "$ENVF"
     "$0" restart "$SITE"
     ;;
@@ -549,6 +588,7 @@ case $CMD in
     say "$email ($role) in $SITE; its password, said once: $password"
     ;;
   init)
+    [[ -z $OWN_UNIT ]] || die "init: $SITE runs by its own unit, $OWN_UNIT: it has its data already"
     [[ -f $CONF ]] || die "first put its settings in $CONF (see the site's deploy/site.conf.example)"
     if [[ $(id -u) == 0 ]]; then
       install -d -m 0750 -o "$UID_NEST" -g "$UID_NEST" "$DATA"
@@ -626,7 +666,8 @@ case $CMD in
       say "$SITE has no data yet: nothing to keep before the restore"
     fi
     service stop || true
-    docker run --rm --env-file "$ENVF" -v "$DATA:/data" ${NETWORK:+--network "$NETWORK"} "$IMAGE:current" nest restore "$(app_dir)" "$inside" --force
+    beside
+    docker run --rm "${ARGS[@]}" "$IMAGE:current" nest restore "$(app_dir)" "$inside" --force
     service start
     healthy && say "restored from $(basename "$archive"), and serving" || die "restored, but it is not healthy: nest-site logs $SITE"
     ;;
@@ -637,7 +678,8 @@ case $CMD in
     docker tag "$IMAGE:current" "$IMAGE:failed" 2>/dev/null || true
     docker tag "$IMAGE:previous" "$IMAGE:current"
     if [[ -n $archive && -f $archive ]]; then  # the data as they were before its migrations
-      docker run --rm --env-file "$ENVF" -v "$DATA:/data" ${NETWORK:+--network "$NETWORK"} "$IMAGE:current" \
+      beside
+      docker run --rm "${ARGS[@]}" "$IMAGE:current" \
         nest restore "$(app_dir)" "/data/${archive#"$DATA"/}" --force
       say "data back from $(basename "$archive")"
     fi

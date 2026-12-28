@@ -191,6 +191,10 @@ Give a watched site its **server** and its **name on the server** (its `nest-sit
 - **Upgrade**, **Roll back**, **Stop** and **Start**, each behind a confirmation;
 - each job's output while it runs (the page follows it every 2 seconds), and its log.
 
+A site that runs by a systemd unit of its own (`nest-mysite.service`, a container from an image)
+gets the same section without being moved: see `nest-adopt` in
+[Deploying on a server with ISPConfig](../deploy-ispconfig.md#sites-that-already-run-by-units-of-their-own).
+
 An upgrade is `nest-site upgrade`: it pulls the sources, builds, backs up, restarts (the
 migrations run first), and rolls back by itself if the site is not healthy.
 

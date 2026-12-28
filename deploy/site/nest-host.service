@@ -9,7 +9,7 @@
 [Unit]
 Description=Nest host helper (the keeper's restarts, backups and upgrades, through nest-site)
 Documentation=https://nest-framework.org/docs/operate/keeper
-After=network-online.target docker.service
+After=network-online.target docker.service snap.docker.dockerd.service
 Wants=network-online.target
 ConditionPathExists=/etc/nest/host.conf
 

@@ -1,0 +1,179 @@
+#!/usr/bin/env bash
+# nest-adopt: sites that already run by systemd units of their own (nest-SITE.service, a
+# container from an image) given to nest-site and nest-host as they are, so the keeper restarts,
+# backs up, upgrades, rolls back and restores them. Nothing moves: the unit, the data folder, the
+# port, the network and the environment stay.
+#
+#   nest-adopt SITE...          each site: its /etc/nest/SITE.conf from its unit; the image it runs
+#                               now kept as nest-SITE:current; a drop-in beside its unit
+#                               (nest-SITE.service.d/nest-site.conf) that runs that image and no
+#                               longer pulls at each start; restarted, and put back by itself if it
+#                               is not healthy. From then on a restart only restarts: a new version
+#                               comes by an upgrade (nest-site upgrade SITE, or the keeper's button)
+#   nest-adopt --undo SITE...   as before: the drop-in and the .conf away, restarted by its unit alone
+#   nest-adopt --dry-run SITE... what it would write, and nothing done
+#   nest-adopt --helper [ADDRESS]  nest-site and nest-host from this folder installed and started; the
+#                               token for the keeper said once. ADDRESS: where nest-host listens
+#                               (172.17.0.1, Docker's bridge: the keeper in a container on this server)
+#   nest-adopt --helper-undo    nest-host stopped and no longer started (the scripts and host.conf stay)
+#
+# A site already on nest-site@SITE.service is refused, and one whose unit is not of this shape
+# (Environment=IMAGE=REPO:TAG, a data folder in Environment=DATA=, a port on 127.0.0.1).
+set -euo pipefail
+
+ETC=${NEST_ETC:-/etc/nest}  # other folders only to try it out
+UNITS=${NEST_UNITS:-/etc/systemd/system}
+BIN=${NEST_BIN:-/opt/nest/bin}
+LINKS=${NEST_LINKS:-/usr/local/bin}
+WAIT=${HEALTH_WAIT:-180}
+HERE=$(cd "$(dirname "$0")" && pwd)
+
+die() { echo "nest-adopt: $*" >&2; exit 1; }
+say() { echo "· $*"; }
+
+if ! command -v docker >/dev/null; then  # sudo's PATH without the snaps
+  [[ -x /snap/bin/docker ]] && PATH=$PATH:/snap/bin || die "docker is not here"
+fi
+
+healthy() {  # PORT
+  local deadline=$((SECONDS + WAIT))
+  while ((SECONDS < deadline)); do
+    if curl -fsS -o /dev/null --max-time 4 "http://127.0.0.1:$1/healthz" 2>/dev/null; then return 0; fi
+    sleep 2
+  done
+  return 1
+}
+
+read_unit() {  # SITE: IMAGE, DATA, PORT and PRE (its ExecStartPre but the pull), from its unit
+  local site=$1 file text start
+  file=$UNITS/nest-$site.service
+  [[ -f $file ]] || { echo "no $file" >&2; return 1; }
+  text=$(sed -e ':a' -e '/\\$/{N;s/\\\n//;ba' -e '}' "$file" | grep -v '^[[:space:]]*[#;]')  # its lines joined
+  start=$(grep '^ExecStart=' <<<"$text") || { echo "$site: no ExecStart in its unit" >&2; return 1; }
+  IMAGE=$(sed -n 's/^Environment="\{0,1\}IMAGE=\([^"]*\)"\{0,1\}$/\1/p' <<<"$text" | tail -1)
+  DATA=$(sed -n 's/^Environment="\{0,1\}DATA=\([^"]*\)"\{0,1\}$/\1/p' <<<"$text" | tail -1)
+  PORT=$(sed -n 's/.* -p 127\.0\.0\.1:\([0-9]*\):8000 .*/\1/p' <<<"$start" | head -1)
+  PRE=$(grep '^ExecStartPre=' <<<"$text" | grep -v 'docker pull ') || true
+  [[ $IMAGE =~ ^[a-z0-9][a-z0-9._/-]*:[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]] || { echo "$site: no Environment=IMAGE=REPO:TAG in its unit" >&2; return 1; }
+  [[ $DATA =~ ^/[A-Za-z0-9._/-]+$ && -d $DATA ]] || { echo "$site: no data folder in its unit (Environment=DATA=)" >&2; return 1; }
+  [[ -n $PORT ]] || { echo "$site: no port on 127.0.0.1 in its unit" >&2; return 1; }
+  # shellcheck disable=SC2016  # the unit's own text, not this shell's
+  [[ $start == *'${IMAGE}'* ]] || { echo "$site: its unit does not run \${IMAGE}" >&2; return 1; }
+  [[ $start == *"--name nest-$site "* ]] || { echo "$site: its container is not nest-$site" >&2; return 1; }
+}
+
+conf_text() {
+  echo "# $1: run by its own unit, nest-$1.service (made by nest-adopt; undone by nest-adopt --undo $1)"
+  echo "UNIT=nest-$1.service"
+  echo "PULL=${IMAGE%:*}"
+  echo "TAG=${IMAGE##*:}"
+  echo "PORT=$PORT"
+  echo "DATA=$DATA"
+}
+
+dropin_text() {
+  echo "# Made by nest-adopt: the site runs the image nest-site keeps for it (nest-$1:current), and a"
+  echo "# start no longer pulls: a new version comes by nest-site upgrade $1, which can go back."
+  echo "[Service]"
+  echo "Environment=IMAGE=nest-$1:current"
+  echo "ExecStartPre="
+  if [[ -n $PRE ]]; then echo "$PRE"; fi
+}
+
+let_go() {  # SITE: its drop-in and its .conf away
+  local site=${1:?which site}
+  rm -f "${UNITS:?}/nest-${site:?}.service.d/nest-site.conf"
+  rmdir "${UNITS:?}/nest-${site:?}.service.d" 2>/dev/null || true
+  rm -f "${ETC:?}/${site:?}.conf"
+  systemctl daemon-reload
+}
+
+adopt() {
+  local site=$1 running
+  [[ ! -f $ETC/$site.conf ]] || { echo "$site: $ETC/$site.conf is there already" >&2; return 1; }
+  read_unit "$site" || return 1
+  if [[ -n $DRY ]]; then
+    echo "== $ETC/$site.conf"; conf_text "$site"
+    echo "== $UNITS/nest-$site.service.d/nest-site.conf"; dropin_text "$site"
+    return 0
+  fi
+  running=$(docker inspect -f '{{.Image}}' "nest-$site" 2>/dev/null) || { echo "$site: its container does not run now: start it first" >&2; return 1; }
+  docker tag "$running" "nest-$site:current" || return 1  # the very image it runs, nothing pulled
+  install -d -m 0755 "$ETC" "$UNITS/nest-$site.service.d" || return 1
+  conf_text "$site" >"$ETC/$site.conf"
+  dropin_text "$site" >"$UNITS/nest-$site.service.d/nest-site.conf"
+  chmod 0644 "$ETC/$site.conf" "$UNITS/nest-$site.service.d/nest-site.conf"
+  systemctl daemon-reload
+  if systemctl restart "nest-$site.service" && healthy "$PORT"; then
+    say "$site: serving on 127.0.0.1:$PORT; its name on the server, for the keeper: $site"
+  else
+    echo "$site: not healthy: put back as it was" >&2
+    let_go "$site"
+    systemctl restart "nest-$site.service" || true
+    if healthy "$PORT"; then echo "$site: serving again, as before" >&2
+    else echo "$site: still not healthy: journalctl -u nest-$site -n 40" >&2; fi
+    return 1
+  fi
+}
+
+undo() {
+  local site=$1 port
+  grep -q "^UNIT=nest-$site.service$" "$ETC/$site.conf" 2>/dev/null || { echo "$site: not one nest-adopt took" >&2; return 1; }
+  port=$(sed -n 's/^PORT=//p' "$ETC/$site.conf")
+  let_go "$site"
+  if systemctl restart "nest-$site.service" && healthy "$port"; then say "$site: by its own unit alone, as before"
+  else echo "$site: not healthy: journalctl -u nest-$site -n 40" >&2; return 1; fi
+}
+
+helper() {
+  local bind=${1:-172.17.0.1} port=${NEST_HOST_PORT:-8090} said name
+  [[ $bind =~ ^[0-9.]+$ ]] || die "--helper: an address (172.17.0.1)"
+  [[ ! -f $ETC/host.conf ]] || die "$ETC/host.conf is there already: this server has its helper"
+  for name in nest-site nest-host nest-host.service; do [[ -f $HERE/$name ]] || die "$name is not beside this script"; done
+  install -d -m 0755 "$ETC" "$BIN" "$LINKS"
+  for name in nest-site nest-host nest-adopt; do
+    [[ $HERE == "$BIN" ]] || install -m 0755 "$HERE/$name" "$BIN/$name"
+    ln -sf "$BIN/$name" "$LINKS/$name"
+  done
+  said=$("$BIN/nest-host" token)
+  { echo "TOKEN_SHA256=$(grep -o 'sha256:[0-9a-f]\{64\}' <<<"$said" | head -1)"
+    echo "BIND=$bind"
+    echo "PORT=$port"
+    echo "ALLOW=restart start stop backup upgrade rollback restore"
+    if [[ -n ${KEEPER_URL:-} ]]; then echo "KEEPER_URL=$KEEPER_URL"; fi
+  } >"$ETC/host.conf"
+  chmod 0644 "$ETC/host.conf"
+  install -m 0644 "$HERE/nest-host.service" "$UNITS/nest-host.service"
+  systemctl daemon-reload
+  systemctl enable --now nest-host
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    if [[ $(curl -s -o /dev/null -w '%{http_code}' --max-time 3 "http://$bind:$port/v1/") == 401 ]]; then
+      say "the helper answers on http://$bind:$port"
+      echo
+      echo "For the keeper (Servers, a new server), said this once:"
+      echo "  address  http://$bind:$port"
+      echo "  token    $(grep -o 'nh_[A-Za-z0-9_-]*' <<<"$said" | head -1)"
+      return 0
+    fi
+    sleep 1
+  done
+  die "the helper does not answer: journalctl -u nest-host -n 30"
+}
+
+DRY=""
+WHAT=adopt
+case ${1:-} in
+  "") sed -n '2,/^[^#]/{/^#/p}' "$0"; exit 1 ;;
+  --helper) shift; helper "$@"; exit ;;
+  --helper-undo) systemctl disable --now nest-host; say "nest-host stopped"; exit ;;
+  --undo) shift; WHAT=undo ;;
+  --dry-run) shift; DRY=1 ;;
+  -*) die "what is '$1'?" ;;
+esac
+[[ $# -ge 1 ]] || die "which site?"
+failed=()
+for site in "$@"; do
+  [[ $site =~ ^[a-z0-9][a-z0-9-]*$ && $site != host && $site != db ]] || die "a site's name is lowercase letters, digits and dashes: $site"
+  "$WHAT" "$site" || failed+=("$site")  # one that does not hold leaves the others be
+done
+[[ ${#failed[@]} -eq 0 ]] || die "not done: ${failed[*]}"

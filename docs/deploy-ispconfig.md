@@ -209,6 +209,27 @@ KEEPER_URL=https://keeper.example.org
 address (`172.17.0.1`) when the keeper is a container. The helper refuses any public
 address.
 
+#### Sites that already run by units of their own
+
+A server whose sites run by systemd units written by hand (`nest-gari.service`, a `docker run`
+of an image) does not need them moved. From `deploy/site/`:
+
+```sh
+sudo bash nest-adopt --helper       # nest-site and nest-host installed; the keeper's token, said once
+sudo nest-adopt --dry-run gari      # what it would write
+sudo nest-adopt gari                # taken as it runs; put back by itself if it is not healthy
+sudo nest-adopt --undo gari         # as before
+```
+
+It writes `/etc/nest/gari.conf` (`UNIT=nest-gari.service`, the image, port and data folder read
+from the unit) and a drop-in beside the unit, so that the site runs the image `nest-site` keeps
+for it (`nest-gari:current`) and a start no longer pulls: a new version comes by **Upgrade**, which
+can go back. The unit itself, the data, the network and the environment (`.env` in the data
+folder) stay; memory and cores are still said in the unit. The unit must run `${IMAGE}` from
+`Environment=IMAGE=repo:tag`, with `Environment=DATA=`, a container named `nest-gari` and a port
+on `127.0.0.1`. Docker from the snap works too. `--undo` starts what the unit's own image tag
+names then, which may be a newer release.
+
 The scripts live in `/opt/nest/bin` (linked from `/usr/local/bin`), the one folder of the
 system the helper may write: with `self-update` in `ALLOW`, the keeper's **Servers** page
 shows when a server's `nest-site` and `nest-host` differ from the keeper's own and replaces

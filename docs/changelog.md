@@ -11,6 +11,12 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **The keeper's buttons for sites that already run by units of their own: `nest-adopt` (`deploy/site/`).** A server whose
+  sites run by hand-written systemd units (`nest-gari.service`) needs nothing moved: `nest-adopt --helper` installs
+  nest-site and nest-host there, `nest-adopt gari` writes the site's `.conf` from its unit and a drop-in beside it, and
+  the keeper restarts, backs up, upgrades, rolls back and restores it. A start no longer pulls; an upgrade does, and can
+  go back. A site that is not healthy afterwards is put back by itself; `--undo` lets it go. Docker from the snap works
+  too. (`UNIT=` in a site's `.conf`; memory and cores stay said in its unit.)
 - **Photos from another site's galleries, on any page: the new module remote-gallery (0.1.0; gallery 0.5.0).** A gallery
   may say which places its photos show (`settlement:33257`: in its editor, found by name where a module answers
   `places.find`, or at first by the setting `places`), and the gallery module gives them at `/places.json`. A site with
