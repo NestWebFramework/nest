@@ -72,12 +72,12 @@
           // train's stops along its route), any other a marker
           style: function (f) {
             var p = f.properties || {};
-            return { color: /^#[0-9a-f]{3,8}$/i.test(p.color || "") ? p.color : "#12355b", weight: +p.weight || 4, opacity: .85 };
+            return { color: /^#[0-9a-f]{3,8}$/i.test(p.color || "") ? p.color : "#12355b", weight: +p.weight || 4, opacity: .85, dashArray: /^[\d ]{1,20}$/.test(p.dash || "") ? p.dash : null };
           },
           pointToLayer: function (f, at) {
             var p = f.properties || {};
             if (!p.dot) return window.L.marker(at);
-            return window.L.circleMarker(at, { radius: p.big ? 6 : 4, color: "#12355b", weight: 2, fillColor: p.big ? "#ffb400" : "#fff", fillOpacity: 1 });
+            return window.L.circleMarker(at, { radius: p.big ? 6 : 4, color: p.color ? "#fff" : "#12355b", weight: 2, fillColor: /^#[0-9a-f]{3,8}$/i.test(p.color || "") ? p.color : p.big ? "#ffb400" : "#fff", fillOpacity: 1 });
           },
           onEachFeature: function (f, l) { if (f.properties && f.properties.title) l.bindPopup(popup(f.properties)); }
         }).addTo(map);
