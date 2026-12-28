@@ -11,6 +11,13 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **Photos from another site's galleries, on any page: the new module remote-gallery (0.1.0; gallery 0.5.0).** A gallery
+  may say which places its photos show (`settlement:33257`: in its editor, found by name where a module answers
+  `places.find`, or at first by the setting `places`), and the gallery module gives them at `/places.json`. A site with
+  remote-gallery shows them: `[photos place="settlement:33257" n="8" look="strip"]` in a text, a block in a theme's
+  region, `photos_from(place=...)` in a template, or one gallery (`gallery="feldru"`). Nothing is copied: the pictures
+  come from the other site and link to their gallery there; the page policy takes pictures from the sources set, and
+  when the other site does not answer the page is shown without them. **gallery has a migration.**
 - **A gallery's description no longer shows its HTML (gallery 0.4.1).** WordPress's galleries came in with `<p>`, `<br />`
   and links in their descriptions, and the page showed the tags themselves. The page now has the paragraphs, links and
   emphasis (cleaned as a page's body is: nothing that runs), a description written without any gets its paragraphs from

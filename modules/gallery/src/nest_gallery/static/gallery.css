@@ -23,6 +23,10 @@ dialog.lightbox .lightbox-count { align-self: center; opacity: .8; }
 .gallery-photo-row label { font-weight: 500; }
 @media (max-width: 40rem) { .gallery-photo-row { grid-template-columns: 1fr; } }
 
+/* the places its photos show, in the editor */
+.gallery-place-list { list-style: none; margin: 0 0 .5rem; padding: 0; display: grid; gap: .35rem; }
+.gallery-places .row input { flex: 1 1 14rem; }
+
 /* pictures in an article shown as the gallery shows its photos (spotlight.py) */
 .nest-spot { margin: 1.6em 0; }
 .nest-spot img { display: block; width: 100%; height: auto; border-radius: 10px; box-shadow: 0 6px 22px rgba(0, 0, 0, 0.18); }

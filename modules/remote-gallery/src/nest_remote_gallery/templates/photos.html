@@ -1,0 +1,10 @@
+{#- Photos from another site's galleries: each linked to its gallery there. -#}
+{% block photos %}
+<section class="remote-gallery remote-gallery-{{ look }}"{% if title %} aria-label="{{ title }}"{% endif %}>
+  {% if title %}<h2>{{ title }}</h2>{% endif %}
+  <ul class="remote-gallery-photos">{% for p in shown %}
+    <li><a href="{{ p.url }}" rel="noopener"><img src="{{ p.small }}" srcset="{{ p.small }} 320w, {{ p.large }} 960w" sizes="{% if look == 'feature' and loop.first %}(max-width: 40rem) 100vw, 32rem{% else %}(max-width: 40rem) 50vw, 16rem{% endif %}" alt="{{ p.alt }}" loading="lazy" decoding="async"></a>{% if p.credit %}<small class="muted">{{ _("Photo: {name}", name=p.credit) }}</small>{% endif %}</li>{% endfor %}
+  </ul>
+  <p class="remote-gallery-from muted">{{ _("Photos from {site}", site=site) }}:{% for g in galleries %} <a href="{{ g.url }}" rel="noopener">{{ g.title }} ({{ ngettext("{n} photo", "{n} photos", g.count) }})</a>{% if not loop.last %},{% endif %}{% endfor %}</p>
+</section>
+{% endblock %}

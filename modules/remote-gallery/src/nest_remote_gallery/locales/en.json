@@ -1,0 +1,13 @@
+{
+ "@title": "Photos from another site",
+ "@description": "Photos from the galleries of another Nest site, shown on any page: those of a place or of one gallery, how many and how they look.",
+ "@shortcode.1": "Photos of a place from another site's galleries (or of one gallery: gallery=\"feldru\"; of another source: from=\"morlaca\").",
+ "Photographs": "Photographs",
+ "Photo: {name}": "Photo: {name}",
+ "Photos from {site}": "Photos from {site}",
+ "{n} photo": [
+  "{n} photo",
+  "{n} photos"
+ ],
+ "@block.photos": "Photos from another site"
+}

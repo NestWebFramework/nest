@@ -1,0 +1,14 @@
+{
+ "@title": "Fotografii de pe alt site",
+ "@description": "Fotografii din galeriile altui site Nest, pe orice pagină: ale unui loc sau ale unei galerii, câte și cum arată.",
+ "@shortcode.1": "Fotografiile unui loc, din galeriile altui site (sau ale unei galerii: gallery=\"feldru\"; din altă sursă: from=\"morlaca\").",
+ "Photographs": "Fotografii",
+ "Photo: {name}": "Foto: {name}",
+ "Photos from {site}": "Fotografii de pe {site}",
+ "{n} photo": [
+  "{n} fotografie",
+  "{n} fotografii",
+  "{n} de fotografii"
+ ],
+ "@block.photos": "Fotografii de pe alt site"
+}

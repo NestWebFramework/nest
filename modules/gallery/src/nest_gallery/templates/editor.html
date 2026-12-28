@@ -48,6 +48,19 @@
     <textarea id="description" name="description" rows="3">{{ v.get('description', collection.description) }}</textarea>
     <small class="hint">{{ _("Shown above the photos, and to search engines when the search description is empty.") }}</small></div>
 
+  {#- where its photos were taken: the sites about those places show them -#}
+  <fieldset class="gallery-places" id="places"><legend>{{ _("Places in the photos") }}</legend>
+    <input type="hidden" name="places_form" value="1">
+    {% if chosen or found %}<ul class="gallery-place-list">
+      {% for p in chosen %}<li><label class="check"><input type="checkbox" name="place" value="{{ p.ref }}" checked> <strong>{{ p.name }}</strong> <span class="muted">{{ p.detail or p.ref }}</span></label></li>{% endfor %}
+      {% for p in found %}<li><label class="check"><input type="checkbox" name="place" value="{{ p.ref }}"> {{ p.name }} <span class="muted">{{ p.detail or p.ref }}</span></label></li>{% endfor %}
+    </ul>{% endif %}
+    {% if places_found %}<div class="row"><input name="place_q" value="{{ query }}" maxlength="80" placeholder="{{ _('a village, a town, a land, a county…') }}" aria-label="{{ _('Find a place') }}">
+      <button type="submit" name="action" value="find" class="secondary" formnovalidate>{{ _("Find the place") }}</button></div>
+    {% else %}<label>{{ _("Another place, by its reference") }}<input name="place_refs" value="" placeholder="settlement:33257" spellcheck="false"></label>{% endif %}
+    <small class="hint">{{ _("A site about one of these places can show the gallery's photos on its page, linked back here.") }}</small>
+  </fieldset>
+
   {% set keys = photos | map(attribute="key") | list %}
   {% if photos %}
   <fieldset class="gallery-photos" id="photos"><legend>{{ ngettext("{n} photo", "{n} photos", photos | length) }}</legend>

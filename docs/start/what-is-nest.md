@@ -96,7 +96,7 @@ The repository holds the host and a set of packages any site can use:
 | Folder | What is in it |
 |---|---|
 | `packages/nest-core` | The host: manifests, contracts, planning, bindings, security, SSE and the `nest` command |
-| `modules/` | `admin`, `agent`, `auth`, `avatars`, `chat`, `comments`, `consent`, `content`, `docs`, `forms`, `forum`, `gallery`, `geo`, `htmx`, `hub`, `keeper`, `keys`, `maps`, `media`, `messages`, `notifications`, `push`, `pwa`, `rating`, `redirects`, `registry`, `scheduler`, `seo`, `translations` |
+| `modules/` | `admin`, `agent`, `auth`, `avatars`, `chat`, `comments`, `consent`, `content`, `docs`, `forms`, `forum`, `gallery`, `geo`, `htmx`, `hub`, `keeper`, `keys`, `maps`, `media`, `messages`, `notifications`, `push`, `pwa`, `rating`, `redirects`, `registry`, `remote-gallery`, `scheduler`, `seo`, `translations` |
 | `interfaces/` | `cache`, `db`, `pubsub`, `search`, `storage` |
 | `providers/` | `cache-memory`, `redis`, `db-sqlite`, `db-postgres`, `db-mariadb`, `search-sqlite`, `storage-local`, `storage-s3` |
 | `themes/` | `base`, `paper`, `slate` |

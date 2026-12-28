@@ -16,7 +16,7 @@ module:
   id: nest.module.gallery
   type: module
   title: Galleries
-  version: 0.4.1
+  version: 0.5.0
   description: Photo galleries and albums with pages, embeds, a lightbox, uploads in the admin panel and WordPress imports.
   license: MIT
   created: "2026-11-13"
@@ -67,6 +67,12 @@ settings:
     type: int
     default: 15
     description: The largest photo an editor may upload into a gallery, in MB.
+  places:
+    label: Galleries' first places
+    restart: true
+    type: str
+    default: ""
+    description: "The places galleries start with, as gallery = references: \"feldru = settlement:33257; rodna = settlement:34342\". Given once, to a gallery whose places nobody chose yet; after that they are changed in its editor."
   index:
     restart: true
     type: bool

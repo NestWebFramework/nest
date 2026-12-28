@@ -34,6 +34,15 @@ def setup(host: ModuleHost) -> None:
             "gallery: the text tables are not ready (%s); migrate the database",
             e.__class__.__name__,
         )
+    from nest_gallery import places as gallery_places
+
+    try:  # the setting's places, once for each gallery it names
+        gallery_places.give(db, host.settings.get("places"))
+    except SQLAlchemyError as e:
+        host.log.warning(
+            "gallery: the places are not ready (%s); migrate the database", e.__class__.__name__
+        )
+    host.state["language_url"] = host.language_url  # a gallery's page, in the language asked
     from nest_gallery import texts
 
     host.template_filter("photo_alt", texts.alt)

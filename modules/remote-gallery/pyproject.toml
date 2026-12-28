@@ -1,0 +1,14 @@
+[project]
+name = "nest-remote-gallery"
+version = "0.1.0"
+description = "Photos from the galleries of another Nest site, shown on any page: those of a place or of one gallery, how many and how they look."
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = ["nest-core"]
+
+[project.entry-points."nest.modules"]
+remote-gallery = "nest_remote_gallery"
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"

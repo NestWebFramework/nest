@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import JSONResponse
 from nest_db import Database
 from nest_media import media_url
 
 from nest import bound, render, translator
 from nest.host import module_state
-from nest_gallery import service, texts
+from nest_gallery import places, service, texts
 
 router = APIRouter()
 index_router = APIRouter()  # mounted unless the application keeps its own page at the route
@@ -38,6 +39,60 @@ def _say_where(request: Request, shown: Any) -> None:
 def index(request: Request, db: Database = bound(Database)):
     cards = service.shown_cards(db, service.cards(db, None), _locale(request))
     return render(request, "gallery/index.html", cards=cards, base=_base(request))
+
+
+@router.get("/places.json")
+def at_places(
+    request: Request,
+    ref: list[str] = Query([]),
+    gallery: str = "",
+    every: bool = Query(False, alias="all"),
+    photos: int = 12,
+    lang: str = "",
+    db: Database = bound(Database),
+):
+    """The galleries of these places (``?ref=settlement:33257``, repeated), for the sites
+    about them to show: the ``remote-gallery`` module asks here. Or one gallery
+    (``?gallery=feldru``), or every gallery that has a place (``?all=1``), so a site with
+    many places asks once. Each its title, page, places, how many photos it holds and the
+    first ``photos`` of them (60 at most): addresses are whole, words in ``lang``."""
+    nest = request.app.state.nest
+    locale = lang if lang in nest.site_languages else nest.catalogs.default
+    refs = None if every else [r for r in ref if places.valid(r)][:100]
+    found = (
+        places.listing(db, refs, gallery[:200], max(1, min(photos, 60)))
+        if every or refs or gallery
+        else []
+    )
+    site = str(request.base_url).rstrip("/")
+    language_url = module_state(request, "gallery")["language_url"]
+    out = []
+    for g in found:
+        c = service.shown_collection(db, g["collection"], locale)
+        shown = service.shown_photos(db, g["photos"], locale)
+        out.append(
+            {
+                "slug": g["collection"].slug,
+                "title": c.title,
+                "url": site + language_url(f"{_base(request)}/{g['collection'].slug}/", locale),
+                "places": g["places"],
+                "count": g["count"],
+                "photos": [
+                    {
+                        "small": site + media_url(request, p.key, 320),
+                        "large": site + media_url(request, p.key, 960),
+                        "alt": i["alt"],
+                        "caption": i["caption"],
+                        "credit": p.credit,
+                    }
+                    for p, i in zip(shown, items(c, shown), strict=True)
+                ],
+            }
+        )
+    return JSONResponse(
+        {"galleries": out, **({"all": True} if every else {})},
+        headers={"cache-control": "public, max-age=300"},
+    )
 
 
 @router.get("/{slug}/")

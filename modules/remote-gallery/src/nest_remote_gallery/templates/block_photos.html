@@ -1,0 +1,2 @@
+{#- The block (a theme's region): some photos of a gallery or of a place, from another site. -#}
+{% if photos_from is defined %}{{ photos_from(block, title=block.get("title") or _("Photographs")) }}{% endif %}

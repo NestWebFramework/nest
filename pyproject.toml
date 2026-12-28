@@ -45,6 +45,7 @@ dependencies = [
     "nest-scheduler",
     "nest-keeper",
     "nest-registry",
+    "nest-remote-gallery",
     "nest-forum",
     "nest-messages",
     "nest-editor",
@@ -116,6 +117,7 @@ nest-agent = { workspace = true }
 nest-scheduler = { workspace = true }
 nest-keeper = { workspace = true }
 nest-registry = { workspace = true }
+nest-remote-gallery = { workspace = true }
 nest-forum = { workspace = true }
 nest-messages = { workspace = true }
 nest-editor = { workspace = true }

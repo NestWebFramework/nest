@@ -22,7 +22,7 @@ from starlette.concurrency import run_in_threadpool
 
 from nest import admin_url, bound, render, toast, translator
 from nest.host import module_state
-from nest_gallery import service
+from nest_gallery import places, service
 from nest_gallery.models import Collection
 from nest_gallery.service import GalleryError
 
@@ -103,6 +103,9 @@ def _page(
     error: str | None = None,
     posted=None,
     status: int = 200,
+    chosen: list[dict] | None = None,
+    found: list[dict] = (),
+    query: str = "",
 ):
     rows = service.tree(db)
     inside = {c.id}  # where it cannot go: itself, and every gallery under it
@@ -121,7 +124,41 @@ def _page(
         limit_mb=_limit(request) // 2**20,
         error=error,
         posted=posted,
+        chosen=places.of(db, c.id) if chosen is None else chosen,
+        found=found,
+        query=query,
+        places_found=request.app.state.nest.answered("places.find"),
     )
+
+
+def _find(request: Request, **asked: Any) -> list[dict[str, str]] | None:
+    """Places by name ({"q"}) or by reference ({"refs"}), from the module that knows them;
+    None when the application has none."""
+    nest = request.app.state.nest
+    if not nest.answered("places.find"):
+        return None
+    found = nest.lookup("places.find", asked)
+    if found is None:
+        return None
+    return [
+        {k: str(p.get(k) or "") for k in ("ref", "name", "detail")}
+        for p in found
+        if isinstance(p, dict) and places.valid(p.get("ref"))
+    ]
+
+
+def _chosen(request: Request, db: Database, collection_id: int, form: Any) -> list[dict[str, str]]:
+    """The places ticked in the form and those written by their references: what the gallery
+    had stays as it was; the others as the places service names them."""
+    had = {p["ref"]: p for p in places.of(db, collection_id)}
+    written = str(form.get("place_refs", "")).replace(",", " ").split()
+    refs = [
+        r for r in dict.fromkeys([*map(str, form.getlist("place")), *written]) if places.valid(r)
+    ][: places.MOST]
+    # one given by the setting has no line of its own yet: asked for too
+    ask = [r for r in refs if not had.get(r, {}).get("detail")]
+    known = {p["ref"]: p for p in (_find(request, refs=ask) or [])} if ask else {}
+    return [known.get(r) or had.get(r) or {"ref": r, "name": r, "detail": ""} for r in refs]
 
 
 def _order(form: Any) -> list[int]:
@@ -147,6 +184,21 @@ async def save(request: Request, collection_id: int, user: CurrentUser = Depends
     if c is None:
         raise HTTPException(404)
     form = await request.form()
+    chosen = await run_in_threadpool(_chosen, request, db, collection_id, form)
+    if str(form.get("action", "")) == "find":  # find a place; nothing is saved yet
+        query = str(form.get("place_q", "")).strip()[:80]
+        mine = {p["ref"] for p in chosen}
+        found = await run_in_threadpool(_find, request, q=query) or []
+        return _page(
+            request,
+            db,
+            c,
+            None if found else t("No place of that name."),
+            form,
+            chosen=chosen,
+            found=[p for p in found if p["ref"] not in mine],
+            query=query,
+        )
     texts: dict[int, tuple[str, str]] = {}
     for key in form:
         if key.startswith("alt_") and key[4:].isdigit():
@@ -158,7 +210,7 @@ async def save(request: Request, collection_id: int, user: CurrentUser = Depends
     )
     if problem:
         toast(request, t("Not saved: {reason}", reason=t(problem)), "error")
-        return _page(request, db, c, t(problem), form, 400)
+        return _page(request, db, c, t(problem), form, 400, chosen=chosen)
     parent = str(form.get("parent_id", "")).strip()
     try:
         await run_in_threadpool(
@@ -176,11 +228,13 @@ async def save(request: Request, collection_id: int, user: CurrentUser = Depends
         )
         if str(form.get("slug", "")).strip() and form.get("slug") != c.slug:
             await run_in_threadpool(service.set_slug, db, collection_id, str(form.get("slug")))
+        if "places_form" in form:
+            await run_in_threadpool(places.save, db, collection_id, chosen)
         removed = await run_in_threadpool(service.arrange, db, collection_id, _order(form), remove)
     except (GalleryError, ValueError) as e:
         message = _message(request, e) if isinstance(e, GalleryError) else t(str(e))
         toast(request, t("Not saved: {reason}", reason=message), "error")
-        return _page(request, db, c, message, form, 400)
+        return _page(request, db, c, message, form, 400, chosen=chosen)
     nest.lookup("seo.save", {"subject": f"gallery.collection:{collection_id}", "form": form})
     nest.lookup(
         "translations.save", {"subject": "gallery.collection", "id": collection_id, "form": form}

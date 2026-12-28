@@ -181,6 +181,8 @@ host.answer("account.join", join)
 | `proposals.take` | proposals | a module that reads ideas sent from another site | `{key, place, title, text, day, step, since, version, reason, same_as, answers}` → the proposal's number, or None; the same `key` again brings it up to date |
 | `proposals.withdraw` | proposals | the same | `{prefix, keep, keep_under}` → how many of that prefix, not in `keep` nor of a prefix in `keep_under`, are hidden and their words deleted |
 | `proposals.news` | the application | proposals | `{request, shelf, version}` → the path where that release is told of (else the shelf's `news`) |
+| `remote_gallery.photos` | remote-gallery | any module showing photos of a place | `{place, gallery, n, look, order, from, lang}` → `{photos: [{small, large, alt, caption, credit, gallery, url}], galleries, site, look}`, none when there are none. In a template: `photos_from(place=...)` |
+| `places.find` | recipes | gallery | `{q}` (a name) or `{refs}` → places `[{ref, name, detail, url}]`; none when no places service is set |
 | `gallery.spotlight` | gallery | content | `{html, all, viewer}` → `{html, used}`, an article's pictures framed |
 | `geo.near` | maps | geo (gather) | `{lat, lon, km, limit}` → `{title, places: [...]}` |
 | `maps.element` | maps | any module showing a map on its pages | `{request, data, lat, lng, zoom, title, fit}` → a map's HTML |

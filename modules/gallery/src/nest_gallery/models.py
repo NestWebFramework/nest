@@ -29,6 +29,26 @@ class Collection(Base):
     # the site's page whose photos it holds (a visitor's photo of a village, published):
     # a path on the site, "" for a gallery of its own
     page: Mapped[str] = mapped_column(String(300), default="", index=True)
+    # its places were said (by an editor, or by the setting "places", once): an editor who
+    # takes the last one away is not given it again
+    placed: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class Place(Base):
+    """A place a gallery's photos show, by a reference that does not change
+    (``settlement:33257``): the sites about that place show them (/places.json)."""
+
+    __tablename__ = "gallery_place"
+    __table_args__ = (UniqueConstraint("collection_id", "ref"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    collection_id: Mapped[int] = mapped_column(
+        ForeignKey("gallery_collection.id", ondelete="CASCADE"), index=True
+    )
+    ref: Mapped[str] = mapped_column(String(100), index=True)
+    name: Mapped[str] = mapped_column(String(200), default="")
+    detail: Mapped[str] = mapped_column(String(200), default="")
+    position: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class Photo(Base):

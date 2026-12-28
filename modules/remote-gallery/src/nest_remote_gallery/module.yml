@@ -1,0 +1,69 @@
+#
+# remote-gallery — photos from another site's galleries, on any page of this one.
+#
+# The photos stay where they are: this site asks the other's gallery module (its
+# /places.json) which galleries show a place, or for one gallery, keeps the answer ten
+# minutes, and shows some of the photos, each linked to its gallery there. How many and how
+# they look is set here and may be said again wherever they are shown: [photos ...] in a
+# text, a block in a theme's region, photos_from(...) in a template.
+#
+module:
+  name: remote-gallery
+  id: nest.module.remote-gallery
+  type: module
+  title: Photos from another site
+  version: 0.1.0
+  description: "Photos from the galleries of another Nest site, shown on any page: those of a place or of one gallery, how many and how they look."
+  license: MIT
+  created: "2026-12-28"
+  category: media
+  fits: [any]
+
+nest: ">=0.5,<1"
+
+pages: false  # it serves none: it shows photos on the other modules' pages
+
+main: nest_remote_gallery
+styles: [remote-gallery.css]
+
+settings:
+  sources:
+    label: The galleries' addresses
+    restart: true
+    type: str
+    default: ""
+    description: "Where the photos come from: the address of another site's galleries (https://transilpedia.ro/galerii-foto), or several, each with a name to ask for it by: \"transilpedia = https://transilpedia.ro/galerii-foto; morlaca = https://morlaca.ro/galerii\". The first is the usual one."
+  photos:
+    label: Photos shown
+    type: int
+    default: 8
+    min: 1
+    max: 24
+    description: "How many photos are shown, where a page does not say."
+  look:
+    label: How they look
+    type: str
+    default: grid
+    choices: [grid, strip, feature]
+    description: "grid: equal pictures; strip: one row, moved sideways; feature: the first one large."
+  order:
+    label: Which photos
+    type: str
+    default: gallery
+    choices: [gallery, daily]
+    description: "gallery: the first ones, in the gallery's order; daily: others each day."
+
+locales:
+  - {locale: ro, file: locales/ro.json}
+  - {locale: en, file: locales/en.json}
+
+docs:
+  title: Photos from another site
+  section: modules
+
+# how a site reaches it without code: shortcodes, blocks for a theme's regions
+offers:
+  shortcodes:
+    - {code: "[photos place=\"settlement:33257\" n=\"8\" look=\"grid\"]", description: "Photos of a place from another site's galleries (or of one gallery: gallery=\"feldru\"; of another source: from=\"morlaca\")."}
+  blocks:
+    - {name: photos, title: "Photos from another site", template: remote-gallery/block_photos.html, description: "Some photos of a place or of a gallery, linked to it.", settings: {gallery: "A gallery (the last part of its address)", place: "Or a place, by its reference (settlement:33257)", n: "How many (the setting's number by default)", look: "grid, strip or feature", from: "The source, when there are several"}}
