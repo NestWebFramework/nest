@@ -2,7 +2,7 @@
 {#- The contact form: a name, an email if an answer is wanted, what it is about, the message;
     the page it came from when one sent the visitor. -#}
 {% block title %}{{ _("Contact") }} · {{ app.title }}{% endblock %}
-{% block head %}{% if seo_head is defined %}{{ seo_head("contact.form", title=_("Contact"), path=request.url.path) }}{% endif %}{% endblock %}
+{% block head %}{% if seo_head is defined %}{{ seo_head("contact.form", title=_("Contact"), description=_(intro) if intro else "", path=request.url.path) }}{% endif %}{% endblock %}
 {% block content %}
 <section class="contact-page stack">
   <h1>{{ _("Contact") }}</h1>

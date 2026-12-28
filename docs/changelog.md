@@ -11,6 +11,9 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **Search engines get the dates with their time zone (seo 0.2.6); the contact page describes itself (contact 0.6.2).** The
+  published and modified times in a page's structured data and Open Graph tags carry `+00:00`. The contact page's
+  description is its own introduction, no longer the site's.
 - **The keeper's buttons for sites that already run by units of their own: `nest-adopt` (`deploy/site/`).** A server whose
   sites run by hand-written systemd units (`nest-gari.service`) needs nothing moved: `nest-adopt --helper` installs
   nest-site and nest-host there, `nest-adopt gari` writes the site's `.conf` from its unit and a drop-in beside it, and

@@ -10,7 +10,7 @@ is escaped; the JSON-LD cannot close its script element.
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import quote
 
@@ -131,7 +131,10 @@ def _trail(request: Any, site: str, crumbs: list[tuple[str, str]]) -> dict[str, 
 
 
 def _iso(when: Any) -> str:
-    return when.isoformat() if isinstance(when, datetime) else str(when or "")
+    """A moment as search engines want it: with its zone (the modules keep theirs in UTC)."""
+    if not isinstance(when, datetime):
+        return str(when or "")
+    return (when if when.tzinfo else when.replace(tzinfo=UTC)).isoformat(timespec="seconds")
 
 
 def head(

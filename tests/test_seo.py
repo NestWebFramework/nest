@@ -107,6 +107,7 @@ def test_an_editor_describes_an_article_for_search_engines(site):
         article["headline"] == "Biserica din Morlaca (1838)"
         and article["publisher"]["name"] == "Morlaca"
     )
+    assert re.fullmatch(r"[\dT:-]+\+00:00", article["datePublished"])  # with its zone, no fractions
     form = site.get(f"/admin/content/post/{e.id}").text
     assert 'value="Biserica din Morlaca (1838)"' in form  # it comes back in the editor
 
