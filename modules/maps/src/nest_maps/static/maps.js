@@ -81,8 +81,12 @@
           },
           onEachFeature: function (f, l) { if (f.properties && f.properties.title) l.bindPopup(popup(f.properties)); }
         }).addTo(map);
-        if (first && d.fit && layer.getLayers().length > 1) map.fitBounds(layer.getBounds(), { padding: [24, 24], maxZoom: zoom });
+        // several things, or one with a length (a route); a lone point keeps the zoom asked
+        var box = layer.getLayers().length ? layer.getBounds() : null;
+        if (first && d.fit && box && box.isValid() && !box.getSouthWest().equals(box.getNorthEast())) map.fitBounds(box, { padding: [24, 24], maxZoom: zoom });
         first = false;
+        // what was just drawn, for a page that links its own list to the map
+        el.dispatchEvent(new CustomEvent("nest-map:data", { bubbles: true, detail: { map: map, L: window.L, layer: layer, data: data } }));
       });
     }
     load();
