@@ -9,9 +9,9 @@ Nest's version is nest-core's (written once, in `packages/nest-core/pyproject.to
 a version of its own, in its `module.yml` and its README; the reference pages show them.
 This documentation is for **Nest %NEST_VERSION%**.
 
-## Unreleased
+## 0.5.9
 
-- **An engine that needs longer to start.** `nest serve` gave the engine process (the modules that keep their state in one process) 120 seconds to load
+- **An engine that needs longer to start (nest-core 0.5.9).** `nest serve` gave the engine process (the modules that keep their state in one process) 120 seconds to load
   and listen, whatever it held; a game with a large world could pass it on a slower machine and not start at all. `serve: engine_start` in the
   application's manifest, or `NEST_ENGINE_START`, sets the seconds; 120 as before when neither says. One that is still loading when they are over is told apart from one that failed.
 
