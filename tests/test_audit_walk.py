@@ -50,7 +50,8 @@ EXPLAINED = {
     "proposals": dict.fromkeys(("web.create", "web.review", "web.support"), OWN),
     "push": dict.fromkeys(("web.cancel", "web.subscribe", "web.unsubscribe", "web.waiting"), OWN),
     "rating": {"web.vote": OWN},
-    "vouch": dict.fromkeys(("web.answered", "web.have", "web.link", "web.name_chosen", "web.unlink", "web.join_begun"), OWN)
+    "vouch": dict.fromkeys(("web.answered", "web.have", "web.link", "web.name_chosen", "web.unlink", "web.join_begun",
+                            "web.waits_answered"), OWN)
     | {"web.sure": "the accounts module records it (join_accounts)"},
     "seo": dict.fromkeys(("web.suggest", "web.batch_preview"), "it only shows what would be written"),
 }  # fmt: skip

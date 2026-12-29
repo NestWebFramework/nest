@@ -255,7 +255,8 @@ def test_half_a_letter_of_a_program_is_no_error(app):
     parts = {"csrf_token": one.hidden("csrf_token"), "topic": "site", "stamp": stamp, "work": done(stamp), "body": "A text of a program: +2AA-."}
     text = "".join(f'--x\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n' for k, v in parts.items()) + "--x--\r\n"
     r = one.c.post("/contact/", content=text.encode(), headers={"content-type": "multipart/form-data; boundary=x; charset=utf-7"})
-    assert r.status_code == 303 and kept(app)[0].body == "A text of a program: ?."
+    # starlette before 1.11 read the form in its charset (half a letter, kept as "?"); since then it is left as it was sent
+    assert r.status_code == 303 and kept(app)[0].body in ("A text of a program: ?.", "A text of a program: +2AA-.")
 
 
 def test_a_link_is_counted_once(app):
