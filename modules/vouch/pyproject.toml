@@ -1,6 +1,6 @@
 [project]
 name = "nest-vouch"
-version = "0.3.0"
+version = "0.4.0"
 description = "Signing in to one site with another's word: a site vouches for its signed-in member, and says nothing else of them."
 requires-python = ">=3.12"
 license = "MIT"

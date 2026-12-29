@@ -809,7 +809,7 @@ def test_a_member_given_a_role_later_has_it_by_the_way_that_tells_it(pair):
     pair.go()
     assert 'href="/enter/start/north?next=/enter/linked"' in pair.club.get("/enter/linked").text
     ways = lambda user: pair.north.nest.lookup("vouch.ways", request_of(pair.north, user))  # noqa: E731
-    assert ways(ana) == [{"title": "The Club", "url": "https://club.example/"}]
+    assert ways(ana) == [{"site": "club", "origin": "https://club.example", "title": "The Club", "url": "https://club.example/"}]
     pair.there(ana, "moderator")
     ((way,),) = [[w["url"] for w in ways(ana)]]
     assert way == "https://club.example/enter/start/north"

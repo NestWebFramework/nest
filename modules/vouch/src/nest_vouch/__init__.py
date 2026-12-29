@@ -22,7 +22,7 @@ from starlette.concurrency import run_in_threadpool
 
 from nest import ModuleHost
 from nest.host import HostError
-from nest_vouch import notes, roles, service, sites
+from nest_vouch import notes, roles, service, sites, waits
 from nest_vouch.models import Identity
 from nest_vouch.service import identities
 
@@ -56,9 +56,10 @@ def setup(host: ModuleHost) -> None:
             wrong.append("slug: this site needs its own short name (lower-case letters, digits, -)")
         if secret and len(secret) < sites.KEY_MIN:
             wrong.append(f"subject_secret: fewer than {sites.KEY_MIN} characters")
-        return [*wrong, *sites.keys_of(str(values.get("keys") or ""))[1], *roles.problems(values, to, of)]
+        return [*wrong, *sites.keys_of(str(values.get("keys") or ""))[1], *roles.problems(values, to, of), *waits.problems(values, to, of)]
 
-    names = ("slug", "vouch_to", "vouch_from", "keys", "subject_secret", "roles_to", "roles_from", "role_ask_minutes", "role_idle_minutes", "role_hold_minutes")
+    names = ("slug", "vouch_to", "vouch_from", "keys", "subject_secret", "roles_to", "roles_from", "role_ask_minutes", "role_idle_minutes", "role_hold_minutes",
+             "waits_to", "waits_from")
     if wrong := problems({n: host.settings.get(n) for n in names}):
         raise HostError("vouch: " + "; ".join(wrong))
     host.check_settings(problems)
@@ -76,6 +77,7 @@ def setup(host: ModuleHost) -> None:
 
     db, cache = host.bound("nest.db"), host.bound_if("nest.cache", shared=True)
     helpers = roles.Roles(host, db, issuers)
+    waiting_there = waits.Waiting(host, receivers)
     base = "" if host.route in (None, "/") else host.route.rstrip("/")
     host.state.update(
         host=host,
@@ -87,6 +89,10 @@ def setup(host: ModuleHost) -> None:
         issuers=issuers,
         roles_to=lambda: roles.parse_to(str(host.settings.get("roles_to") or ""))[0],
         helpers=helpers,
+        waits_to=lambda: tuple(s for s in waits.named(str(host.settings.get("waits_to") or "")) if s in issuers()),
+        waiting_there=waiting_there,
+        waits_asks=make_throttle(db, cache, 60, 60),
+        waits_heard=set(),  # the sites whose server has come for the numbers
         # by address: sign-ins begun, notes refused, new accounts; by account: notes made; names tried
         starts=make_throttle(db, cache, 40, 15 * 60),
         refusals=make_throttle(db, cache, 10, 15 * 60),
@@ -114,8 +120,8 @@ def setup(host: ModuleHost) -> None:
         """``vouch``: the module's pages, the sites one may sign in from, and the one waiting."""
         return {"vouch": {
             "join": f"{base}/join" if web.joins(request) else "",
-            "enter": f"{base}/", "name": f"{base}/name", "linked": f"{base}/linked",
-            "sites": lambda: web.shown(request), "waiting": lambda: web.waiting(request)}}
+            "enter": f"{base}/", "name": f"{base}/name", "linked": f"{base}/linked", "waits_at": f"{base}/waits",
+            "sites": lambda: web.shown(request), "waiting": lambda: web.waiting(request), "waits": lambda: web.waits_told(request)}}
 
     def call(ask: dict[str, Any]) -> dict[str, Any] | None:
         """vouch.call: {"site", "path"} → the address and the headers to ask one of the sites whose word is taken with."""
@@ -143,6 +149,8 @@ def setup(host: ModuleHost) -> None:
 
     host.answer("vouch.to", titles)
     host.answer("vouch.ways", web.ways_to)
+    host.answer("vouch.way", web.way_to)
+    host.answer("vouch.waiting", lambda uid: waiting_there.of(int(uid)))
     host.answer("vouch.call", call)
     host.answer("vouch.caller", lambda request: caller(request))
     host.answer("vouch.roles", helpers.state)

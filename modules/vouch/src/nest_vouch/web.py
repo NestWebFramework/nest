@@ -3,6 +3,7 @@
 The site asked (vouch_to):
 /ask              what the other site learns of a member and what it does not; their yes or no
 /role             (that site's server alone) what a member is trusted with now, in one word
+/waiting          how much waits for the one signed in on the other site, for a page of this one
 
 The site that asked (vouch_from):
 /                 the sites one may sign in from
@@ -12,6 +13,7 @@ The site that asked (vouch_from):
 /have             "I already have a name here": the member never seen, linked to the account another site opens
 /link             another site linked to the account signed in, after asking
 /linked           the account's sites, each to unlink but the last way in
+/waits            whether a site may be told how much waits here (a form); (its server alone) how much does
 /join             "I have another account here": to the site that opens the other one, asked by a form
 /join/sure        both accounts named and what happens said; at the yes the other is made one with this one
 
@@ -33,7 +35,7 @@ from typing import Any
 from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from nest_auth import (
     HELD_DAYS,
     NAME_MAX,
@@ -66,7 +68,7 @@ from nest_db import Database
 from nest import bound, local_path, render, toast, translator
 from nest.host import module_state
 from nest.security import cookie_name
-from nest_vouch import notes, roles, service
+from nest_vouch import notes, roles, service, waits
 from nest_vouch.models import utcnow
 from nest_vouch.sites import Site
 
@@ -212,8 +214,18 @@ def ways_to(request: Request) -> list[dict[str, str]]:
     for s in st["receivers"]().values():
         if s.usable:
             by_role = user is not None and s.begins and s.slug in told and roles.word_for(db, told[s.slug], user.id)
-            out.append({"title": s.title, "url": f"{s.begins}/{st['slug']}" if by_role else f"{s.origin}/"})
+            out.append({"site": s.slug, "origin": s.origin, "title": s.title, "url": f"{s.begins}/{st['slug']}" if by_role else f"{s.origin}/"})
     return out
+
+
+def way_to(ask: dict[str, Any]) -> dict[str, str] | None:
+    """vouch.way: {"request", "site", "next"} → {"title", "url"}, straight to a page of a site one vouches to: whoever is
+    signed in there is taken to it at once, the others by the question first. None where that is not known."""
+    st = _st(ask["request"])
+    s = st["receivers"]().get(str(ask.get("site")))
+    if s is None or not s.usable or not s.begins:
+        return None
+    return {"title": s.title, "url": f"{s.begins}/{st['slug']}?{urlencode({'here': 1, 'next': local_path(str(ask.get('next') or '/'))})}"}
 
 
 def _role_told(request: Request, db: Any, user: CurrentUser, site: Site) -> tuple[str, str]:
@@ -250,6 +262,15 @@ def role_now(request: Request, db: Database = bound(Database)):
                   if notes.same(notes.subject(secret, site.slug, uid), member)), None)
     word = roles.word_for(db, told[site.slug], whose) if whose is not None and not _barred(request, db, whose) else ""
     return _quiet(Response(word or roles.NONE, media_type="text/plain"))
+
+
+@router.get("/waiting")
+def waiting_there(request: Request):
+    """How much waits for the one signed in on the site of ``waits_from``: a number, asked by a page of this site."""
+    st, user = _st(request), current_user(request)
+    if user is None or st["waiting_there"].site() is None:
+        raise HTTPException(404)
+    return _quiet(JSONResponse({"n": st["waiting_there"].of(user.id)}))
 
 
 @router.get("/ask")
@@ -327,10 +348,13 @@ def enter(request: Request, next: str = "/"):
 
 
 @router.get("/start/{slug}")
-def start(request: Request, slug: str, next: str = "/", have: str = "", db: Database = bound(Database)):
+def start(request: Request, slug: str, next: str = "/", have: str = "", here: str = "", db: Database = bound(Database)):
+    """``here``: one who is signed in here already, by whatever way, goes straight to ``next``."""
     st, site = _st(request), _issuers(request).get(slug)
     if site is None or not site.usable:
         raise HTTPException(404)
+    if here and current_user(request) is not None:
+        return _to(local_path(next))
     # begun from the page of the name by one who has a name here already: what comes back is asked
     # about. That step over, or another site than those it offers: nothing is begun
     unnamed = _unnamed(request, db) if have else None
@@ -715,6 +739,47 @@ def _linked(request: Request, db: Any, user: CurrentUser, status: int = 200, err
 @router.get("/linked", dependencies=RECEIVES)
 def linked_page(request: Request, user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
     return _linked(request, db, user)
+
+
+def waits_told(request: Request) -> list[dict[str, Any]]:
+    """The sites of the one signed in that may be told how much waits here: ``slug``, ``title``, ``on`` (None: not asked yet).
+    One not asked yet is here only once that site's server has come for the numbers (since this process began): before, a
+    yes would show nothing there."""
+    st, user = _st(request), current_user(request)
+    if user is None or not (told := st["waits_to"]()):
+        return []
+    issuers = st["issuers"]()
+    return [{"slug": i.iss, "title": issuers[i.iss].title, "on": i.waits}
+            for i in waits.asked_of(request.app.state.nest.bindings.get("nest.db"), user.id, told)
+            if issuers[i.iss].usable and (i.waits is not None or i.iss in st["waits_heard"])]
+
+
+@router.post("/waits", dependencies=RECEIVES)
+def waits_answered(request: Request, site: str = Form(""), answer: str = Form(""), next: str = Form("/"),
+                   user: CurrentUser = Depends(require_user), db: Database = bound(Database)):
+    """A member's yes or no to a site being told how much waits for them here."""
+    if site not in _st(request)["waits_to"]() or answer not in ("yes", "no") or not waits.answer(db, user.id, site, answer == "yes"):
+        raise HTTPException(404)
+    toast(request, translator(request).scoped("vouch")[0]("Saved."))
+    return _to(local_path(next))
+
+
+@router.get("/waits", dependencies=RECEIVES)
+def waits_now(request: Request, db: Database = bound(Database)):
+    """How much waits here for each member of a site who said it may be told: to that site's server and to nobody else."""
+    st = _st(request)
+    value = request.headers.get(notes.HEADER, "")
+    site = st["issuers"]().get(notes.called_by(value)) if notes.called_by(value) in st["waits_to"]() else None
+    if site is None or not site.usable or request.url.query or not notes.called(
+            site.key, value, to=str(st["host"].settings.get("slug")), path=request.url.path):
+        raise HTTPException(404)
+    counted = f"vouch-waits|{site.slug}"
+    if st["waits_asks"].blocked(counted):
+        return _quiet(Response("Too many.", 429, media_type="text/plain", headers={"Retry-After": "60"}))
+    st["waits_asks"].fail(counted)
+    st["waits_heard"].add(site.slug)
+    nest = request.app.state.nest
+    return _quiet(Response(waits.lines(db, site.slug, lambda uid: nest.lookup("vouch.waits", uid)), media_type="text/plain"))
 
 
 @router.post("/unlink", dependencies=RECEIVES)

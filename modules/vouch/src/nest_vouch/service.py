@@ -153,7 +153,8 @@ def forget(db: Any, user_id: int) -> None:
 
 def export(db: Any, user_id: int) -> dict[str, Any] | None:
     """What is kept here of an account, for its owner to download."""
-    rows = [{"site": i.iss, "number": i.sub, "since": i.created_at.isoformat(timespec="seconds") + "Z"}
+    rows = [{"site": i.iss, "number": i.sub, "since": i.created_at.isoformat(timespec="seconds") + "Z",
+             **({} if i.waits is None else {"told_what_waits": i.waits})}
             for i in identities(db, user_id)]
     return {"identities": rows} if rows else None
 

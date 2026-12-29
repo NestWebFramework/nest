@@ -14,7 +14,7 @@ module:
   id: nest.module.vouch
   type: module
   title: Signing in from another site
-  version: 0.3.0
+  version: 0.4.0
   description: One site vouches for its signed-in member to another, which signs them in without an email, a password or a name from the first.
   license: MIT
   created: "2026-12-26"
@@ -93,6 +93,16 @@ settings:
     type: str
     default: ""
     description: "One entry a site of vouch_from, separated by semicolons (or, in module.yml, one a line): its short name | the part of this site its helpers look after | the words that are roles there, each as it is or as another role. \"north | game:north | keeper, moderator, editor\". Never the administrator, never everywhere; any other word is dropped. Only where the panel asks a step of its own (auth's panel_step); it needs the package nest-releases, which asks other sites with care. Empty: no role is taken from anybody."
+  waits_to:
+    label: Sites told how much waits here
+    type: str
+    default: ""
+    description: "The short names of sites of vouch_from, separated by commas. A member who came from one of them is asked whether it may be told how much waits for them here (answers, by the application's vouch.waits): a number alone, never the words nor who wrote. Nothing is told before their yes. Empty: nobody is asked."
+  waits_from:
+    label: The site asked how much waits there
+    type: str
+    default: ""
+    description: "The short name of a site of vouch_to: its server is asked, while somebody here has a page open, how much waits there for those of this site's members who agreed; <route>/waiting gives the one signed in their number. It needs the package nest-releases. Empty: no site is asked."
   role_ask_minutes:
     label: Minutes between two askings about a role
     type: int

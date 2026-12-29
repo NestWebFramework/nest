@@ -6,7 +6,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from nest_db import model_base
-from sqlalchemy import DateTime, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 Base = model_base("vouch")
@@ -31,6 +31,8 @@ class Identity(Base):
     # does not answer
     role_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     silent_since: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # whether that site may be told how much waits for them here (nest_vouch.waits); None: they were not asked yet
+    waits: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
 
 
 class Used(Base):

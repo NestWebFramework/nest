@@ -3,7 +3,7 @@
 
 One site vouches for its signed-in member to another, which signs them in without an email, a password or a name from the first.
 
-**Version 0.3.0** · module · works with Nest `>=0.5.2,<1` · licence MIT
+**Version 0.4.0** · module · works with Nest `>=0.5.2,<1` · licence MIT
 
 | | |
 |---|---|
@@ -36,6 +36,8 @@ modules:
 | `new_accounts_per_day` | int | `20` |
 | `roles_to` | str |  |
 | `roles_from` | str |  |
+| `waits_to` | str |  |
+| `waits_from` | str |  |
 | `role_ask_minutes` | int | `5` |
 | `role_idle_minutes` | int | `30` |
 | `role_hold_minutes` | int | `60` |
@@ -162,6 +164,36 @@ The receiver says in which part of it a site's words are roles, and which words 
 - **It ends** with the link between the two accounts, with the account (deleted, suspended, joined to another), and when the setting no longer
   names the site. All of it is in the audit log, the site's title as who did it (`auth.role_given`, `role_changed`, `role_ended`, `role_left`).
 
+## How much waits for them there
+
+Off unless both sites are set so. A member who came from the issuer may have something waiting at the receiver (answers); the issuer's pages
+may then show how much: a number, never the words nor who wrote them.
+
+The receiver names the sites that may be told, and its application says how much waits for an account:
+
+```yaml
+      waits_to: "north"
+```
+
+```python
+host.answer("vouch.waits", lambda user_id: how_much_waits_for(user_id))
+```
+
+The issuer names the site it asks (one; its address in `vouch_to` ends in `/back`; it needs the package `nest-releases`):
+
+```yaml
+      waits_from: "club"
+```
+
+- **Only after a yes.** `vouch.waits()` in the receiver's templates lists the sites that may be told (`slug`, `title`, `on`: true, false, or
+  none when not asked yet), to ask once and to keep a switch: a form to `vouch.waits_at` with `site`, `answer` (`yes`, `no`), `next` and the
+  token. A site not answered about yet is in the list only once its server has come for the numbers, so nobody is asked for what would not be
+  shown. A no, or the link taken off, ends it at once.
+- **Between the servers.** The issuer's server asks for all of them together (`<route>/waits`, signed with the pair's key), at most once in 45
+  seconds and only while somebody there has a page open: it names nobody, so the receiver does not learn who is there. The answer has the numbers
+  of those who said yes and have something waiting, 99 at the most. It is kept in memory alone.
+- **For a page.** `<route>/waiting` gives the one signed in at the issuer their number, `{"n": 2}`; 0 when the other site is silent.
+
 ## Its looks and words
 
 An application restyles a page with its own `templates/vouch/ask.html`, `name.html`, `have.html`, `enter.html`, `link.html`,
@@ -185,7 +217,10 @@ they were sent to sign in (`title`, `url`, else none), for a way on where signin
 | `vouch.identities` | an account's id → its linked sites (`id`, `iss`, `created_at`) |
 | `vouch.to` | the open sites this one vouches to, by short name: their titles |
 | `vouch.roles` | an account's id, or none for all → who has a role on another site's word: `user`, `site`, `title`, `roles`, `since`, `asked_at`, `silent_since`, `rests`, `until` |
-| `vouch.ways` | a request → `[{title, url}]`, where the member goes from here: a site's first page; for one whose role is told there, the way in that tells it (known where the address in `vouch_to` ends in `/back`) |
+| `vouch.ways` | a request → `[{site, origin, title, url}]`, where the member goes from here: a site's first page; for one whose role is told there, the way in that tells it (known where the address in `vouch_to` ends in `/back`) |
+| `vouch.way` | `{"request", "site", "next"}` → `{title, url}`: the address takes the member of this site signed in to that page there, whether or not they are signed in there already; none when that site is off |
+| `vouch.waiting` | an account's id → how much waits for it on the site of `waits_from` |
+| `vouch.waits` | **answered by the application** at the other end: an account's id → how much waits for it here |
 | `vouch.call` | for this site's server to ask one of those sites (`vouch_from`) for something it tells it alone: `{"site": "north", "path": "/a/path?x=1"}` → `url`, `headers`, `title`; none when that site is off |
 | `vouch.caller` | at the other end, a request → the short name of the site (`vouch_to`) whose server asks it, else none: signed with the pair's key, for this very address, within a minute and a half. Only for an address that tells and changes nothing: it could be asked again within that time |
 
