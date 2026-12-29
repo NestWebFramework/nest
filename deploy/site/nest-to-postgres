@@ -1,0 +1,152 @@
+#!/usr/bin/env bash
+# A site's database moved from its SQLite file onto a PostgreSQL server in a container of its own (nest-postgres) on this
+# machine. The same image and the same site: only where its accounts and words are kept changes.
+#
+#   sudo nest-to-postgres SITE            # the server is made the first time; the site is off the air for a minute or so
+#   sudo nest-to-postgres SITE --check    # what it would do; nothing is changed
+#
+# In order: the server (postgres:17, answering on this machine alone, its data in /srv/nest/postgres), a role and a
+# database of the site's own, the site stopped, a backup, every row copied and counted against the file, the site started.
+# If anything fails on the way the site is put back on its file as it was. The file stays beside it
+# (data/app.db.copied-to-postgres) until you delete it; the nightly backup (nest-site-backup@SITE) holds the new database.
+# The application must allow it (module.yml: bind: nest.db: alternatives: [db-postgres]).
+set -euo pipefail
+
+die() { echo "nest-to-postgres: $*" >&2; exit 1; }
+say() { echo "· $*"; }
+
+SITE=${1:-}; CHECK=${2:-}
+[[ $SITE =~ ^[a-z0-9][a-z0-9-]*$ ]] || { sed -n '2,/^[^#]/{/^#/p}' "$0"; exit 1; }
+[[ -z $CHECK || $CHECK == --check ]] || die "what is '$CHECK'?"
+ETC=${NEST_ETC:-/etc/nest}
+CONF=$ETC/$SITE.conf; ENVF=$ETC/$SITE.env; DBCONF=$ETC/db.conf
+SERVER=${PG_NAME:-nest-postgres}; PG_IMAGE=${PG_IMAGE:-postgres:17}; PG_PORT=${PG_PORT:-5432}
+PG_DATA=${PG_DATA:-/srv/nest/postgres}; PG_MEMORY=${PG_MEMORY:-1g}; PG_NETWORK=${PG_NETWORK:-nest-db}
+[[ -f $CONF && -f $ENVF ]] || die "no site $SITE here ($CONF, $ENVF)"
+[[ $(id -u) == 0 || -n ${NEST_ETC:-} ]] || die "run it with sudo"
+NETWORK=""
+# shellcheck source=/dev/null
+source "$CONF"
+: "${DATA:=/srv/nest/$SITE}"; : "${IMAGE:=nest-$SITE}"; : "${RUN:=systemd}"
+[[ -z ${UNIT:-} ]] || die "$SITE runs by a unit of its own ($UNIT): its environment is not in $ENVF"
+grep -q '^NEST_BIND__NEST_DB=' "$ENVF" && die "$SITE has its database chosen already (NEST_BIND__NEST_DB in $ENVF)"
+[[ -z $NETWORK || $NETWORK == "$PG_NETWORK" ]] || die "$SITE is on the docker network $NETWORK: it can join one only"
+[[ -f $DATA/data/app.db ]] || die "no SQLite database in $DATA/data"
+ROLE=w_${SITE//-/_}
+[[ ${#ROLE} -le 60 ]] || die "the site's name is too long for a role"
+release=$(docker run --rm --entrypoint cat "$IMAGE:current" /src/release.json 2>/dev/null) || die "no image $IMAGE:current"
+app=$(python3 -c 'import json,sys; print(json.load(sys.stdin).get("application",""))' <<<"$release")
+[[ -n $app ]] || die "$IMAGE:current does not say its application"
+APP_KEY=NEST_$(printf %s "$app" | tr -c 'A-Za-z0-9' '_' | tr 'a-z' 'A-Z')__DB_POSTGRES__URL
+docker run --rm --entrypoint sh "$IMAGE:current" -c 'command -v pg_dump && python -c "import nest_db_postgres"' >/dev/null 2>&1 \
+  || die "this release of $SITE has no PostgreSQL in it: upgrade it first"
+
+if [[ -n $CHECK ]]; then
+  say "$SITE ($app), $(du -h "$DATA/data/app.db" | cut -f1) in its file, can move"
+  if [[ -f $DBCONF ]]; then say "onto the server in $DBCONF"; else say "a server would be made: $SERVER, $PG_IMAGE, at most $PG_MEMORY, its data in $PG_DATA"; fi
+  df -h "$DATA" | tail -1 | awk '{print "· free on the disk: " $4}'
+  exit 0
+fi
+
+# --- the server ---------------------------------------------------------------------------------------------
+if [[ ! -f $DBCONF ]]; then
+  docker inspect "$SERVER" >/dev/null 2>&1 && die "there is a container $SERVER, but no $DBCONF that says how to reach it"
+  if [[ -d $PG_DATA ]] && [[ -n $(ls -A "$PG_DATA") ]]; then die "$PG_DATA is not empty: whose is it?"; fi
+  docker network inspect "$PG_NETWORK" >/dev/null 2>&1 || docker network create "$PG_NETWORK" >/dev/null
+  install -d -m 0700 "$PG_DATA"
+  admin=$(openssl rand -hex 24)
+  secret=$(mktemp); chmod 600 "$secret"; printf 'POSTGRES_PASSWORD=%s\n' "$admin" >"$secret"
+  docker run -d --name "$SERVER" --restart unless-stopped --network "$PG_NETWORK" -p "127.0.0.1:$PG_PORT:5432" \
+    --env-file "$secret" -v "$PG_DATA:/var/lib/postgresql/data" --memory "$PG_MEMORY" --shm-size 128m \
+    --log-driver json-file --log-opt max-size=10m --log-opt max-file=3 \
+    "$PG_IMAGE" -c shared_buffers=256MB -c work_mem=4MB -c max_connections=150 >/dev/null || { rm -f "$secret"; die "the server did not start"; }
+  rm -f "$secret"
+  ( umask 077; printf 'DB_ADMIN_URL=postgresql://postgres:%s@127.0.0.1:%s/postgres\nDB_SITE_HOST=%s:5432\nNETWORK=%s\n' \
+      "$admin" "$PG_PORT" "$SERVER" "$PG_NETWORK" >"$DBCONF" )
+  say "$SERVER is made ($PG_IMAGE, on this machine alone), and written in $DBCONF"
+fi
+SITE_NETWORK=$NETWORK
+# shellcheck source=/dev/null
+source "$DBCONF"
+DB_NETWORK=${NETWORK:?NETWORK is not in $DBCONF}; NETWORK=$SITE_NETWORK
+[[ -n ${DB_ADMIN_URL:-} && -n ${DB_SITE_HOST:-} ]] || die "DB_ADMIN_URL and DB_SITE_HOST are not in $DBCONF"
+# (the address holds a password: given in the environment, not on a command line others can read)
+admin_sql() { PGURL=$DB_ADMIN_URL docker run --rm -i --network host -e PGURL "$PG_IMAGE" sh -c 'exec psql "$PGURL" -v ON_ERROR_STOP=1 -qtA'; }
+for _ in $(seq 60); do admin_sql <<<"select 1" >/dev/null 2>&1 && up=1 && break; sleep 2; done
+[[ -n ${up:-} ]] || die "the server in $DBCONF does not answer: nothing changed for $SITE"
+[[ -z $(admin_sql <<<"select 1 from pg_roles where rolname = '$ROLE'") && -z $(admin_sql <<<"select 1 from pg_database where datname = '$ROLE'") ]] \
+  || die "$ROLE is on the server already: nothing changed for $SITE"
+
+# --- the move -----------------------------------------------------------------------------------------------
+service() { if [[ $RUN == systemd ]]; then systemctl "$1" "nest-site@$SITE.service"; else nest-site "$1" "$SITE"; fi; }
+healthy() { local end=$((SECONDS + ${HEALTH_WAIT:-180})); while ((SECONDS < end)); do curl -fs -o /dev/null --max-time 4 "http://127.0.0.1:$PORT/healthz" 2>/dev/null && return 0; sleep 2; done; return 1; }
+appdir=$(docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$IMAGE:current" | sed -n 's/^NEST_APP=//p' | head -1); : "${appdir:=/src/app}"
+once() { docker run --rm -i --env-file "$ENVF" -v "$DATA:/data" --network "${1}" "$IMAGE:current" "${@:2}"; }
+
+moved=""; dropped=""; kept=""
+undo() {
+  local code=$?
+  [[ -z $moved && $code != 0 ]] || return 0
+  trap - EXIT
+  echo "nest-to-postgres: it did not go through; $SITE is put back on its file" >&2
+  service stop >/dev/null 2>&1 || true
+  [[ -f $CONF.before-postgres ]] && mv "$CONF.before-postgres" "$CONF"
+  [[ -f $ENVF.before-postgres ]] && mv "$ENVF.before-postgres" "$ENVF"
+  if [[ -n $kept && ( ! -f $DATA/data/app.db || -f $DATA/data/app.db.copied-to-postgres ) ]]; then  # the data folder was touched: as the backup has it
+    rm -f "$DATA/data/app.db.copied-to-postgres"
+    once "${SITE_NETWORK:-bridge}" nest restore "$appdir" "/data/backups/$kept" --force >&2 || echo "nest-to-postgres: restore it by hand: nest-site restore $SITE $DATA/backups/$kept" >&2
+  fi
+  [[ -z $dropped ]] || printf 'drop database if exists %s with (force);\ndrop role if exists %s;\n' "$ROLE" "$ROLE" | admin_sql >/dev/null 2>&1 || true
+  service start || true
+  healthy && echo "nest-to-postgres: $SITE serves again from its file, nothing lost" >&2 || echo "nest-to-postgres: look at: nest-site logs $SITE" >&2
+  exit 1
+}
+[[ ! -e $CONF.before-postgres && ! -e $ENVF.before-postgres ]] || die "$CONF.before-postgres is there from an earlier try: look at it first"
+trap undo EXIT
+cp -p "$CONF" "$CONF.before-postgres"; cp -p "$ENVF" "$ENVF.before-postgres"
+
+say "stopping $SITE, so nothing is written meanwhile"
+service stop
+kept=$(once "${SITE_NETWORK:-bridge}" nest backup "$appdir" | grep -o '/data/[^ ]*\.tar\.gz' | tail -1)
+kept=$(basename "${kept:?the backup did not say where it is}")
+say "backup: $DATA/backups/$kept"
+
+password=$(openssl rand -hex 24); dropped=1
+printf "create role %s login password '%s';\ncreate database %s owner %s;\nrevoke connect on database %s from public;\n" "$ROLE" "$password" "$ROLE" "$ROLE" "$ROLE" | admin_sql >/dev/null
+subnets=$(docker network inspect "$DB_NETWORK" -f '{{range .IPAM.Config}}{{.Subnet}},{{end}}' | tr -d ' \n' | sed 's/,$//')
+[[ -z $(tail -c1 "$ENVF") ]] || echo >>"$ENVF"  # (a last line without its end)
+{ echo "NEST_BIND__NEST_DB=db-postgres"; echo "$APP_KEY=postgresql://$ROLE:$password@$DB_SITE_HOST/$ROLE"; } >>"$ENVF"
+# on another docker network the proxy comes from another address: unless it is trusted, every visitor would seem to be the proxy
+if grep -q '^NEST_TRUSTED_PROXIES=' "$ENVF" && [[ $subnets =~ ^[0-9a-fA-F.:/,]+$ ]] && ! grep -q "^NEST_TRUSTED_PROXIES=.*$subnets" "$ENVF"; then
+  sed -i "s#^NEST_TRUSTED_PROXIES=.*#&,$subnets#" "$ENVF"
+fi
+{ grep -v '^\(NETWORK\|DB\)=' "$CONF.before-postgres"; echo "NETWORK=$DB_NETWORK"; echo "DB=postgres"; } >"$CONF"
+
+say "copying it into the database $ROLE"
+made=$(once "$DB_NETWORK" nest db upgrade "$appdir" 2>&1) || { echo "$made" >&2; die "its tables could not be made"; }
+once "$DB_NETWORK" nest restore "$appdir" "/data/backups/$kept" --force
+[[ -f $DATA/data/app.db.copied-to-postgres ]] || die "the copy did not finish"
+once "$DB_NETWORK" python - "$APP_KEY" <<'PY'
+import os, sqlite3, sys
+import psycopg
+url = os.environ[sys.argv[1]]
+here = sqlite3.connect("file:/data/data/app.db.copied-to-postgres?immutable=1", uri=True)
+bad = rows = 0
+tables = [t for (t,) in here.execute("select name from sqlite_master where type = 'table' and name not like 'sqlite_%'") if not t.endswith("alembic_version")]
+with psycopg.connect(url) as there:
+    has = {t for (t,) in there.execute("select tablename from pg_tables where schemaname = current_schema()")}
+    for t in tables:
+        n = here.execute(f'select count(*) from "{t}"').fetchone()[0]
+        m = there.execute(f'select count(*) from "{t}"').fetchone()[0] if t in has else None
+        rows += n
+        if n != (m or 0):
+            bad += 1
+            print(f"✗ {t}: {n} rows in the file, {m} in the database")
+print(f"· counted: {rows} rows in {len(tables)} tables, " + ("the same in both" if not bad else f"{bad} tables differ"))
+sys.exit(1 if bad else 0)
+PY
+service start
+healthy || die "it started, but is not healthy"
+moved=1; trap - EXIT
+rm -f "$CONF.before-postgres" "$ENVF.before-postgres"
+say "$SITE serves from PostgreSQL. Its old file: $DATA/data/app.db.copied-to-postgres"

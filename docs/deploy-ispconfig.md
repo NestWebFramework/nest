@@ -280,6 +280,19 @@ it is the keeper.
 ## Later: a database and file server
 
 When a site outgrows SQLite (many writers at once: a game, not a blog), its `.env`
-binds PostgreSQL and S3/MinIO instead (the lines are in each `.env` example); move its data
-with `nest backup` and the database's own import. The images, the services and this
-procedure stay the same.
+binds PostgreSQL and S3/MinIO instead (the lines are in each `.env` example). The images,
+the services and this procedure stay the same.
+
+`nest-to-postgres` moves a site's database there, where its application allows it
+(`bind: {nest.db: {alternatives: [db-postgres]}}` in its `module.yml`):
+
+```sh
+sudo install -m 0755 nest-to-postgres /usr/local/bin/
+sudo nest-to-postgres mysite --check    # what it would do; nothing is changed
+sudo nest-to-postgres mysite            # the site is off the air for a minute or so
+```
+
+The first time it makes the server: a `postgres:17` container, `nest-postgres`, that answers on
+this machine alone, its data in `/srv/nest/postgres`, written in `/etc/nest/db.conf`. Then the
+site's own role and database, a backup, every row copied and counted, and the site started. A step
+that fails puts the site back on its file. The old file stays as `data/app.db.copied-to-postgres`.

@@ -11,6 +11,15 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **A number told to the site one came from (vouch 0.4.0).** A site members come to from another (a community hub) may tell
+  that site how much waits for them, so that its pages show it: the number alone, only for members who said yes to it, and
+  only to that site's server (`waits_to` and `waits_from`, off until set; the application answers the lookup `vouch.waits`).
+  A member already signed in is led straight to the page meant (`vouch.way`). **vouch has a migration.**
+- **A forum moved to another site, step by step (forum 0.16.0).** The setting `moved` says how far: `no`, `new` (topics
+  begin at the other site, those here are still answered) or `all` (read only), with a notice and the way there
+  (`moved_to`, `moved_title`). A group's private boards go on as they are. It can be set back at any time.
+- **A site moved from SQLite to PostgreSQL in one command: `nest-to-postgres` (`deploy/site/`).** It makes the server's
+  container if there is none, copies every row and counts them, and puts the site back on its file if anything fails.
 - **Search engines get the dates with their time zone (seo 0.2.6); the contact page describes itself (contact 0.6.2).** The
   published and modified times in a page's structured data and Open Graph tags carry `+00:00`. The contact page's
   description is its own introduction, no longer the site's.
