@@ -8,11 +8,11 @@
 </form>
 {% block rows %}
 <div id="rows" class="table-wrap"><table>
-  <thead><tr><th>{{ _("Email") }}</th><th>{{ _("Name") }}</th><th>{{ _("Roles") }}</th><th>{{ _("Active") }}</th><th>{{ _("Last sign-in") }}</th></tr></thead>
+  <thead><tr><th>{{ _("Email") }}</th><th>{{ _("Name") }}</th><th>{{ _("Roles") }}</th><th>{{ _("Active") }}</th><th>{{ _("Last visit") }}</th></tr></thead>
   <tbody>{% for a in accounts %}<tr>
     <td><a href="{{ base }}/{{ a.id }}">{{ a.email or ("#" ~ a.id) }}</a></td><td>{{ a.name }}{% if a.staff %} <span class="badge">{{ _("staff account") }}</span>{% endif %}</td><td>{% for r in a.roles %}{{ _(r) }}{% if not loop.last %}, {% endif %}{% else %}—{% endfor %}</td>
     <td>{% if a.active %}<span class="better">●</span>{% else %}<span class="worse">○ {{ _("inactive") }}</span>{% endif %}</td>
-    <td class="muted">{{ a.last_login_at|local("%d.%m.%Y %H:%M") if a.last_login_at else "—" }}</td>
+    <td class="muted">{{ a.last_visit_at|local("%d.%m.%Y %H:%M") if a.last_visit_at else "—" }}</td>
   </tr>{% else %}<tr><td colspan="5" class="muted">{{ _("No account.") }}</td></tr>{% endfor %}</tbody>
 </table>
 <p class="muted">{{ total }} {{ _("accounts") }}{% if pages > 1 %} · {% if page > 1 %}<a href="{{ base }}/?q={{ q|urlencode }}&amp;page={{ page - 1 }}">←</a>{% endif %} {{ page }}/{{ pages }} {% if page < pages %}<a href="{{ base }}/?q={{ q|urlencode }}&amp;page={{ page + 1 }}">→</a>{% endif %}{% endif %}</p>

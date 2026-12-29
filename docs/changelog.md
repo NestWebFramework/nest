@@ -11,6 +11,8 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **Accounts say when each was last there (auth 0.15.1).** The panel's list shows the last visit, to the hour, in place of the last
+  sign-in: people stay signed in for weeks, so that day said little. An account's own page has both.
 - **A number told to the site one came from (vouch 0.4.0).** A site members come to from another (a community hub) may tell
   that site how much waits for them, so that its pages show it: the number alone, only for members who said yes to it, and
   only to that site's server (`waits_to` and `waits_from`, off until set; the application answers the lookup `vouch.waits`).

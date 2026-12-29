@@ -741,7 +741,7 @@ source = { editable = "interfaces/ai" }
 
 [[package]]
 name = "nest-auth"
-version = "0.15.0"
+version = "0.15.1"
 source = { editable = "modules/auth" }
 dependencies = [
     { name = "nest-core" },

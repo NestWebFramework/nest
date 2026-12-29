@@ -873,9 +873,10 @@ class Account:
     last_login_at: datetime | None
     staff: bool = False
     has_password: bool = False
+    last_visit_at: datetime | None = None  # to the hour: one stays signed in for weeks without signing in again
 
 
-def _account(u: User) -> Account:
+def _account(u: User, seen: datetime | None = None) -> Account:
     return Account(
         u.id,
         u.email,
@@ -886,7 +887,14 @@ def _account(u: User) -> Account:
         u.last_login_at,
         bool(u.staff),
         bool(u.password_hash),
+        max((at for at in (seen, u.last_login_at) if at), default=None),
     )
+
+
+def _seen(s: Any, ids: list[int]) -> dict[int, datetime]:
+    """When each of these accounts was last here, by the sessions it still has."""
+    rows = select(Session.user_id, func.max(Session.last_seen_at)).where(Session.user_id.in_(ids)).group_by(Session.user_id)
+    return dict(s.execute(rows).all()) if ids else {}
 
 
 def list_accounts(
@@ -901,14 +909,15 @@ def list_accounts(
                 func.lower(User.email).like(like) | func.lower(User.name).like(like)
             )
         total = s.scalar(select(func.count()).select_from(query.subquery())) or 0
-        rows = s.scalars(query.order_by(User.id.desc()).limit(limit).offset(offset))
-        return [_account(u) for u in rows], total
+        rows = list(s.scalars(query.order_by(User.id.desc()).limit(limit).offset(offset)))
+        seen = _seen(s, [u.id for u in rows])
+        return [_account(u, seen.get(u.id)) for u in rows], total
 
 
 def account(db: Any, user_id: int) -> Account | None:
     with db.session() as s:
         u = s.get(User, user_id)
-        return _account(u) if u else None
+        return _account(u, _seen(s, [u.id]).get(u.id)) if u else None
 
 
 def newly_trusted(s: Any, user: User, roles: Iterable[str], giving: Iterable[str] | None = None) -> bool:

@@ -17,9 +17,10 @@ from nest_auth.models import (
     HeldName,
     PasswordLink,
     Session,
+    User,
     utcnow,
 )
-from nest_auth.sessions import create_keyless, create_user, open_session
+from nest_auth.sessions import account, create_keyless, create_user, list_accounts, open_session
 from nest_chat import service as chat
 from nest_chat.models import ChatMessage, ChatMute, ChatMuteIn, ChatReport
 from nest_forum import community, finding, leaving, moderation, notify, reading
@@ -273,3 +274,19 @@ def test_the_administrator_alone_makes_it_and_the_log_says_so(club, three):
     remove_account(club.db, uid)
     assert root.post(f"{page}/copy").status_code == 404
     assert how_many(club, Topic) == 0
+
+
+def test_accounts_say_the_last_visit_not_only_the_last_sign_in(club):
+    db = club.db
+    ana, ion = create_user(db, "ana@example.org", "a-long-passphrase-9", name="Ana"), create_user(db, "ion@example.org", "a-long-passphrase-9", name="Ion")
+    open_session(db, active_user(db, ana.id), days=14)
+    now = utcnow()
+    with db.session() as s, s.begin():  # signed in ten days ago, here an hour ago
+        s.get(User, ana.id).last_login_at = now - timedelta(days=10)
+        s.scalars(select(Session).where(Session.user_id == ana.id)).one().last_seen_at = now - timedelta(hours=1)
+    there = {a.name: a for a in list_accounts(db)[0]}
+    assert there["Ana"].last_visit_at == now - timedelta(hours=1) and there["Ana"].last_login_at == now - timedelta(days=10)
+    assert there["Ion"].last_visit_at is None and account(db, ion.id).last_visit_at is None
+    with db.session() as s, s.begin():  # signed out: the last thing known
+        s.query(Session).filter(Session.user_id == ana.id).delete()
+    assert account(db, ana.id).last_visit_at == now - timedelta(days=10)
