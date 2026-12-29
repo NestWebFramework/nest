@@ -203,8 +203,14 @@ def cmd_serve(args: argparse.Namespace) -> int:
             print(f"  {key} = {value}")
         return 0
     sys.stdout.flush()  # before the fork: a buffered line would be printed by each worker
-    if engine is not None and not engine.start():
-        print("✗ the engine process did not start; see its output above")
+    if engine is not None and not engine.start(the_plan.engine_start):
+        if engine.proc is not None and engine.proc.poll() is None:  # still loading
+            print(
+                f"✗ the engine process does not listen after {the_plan.engine_start} s; "
+                "if it only needs longer: serve: engine_start, or NEST_ENGINE_START"
+            )
+        else:
+            print("✗ the engine process did not start; see its output above")
         engine.stop()
         return 1
     from nest.modules import write_pid  # noqa: PLC0415

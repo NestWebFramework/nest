@@ -56,6 +56,7 @@ class Plan:
     log_level: str
     notes: list[str] = field(default_factory=list)
     engine: bool = False  # one more process holds the one-process modules (nest.engine)
+    engine_start: int = 120  # the seconds it has to load and listen
 
 
 def cpus() -> int:
@@ -135,6 +136,9 @@ def plan(
         log_level=str(pick("log_level", "NEST_LOG_LEVEL", "info")).lower(),
         notes=notes,
         engine=engine,
+        engine_start=_int(
+            pick("engine_start", "NEST_ENGINE_START", spec.engine_start), "engine_start"
+        ),
     )
 
 
@@ -315,7 +319,8 @@ class EngineProcess:
         print(f"nest serve: engine process {self.proc.pid} on {self.socket}", flush=True)
 
     def start(self, wait: float = 120.0) -> bool:
-        """Start it and wait until it listens (its worlds loaded); False if it did not."""
+        """Start it and wait until it listens (its worlds loaded); False if it did not in
+        ``wait`` seconds (serve: engine_start), or stopped before."""
         self._spawn()
         deadline = time.monotonic() + wait
         while time.monotonic() < deadline:

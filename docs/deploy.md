@@ -52,6 +52,7 @@ serve:                 # in the application's module.yml; all optional
   keepalive: 5
   max_requests: 5000   # requests before a worker is renewed          (NEST_MAX_REQUESTS)
   max_requests_jitter: 500
+  engine_start: 120    # seconds the engine process has to load and listen (NEST_ENGINE_START)
 ```
 
 The environment overrides the manifest, the command line both (`nest serve . --workers

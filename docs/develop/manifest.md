@@ -274,7 +274,7 @@ bind:
 `alternatives` the environment may choose instead (`NEST_BIND__NEST_DB=db-postgres`), and
 `config` per provider. `deploy:` (`port`, `service`, `calls`) and `serve:` (`workers`,
 `threads`, `timeout`, `graceful_timeout`, `keepalive`, `max_requests`,
-`max_requests_jitter`) are read by the deployment tools; see [deploy](../deploy.md).
+`max_requests_jitter`, `engine_start`) are read by the deployment tools; see [deploy](../deploy.md).
 
 ## Contracts
 

@@ -76,6 +76,7 @@ from `module.yml`. On a server, a site's secrets are in the `.env` of its data f
 | `NEST_WORKERS` | processes for `nest serve`; each uses about 85 MB |
 | `NEST_THREADS` | each worker's threads for synchronous handlers |
 | `NEST_TIMEOUT`, `NEST_MAX_REQUESTS` | seconds before a silent worker is replaced; requests before a worker is renewed |
+| `NEST_ENGINE_START` | seconds the engine process has to load what it holds before `nest serve` gives up (120) |
 | `NEST_LOG_LEVEL` | `debug`, `info`, `warning`, `error` |
 | `NEST_HOST`, `PORT` | where `nest serve` listens |
 | `NEST_APP_WORKSPACE` | the workspace folder (default `~/.local/share/nest/<app>/`; `/data` in the image) |

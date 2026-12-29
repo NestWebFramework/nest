@@ -11,6 +11,10 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+- **An engine that needs longer to start.** `nest serve` gave the engine process (the modules that keep their state in one process) 120 seconds to load
+  and listen, whatever it held; a game with a large world could pass it on a slower machine and not start at all. `serve: engine_start` in the
+  application's manifest, or `NEST_ENGINE_START`, sets the seconds; 120 as before when neither says. One that is still loading when they are over is told apart from one that failed.
+
 ## 0.5.8
 
 - **Bold, slanted and struck words where people talk (nest-core 0.5.8, smileys 0.2.0, hub 0.5.0, messages 0.12.0, forum 0.17.0).** With the new setting `marks`

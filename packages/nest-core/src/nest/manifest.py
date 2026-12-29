@@ -394,7 +394,9 @@ class Serve(_Section):
     workers: processes ("auto": the CPUs this process may use); threads: a worker's
     pool for synchronous handlers; timeout: a silent worker is replaced after it;
     graceful_timeout: what a stopping worker has to finish its requests; max_requests:
-    a worker is replaced after so many (with jitter), so slow leaks never pile up.
+    a worker is replaced after so many (with jitter), so slow leaks never pile up;
+    engine_start: the seconds the engine process (one-process modules) has to load what
+    it holds and listen, before nest serve gives up.
     """
 
     workers: int | Literal["auto"] = "auto"
@@ -404,8 +406,11 @@ class Serve(_Section):
     keepalive: int = 5
     max_requests: int = 5000
     max_requests_jitter: int = 500
+    engine_start: int = 120
 
-    @field_validator("workers", "threads", "timeout", "graceful_timeout", "max_requests")
+    @field_validator(
+        "workers", "threads", "timeout", "graceful_timeout", "max_requests", "engine_start"
+    )
     @classmethod
     def _positive(cls, v: Any) -> Any:
         if v != "auto" and int(v) < 1:

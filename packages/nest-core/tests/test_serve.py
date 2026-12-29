@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from nest.manifest import load_manifest
+from nest.manifest import ManifestError, load_manifest
 from nest.serve import ServeError, cpus, gunicorn_options, plan
 
 APP = """
@@ -43,6 +43,47 @@ def test_the_plan_takes_the_manifest_then_the_environment_then_the_command_line(
     p = plan(tmp_path, m, {"NEST_WORKERS": "5"}, {"workers": "2", "host": "0.0.0.0"})
     assert (p.workers, p.host) == (2, "0.0.0.0")
     assert plan(tmp_path, manifest(tmp_path), {}, {}).workers == cpus()  # auto: the CPUs
+
+
+def test_how_long_the_engine_may_take_to_start(tmp_path):
+    assert plan(tmp_path, manifest(tmp_path), {}, {}).engine_start == 120  # as it always was
+    m = manifest(tmp_path, "serve: {engine_start: 600}\n")
+    assert plan(tmp_path, m, {}, {}).engine_start == 600
+    assert plan(tmp_path, m, {"NEST_ENGINE_START": "300"}, {}).engine_start == 300
+    with pytest.raises(ServeError, match="engine_start is a number"):
+        plan(tmp_path, m, {"NEST_ENGINE_START": "long"}, {})
+    with pytest.raises(ManifestError, match="engine_start: must be 1 or more"):
+        manifest(tmp_path, "serve: {engine_start: 0}\n")
+
+
+def test_a_slow_engine_is_waited_for_as_long_as_it_was_given(tmp_path):
+    from nest.serve import EngineProcess  # noqa: PLC0415
+
+    def engine(name, code):
+        e = EngineProcess(tmp_path, tmp_path / name, {**os.environ}, "warning")
+        e.command = [sys.executable, "-c", textwrap.dedent(code), str(e.socket)]
+        return e
+
+    slow = """
+        import socket, sys, time
+        time.sleep(1.5)
+        s = socket.socket(socket.AF_UNIX)
+        s.bind(sys.argv[1])
+        s.listen()
+        time.sleep(60)
+    """
+    short, long = engine("short.sock", slow), engine("long.sock", slow)
+    failed = engine("failed.sock", "raise SystemExit(3)")
+    try:
+        assert not short.start(0.5) and short.proc.poll() is None  # still loading
+        assert long.start(30)
+        began = time.monotonic()
+        assert not failed.start(30) and failed.proc.poll() == 3  # one that stopped is not waited for
+        assert time.monotonic() - began < 15
+    finally:
+        for e in (short, long, failed):
+            e.stop(5)
+    assert short.proc.poll() is not None and long.proc.poll() is not None
 
 
 def test_bad_values_are_refused_and_one_process_modules_get_an_engine(tmp_path):
