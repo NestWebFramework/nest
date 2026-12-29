@@ -1,10 +1,10 @@
 [project]
 name = "nest-smileys"
-version = "0.1.0"
-description = "Typed faces turned into emoji as one writes, and a button with the usual ones."
+version = "0.2.0"
+description = "Typed faces turned into emoji as one writes, a button with the usual ones, and buttons for bold, slanted and struck words."
 requires-python = ">=3.12"
 license = "MIT"
-dependencies = ["nest-core"]
+dependencies = ["nest-core>=0.5.8"]
 
 [project.entry-points."nest.modules"]
 smileys = "nest_smileys"

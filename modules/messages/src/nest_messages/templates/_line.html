@@ -6,7 +6,7 @@
 {# `grouped`: where it stands among its neighbours (grouping.py); talk.js says so of what comes and goes #}
 {% macro placed(m) %}{% if grouped %}{% set p = places[m.id] %}{% if p.follows %} talk-follows{% endif %}{% if p.followed %} talk-followed{% endif %}{% endif %}{% endmacro %}
 {% macro dated(m) %}{% if grouped %} data-day="{{ places[m.id].day }}" data-date="{{ places[m.id].date }}"{% endif %}{% endmacro %}
-{% macro body(m) %}<div class="talk-body{% if not m.hidden and alone(m.body) %} smileys-only{% endif %}" dir="auto">{% if m.hidden %}<p class="muted">{{ _("Hidden by a moderator.") }}</p>{% else %}{{ m.body | message_text(faces=faces) }}{% endif %}</div>{% endmacro %}
+{% macro body(m) %}<div class="talk-body{% if not m.hidden and alone(m.body) %} smileys-only{% endif %}" dir="auto">{% if m.hidden %}<p class="muted">{{ _("Hidden by a moderator.") }}</p>{% else %}{{ m.body | message_text(faces=faces, marks=marking|default(false)) }}{% endif %}</div>{% endmacro %}
 {#- With `replies` (pairs_web._quoted): what a message answers, a way to answer it, and what may be done with it. -#}
 {% macro called(uid, name) %}{% if uid == me_id %}{{ _("You") }}{% else %}{{ name or _("deleted account") }}{% endif %}{% endmacro %}
 {% macro quote(m, name, address) %}{% set q = quotes.get(m.reply_to) %}{% if q %}<a class="talk-quote{% if q.sender_id == me_id %} talk-quote-mine{% endif %}" rel="nofollow" data-of="{{ q.id }}" href="{% if q.id not in here %}{{ address }}?around={{ q.id }}{% endif %}#m-{{ q.id }}"><b dir="auto">{{ called(q.sender_id, name) }}</b> <span dir="auto">{{ q.words }}</span></a>

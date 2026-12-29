@@ -13,14 +13,14 @@ module:
   id: nest.module.hub
   type: module
   title: Hub
-  version: 0.4.1
+  version: 0.5.0
   description: "A community's rooms over the chat: spaces, unread marks, who is here, live messages."
   license: MIT
   created: "2026-12-26"
   category: community
   fits: [site, game]
 # the nest-core versions it works with (a registry refuses a package without)
-nest: ">=0.5.6,<1"
+nest: ">=0.5.8,<1"
 
 main: nest_hub
 styles: [hub.css]  # its base look; an application restyles it
@@ -58,6 +58,11 @@ settings:
     default: false
     label: Typed faces as emoji
     description: "A typed :) is shown as an emoji, in what was written before too; what is kept stays as it was sent. With the module smileys the writing box has its button."
+  marks:
+    type: bool
+    default: false
+    label: Bold, slanted and struck words
+    description: "A word between two marks is shown bold (*so*), slanted (_so_) or struck (~so~), in what was written before too; what is kept stays as it was typed. With the module smileys the writing box has their buttons."
   mentions:
     type: bool
     default: false

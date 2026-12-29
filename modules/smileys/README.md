@@ -1,8 +1,8 @@
 # Smileys
 
-Typed faces turned into emoji as one writes, and a button with the usual ones.
+Typed faces turned into emoji as one writes, a button with the usual ones, and buttons for bold, slanted and struck words.
 
-**Version 0.1.0** · module · works with Nest `>=0.5,<1` · licence MIT
+**Version 0.2.0** · module · works with Nest `>=0.5.8,<1` · licence MIT
 
 | | |
 |---|---|
@@ -40,6 +40,14 @@ A module's template gives the box `data-smileys` and asks for the script once, w
 - A box with the editor on it (`data-rich`) is left alone.
 - For a script that draws lines itself: `nestSmileys.smileys(text)` and `nestSmileys.onlyEmoji(text)`, text in and text out (put it in with `textContent`).
 
+## Bold, slanted, struck, a list
+
+A box with `data-marks` has a small row of buttons over it: **B**, *I*, ~~S~~ and a list; Ctrl+B and Ctrl+I do the first two. They put `*`, `_` or `~`
+around the words chosen (none chosen: around the one the caret is in), line by line, and pressed again take them away; the list puts a "•" before each line.
+The text stays plain text. The server shows what is marked (`nest.text.marked`), as elements of its own around escaped words; a script that draws lines itself has
+`nestSmileys.drawn(text)`. A mark opens before a word and closes after one, within a line: `2 * 3 * 4`, `a_file_name` and the addresses stay as they are typed.
+The modules hub, messages and forum have a setting for it, `marks`, off by default. Classes: `marks-bar`, `marks-button`.
+
 Colours: the theme's `--surface`, `--border`, `--text`, `--focus`, or `--smileys-bg`, `--smileys-line`, `--smileys-text`, `--smileys-focus`, `--smileys-over`.
 They are the only way to colour the button and those of its panel: a site's rules for its buttons, such as `main button { background: … }`, do not reach them.
 Where the button stands (`margin`, `align-self`, `flex`) is the page's to say.
@@ -50,10 +58,12 @@ Classes: `smileys-button`, `smileys-panel`, `smileys-row`, `smileys-only` (large
 The server turns the faces, with this module or without it, so that it is the same without scripts and in words already written. What is kept stays as it was sent.
 
 ```python
-from nest.text import clip, only_emoji, render_plain, smileys, smileys_html
+from nest.text import clip, marked, only_emoji, render_plain, smileys, smileys_html, unmarked
 
 smileys("yes :)")                      # "yes 🙂": plain text in, plain text out; escape it afterwards
 render_plain(text, faces=True)         # paragraphs, links, and faces outside the links
+render_plain(text, marks=True)         # and *bold*, _slanted_, ~struck~
+marked(text)                           # [(start, end, "b")]: the pieces, without the marks; unmarked(text): the words alone
 smileys_html(cleaned)                  # an editor's cleaned HTML: in its text alone, not in links or code
 only_emoji(smileys(text))              # one to three emoji and nothing else
 clip(text, 90)                         # the first characters, no joined emoji cut in two

@@ -13,7 +13,7 @@ import pytest
 from fastapi import Request
 from fastapi.testclient import TestClient
 from markupsafe import Markup
-from nest_smileys import ROWS
+from nest_smileys import MARKS, ROWS
 
 from nest import create_app, render
 from nest.text import SMILEYS, clip, only_emoji, render_plain, smileys, smileys_html
@@ -190,7 +190,7 @@ def test_every_emoji_of_the_button():
     words = json.loads((MODULE / "locales/ro.json").read_text(encoding="utf-8"))
     assert 36 <= len(rows) <= 44 and len({x for x, _n in rows}) == len({n for _x, n in rows}) == len(rows)
     assert all(only_emoji(x) for x, _n in rows)
-    said = {f"smileys::{x}" for x in ("Emoji", *(t for t, _r in ROWS), *(n for _x, n in rows))}
+    said = {f"smileys::{x}" for x in ("Emoji", *(t for t, _r in ROWS), *(n for _x, n in rows), "How the words look", *(n for _s, n, _l, _k in MARKS))}
     assert said == {k for k in words if not k.startswith("@")}
     assert not re.search("[şţŞŢ]", json.dumps(words, ensure_ascii=False))
     # the default look (an emoji, not a sign in black): said in the text itself where the character needs it

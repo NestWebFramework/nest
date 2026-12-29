@@ -50,6 +50,18 @@ def _base(request: Request) -> str:
     return module_state(request, "forum").get("url", "")
 
 
+def _kept(request: Request, b: Any) -> bool:
+    """Whether the application needs this board where it is (``forum.kept``: a board's slug → whether it is one of those): it is
+    not archived, nor deleted, nor put in another group."""
+    nest = request.app.state.nest
+    return b.scope is None and nest.answered("forum.kept") and bool(nest.lookup("forum.kept", b.slug))
+
+
+def _not_kept(request: Request, b: Any) -> None:
+    if _kept(request, b):
+        raise HTTPException(409, translator(request).scoped("forum")[0]("The site needs this board: it is not archived or deleted."))
+
+
 def _board(db: Any, slug: str) -> Any:
     b = service.board(db, slug)
     if b is None:
@@ -68,6 +80,7 @@ def _page(request: Request, db: Any, *, error: str | None = None, status_code: i
         rows=rows,
         topics=sum(r.topics for _d, r in rows),
         posts=sum(r.posts for _d, r in rows),
+        kept={r.board.id for _d, r in rows if _kept(request, r.board)},
         base=_base(request),
         here=_here(request),
         error=error,
@@ -133,7 +146,9 @@ def board_page(
         archived=service.archived_in(db, b),
         children=service.boards(db, parent_id=b.id),
         topics=open_topics + put_away,
-        groups=[g for k in module_state(request, "forum")["groups"] if (g := groups.shown(request, k))],
+        kept=_kept(request, b),
+        # (an application that keeps some of its boards says itself in which group each is)
+        groups=[] if request.app.state.nest.answered("forum.kept") else [g for k in module_state(request, "forum")["groups"] if (g := groups.shown(request, k))],
         moderators=users_by_ids(db, moderation.board_moderators(db, b.id)),
         base=_base(request),
         here=_here(request),
@@ -172,6 +187,8 @@ def save_board(
         new["group_key"] = ""
     elif group in module_state(request, "forum")["groups"] and b.parent_id is None and not b.scope:
         new["group_key"] = group
+    if request.app.state.nest.answered("forum.kept"):
+        new["group_key"] = b.group_key
     before, after = changed({k: getattr(b, k) for k in new}, new)
     with act(request, user, "forum.board_save", f"forum.board:{b.id}", ask_why=False, before=before, after=after):
         service.update_board(db, b.id, **{k: v for k, v in new.items() if k != "group_key"} | {"position": at, "group": new["group_key"]})
@@ -215,6 +232,7 @@ def archive_board(
 ):
     """Put a board away, with every board in it (read, never written), or take it out."""
     b = _board(db, slug)
+    _not_kept(request, b)
     code = "forum.board_archive" if archived == "1" else "forum.board_unarchive"
     with act(request, user, code, f"forum.board:{b.id}", reason=why):
         service.archive_board(db, b.id, archived == "1")
@@ -228,6 +246,7 @@ def confirm_board_delete(
 ):
     _ = translator(request)
     b = _board(db, slug)
+    _not_kept(request, b)
     return render(
         request,
         "forum/admin_delete.html",
@@ -250,6 +269,7 @@ def delete_board(
 ):
     """The board, every board in it, their topics and posts: gone."""
     b = _board(db, slug)
+    _not_kept(request, b)
     gone, n = finding.posts_in(db, board_ids=service.subtree(db, b.id)), service.reach(db, b.id)
     with act(request, user, "forum.board_delete", f"forum.board:{b.id}", reason=why, level="danger",
              before=f"{n['boards']}/{n['topics']}/{n['posts']}/{b.title}"):

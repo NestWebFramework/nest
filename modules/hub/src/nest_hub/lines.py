@@ -12,7 +12,7 @@ from typing import Any
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
-from nest.text import only_emoji, smileys
+from nest.text import marked, only_emoji, smileys
 
 _URL = re.compile(r"https?://[^\s<>\"'`]{1,2000}", re.IGNORECASE)
 _AFTER = ".,;:!?…)]}»”’*_"  # what ends a sentence, not an address
@@ -30,9 +30,10 @@ def _links(url: str) -> bool:
         return False
 
 
-def parts(body: str, names: Iterable[tuple[int, int, int]] = ()) -> list[dict[str, Any]]:
+def parts(body: str, names: Iterable[tuple[int, int, int]] = (), *, marks: bool = False) -> list[dict[str, Any]]:
     """The text cut where it has web addresses: [{text}, {text, href}, ...], and where it has members' names (``names``: start, end,
-    whose): {text, named}, whose number ``for_one`` takes away again. A name within an address is none."""
+    whose): {text, named}, whose number ``for_one`` takes away again. A name within an address is none. ``marks``: a piece marked bold, slanted or struck has its ``style``
+    (nest.text.marked: letters of b, i, s), and the marks themselves are gone."""
     out: list[dict[str, Any]] = []
     at, names = 0, list(names)
 
@@ -54,6 +55,21 @@ def parts(body: str, names: Iterable[tuple[int, int, int]] = ()) -> list[dict[st
         out.append({"text": url, "href": url})
         at = m.start() + len(url)
     plain(at, len(body))
+    return _with_marks(body, out) if marks else out
+
+
+def _with_marks(body: str, found: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The pieces of a text (which make it whole, in order) cut where a mark is."""
+    out, at, pieces, n = [], 0, marked(body), 0
+    for p in found:
+        end = at + len(p["text"])
+        while n < len(pieces) and pieces[n][1] <= at:
+            n += 1
+        for start, stop, style in pieces[n:]:
+            if start >= end:
+                break
+            out.append({**p, "text": body[max(start, at) : min(stop, end)], **({"style": style} if style else {})})
+        at = end
     return out
 
 
@@ -112,13 +128,14 @@ def when(at: str, zone: ZoneInfo) -> str:
     return local.strftime("%d.%m %H:%M" if local.year == today.year else "%d.%m.%Y %H:%M")
 
 
-def line(m: dict[str, Any], *, zone: ZoneInfo, staff: set[int], ask: Callable[[str], Any], by_day: bool = False, faces: bool = False, first_days: int = 0) -> dict[str, Any]:
+def line(m: dict[str, Any], *, zone: ZoneInfo, staff: set[int], ask: Callable[[str], Any], by_day: bool = False, faces: bool = False, marks: bool = False, first_days: int = 0) -> dict[str, Any]:
     """A message of the chat (service.as_dict) as shown; the speaker's own number is not told. ``by_day``: it stands under a
     line with its day, and has the hour alone. ``faces``: a typed ":)" is an emoji (``alone``: there is nothing but one to three).
+    ``marks``: ``*words*`` are bold (``parts``).
     ``first_days``: for how long somebody's first message is marked (``first``). Where it names members (``m["names"]``) the line is
     not for a page yet: see ``for_one``."""
     body = smileys(m["body"]) if faces else m["body"]
-    found = parts(body, m.get("names") or ())
+    found = parts(body, m.get("names") or (), marks=marks)
     who = m["speaker"][1:]
     said = {
         "id": m["id"],

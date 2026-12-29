@@ -82,7 +82,7 @@ def _notices(host: Any, db: Any, ask: dict[str, Any], limit: int) -> list[dict[s
             sentence, by = [{"text": topic[0], "as": topic[1]}, {"text": f": {words.scoped(module)[0](word)}", "as": ""}], None
         elif n.kind in SAID:
             who = (names[n.id].label if n.id in names else _("Someone"), "who")
-            said = quoting.first_words(p, faces=bool(host.state["smileys"])) if n.kind in WORDLESS else ""
+            said = quoting.first_words(p, faces=bool(host.state["smileys"]), marks=bool(host.state["marks"])) if n.kind in WORDLESS else ""
             sentence = _parts(_(WORDLESS[n.kind] if n.kind in WORDLESS and not said else SAID[n.kind]), who=who, topic=topic, words=(said, "words"))
             by = n.actor_id if public and account and n.id in names else None  # (an icon would tell whose a character is)
         else:

@@ -3,21 +3,22 @@
 #
 # Any form's textarea with data-smileys has it, on a page that includes "smileys/script.html". What is shown is the server's
 # to turn (nest.text: smileys, smileys_html, only_emoji), so that it is the same without scripts and in words already
-# written. An emoji is a character, drawn by the reader's own device: no pictures, nothing fetched, nothing kept.
+# written. A textarea with data-marks has buttons that put *, _ or ~ around the words chosen: the text stays text, and the
+# server shows it bold, slanted or struck (nest.text.marked), never as HTML of the writer's. An emoji is a character, drawn by the reader's own device: no pictures, nothing fetched, nothing kept.
 #
 module:
   name: smileys
   id: nest.module.smileys
   type: module
   title: Smileys
-  version: 0.1.0
-  description: Typed faces turned into emoji as one writes, and a button with the usual ones.
+  version: 0.2.0
+  description: Typed faces turned into emoji as one writes, a button with the usual ones, and buttons for bold, slanted and struck words.
   license: MIT
   created: "2026-12-27"
   category: community
   fits: [any]
 
-nest: ">=0.5,<1"
+nest: ">=0.5.8,<1"
 
 main: nest_smileys
 pages: false  # it serves no page of its own: included without a route
@@ -25,7 +26,7 @@ styles: [smileys.css]  # its look on the theme's tokens, light and dark
 
 provides:
   import: nest_smileys
-  exports: [ROWS]
+  exports: [MARKS, ROWS]
 
 locales:
   - {locale: ro, file: locales/ro.json}

@@ -31,8 +31,8 @@
     <td class="num">{{ r.topics }}</td><td class="num">{{ r.posts }}</td>
     <td class="row">
       <a href="{{ base }}/{{ r.board.slug }}/">{{ _("View") }}</a>
-      <form class="inline" method="post" action="{{ here }}/boards/{{ r.board.slug }}/archive">{{ csrf_field }}<input type="hidden" name="archived" value="{{ '0' if r.board.archived else '1' }}"><button class="link">{{ _("Take out of the archive") if r.board.archived else _("Archive") }}</button></form>
-      <a class="danger" href="{{ here }}/boards/{{ r.board.slug }}/delete">{{ _("Delete…") }}</a>
+      {% if r.board.id not in kept %}<form class="inline" method="post" action="{{ here }}/boards/{{ r.board.slug }}/archive">{{ csrf_field }}<input type="hidden" name="archived" value="{{ '0' if r.board.archived else '1' }}"><button class="link">{{ _("Take out of the archive") if r.board.archived else _("Archive") }}</button></form>
+      <a class="danger" href="{{ here }}/boards/{{ r.board.slug }}/delete">{{ _("Delete…") }}</a>{% endif %}
     </td>
   </tr>{% else %}<tr><td colspan="5" class="muted">{{ _("No board yet.") }}</td></tr>{% endfor %}</tbody>
 </table></div>

@@ -1,6 +1,6 @@
 {% extends "layout.html" %}
 {% block title %}{{ _("New message") }} · {{ app.title }}{% endblock %}
-{% block head %}<meta name="robots" content="noindex">{% if faces and smileys_on is defined %}{% include "smileys/script.html" %}{% endif %}{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% if (faces or marking|default(false)) and smileys_on is defined %}{% include "smileys/script.html" %}{% endif %}{% endblock %}
 {% block content %}
 <section class="talk-one">
   <p class="talk-back"><a class="talk-link" href="{{ base }}/">‹ {{ _("Messages") }}</a></p>
@@ -10,7 +10,7 @@
     <div class="field"><label for="to">{{ _("To") }}</label>
       <input id="to" name="to" required maxlength="120" autocomplete="off" value="{{ to }}" aria-describedby="to-hint">
       <small class="hint" id="to-hint">{{ _("Their name, whole, as it is shown here.") }}</small></div>
-    <div class="field"><label for="body">{{ _("Message") }}</label><textarea id="body" name="body" rows="5" maxlength="10000" required{% if faces and smileys_on is defined %} data-smileys{% endif %}>{{ typed }}</textarea></div>
+    <div class="field"><label for="body">{{ _("Message") }}</label><textarea id="body" name="body" rows="5" maxlength="10000" required{% if faces and smileys_on is defined %} data-smileys{% endif %}{% if marking|default(false) and smileys_on is defined %} data-marks{% endif %}>{{ typed }}</textarea></div>
     <button type="submit">{{ _("Send") }}</button>
   </form>
 </section>

@@ -26,10 +26,10 @@
 <form class="row" method="post" action="{{ here }}/boards/{{ board.slug }}/moderators">{{ csrf_field }}
   <input name="who" required placeholder="{{ _("A member's name or email") }}" aria-label="{{ _("A member's name or email") }}"><button class="secondary">{{ _("Add") }}</button></form>
 
-<div class="row">
+{% if not kept %}<div class="row">
   <form class="inline" method="post" action="{{ here }}/boards/{{ board.slug }}/archive">{{ csrf_field }}<input type="hidden" name="back" value="board"><input type="hidden" name="archived" value="{{ '0' if board.archived else '1' }}"><button class="secondary">{{ _("Take out of the archive") if board.archived else _("Archive, with every board in it") }}</button></form>
   <a class="button danger" href="{{ here }}/boards/{{ board.slug }}/delete">{{ _("Delete…") }}</a>
-</div>
+</div>{% endif %}
 {% if archived and not board.archived %}<p class="muted">{{ _("A board it is in is archived, so it is too.") }}</p>{% endif %}
 
 <h2>{{ _("Boards in it") }}</h2>

@@ -17,7 +17,7 @@ from nest_auth import users_by_ids
 from sqlalchemy import and_, delete, func, not_, or_, select, update
 from sqlalchemy.exc import IntegrityError, StatementError
 
-from nest.text import clip, smileys
+from nest.text import clip, smileys, unmarked
 from nest_messages.models import (
     Block,
     Choice,
@@ -173,20 +173,22 @@ def messages(db: Any, t: Talk, *, before: int = 0, after: int = 0) -> tuple[list
         return rows[:PAGE][::-1], len(rows) > PAGE
 
 
-def first_words(body: str, most: int = WORDS, *, faces: bool = False) -> str:
-    """On one line, no emoji cut in two; ``faces``: the typed ones as emoji (of the whole message, before it is cut)."""
-    text = " ".join((smileys(body) if faces else body).split())
+def first_words(body: str, most: int = WORDS, *, faces: bool = False, marks: bool = False) -> str:
+    """On one line, no emoji cut in two; ``faces``: the typed ones as emoji (of the whole message, before it is cut); ``marks``: without the
+    marks of what is bold."""
+    body = smileys(body) if faces else body
+    text = " ".join((unmarked(body) if marks else body).split())
     return text if len(text) <= most else clip(text, most).rstrip() + "…"
 
 
-def quotes(db: Any, t: Talk, ids: Iterable[int], *, faces: bool = False) -> dict[int, Quote]:
+def quotes(db: Any, t: Talk, ids: Iterable[int], *, faces: bool = False, marks: bool = False) -> dict[int, Quote]:
     """Of these messages, those that are in this copy and no moderator has hidden: what a quoted line may show."""
     wanted = sorted(set(ids))
     if not wanted:
         return {}
     with db.session() as s:
         rows = s.execute(select(Message.id, Message.sender_id, Message.body).where(_copy(t), Message.id.in_(wanted), Message.hidden.is_(False)))
-        return {n: Quote(n, sender, first_words(body, faces=faces)) for n, sender, body in rows}
+        return {n: Quote(n, sender, first_words(body, faces=faces, marks=marks)) for n, sender, body in rows}
 
 
 def around_id(db: Any, t: Talk, message_id: int) -> int:

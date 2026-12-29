@@ -6,7 +6,7 @@
 {#- The rooms on the left, a room's messages in the middle (the last ones of each, on the list's own
     page), who is here on the right. On a phone the list and the room are pages of their own. -#}
 {% block title %}{{ room.called if room else _("Discussions") }} · {{ app.title }}{% endblock %}
-{% block head %}{% if quiet is defined %}<script src="{{ asset('hub', 'rooms.js') }}" defer></script>{% endif %}<script src="{{ asset('hub', 'hub.js') }}" defer></script>{% if room and faces and smileys_on is defined and user %}{% include "smileys/script.html" %}{% endif %}{% endblock %}
+{% block head %}{% if quiet is defined %}<script src="{{ asset('hub', 'rooms.js') }}" defer></script>{% endif %}<script src="{{ asset('hub', 'hub.js') }}" defer></script>{% if room and (faces or marking|default(false)) and smileys_on is defined and user %}{% include "smileys/script.html" %}{% endif %}{% endblock %}
 {% block content %}
 {% set at = base ~ "/" ~ room.slug if room else "" %}
 {% set blank = {"id": 0, "marks": [], "at": "", "time": "", "parts": [], "cards": []} %}
@@ -52,7 +52,7 @@
           <span class="hub-answering-words" dir="auto">{{ answered.text if answered }}</span></p>
         <a class="hub-answering-off" href="{{ at }}" title="{{ _('Give it up') }}" aria-label="{{ _('Give it up') }}">✕</a></div>
       {% endif %}
-      <textarea name="body" rows="1" maxlength="{{ max_length }}" required autocomplete="off" enterkeyhint="enter" aria-label="{{ _('Your message') }}" placeholder="{{ _('Write here…') if lively else _('Write in {room}…', room=room.title) }}"{% if answers %} id="hub-box"{% endif %}{% if answered is defined and answered %} aria-describedby="hub-answering" autofocus{% endif %}{% if faces and smileys_on is defined %} data-smileys{% endif %}{% if naming %} data-names="{{ _('Members you may name') }}"{% endif %}>{{ typed }}</textarea>
+      <textarea name="body" rows="1" maxlength="{{ max_length }}" required autocomplete="off" enterkeyhint="enter" aria-label="{{ _('Your message') }}" placeholder="{{ _('Write here…') if lively else _('Write in {room}…', room=room.title) }}"{% if answers %} id="hub-box"{% endif %}{% if answered is defined and answered %} aria-describedby="hub-answering" autofocus{% endif %}{% if faces and smileys_on is defined %} data-smileys{% endif %}{% if marking|default(false) and smileys_on is defined %} data-marks{% endif %}{% if naming %} data-names="{{ _('Members you may name') }}"{% endif %}>{{ typed }}</textarea>
       <button>{{ _("Send") }}</button>
       {% if place %}<p class="hub-who-reads">{{ readers(place) }}{% if place.note %} <span>{{ place.note }}</span>{% endif %}</p>{% endif %}
     </form>

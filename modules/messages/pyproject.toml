@@ -1,10 +1,10 @@
 [project]
 name = "nest-messages"
-version = "0.11.0"
+version = "0.12.0"
 description = "Private conversations between members, delivered live."
 requires-python = ">=3.12"
 license = "MIT"
-dependencies = ["nest-core>=0.5.6", "nest-db", "nest-auth"]
+dependencies = ["nest-core>=0.5.8", "nest-db", "nest-auth"]
 
 [project.entry-points."nest.modules"]
 messages = "nest_messages"

@@ -48,7 +48,7 @@ from starlette.concurrency import run_in_threadpool
 from nest import ModuleHost, local_path
 from nest.host import Live as Fresh
 from nest.templating import local_zone
-from nest.text import smileys
+from nest.text import smileys, unmarked
 from nest_hub import bell, keeping
 from nest_hub.catalogue import Catalogue
 from nest_hub.keeping import RoomError
@@ -106,8 +106,12 @@ def setup(host: ModuleHost) -> None:
         return replace(found, mark_first=True) if host.state["first_days"] > 0 else found
 
     def worded(body: str) -> str:
-        """A message's text as it is shown."""
+        """A message's text as it is shown, but for its marks: the names in it are found by their places."""
         return smileys(body) if host.state["smileys"] else body
+
+    def plainly(body: str) -> str:
+        """Its words alone, for a line of a list, a notice, a quote."""
+        return unmarked(worded(body)) if host.state["bold"] else worded(body)
 
     def page_of(user_id: int) -> str:
         """Where a member's own page is, if the application has such pages (``people.page``)."""
@@ -142,7 +146,7 @@ def setup(host: ModuleHost) -> None:
         if m["speaker"][:1] == "u" and m["speaker"][1:].isdigit() and (page := page_of(int(m["speaker"][1:]))):
             m = {**m, "page": page}
         return line(m, zone=local_zone(limits().timezone), staff=staff(slug), ask=lambda url: card(url, slug), by_day=by_day,
-                    faces=bool(host.state["smileys"]), first_days=host.state["first_days"])  # fmt: skip
+                    faces=bool(host.state["smileys"]), marks=bool(host.state["bold"]), first_days=host.state["first_days"])  # fmt: skip
 
     def with_names(said: list[dict[str, Any]], slug: str, *, fresh: bool = False) -> list[dict[str, Any]]:
         """These messages of a room with the members they name (``names``; not there where it is not known), looked for all at once.
@@ -176,7 +180,7 @@ def setup(host: ModuleHost) -> None:
     def tell_lines(event: str, slug: str, some: list[Any], *, written: bool = True) -> list[dict[str, Any]]:
         """Messages (or their numbers) with what is known of them, once for all pages: each is told what its reader may see.
         ``written``: their words are new, and whom they name is told."""
-        facts = with_names(pictured(marked(renamed(view.facts(db, some, words=worded)))), slug, fresh=written)
+        facts = with_names(pictured(marked(renamed(view.facts(db, some, words=plainly)))), slug, fresh=written)
         for fact in facts:
             known = {k: v for k, v in fact.items() if k not in ("name", "icon", "marks", "names")}
             live.tell({"kind": "line", "event": event, "room": slug, "line": show(fact, in_room=True), "fact": known})
@@ -413,6 +417,7 @@ def setup(host: ModuleHost) -> None:
         quiet_days=host.live("quiet_days", int),
         grouped=host.live("grouped", bool),
         smileys=host.live("smileys", bool),
+        bold=host.live("marks", bool),
         mentions=host.live("mentions", bool),
         first_days=host.live("first_days", int),
         spaces=Fresh(lambda: catalogue.spaces),  # as they are when asked for
@@ -425,8 +430,8 @@ def setup(host: ModuleHost) -> None:
         names=names,
         staff=staff,
         limits=limits,
-        cut=lambda body, *most: view.cut(worded(body), *most),  # the first words of a message, as its answers quote them
-        worded=worded,
+        cut=lambda body, *most: view.cut(plainly(body), *most),  # the first words of a message, as its answers quote them
+        worded=plainly,
         with_names=with_names,
         naming=naming,
         unseen=unseen,

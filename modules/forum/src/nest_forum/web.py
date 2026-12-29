@@ -1172,7 +1172,7 @@ def _name_on(request: Request, db: Any, b: Any, user_id: int) -> str:
 def _strip(request: Request, db: Any, b: Any, p: Any, chosen: str = "") -> dict[str, Any]:
     """What stands over the box while one answers a post: its number, its writer and their colour, its first words."""
     who, faces = _name_on(request, db, b, p.author_id), bool(_state(request).get("smileys"))
-    return {"id": p.id, "who": who, "words": quoting.first_words(p, faces=faces), "chosen": smileys(chosen) if faces else chosen,
+    return {"id": p.id, "who": who, "words": quoting.first_words(p, faces=faces, marks=bool(_state(request).get("marks"))), "chosen": smileys(chosen) if faces else chosen,
             "look": _looks(request, b, {p.author_id: who})[p.author_id]}
 
 
@@ -1359,7 +1359,8 @@ def _with_quote(request: Request, db: Any, b: Any, answered: Any, chosen: str, b
     if not body.strip():
         raise ForumError("Write something first.")
     return quoting.compose(answered, _name_on(request, db, b, answered.author_id), f"{_state(request)['base']}/p/{answered.id}", chosen, body,
-                           html=body.lstrip().startswith("<") and request.app.state.nest.answered("editor.clean"), wrote=translator(request).scoped("forum")[0]("wrote"))
+                           html=body.lstrip().startswith("<") and request.app.state.nest.answered("editor.clean"), wrote=translator(request).scoped("forum")[0]("wrote"),
+                           marks=bool(_state(request).get("marks")))
 
 
 @router.get("/p/{post_id:int}/edit")

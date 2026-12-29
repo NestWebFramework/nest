@@ -5,7 +5,7 @@
 {% block content %}<script src="{{ asset('forum', 'forum.js') }}" defer></script>
 {% if editor_on is defined %}{% include "editor/script.html" %}{% endif %}
 {% from "auth/place.html" import readers %}
-<p class="muted forum-trail">{% if not board.scope %}<a href="{{ base }}/">{{ _("Forum") }}</a> › {% endif %}{% if group is defined and group %}<a class="forum-in forum-c-{{ group.colour }}" href="{{ base }}/#group-{{ group.key }}">{{ group.title }}</a> › {% endif %}{% for p in trail %}<a href="{{ base }}/{{ p.slug }}/">{{ board_says(p.title) }}</a> › {% endfor %}<a href="{{ base }}/{{ board.slug }}/">{{ board_says(board.title) }}</a></p>
+<p class="muted forum-trail">{% if group is defined and group and group.url %}<a class="forum-in forum-c-{{ group.colour }}" href="{{ group.url }}">{{ group.title }}</a> › {% else %}{% if not board.scope %}<a href="{{ base }}/">{{ _("Forum") }}</a> › {% endif %}{% if group is defined and group %}<a class="forum-in forum-c-{{ group.colour }}" href="{{ base }}/#group-{{ group.key }}">{{ group.title }}</a> › {% endif %}{% endif %}{% for p in trail %}<a href="{{ base }}/{{ p.slug }}/">{{ board_says(p.title) }}</a> › {% endfor %}<a href="{{ base }}/{{ board.slug }}/">{{ board_says(board.title) }}</a></p>
 {% include "forum/_bar.html" %}
 <h1>{{ topic.title }}{% if topic.status %} <span class="badge forum-status">{{ _(topic.status) }}</span>{% endif %}{% if topic.archived %} <span class="badge">{{ _("Archived") }}</span>{% elif topic.locked %} <span class="badge">{{ _("Closed") }}</span>{% endif %}</h1>
 {% if place %}<p class="muted">{{ readers(place) }}</p>{% endif %}
@@ -35,7 +35,7 @@
 {% endif %}
 {#- the poll, the posts and the reply's form: another module shows them on a page of its own (nest_forum.talk) -#}
 {% block talk %}
-{% if forum_faces is defined and forum_faces and smileys_on is defined and editor_on is not defined and user %}{% include "smileys/script.html" %}{% endif %}
+{% if (forum_faces|default(false) or forum_marks|default(false)) and smileys_on is defined and editor_on is not defined and user %}{% include "smileys/script.html" %}{% endif %}
 {% if signs is defined and signs %}{% from "forum/_signs.html" import sign %}{{ sign() }}{% endif %}
 {% if poll %}<section class="card forum-poll"><h2>{{ poll.question }}</h2>
   {% with may_vote = user and may_post, back = "" %}{% include "forum/_poll.html" %}{% endwith %}
@@ -89,7 +89,7 @@
   {% if error %}<p class="notice danger" role="alert">{{ error }}</p>{% endif %}
   {% include "forum/_name.html" %}
   {% if answers is defined and answers %}{% include "forum/_answering.html" %}{% endif %}
-  <div class="field"><label for="reply-body">{{ _("Reply") }}</label><textarea id="reply-body" name="body" rows="5" required{% if editor_on is defined %} data-rich{% elif forum_faces is defined and forum_faces and smileys_on is defined %} data-smileys{% endif %}{% if answers is defined and answers %} placeholder="{{ _('Write here…') }}"{% if quote|default(none) %} aria-describedby="reply-for"{% endif %}{% endif %}>{{ body }}</textarea></div>
+  <div class="field"><label for="reply-body">{{ _("Reply") }}</label><textarea id="reply-body" name="body" rows="5" required{% if editor_on is defined %} data-rich{% elif forum_faces is defined and forum_faces and smileys_on is defined %} data-smileys{% endif %}{% if forum_marks|default(false) and smileys_on is defined and editor_on is not defined %} data-marks{% endif %}{% if answers is defined and answers %} placeholder="{{ _('Write here…') }}"{% if quote|default(none) %} aria-describedby="reply-for"{% endif %}{% endif %}>{{ body }}</textarea></div>
   {% if pictures is defined and pictures %}<div class="field"><label for="reply-images">{{ _("Pictures (at most {n}, {mb} MB each)", n=limits.per_post, mb=limits.most_bytes // 1048576) }}</label><input id="reply-images" name="images" type="file" accept="{{ limits.types|map("lower")|map("replace", "jpeg", "image/jpeg")|map("replace", "png", "image/png")|map("replace", "webp", "image/webp")|map("replace", "gif", "image/gif")|join(",") }}" multiple></div>{% endif %}
   {% if place is defined and place %}<p class="muted{% if answers|default(false) %} forum-place{% endif %}">{{ readers(place) }}{% if place.note %} {{ place.note }}{% endif %}</p>{% endif %}
   <button type="submit">{{ _("Send") }}</button>

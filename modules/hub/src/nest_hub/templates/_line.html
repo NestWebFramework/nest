@@ -11,7 +11,7 @@
 
       {% if menu %}<a class="hub-more" rel="nofollow" href="{{ menu }}/{{ m.id }}" title="{{ can }}" aria-label="{{ can }}">⋯</a>{% endif %}</p>
     {% if m.get("quote") %}{{ quote(m.quote) }}{% endif %}
-    <p class="hub-body{% if m.get("alone") %} smileys-only{% endif %}" dir="auto">{% for p in m.parts %}{% if p.href is defined %}<a href="{{ p.href }}" rel="nofollow ugc noopener" target="_blank">{{ p.text }}</a>{% else %}{{ part(p) }}{% endif %}{% endfor %}</p>
+    <p class="hub-body{% if m.get("alone") %} smileys-only{% endif %}" dir="auto">{% for p in m.parts %}{{ part(p) }}{% endfor %}</p>
     {% for c in m.cards %}{{ card(c) }}{% endfor %}
     {% if m.get("signs") %}{{ signs(m, menu) }}{% endif %}
   </div>
@@ -20,8 +20,9 @@
 {% endmacro %}
 {#- what the script asks of a line: how new it is, whose colour it has, what its reader may do about it -#}
 {% macro known(m) %} data-v="{{ m.v }}" data-key="{{ m.key }}"{% if m.get("icon") %} data-ink="{{ m.icon.colour }}"{% endif %}{% if m.may.signs %} data-signs="{{ m.may.signs | join(' ') }}"{% endif %}{% if m.may.edit_until %} data-until="{{ m.may.edit_until }}"{% endif %}{% if m.may.reply %} data-answer{% endif %}{% if m.get("typed") %} data-typed="{{ m.typed }}"{% endif %}{% endmacro %}
-{#- a piece of the text that is no link; a member's name in it (the setting `mentions`): one's own is told apart -#}
-{% macro part(p) %}{% if p.named is defined %}<bdi class="hub-named{% if p.named == "me" %} hub-named-me{% endif %}">{{ p.text }}</bdi>{% else %}{{ p.text }}{% endif %}{% endmacro %}
+{#- a piece of the text: marked bold, slanted or struck (the setting `marks`), a link, a member's name (`mentions`): one's own is told apart -#}
+{% macro part(p, links=true) %}{% if p.style is defined %}{% for s in p.style %}<{{ {"b": "strong", "i": "em", "s": "s"}[s] }}>{% endfor %}{{ words(p, links) }}{% for s in p.style | reverse %}</{{ {"b": "strong", "i": "em", "s": "s"}[s] }}>{% endfor %}{% else %}{{ words(p, links) }}{% endif %}{% endmacro %}
+{% macro words(p, links) %}{% if links and p.href is defined %}<a href="{{ p.href }}" rel="nofollow ugc noopener" target="_blank">{{ p.text }}</a>{% elif p.named is defined %}<bdi class="hub-named{% if p.named == "me" %} hub-named-me{% endif %}">{{ p.text }}</bdi>{% else %}{{ p.text }}{% endif %}{% endmacro %}
 {#- a member's name; to their page, where they have one (people.page): hub.js shows its card over the room -#}
 {% macro named(p) %}{% if p.get("page") %}<a class="hub-name" dir="auto" href="{{ p.page }}" data-card>{{ p.name }}</a>{% else %}<span class="hub-name" dir="auto">{{ p.name }}</span>{% endif %}{% endmacro %}
 {#- the first words of what a message answers, as they are now for its reader -#}

@@ -106,7 +106,9 @@ def test_send_is_send_beside_the_emoji_button(site, chromium):  # noqa: F811
     page.keyboard.type(" :)")
     page.click(".talk-say button:not([type=button])")
     page.wait_for_selector(".talk-mine .talk-body")
-    assert page.input_value(".talk-say textarea") == "" and page.locator(".talk-say button:not([type=button])").is_enabled() and writing(page)
+    page.wait_for_selector(".talk-say button:not([type=button]):enabled")  # it is asked for once more, then Send is there again
+    page.wait_for_function("document.activeElement.matches('.talk-say textarea')")
+    assert page.input_value(".talk-say textarea") == "" and writing(page)
     m = pairs.messages(site.db, pairs.between(site.db, ion.uid, ana.uid))[0][-1]
     assert (m.body, m.reply_to) == ("Vin 🙂 <3🙂 🙂", first) and page.wrong == []
     page.goto(f"{site.at}/mesaje/new?to=Ana")

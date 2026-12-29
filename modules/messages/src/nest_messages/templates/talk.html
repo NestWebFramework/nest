@@ -4,7 +4,7 @@
 {% from "auth/icon.html" import icon as picture %}
 {#- A conversation of two, as one of them has it; `other`: the other's number, 0 when that account is gone. -#}
 {% block title %}{{ name or _("deleted account") }} · {{ _("Messages") }}{% endblock %}
-{% block head %}<meta name="robots" content="noindex">{% if other %}<script src="{{ asset('messages', 'talk.js') }}" defer></script>{% endif %}{% if faces and other and smileys_on is defined %}{% include "smileys/script.html" %}{% endif %}{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% if other %}<script src="{{ asset('messages', 'talk.js') }}" defer></script>{% endif %}{% if (faces or marking|default(false)) and other and smileys_on is defined %}{% include "smileys/script.html" %}{% endif %}{% endblock %}
 {% block content %}
 <section class="talk{% if grouped %} talk-grouped{% endif %}"{% if grouped and other %} data-today="{{ _('Today') }}" data-yesterday="{{ _('Yesterday') }}" data-zone="{{ site_timezone }}" data-now="{{ now.isoformat() }}"{% endif %}{% if replies and other %} data-answers data-gone="{{ _('This message is not here any more') }}" data-undone="{{ _('Not done: the connection was lost. Try again.') }}"{% endif %}{% if other %} data-talk="{{ address }}" data-with="{{ other }}" data-topic="messages.user.{{ me.id }}" data-csrf="{{ csrf_token }}"{% if before %} data-older{% endif %}{% endif %}>
   <header class="talk-head">
@@ -43,7 +43,7 @@
       <p class="talk-answering-words" dir="auto">{{ answering.words if answering }}</p></div>
       <a class="talk-answering-off" rel="nofollow" href="{{ address }}#talk-say" title="{{ _('Do not answer it') }}" aria-label="{{ _('Do not answer it') }}">✕</a></div>
 {% endif %}
-    <textarea name="body" rows="1" maxlength="{{ max_length }}" required autocomplete="off" aria-label="{{ _('Your message') }}" placeholder="{{ _('Write here…') }}"{% if faces and smileys_on is defined %} data-smileys{% endif %}>{{ typed }}</textarea>
+    <textarea name="body" rows="1" maxlength="{{ max_length }}" required autocomplete="off" aria-label="{{ _('Your message') }}" placeholder="{{ _('Write here…') }}"{% if faces and smileys_on is defined %} data-smileys{% endif %}{% if marking|default(false) and smileys_on is defined %} data-marks{% endif %}>{{ typed }}</textarea>
     <button>{{ _("Send") }}</button></form>
   {% endif %}{% endif %}
 </section>

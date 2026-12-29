@@ -37,6 +37,7 @@
  "A topic needs a title.": "Un subiect are nevoie de titlu.",
  "A title has at most {n} characters.": "Un titlu are cel mult {n} caractere.",
  "This board is closed.": "Secțiunea este închisă.",
+ "The site needs this board: it is not archived or deleted.": "Site-ul are nevoie de această secțiune: nu se arhivează și nu se șterge.",
  "This topic no longer exists.": "Subiectul nu mai există.",
  "This topic is closed.": "Subiectul este închis.",
  "This post no longer exists.": "Mesajul nu mai există.",

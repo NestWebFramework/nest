@@ -1,9 +1,10 @@
 // Typed faces in a <textarea data-smileys>: ":)" becomes 🙂 at the space after it, or as the form is sent; Backspace right
 // after gives back what was typed. Beside the box, a button with the usual emoji (their names are the server's, in this
-// script's own tag). For other scripts: nestSmileys.smileys(text), .onlyEmoji(text), .attach(root). Nothing is fetched or kept.
+// script's own tag). Over a <textarea data-marks>, buttons that mark the words chosen *bold*, _slanted_, ~struck~, or make a list.
+// For other scripts: nestSmileys.smileys(text), .onlyEmoji(text), .marked(text), .drawn(text), .attach(root). Nothing is fetched or kept.
 (() => {
   if (window.nestSmileys) return;
-  const { label = "Emoji", rows = "[]" } = document.currentScript?.dataset ?? {};
+  const { label = "Emoji", rows = "[]", marks = "[]" } = document.currentScript?.dataset ?? {};
 
   // --- as nest.text does it (one is not changed without the other: tests/smileys_cases.json) ---
   const SMILEYS = {
@@ -58,6 +59,42 @@
   const ONE = `(?:${EMOJI}(?:\\u200d${EMOJI}){0,9}|[\\u{1f1e6}-\\u{1f1ff}]{2}|[0-9#*]\\ufe0f?\\u20e3)`;
   const ONLY = new RegExp(`^[ \\t\\r\\n]*(?:${ONE}[ \\t\\r\\n]*){1,3}$`, "u");
   const onlyEmoji = (text) => ONLY.test(text);
+
+  // --- words marked bold, slanted, struck: as nest.text.marked does it (tests/marks_cases.json) ---
+  const STYLES = { "*": "b", _: "i", "~": "s" }, TAGS = { b: "strong", i: "em", s: "s" }, LETTER = /[\p{L}\p{N}]/u;
+  function marked(text) { // [start, end, style], in order
+    if (!/[*_~]/.test(text)) return text ? [[0, text.length, ""]] : [];
+    const hidden = text.replace(/https?:\/\/[^\s<>"'`]+/gi, (url) => { const own = url.replace(/[.,;:!?…)\]}»”’*_~]+$/, "").length; return "x".repeat(own) + url.slice(own); });
+    let opened = {}, pos = 0;
+    const turns = [], out = [], on = new Set();
+    const before = (at) => (/[\udc00-\udfff]/.test(hidden[at - 1] ?? "") ? hidden.slice(at - 2, at) : hidden[at - 1] ?? "");
+    const after = (at) => (at < hidden.length ? String.fromCodePoint(hidden.codePointAt(at)) : "");
+    for (const { 0: mark, index: start } of hidden.matchAll(/\*+|_+|~+|\n/g)) {
+      if (mark === "\n") opened = {};
+      if (mark === "\n" || mark.length > 2) continue;
+      const kind = mark[0], end = start + mark.length, was = before(start), next = after(end), at = opened[kind];
+      if (at && at[1] - at[0] === mark.length && !/\s/.test(was) && !LETTER.test(next)) {
+        opened = Object.fromEntries(Object.entries(opened).filter(([, x]) => x[0] < at[0]));
+        turns.push([...at, STYLES[kind]], [start, end, STYLES[kind]]);
+      } else if (next && !/\s/.test(next) && !LETTER.test(was)) opened[kind] = [start, end];
+    }
+    for (const [start, end, style] of turns.sort((a, b) => a[0] - b[0])) {
+      if (start > pos) out.push([pos, start, [...on].sort().join("")]);
+      if (!on.delete(style)) on.add(style);
+      pos = end;
+    }
+    if (pos < text.length) out.push([pos, text.length, [...on].sort().join("")]);
+    return out;
+  }
+  function drawn(text) { // to be put in a page: elements and text, never HTML
+    const all = document.createDocumentFragment();
+    for (const [start, end, style] of marked(text)) {
+      let node = document.createTextNode(text.slice(start, end));
+      for (const s of [...style].reverse()) { const el = document.createElement(TAGS[s]); el.append(node); node = el; }
+      all.append(node);
+    }
+    return all;
+  }
 
   // --- the box ---
   const BOX = "textarea[data-smileys]:not([data-rich])"; // (what the editor writes is not in its textarea)
@@ -231,10 +268,67 @@
     all[to].focus();
   }
 
+  // --- the buttons that mark words, over the box ---
+  const MARKED = "textarea[data-marks]:not([data-rich])", bars = new WeakSet(), ITEM = "• ";
+
+  function change(box, start, end, text, from, to) {
+    if (box.maxLength >= 0 && box.value.length - (end - start) + text.length > box.maxLength) return;
+    been.add(box);
+    last = null;
+    put(box, start, end, text);
+    box.setSelectionRange(from, to);
+  }
+
+  // the words chosen (none: the one the caret is in), each line by itself; pressed again, the marks go
+  function markWords(box, sign) {
+    const { value } = box, letter = (at) => LETTER.test(value[at] ?? "");
+    let [start, end] = been.has(box) ? [box.selectionStart, box.selectionEnd] : [value.length, value.length];
+    if (start === end && letter(start - 1) && letter(end)) { while (letter(start - 1)) start--; while (letter(end)) end++; }
+    while (start < end && /\s/.test(value[start])) start++;
+    while (start < end && /\s/.test(value[end - 1])) end--;
+    if (start === end) { change(box, start, end, sign + sign, start + 1, start + 1); return; }
+    const said = value.slice(start, end), wrapped = (t) => t.length > 2 && t[0] === sign && t.at(-1) === sign;
+    if (value[start - 1] === sign && value[end] === sign) return change(box, start - 1, end + 1, said, start - 1, end - 1);
+    const all = said.split("\n"), off = all.every((l) => !l.trim() || wrapped(l.trim()));
+    const text = all.map((l) => l.replace(/^(\s*(?:• )?)(.*?)(\s*)$/, (_, a, words, b) => (words ? a + (off ? words.slice(1, -1) : sign + words + sign) + b : l))).join("\n");
+    change(box, start, end, text, start, start + text.length);
+  }
+
+  function listLines(box) {
+    const { value } = box, [a, b] = been.has(box) ? [box.selectionStart, box.selectionEnd] : [value.length, value.length];
+    const start = value.lastIndexOf("\n", a - 1) + 1, stop = value.indexOf("\n", b), end = stop < 0 ? value.length : stop;
+    const all = value.slice(start, end).split("\n"), off = all.every((l) => l.startsWith(ITEM));
+    const text = all.map((l) => (off ? l.slice(ITEM.length) : l.startsWith(ITEM) || (!l.trim() && all.length > 1) ? l : ITEM + l)).join("\n");
+    change(box, start, end, text, a === b ? start + text.length : start, start + text.length);
+  }
+
+  const press = (box, sign) => { if (!box.disabled && !box.readOnly) (sign === ITEM.trim() ? listLines : markWords)(box, sign); };
+
+  function bar(box) {
+    const all = JSON.parse(marks);
+    if (!all.length) return;
+    bars.add(box);
+    if (document.activeElement === box) been.add(box);
+    const row = make("div", { class: "marks-bar", role: "group", "aria-label": all[0][1] });
+    row.append(...all.slice(1).map(([sign, name, letter, key]) => {
+      const b = make("button", { type: "button", class: "marks-button", title: key ? `${name} (Ctrl+${key.toUpperCase()})` : name, "aria-label": name, "data-mark": sign, data: { textContent: letter } });
+      b.addEventListener("pointerdown", keep);
+      b.addEventListener("mousedown", keep);
+      b.addEventListener("click", () => press(box, sign));
+      return b;
+    }));
+    box.before(row);
+    box.addEventListener("keydown", (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.isComposing) return;
+      const one = all.slice(1).find(([, , , key]) => key && key === e.key.toLowerCase());
+      if (one) { e.preventDefault(); press(box, one[0]); }
+    });
+  }
+
   const outside = (target) => button && !panel.contains(target) && !button.contains(target);
   document.addEventListener("pointerdown", (e) => { if (outside(e.target)) close(); }, true);
   document.addEventListener("focusin", (e) => {
-    if (e.target.matches?.(BOX)) been.add(e.target);
+    if (e.target.matches?.(`${BOX}, ${MARKED}`)) been.add(e.target);
     if (outside(e.target) && e.target !== boxes.get(button)) close();
   });
   document.addEventListener("keydown", (e) => {
@@ -250,6 +344,7 @@
 
   // the button of each box, once
   function attach(root = document) {
+    for (const box of root.querySelectorAll(MARKED)) if (!bars.has(box)) bar(box);
     if (rows === "[]") return;
     for (const box of root.querySelectorAll(BOX)) {
       if (boxes.has(box)) continue;
@@ -264,7 +359,7 @@
     }
   }
 
-  window.nestSmileys = { smileys, onlyEmoji, attach };
+  window.nestSmileys = { smileys, onlyEmoji, marked, drawn, attach };
   // after the page's other scripts: one that looks for a form's first button finds its own
   if (document.readyState === "complete") attach();
   else { document.addEventListener("DOMContentLoaded", () => attach()); addEventListener("load", () => attach()); }

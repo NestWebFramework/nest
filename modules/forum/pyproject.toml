@@ -1,10 +1,10 @@
 [project]
 name = "nest-forum"
-version = "0.16.0"
+version = "0.17.0"
 description = "A forum: boards, topics, posts, moderation, and replies that arrive live."
 requires-python = ">=3.12"
 license = "MIT"
-dependencies = ["nest-core>=0.5.7", "nest-db", "nest-auth"]
+dependencies = ["nest-core>=0.5.8", "nest-db", "nest-auth"]
 
 [project.entry-points."nest.modules"]
 forum = "nest_forum"

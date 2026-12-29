@@ -1,6 +1,7 @@
 """The forum's boards in groups the application writes; topics with supporters; a line of notice;
 statuses kept while one turns the pages; the marks an application puts beside members' names."""
 
+import re
 import textwrap
 
 import pytest
@@ -99,10 +100,47 @@ def test_without_groups_the_index_is_one_list(tmp_path):
     ("{groups: [{key: a}]}", "needs a title"),
     ("{groups: [{key: a, title: T, colour: 'x\"y'}]}", "colour is a name"),
     ("{groups: [{key: a, title: T, color: red}]}", "a group is written as"),
+    ("{groups: [{key: a, title: T, url: 'https://elsewhere.example/'}]}", "url is a page of this site"),
+    ("{groups: [{key: a, title: T, url: //elsewhere.example}]}", "url is a page of this site"),
 ])  # fmt: skip
 def test_groups_written_wrong_stop_the_start(tmp_path, raw, said):
     with pytest.raises(HostError, match=said):
         made(tmp_path, f"forum: {raw}\n")
+
+
+def test_a_group_with_a_page_of_its_own_is_the_way_back(tmp_path):
+    app = made(tmp_path, GROUPS.replace("colour: blue", "colour: blue, url: /chess/forum/"))
+    with TestClient(app):
+        db = app.state.nest.bindings.get("nest.db")
+        a, b = forum.ensure_board(db, "Openings", group="chess"), forum.ensure_board(db, "Joseki", group="go")
+        inner = forum.ensure_board(db, "Gambits", parent=a)
+        ana = signed_in(app, "ana@example.org", name="Ana")
+        topics = [forum.start_topic(db, x, ana.uid, "Queen's", "x")[0] for x in (inner, b)]
+        trail = lambda path: re.search(r'<p class="muted forum-trail">.*?</p>', ana.get(path).text, re.S)[0]  # noqa: E731
+        for path in (f"/forum/{a.slug}/", f"/forum/{inner.slug}/", f"/forum/{inner.slug}/new", f"/forum/t/{topics[0].id}/{topics[0].slug}"):
+            assert 'href="/chess/forum/"' in trail(path) and 'href="/forum/"' not in trail(path), path
+        for path in (f"/forum/{b.slug}/", f"/forum/{b.slug}/new", f"/forum/t/{topics[1].id}/{topics[1].slug}"):
+            assert 'href="/forum/"' in trail(path) and 'href="/forum/#group-go"' in trail(path), path
+
+
+def test_a_board_the_application_needs_is_not_put_away(app):
+    db = app.db
+    kept, other = forum.ensure_board(db, "Openings", group="chess"), forum.ensure_board(db, "Joseki", group="go")
+    root = signed_in(app, "root@example.org", roles=["admin"])
+    assert 'name="group"' in root.get(f"/admin/forum/boards/{kept.slug}").text
+    app.state.nest.module_state["forum"]["host"].answer("forum.kept", lambda slug: slug == kept.slug)
+    page = root.get(f"/admin/forum/boards/{kept.slug}").text
+    assert 'name="group"' not in page and "/delete" not in page and "/archive" not in page
+    listed = root.get("/admin/forum/").text
+    assert f"/boards/{kept.slug}/delete" not in listed and f"/boards/{other.slug}/delete" in listed
+    assert root.get(f"/admin/forum/boards/{kept.slug}/delete").status_code == 409
+    for deed in ("delete", "archive"):
+        assert go(root, f"/admin/forum/boards/{kept.slug}/{deed}").status_code == 409
+    assert go(root, f"/admin/forum/boards/{kept.slug}", title="Openings, again", group="go").status_code == 303
+    now = forum.board(db, kept.slug)
+    assert (now.title, now.group_key, now.archived) == ("Openings, again", "chess", False)
+    assert go(root, f"/admin/forum/boards/{other.slug}/archive").status_code == 303
+    assert forum.board(db, other.slug).archived and go(root, f"/admin/forum/boards/{other.slug}/delete").status_code == 303
 
 
 def test_a_member_supports_a_topic_once_and_the_board_is_ordered_by_it(app):

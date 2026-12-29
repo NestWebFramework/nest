@@ -3,7 +3,7 @@
 
 Boards, topics and posts with moderation, editing, and replies that arrive live.
 
-**Version 0.16.0** · module · works with Nest `>=0.5.7,<1` · licence MIT
+**Version 0.17.0** · module · works with Nest `>=0.5.8,<1` · licence MIT
 
 | | |
 |---|---|
@@ -67,7 +67,13 @@ forum:
 `title` is a string, translated by the application's catalogs, or one for each language; `colour` a name: `slate` (the default),
 `blue`, `green`, `orange`, `red`, `purple`, `teal`, `brown`, or one the application's stylesheet gives (`.forum-c-<name> { --forum-c: ... }`).
 A first-level board is put in a group on its page in the admin panel, or by the application; the boards in it follow. The pages
-`forum/board.html`, `forum/new.html` and `forum/topic.html`, and so the layout, have `group` (`key`, `title`, `colour`, or none).
+`forum/board.html`, `forum/new.html` and `forum/topic.html`, and so the layout, have `group` (`key`, `title`, `colour`, `url`, or none).
+`url` (`/club/forum/`, none by default) is a page of the application's own with that group's boards: the way back from its boards and
+topics then leads there, under the group's title, and not to the forum's index.
+
+**Boards the application needs.** Answer `forum.kept` (a board's slug) with whether it is one your pages count on: the admin panel then
+offers neither its archive nor its deletion, and refuses both by any road. Once you answer, the group of every board is yours to set
+(`service.update_board(group=...)`): the panel no longer asks for it.
 
 ```python
 from nest_forum import service

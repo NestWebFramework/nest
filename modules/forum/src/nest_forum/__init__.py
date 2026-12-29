@@ -95,7 +95,7 @@ def setup(host: ModuleHost) -> None:
         # a board's name or line in the page's language, where the site's catalog has it ("board@<as it is written>")
         return {"forum_latest": forum_latest, "board_says": lambda text: t.about("board", text, text),
                 "forum_moved": lambda: moved(request),  # the public boards' other site, where they have moved (web.moved)
-                "forum_faces": bool(host.state["smileys"])}  # (typed faces as emoji: a writing box has their button)
+                "forum_faces": bool(host.state["smileys"]), "forum_marks": bool(host.state["marks"])}  # (typed faces as emoji: a writing box has their button)
 
     def may_follow(request: Any, name: str) -> bool:
         return reads(current_user(request), name)
@@ -231,6 +231,7 @@ def setup(host: ModuleHost) -> None:
         moved_to=host.live("moved_to", str),
         moved_title=host.live("moved_title", str),
         smileys=host.live("smileys", bool),
+        marks=host.live("marks", bool),
         mentions=host.live("mentions", bool),
         realtime=host.realtime,
     )
@@ -238,8 +239,8 @@ def setup(host: ModuleHost) -> None:
     def shown(body: Any, quoted: Any = None) -> Markup:
         """A post as shown: written in the editor (when the application has it), its cleaned HTML;
         else its plain text in paragraphs, as always; with ``answers``, what it quotes as a quote (``quoted``:
-        as this reader sees those posts, quoting.Quoted); with ``smileys``, its typed faces as emoji."""
-        text, faces = str(body or ""), bool(host.state["smileys"])
+        as this reader sees those posts, quoting.Quoted); with ``smileys``, its typed faces as emoji; with ``marks``, its ``*words*`` bold."""
+        text, faces, marks = str(body or ""), bool(host.state["smileys"]), bool(host.state["marks"])
         if text.lstrip().startswith("<"):  # only the editor's posts are kept as HTML (cleaned on saving)
             try:
                 from nest_editor import rich_text  # noqa: PLC0415
@@ -248,12 +249,12 @@ def setup(host: ModuleHost) -> None:
                 return quoting.rich(html) if faces else html
             except ImportError:
                 pass
-        return quoting.render(text, quoted or None, host.state["base"], faces=faces) if host.state["answers"] else quoting.own(text, faces=faces)
+        return quoting.render(text, quoted or None, host.state["base"], faces=faces, marks=marks) if host.state["answers"] else quoting.own(text, faces=faces, marks=marks)
 
     def forum_text(body: Any, quoted: Any = None, named: Any = None) -> Markup:
         """A post as a page shows it (``shown``); ``named``: with the names in it marked (naming.Named). Where ``quoted`` does not say
         whether they are real (the reports, a post's history), quotes stand as they were typed: a moderator is not led by one made up."""
-        html = shown(body, quoted) if quoted is not None or str(body or "").lstrip().startswith("<") else quoting.own(str(body or ""), faces=bool(host.state["smileys"]))
+        html = shown(body, quoted) if quoted is not None or str(body or "").lstrip().startswith("<") else quoting.own(str(body or ""), faces=bool(host.state["smileys"]), marks=bool(host.state["marks"]))
         return named.marked(html) if named else html
 
     host.state["shown"] = shown

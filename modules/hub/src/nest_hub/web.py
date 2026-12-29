@@ -232,6 +232,7 @@ def _page(request: Request, db: Any, room: Room | None = None, *, status: int = 
         "room": None,
         "lively": False,
         "faces": state["smileys"],
+        "marking": state["bold"],
         "firsts": state["first_days"] > 0,
         "naming": user is not None and state["naming"].on(),
         "pages": user is not None and request.app.state.nest.answered("people.page"),
@@ -601,7 +602,7 @@ def _menu(
     if limits.lively:
         line = _alone(request, db, room, m, user, done)
         more = {"signs": limits.signs, "sign_words": SIGN_WORDS, "typed": m.body if typed is None else typed, "max_length": limits.max_length,
-                "minutes": _minutes_left(line["may"]["edit_until"]), "faces": state["smileys"],
+                "minutes": _minutes_left(line["may"]["edit_until"]), "faces": state["smileys"], "marking": state["bold"],
                 "wording": chat.wording(m) if limits.edit_minutes else None}  # fmt: skip
     else:
         line, more = for_one(state["show"](state["with_names"](_renamed(request, [chat.as_dict(m)]), room.slug)[0]), user.id), {}

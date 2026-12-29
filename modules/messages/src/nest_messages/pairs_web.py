@@ -40,7 +40,7 @@ from starlette.concurrency import run_in_threadpool
 
 from nest import bound, render, translator
 from nest.host import module_state
-from nest.text import only_emoji, smileys
+from nest.text import only_emoji, smileys, unmarked
 from nest_messages import grouping, pairs, service
 from nest_messages.service import MessageError
 
@@ -62,13 +62,19 @@ def _say(request: Request) -> Any:
 
 def _page(request: Request, template: str, *, status: int = 200, **values: Any) -> Response:
     state, now = _state(request), datetime.now(UTC)
-    faces = bool(state["smileys"])
+    faces, marks = bool(state["smileys"]), bool(state["marks"])
     values.setdefault("replies", False)
     if state["grouped"] and "lines" in values:
         values["places"] = grouping.places(values["lines"], zone=request.app.state.nest.timezone, now=now, say=_say(request), new=values.get("new"))
-    values |= {"grouped": state["grouped"], "faces": faces, "plain": smileys if faces else str, "alone": _alone if faces else _never,
-               "short": partial(pairs.first_words, most=LAST, faces=True)}  # fmt: skip
+    values |= {"grouped": state["grouped"], "faces": faces, "marking": marks, "plain": partial(_plain, faces=faces, marks=marks), "alone": _alone if faces else _never,
+               "short": partial(pairs.first_words, most=LAST, faces=faces, marks=marks)}  # fmt: skip
     return render(request, f"messages/{template}", status_code=status, headers=PRIVATE, base=state["base"], now=now, **values)
+
+
+def _plain(body: str, *, faces: bool, marks: bool) -> str:
+    """A message's words alone, where it is a line among others."""
+    body = smileys(body) if faces else body
+    return unmarked(body) if marks else body
 
 
 def _alone(body: str) -> bool:
@@ -280,7 +286,7 @@ def _conversation(request: Request, db: Any, user: CurrentUser, other_id: int, b
     if _state(request)["replies"]:
         if t is not None and around and not before:
             before = pairs.around_id(db, t, around)
-        values |= {"answering": pairs.quotes(db, t, [answer], faces=_state(request)["smileys"]).get(answer) if t is not None and answer and not before else None}
+        values |= {"answering": pairs.quotes(db, t, [answer], faces=_state(request)["smileys"], marks=_state(request)["marks"]).get(answer) if t is not None and answer and not before else None}
     if t is not None:
         values |= _lines(db, t, user, before)
     values |= _quoted(request, db, t, user, values["lines"])
@@ -306,7 +312,7 @@ def _quoted(request: Request, db: Any, t: pairs.Talk | None, user: CurrentUser, 
     the numbers on the page itself; ``latest``: the last one of the other's."""
     if not _state(request)["replies"]:
         return {}
-    found = pairs.quotes(db, t, [m.reply_to for m in lines if m.reply_to], faces=_state(request)["smileys"]) if t is not None else {}
+    found = pairs.quotes(db, t, [m.reply_to for m in lines if m.reply_to], faces=_state(request)["smileys"], marks=_state(request)["marks"]) if t is not None else {}
     latest = next((m.id for m in reversed(lines) if m.sender_id != user.id and not m.hidden), 0)
     return {"replies": True, "quotes": found, "here": {m.id for m in lines}, "latest": latest}
 

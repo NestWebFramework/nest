@@ -4,14 +4,14 @@
 {#- One message, and all that its reader may do about it, in plain links and forms, where messages may be answered, signed, corrected or
     deleted (menu.html: where they may not). A page of its own; hub.js shows its content over the room, and does there what has a data-do. -#}
 {% block title %}{{ _("Message") }} · {{ app.title }}{% endblock %}
-{% block head %}{% if faces and smileys_on is defined %}{% include "smileys/script.html" %}{% endif %}{% endblock %}
+{% block head %}{% if (faces or marking|default(false)) and smileys_on is defined %}{% include "smileys/script.html" %}{% endif %}{% endblock %}
 {% block content %}
 <section class="hub-menu hub-message" data-message="{{ line.id }}">
   {% if signs %}{{ g.sheet() }}{% endif %}
   <blockquote tabindex="-1" autofocus{% if line.icon %} data-ink="{{ line.icon.colour }}"{% endif %}><b dir="auto">{{ line.name }}</b> <time class="hub-time" datetime="{{ line.at }}">{{ line.time }}</time>{% if line.edited %} <small class="hub-edited">{{ _("corrected") }}</small>{% endif %}
     {% if done != "block" %}
     {% if line.quote %}{{ x.quote(line.quote) }}{% endif %}
-    <p class="hub-body{% if line.get("alone") %} smileys-only{% endif %}" dir="auto">{% for p in line.parts %}{{ x.part(p) }}{% endfor %}</p>{% endif %}</blockquote>
+    <p class="hub-body{% if line.get("alone") %} smileys-only{% endif %}" dir="auto">{% for p in line.parts %}{{ x.part(p, false) }}{% endfor %}</p>{% endif %}</blockquote>
   {% if error %}<p class="hub-error" role="alert">{{ error }}</p>{% endif %}
   {% if done %}<p class="hub-done" role="status">
     {%- if done == "report" %}{{ _("Thank you, the moderators will look at it.") }}
@@ -26,7 +26,7 @@
   <ul class="hub-doings">
     {% if line.may.reply %}<li><a class="hub-doing" data-do="answer" rel="nofollow" href="{{ back }}?answer={{ line.id }}#hub-say">{{ _("Answer") }}</a></li>{% endif %}
     {% if line.may.edit_until %}<li><details class="hub-doing" data-do="edit"{% if error %} open{% endif %}><summary>{{ _("Correct") }} <small class="muted">{{ ngettext("{n} more minute", "{n} more minutes", minutes) }}</small></summary>
-      <form method="post" action="{{ action }}">{{ csrf_field }}<textarea name="body" rows="3" maxlength="{{ max_length }}" required aria-label="{{ _('Your message') }}"{% if faces and smileys_on is defined %} data-smileys{% endif %}>{{ typed }}</textarea>
+      <form method="post" action="{{ action }}">{{ csrf_field }}<textarea name="body" rows="3" maxlength="{{ max_length }}" required aria-label="{{ _('Your message') }}"{% if faces and smileys_on is defined %} data-smileys{% endif %}{% if marking|default(false) and smileys_on is defined %} data-marks{% endif %}>{{ typed }}</textarea>
         <button name="do" value="edit">{{ _("Correct") }}</button></form></details></li>{% endif %}
     <li><a class="hub-doing" data-do="copy" data-copy="{{ _('Copy the link') }}" data-copied="{{ _('Copied.') }}" rel="nofollow" href="{{ back }}?around={{ line.id }}#m-{{ line.id }}">{{ _("Link to the message") }}</a></li>
     {% if line.signs %}<li><a class="hub-doing hub-signers" rel="nofollow" href="{{ action }}/signs">{{ _("Who reacted") }} <small class="muted">{{ line.signs | sum(attribute="n") }}</small></a></li>{% endif %}

@@ -11,6 +11,15 @@ This documentation is for **Nest %NEST_VERSION%**.
 
 ## Unreleased
 
+## 0.5.8
+
+- **Bold, slanted and struck words where people talk (nest-core 0.5.8, smileys 0.2.0, hub 0.5.0, messages 0.12.0, forum 0.17.0).** With the new setting `marks`
+  (off by default) `*words*` are shown bold, `_words_` slanted and `~words~` struck, as in the messengers people know; the module `smileys` puts a small row
+  of buttons over the writing box (`data-marks`), which mark the words chosen, and one for a list. What is kept is the plain text that was typed: no HTML of a member's is
+  taken or shown. Lists of rooms, notices and quotes have the words without the marks. `nest.text`: `marked`, `unmarked`, `render_plain(marks=True)`.
+- **A forum in parts, each with a page of its own (forum 0.17.0).** A group of boards may name a page of the application's
+  (`url`): its boards and topics lead back there, and not to the forum's index. An application may say which boards it needs
+  (`forum.kept`): the panel neither archives nor deletes them, and leaves the boards' groups to it. Nothing changes without them.
 - **Accounts say when each was last there (auth 0.15.1).** The panel's list shows the last visit, to the hour, in place of the last
   sign-in: people stay signed in for weeks, so that day said little. An account's own page has both.
 - **A number told to the site one came from (vouch 0.4.0).** A site members come to from another (a community hub) may tell

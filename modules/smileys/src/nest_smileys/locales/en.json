@@ -1,4 +1,9 @@
 {
   "@title": "Smileys",
-  "@description": "Typed faces turned into emoji as one writes, and a button with the usual ones."
+  "@description": "Typed faces turned into emoji as one writes, and a button with the usual ones.",
+  "smileys::How the words look": "How the words look",
+  "smileys::Bold": "Bold",
+  "smileys::Slanted": "Slanted",
+  "smileys::Struck": "Struck",
+  "smileys::List": "List"
 }

@@ -23,7 +23,7 @@ from typing import Any
 from markupsafe import Markup, escape
 from sqlalchemy import select
 
-from nest.text import clip, html_to_text, only_emoji, render_plain, smileys, smileys_html
+from nest.text import clip, html_to_text, only_emoji, render_plain, smileys, smileys_html, unmarked
 from nest_forum.models import Post, PostEdit
 
 HEAD = re.compile(r"^> (?P<who>\S[^\n]{0,119}) \([^\s()]{0,200}/p/(?P<id>\d{1,10})\):$")
@@ -103,10 +103,11 @@ def _short(text: str, most: int) -> str:
     return text if len(text) <= most else re.sub(r"\s+\S*$", "", clip(text, most)) + "…"
 
 
-def first_words(p: Post, most: int = FIRST_WORDS, *, faces: bool = False) -> str:
-    """The beginning of a post, in one line; ``faces``: with its typed faces as emoji."""
+def first_words(p: Post, most: int = FIRST_WORDS, *, faces: bool = False, marks: bool = False) -> str:
+    """The beginning of a post, in one line; ``faces``: with its typed faces as emoji; ``marks``: without the marks of what is bold."""
     words = _words(p.body)
-    return _short(" ".join((smileys(words) if faces else words).split()), most)
+    words = smileys(words) if faces else words
+    return _short(" ".join((unmarked(words) if marks else words).split()), most)
 
 
 def _words(body: str) -> str:
@@ -121,13 +122,14 @@ def _words(body: str) -> str:
 def _has(body: str, said: str) -> bool:
     """Whether a post with this text has these words, as it was typed or as it is shown, however the lines are broken."""
     said, words = " ".join(said.split()), _words(body)
-    return any(said in " ".join(x.split()) for x in (words, smileys(words)))
+    return any(said in " ".join(x.split()) for x in (words, smileys(words), unmarked(words), unmarked(smileys(words))))
 
 
-def compose(p: Post, who: str, href: str, chosen: str, body: str, *, html: bool = False, wrote: str = "") -> str:
+def compose(p: Post, who: str, href: str, chosen: str, body: str, *, html: bool = False, wrote: str = "", marks: bool = False) -> str:
     """An answer to ``p`` as it is kept: its words (``chosen``, when they are indeed in it), then ``body``. ``html``: as
-    the editor would have written it."""
+    the editor would have written it. ``marks``: its words without the marks of what is bold, for one could be cut in two."""
     words, chosen = _words(p.body).strip(), chosen.strip()
+    words = unmarked(words) if marks else words
     if chosen and _has(p.body, chosen):
         words = _short(chosen, CHOSEN)
     else:
@@ -173,25 +175,26 @@ def _said(body: str, said: str) -> bool:
     return _has(body, said) or (said.endswith("…") and _has(body, said[:-1]))  # (the mark of words left out: ``_short``)
 
 
-def render(text: str, quoted: Quoted | None = None, base: str = "", *, faces: bool = False) -> Markup:
+def render(text: str, quoted: Quoted | None = None, base: str = "", *, faces: bool = False, marks: bool = False) -> Markup:
     """A plain post as HTML: its text as any plain text, a quote in it as a quote. Without ``quoted`` (a page that does not
     say who reads it) the name is the one it was written with. ``faces``: its typed faces as emoji. They are looked for in each piece,
     never in the name over a quote: a piece is whole lines, and a face is reckoned within its line, so it is as in the whole text."""
     if "/p/" not in text:
-        return own(text, faces=faces)
+        return own(text, faces=faces, marks=marks)
     pieces = [Part(p.typed) if quoted is not None and (p.id, p.text) in quoted.not_said and p.id in quoted.names else p for p in parts(text)]
     alone = only_emoji(smileys("\n".join(p.text for p in pieces if not p.id))) if faces else False
     out = []
     for p in pieces:
         if not p.id:
-            out.append(_own(p.text, faces, alone))
+            out.append(_own(p.text, faces, alone, marks))
         elif quoted is not None and p.id in quoted.blocked:
             out.append(Markup('<blockquote class="forum-q forum-q-gone"><p>{}</p></blockquote>').format(quoted.blocked_says))
         elif quoted is not None and p.id not in quoted.names:
             out.append(Markup('<blockquote class="forum-q forum-q-gone"><p>{}</p></blockquote>').format(quoted.gone_says))
         else:
             who = quoted.names[p.id] if quoted is not None else p.who
-            said = Markup("<br>").join(escape(line) for line in (smileys(p.text) if faces else p.text).split("\n"))
+            words = smileys(p.text) if faces else p.text
+            said = Markup("<br>").join(escape(line) for line in (unmarked(words) if marks else words).split("\n"))
             look = quoted.looks.get(p.id) if quoted is not None else None
             whose = Markup(' forum-tone-{}"{}').format(look.tone, Markup(' data-ink="{}"').format(look.ink) if look.ink else "") if look is not None else Markup('"')
             out.append(Markup('<blockquote class="forum-q{}><p class="forum-q-who"><a href="{}/p/{}">{}</a></p><p class="forum-q-words">{}</p></blockquote>').format(
@@ -206,11 +209,11 @@ def rich(html: Markup) -> Markup:
     return Markup('<div class="smileys-only">{}</div>').format(html) if alone else html
 
 
-def own(text: str, *, faces: bool = False) -> Markup:
+def own(text: str, *, faces: bool = False, marks: bool = False) -> Markup:
     """Plain text without quotes; with ``faces``, one of nothing but one to three emoji larger (the smileys module's class)."""
-    return _own(text, faces, faces and only_emoji(smileys(text)))
+    return _own(text, faces, faces and only_emoji(smileys(text)), marks)
 
 
-def _own(text: str, faces: bool, alone: bool) -> Markup:
-    shown = render_plain(text, faces=faces)
+def _own(text: str, faces: bool, alone: bool, marks: bool = False) -> Markup:
+    shown = render_plain(text, faces=faces, marks=marks)
     return Markup('<div class="smileys-only">{}</div>').format(shown) if alone else shown

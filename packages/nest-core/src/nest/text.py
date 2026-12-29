@@ -25,22 +25,84 @@ def slugify(text: str, *, max_length: int = 190, fallback: str = "item") -> str:
 _URL = re.compile(r"https?://[^\s<>\"']{1,500}")
 
 
-def render_plain(text: str, *, link_rel: str = "nofollow ugc noopener", faces: bool = False) -> Markup:
-    """Text someone typed, as safe HTML: escaped, paragraphs, line breaks, web links; ``faces``: its ":)" as emoji (``smileys``)."""
+def _linked(text: str, link_rel: str) -> str:
+    """Text on its way into HTML: escaped, its web addresses links."""
+    parts, pos = [], 0
+    for m in _URL.finditer(text):
+        url = m.group(0).rstrip(".,;:!?)")
+        parts.append(str(escape(text[pos : m.start()])))
+        parts.append(f'<a href="{escape(url)}" rel="{link_rel}">{escape(url)}</a>')
+        pos = m.start() + len(url)
+    return "".join([*parts, str(escape(text[pos:]))])
+
+
+def render_plain(text: str, *, link_rel: str = "nofollow ugc noopener", faces: bool = False, marks: bool = False) -> Markup:
+    """Text someone typed, as safe HTML: escaped, paragraphs, line breaks, web links; ``faces``: its ":)" as emoji (``smileys``);
+    ``marks``: its ``*words*`` bold, and the like (``marked``)."""
     if faces:
         text = smileys(text)  # (it leaves alone every word with an address in it)
     paragraphs = [p.strip() for p in re.split(r"\n\s*\n", (text or "").strip()) if p.strip()]
     out = []
     for p in paragraphs:
-        parts, pos = [], 0
-        for m in _URL.finditer(p):
-            url = m.group(0).rstrip(".,;:!?)")
-            parts.append(str(escape(p[pos : m.start()])))
-            parts.append(f'<a href="{escape(url)}" rel="{link_rel}">{escape(url)}</a>')
-            pos = m.start() + len(url)
-        parts.append(str(escape(p[pos:])))
-        out.append("<p>" + "".join(parts).replace("\n", "<br>") + "</p>")
+        said = "".join(_styled(_linked(p[a:b], link_rel), style) for a, b, style in marked(p)) if marks else _linked(p, link_rel)
+        out.append("<p>" + said.replace("\n", "<br>") + "</p>")
     return Markup("".join(out))
+
+
+# --- words marked bold, slanted, struck -------------------------------------------------------------
+# As in the messengers people know: *bold*, _slanted_, ~struck~ (doubled, too). The smileys module's script (smileys.js) reads them
+# the same way in the browser: a change here is made there too, and tests/marks_cases.json is read by the tests of both.
+
+STYLES = {"*": "b", "_": "i", "~": "s"}
+_TAGS = {"b": "strong", "i": "em", "s": "s"}
+_MARK = re.compile(r"\*+|_+|~+|\n")
+_WHERE = re.compile(r"https?://[^\s<>\"'`]+", re.IGNORECASE)
+_WHERE_ENDS = ".,;:!?…)]}»”’*_~"  # what ends a sentence, or a mark, not an address
+
+
+def marked(text: str) -> list[tuple[int, int, str]]:
+    """The pieces of a text without its marks: (start, end, style), in order; the style is of the letters b, i, s ("" for none). A mark
+    opens before a word and closes after one, within a line; every other ``*``, and those in an address, stay as they are typed. In one
+    pass, whatever the text. Text in, places out: escape each piece afterwards."""
+    if not any(c in text for c in STYLES):
+        return [(0, len(text), "")] if text else []
+    hidden = _WHERE.sub(lambda m: "x" * len(m[0].rstrip(_WHERE_ENDS)) + m[0][len(m[0].rstrip(_WHERE_ENDS)) :], text)
+    opened: dict[str, tuple[int, int]] = {}
+    turns: list[tuple[int, int, str]] = []  # where a mark stands, and the style that begins or ends there
+    for m in _MARK.finditer(hidden):
+        start, end = m.span()
+        if m[0] == "\n":
+            opened.clear()
+        if m[0] == "\n" or end - start > 2:
+            continue
+        before, after, kind = hidden[start - 1 : start], hidden[end : end + 1], m[0][0]
+        at = opened.get(kind)
+        if at and at[1] - at[0] == end - start and not before.isspace() and not after.isalnum():
+            opened = {k: x for k, x in opened.items() if x[0] < at[0]}  # (what was opened within it and not closed is no mark)
+            turns += (*at, STYLES[kind]), (start, end, STYLES[kind])
+        elif after and not after.isspace() and not before.isalnum():
+            opened[kind] = (start, end)
+    out: list[tuple[int, int, str]] = []
+    pos, on = 0, set()
+    for start, end, style in sorted(turns):
+        if start > pos:
+            out.append((pos, start, "".join(sorted(on))))
+        on ^= {style}
+        pos = end
+    if pos < len(text):
+        out.append((pos, len(text), "".join(sorted(on))))
+    return out
+
+
+def unmarked(text: str) -> str:
+    """The words alone, without the marks: for a line of a list, a notice, a quote."""
+    return "".join(text[a:b] for a, b, _style in marked(text or ""))
+
+
+def _styled(html: str, style: str) -> str:
+    for s in reversed(style):
+        html = f"<{_TAGS[s]}>{html}</{_TAGS[s]}>"
+    return html
 
 
 class _Text(HTMLParser):

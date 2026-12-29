@@ -66,17 +66,21 @@
     const body = li.querySelector(".hub-body"), first = li.querySelector(".hub-first");
     if (first) first.hidden = !m.first;
     if (m.alone) body.classList.add("smileys-only");
+    const say = (p, node) => { // a piece marked bold, slanted, struck
+      for (const s of [...(p.style || "")].reverse()) { const el = document.createElement({ b: "strong", i: "em", s: "s" }[s]); el.append(node); node = el; }
+      body.append(node);
+    };
     for (const p of m.parts) {
       if (p.named) {
         const who = document.createElement("bdi");
         Object.assign(who, { className: p.named === "me" ? "hub-named hub-named-me" : "hub-named", textContent: p.text });
-        body.append(who);
+        say(p, who);
         continue;
       }
-      if (!p.href) { body.append(p.text); continue; }
+      if (!p.href) { say(p, p.text); continue; }
       const a = document.createElement("a");
       Object.assign(a, { href: p.href, textContent: p.text, rel: "nofollow ugc noopener", target: "_blank" });
-      body.append(a);
+      say(p, a);
     }
     for (const c of m.cards) {
       const a = made("card");
@@ -776,7 +780,7 @@
       box.focus();
       if (!body) return;
       const faces = "smileys" in box.dataset && window.nestSmileys, shown = faces ? faces.smileys(body) : body, text = li.querySelector(".hub-body");
-      text.textContent = shown;
+      if ("marks" in box.dataset && window.nestSmileys) text.append(nestSmileys.drawn(shown)); else text.textContent = shown;
       if (faces && faces.onlyEmoji(shown)) text.classList.add("smileys-only");
       if (answered) {
         li.querySelector(".hub-body").before(quoted({ ...answered, state: "there", v: 0, edited: false }));

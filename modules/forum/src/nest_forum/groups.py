@@ -2,12 +2,13 @@
 
     forum:
       groups:
-        - {key: club, title: {ro: Clubul, en: The club}, colour: blue}
+        - {key: club, title: {ro: Clubul, en: The club}, colour: blue, url: /club/forum/}
 
 A board says which it is in by the group's key (``service.ensure_board(group=...)``, or its page in the
 admin panel); a board in a board is in the outer one's group. A private board (with a scope) is in none.
 A title is a string, translated by the application's catalogs, or one for each language; a colour is a
-name: the class forum-c-<colour>.
+name: the class forum-c-<colour>. ``url`` (none by default) is a page of the application's own that shows the
+group's boards: their pages then lead back there, not to the forum's index.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ class Group:
     key: str
     title: Text
     colour: str
+    url: str = ""
 
 
 def parse(sections: list[tuple[str, Any]]) -> dict[str, Group]:
@@ -39,17 +41,20 @@ def parse(sections: list[tuple[str, Any]]) -> dict[str, Group]:
         if not isinstance(found, list) or set(section) != {"groups"}:
             raise HostError("forum: write the boards' groups as forum: {groups: [{key: ..., title: ...}]}")
         for raw in found:
-            if not isinstance(raw, dict) or set(raw) - {"key", "title", "colour"}:
-                raise HostError(f"forum: a group is written as {{key, title, colour}}, not {raw!r}")
+            if not isinstance(raw, dict) or set(raw) - {"key", "title", "colour", "url"}:
+                raise HostError(f"forum: a group is written as {{key, title, colour, url}}, not {raw!r}")
             key, colour, title = str(raw.get("key") or ""), str(raw.get("colour") or "slate"), raw.get("title")
             if not _NAME.fullmatch(key) or key in out:
                 raise HostError(f"forum: '{key}' cannot be a group's key (small letters, digits and -, each once)")
             if not _NAME.fullmatch(colour):
                 raise HostError(f"forum: group '{key}': colour is a name, not '{colour}'")
+            url = str(raw.get("url") or "")
+            if url and not re.fullmatch(r"/(?!/)[A-Za-z0-9/_-]*", url):
+                raise HostError(f"forum: group '{key}': url is a page of this site (/club/forum/), not '{url}'")
             title = {str(k): str(v) for k, v in title.items() if v} if isinstance(title, dict) else str(title or "")
             if not title:
                 raise HostError(f"forum: group '{key}' needs a title")
-            out[key] = Group(key, title, colour)
+            out[key] = Group(key, title, colour, url)
     return out
 
 
@@ -62,9 +67,9 @@ def words(request: Any, text: Text) -> str:
 
 
 def shown(request: Any, key: str) -> dict[str, str] | None:
-    """A group as a page shows it: {key, title, colour}; None when the application has none so called."""
+    """A group as a page shows it: {key, title, colour, url}; None when the application has none so called."""
     group = module_state(request, "forum")["groups"].get(key or "")
-    return {"key": group.key, "title": words(request, group.title), "colour": group.colour} if group else None
+    return {"key": group.key, "title": words(request, group.title), "colour": group.colour, "url": group.url} if group else None
 
 
 def of(request: Any, board: Any, trail: list[Any]) -> dict[str, str] | None:

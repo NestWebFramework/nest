@@ -34,3 +34,13 @@ button.smileys-button { flex: none; align-self: end; margin: 0; } /* (where it s
 
 /* a message of nothing but one to three emoji (nest.text's only_emoji): the page puts the class */
 .smileys-only { font-size: 2em; line-height: 1.25; }
+
+/* over a writing box: bold, slanted, struck, a list */
+.marks-bar { display: flex; flex: 1 0 100%; gap: 2px; min-width: 0; }
+.marks-bar .marks-button {
+  display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 44px; min-height: 40px; margin: 0; padding: 0;
+  border: 0; border-radius: var(--radius, 8px); background: none; box-shadow: none; color: inherit; font: inherit; font-size: 1.05rem; line-height: 1; cursor: pointer; touch-action: manipulation;
+}
+.marks-bar [data-mark="*"] { font-weight: 700; } .marks-bar [data-mark="_"] { font-style: italic; font-family: Georgia, serif; } .marks-bar [data-mark="~"] { text-decoration: line-through; } .marks-bar [data-mark="•"] { font-size: 1.4rem; }
+.marks-bar .marks-button:focus-visible { outline: 2px solid var(--smileys-focus, var(--focus, currentColor)); outline-offset: -2px; }
+@media (hover: hover) { .marks-bar .marks-button:hover { background: color-mix(in srgb, currentColor 12%, transparent); } }
