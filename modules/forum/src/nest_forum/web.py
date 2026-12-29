@@ -7,7 +7,7 @@ import zlib
 from dataclasses import replace
 from functools import partial
 from typing import Any
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, urlencode, urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
@@ -126,7 +126,30 @@ def _may(request: Request, b: Any) -> tuple[bool, bool]:
     )
     if write and service.archived_in(nest.bindings.get("nest.db"), b):
         write = False
+    if write and b.scope is None and (gone := moved(request)) and gone["all"]:
+        write = False
     return read, write
+
+
+def moved(request: Request) -> dict[str, Any] | None:
+    """Where the public boards have moved, asked once a request: ``title``, ``url`` (where a topic is begun now) and
+    ``all`` (nobody writes here any more; else only new topics are begun there). None: they are here, as ever, and so
+    while nobody says where they went."""
+    if not hasattr(request.state, "forum_moved"):
+        state, found = _state(request), None
+        if (how := state.get("moved")) in ("new", "all"):
+            said = request.app.state.nest.lookup("forum.moved_to", request) or {"title": state["moved_title"], "url": state["moved_to"]}
+            url = str(said.get("url") or "")
+            if url.startswith(("https://", "http://")):
+                found = {"title": str(said.get("title") or "") or urlsplit(url).netloc, "url": url, "all": how == "all"}
+        request.state.forum_moved = found
+    return request.state.forum_moved
+
+
+def _begins_elsewhere(request: Request, db: Any, b: Any) -> dict[str, Any] | None:
+    """Where this member begins a topic for this board now: None here, as ever (a moderator too, unless all of it moved)."""
+    gone = moved(request) if b.scope is None and not b.owner else None
+    return gone if gone and (gone["all"] or not _moderates(request, db, b)) else None
 
 
 def place_of(request: Request, b: Any) -> Any:
@@ -736,8 +759,6 @@ async def read_board(
 
 def _ours(request: Request, url: str) -> bool:
     """A page of this site (where to go back to after a form)."""
-    from urllib.parse import urlsplit  # noqa: PLC0415
-
     u = urlsplit(url)
     return bool(url) and u.netloc in ("", request.url.netloc) and u.path.startswith(_state(request)["base"] + "/")
 
@@ -803,13 +824,15 @@ def board_page(request: Request, slug: str, db: Database = bound(Database)):
         [r.last.last_author_id for r in children if r.last and r.last.last_author_id],
     )
     fresh = reading.boards_with_new(db, user.id) if user and children else set()
+    elsewhere = _begins_elsewhere(request, db, b)
     return render(
         request,
         "forum/board.html",
         **(bar(request, db) if b.scope is None else {}),
         unread=reading.unread(db, user.id, rows) if user else set(),
         moderating=moderating,
-        may_start=_may(request, b)[1] and (not b.staff_topics or moderating),
+        may_start=_may(request, b)[1] and (not b.staff_topics or moderating) and not elsewhere,
+        elsewhere=elsewhere if user and not b.staff_topics else None,
         place=place_shown(request, place_of(request, b)),
         polls=community.polls_of(db, [t.id for t in rows]),
         statuses=statuses,
@@ -876,7 +899,10 @@ def new_topic(
     user: CurrentUser = Depends(require_user),
     db: Database = bound(Database),
 ):
-    b = _board_or_404(request, service.board(db, slug), post=True)
+    b = _board_or_404(request, service.board(db, slug))
+    if gone := _begins_elsewhere(request, db, b):
+        return RedirectResponse(gone["url"], status_code=303)
+    b = _board_or_404(request, b, post=True)
     _not_owned(b)
     if b.staff_topics and not _moderates(request, db, b):
         if would_moderate(request, b):
@@ -928,6 +954,8 @@ async def create_topic(
     state = _state(request)
     need_name = needs_name(request, b, user)
     try:
+        if gone := await run_in_threadpool(_begins_elsewhere, request, db, b):  # (a page opened before: what was typed is kept on it)
+            raise ForumError("New topics are begun on {site} now. Copy what you wrote and take it there.", site=gone["title"])
         await run_in_threadpool(service.not_too_many, db, user.id, state["posts_per_minute"])
         await run_in_threadpool(_not_muted, request, db, user, b)
         pictures = await _pictures(request, form, allowed=pictures_on(request))

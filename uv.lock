@@ -1014,7 +1014,7 @@ requires-dist = [{ name = "nest-core", editable = "packages/nest-core" }]
 
 [[package]]
 name = "nest-forum"
-version = "0.15.2"
+version = "0.16.0"
 source = { editable = "modules/forum" }
 dependencies = [
     { name = "nest-auth" },
@@ -1552,7 +1552,7 @@ requires-dist = [
 
 [[package]]
 name = "nest-vouch"
-version = "0.3.0"
+version = "0.4.0"
 source = { editable = "modules/vouch" }
 dependencies = [
     { name = "nest-auth" },

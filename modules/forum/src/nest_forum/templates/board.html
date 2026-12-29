@@ -7,7 +7,8 @@
 {% if not board.scope or trail %}<p class="muted forum-trail">{% if not board.scope %}<a href="{{ base }}/">{{ _("Forum") }}</a>{% endif %}{% if group is defined and group %} › <a class="forum-in forum-c-{{ group.colour }}" href="{{ base }}/#group-{{ group.key }}">{{ group.title }}</a>{% endif %}{% for p in trail %}{% if not loop.first or not board.scope %} › {% endif %}<a href="{{ base }}/{{ p.slug }}/">{{ board_says(p.title) }}</a>{% endfor %}</p>{% endif %}
 {% include "forum/_bar.html" %}
 <div class="row between"><h1>{{ board_says(board.title) }}{% if archived %} <span class="badge">{{ _("Archived") }}</span>{% endif %}</h1>
-  {% if user and may_start and not board.locked %}<p class="row forum-start"><a class="button" href="{{ base }}/{{ board.slug }}/new">{{ _("New topic") }}</a> <a class="button secondary" href="{{ base }}/{{ board.slug }}/new?poll=1">{{ _("Poll") }}</a></p>{% endif %}</div>
+  {% if user and may_start and not board.locked %}<p class="row forum-start"><a class="button" href="{{ base }}/{{ board.slug }}/new">{{ _("New topic") }}</a> <a class="button secondary" href="{{ base }}/{{ board.slug }}/new?poll=1">{{ _("Poll") }}</a></p>
+  {% elif elsewhere is defined and elsewhere and not archived %}<p class="row forum-start"><a class="button" href="{{ elsewhere.url }}" target="_blank" rel="noopener">{{ _("New topic on {site}", site=elsewhere.title) }} <span aria-hidden="true">↗</span></a></p>{% endif %}</div>
 {% if place or board.description %}<p>{{ readers(place) }}{% if board.description %} {{ board_says(board.description) }}{% endif %}</p>{% endif %}
 {% if place and place.notice %}<p class="muted">{{ place.notice }}</p>{% endif %}
 {% if user and not may_post and board.scope and not archived %}<p class="muted forum-readonly">{{ _("You may read here; only some of its members may write.") }}</p>{% endif %}

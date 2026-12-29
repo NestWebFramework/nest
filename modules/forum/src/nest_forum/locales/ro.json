@@ -350,5 +350,12 @@
   "{n} reacție la mesajele tale de ieri",
   "{n} reacții la mesajele tale de ieri",
   "{n} de reacții la mesajele tale de ieri"
- ]
+ ],
+ "The forum has moved to {site}.": "Forumul s-a mutat pe {site}.",
+ "New topics are begun on {site} now.": "Subiectele noi se deschid acum pe {site}.",
+ "What was written here stays, to be read.": "Ce s-a scris aici rămâne, de citit.",
+ "You can still answer the topics that are here.": "La subiectele de aici poți răspunde în continuare.",
+ "Go to {site}": "Mergi pe {site}",
+ "New topic on {site}": "Subiect nou pe {site}",
+ "New topics are begun on {site} now. Copy what you wrote and take it there.": "Subiectele noi se deschid acum pe {site}. Copiază ce ai scris și pune-l acolo."
 }

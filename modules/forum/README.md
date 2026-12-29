@@ -3,7 +3,7 @@
 
 Boards, topics and posts with moderation, editing, and replies that arrive live.
 
-**Version 0.15.2** · module · works with Nest `>=0.5.7,<1` · licence MIT
+**Version 0.16.0** · module · works with Nest `>=0.5.7,<1` · licence MIT
 
 | | |
 |---|---|
@@ -41,6 +41,9 @@ modules:
 | `pictures_member_mb` | int | `10` |
 | `pictures_total_mb` | int | `300` |
 | `mail_language` | str | `ro` |
+| `moved` | str | `no` |
+| `moved_to` | str |  |
+| `moved_title` | str |  |
 | `answers` | bool | `False` |
 | `smileys` | bool | `False` |
 | `mentions` | bool | `False` |
@@ -202,6 +205,12 @@ and `forum/_poll.html` shows one, to vote in on that page (`poll`, `base`, `may_
 discussions under what that module shows (proposals, problems reported), on that module's pages, with the forum's replies, polls, reports, mutes,
 notices and search. The index does not list such a board and nobody begins, moves or merges topics there from the forum; the links to
 them lead to the module's page, by its answer to `forum.home`. How: the docstring of `nest_forum.talk`.
+
+**Moved to another site, step by step** (`moved`, `moved_to`, `moved_title`; `no` by default). An application whose members now meet
+elsewhere says how far the move is. `new`: *New topic* leads to `moved_to`, while the topics here are still answered; whoever moderates may
+begin one here. `all`: everything is read and nothing written. Both show a notice with the way there. Only the public boards are meant: a
+board of a scope (a group's own) goes on as it is. What was typed on a page opened before is kept on the page. Back to `no` at any time. The application
+may answer `forum.moved_to` (the request → an address) for a way of its own, one that signs the member in there; templates have `forum_moved()`.
 
 **The limit of a minute** (`posts_per_minute`) is counted as the post is written, with the member's row held: many sent at once do not pass it
 together, whatever they are sent through.

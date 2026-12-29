@@ -340,5 +340,12 @@
  "{n} reaction to your posts yesterday": [
   "{n} reaction to your posts yesterday",
   "{n} reactions to your posts yesterday"
- ]
+ ],
+ "The forum has moved to {site}.": "The forum has moved to {site}.",
+ "New topics are begun on {site} now.": "New topics are begun on {site} now.",
+ "What was written here stays, to be read.": "What was written here stays, to be read.",
+ "You can still answer the topics that are here.": "You can still answer the topics that are here.",
+ "Go to {site}": "Go to {site}",
+ "New topic on {site}": "New topic on {site}",
+ "New topics are begun on {site} now. Copy what you wrote and take it there.": "New topics are begun on {site} now. Copy what you wrote and take it there."
 }

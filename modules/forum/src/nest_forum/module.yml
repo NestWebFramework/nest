@@ -20,7 +20,7 @@ module:
   id: nest.module.forum
   type: module
   title: Forum
-  version: 0.15.2
+  version: 0.16.0
   description: Boards, topics and posts with moderation, editing, and replies that arrive live.
   license: MIT
   created: "2026-11-13"
@@ -65,6 +65,9 @@ settings:
   pictures_member_mb: {type: int, default: 10, description: "All the pictures one member keeps, at most, in MB."}
   pictures_total_mb: {type: int, default: 300, description: "All the forum's pictures, at most, in MB: beyond it no new one is taken."}
   mail_language: {type: str, default: ro, choices: [ro, en], description: "The language of the daily mail of notices."}
+  moved: {type: str, default: "no", choices: ["no", new, all], label: "The public boards have moved to another site", description: "no: they are written in as ever. new: New topic leads to the other site, and the topics here are still answered (a moderator may begin one). all: they are read and searched, and nobody writes in them. Boards with a scope are never touched. It may be changed back at any time. Where the topics now are: moved_to, or the application's own answer (forum.moved_to); while neither says, nothing changes."}
+  moved_to: {type: str, default: "", label: "Where they have moved", description: "The address New topic leads to when moved is set: https://…"}
+  moved_title: {type: str, default: "", label: "The name of the site they moved to", description: "As the pages say it: The forum has moved to …"}
   answers: {type: bool, default: false, description: "Whether every post has Answer beside it: the answer is written where one reads, with the post's words quoted as a quote and its writer told; what may be done with a post stands in a menu; a post that arrives live has the same; one named by an edit is told."}
   smileys: {type: bool, default: false, description: "Whether a typed :) is shown as an emoji in the posts, in what was written before too, in the words quoted, in the search and in the bell; what is kept stays as it was typed, and titles are shown as typed. With the module smileys the writing boxes have its button."}
   mentions: {type: bool, default: false, description: "Whether a member's name typed whole after an @ is marked in the posts, a little more for the one it is of; at most 5 members in one post, who are told. The name of somebody who may not read the board stays as it was typed. Off: whoever is named is told, and nothing is marked."}

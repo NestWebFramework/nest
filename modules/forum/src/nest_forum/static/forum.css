@@ -104,3 +104,8 @@ button.forum-sign { cursor: pointer; } button.forum-sign:hover, button.forum-sig
 .forum-opened { display: none; }
 /* a name in a text (the setting `mentions`); one's own underlined too, not by colour alone */
 .forum-named { font-weight: 600; } .forum-named-me { padding: 0 .2em; border-radius: 3px; background: color-mix(in srgb, var(--accent) 16%, transparent); text-decoration: underline; text-underline-offset: .15em; }
+
+/* the public boards moved to another site (setting moved): told above the bar */
+.forum-moved { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.25rem; margin: 0 0 1rem; padding: .85rem 1rem; border: 1px solid var(--border); border-left: 5px solid var(--accent, currentColor); border-radius: 4px; }
+.forum-moved p { flex: 1 1 15rem; margin: 0; }
+.forum-moved .button { flex: none; margin: 0; }

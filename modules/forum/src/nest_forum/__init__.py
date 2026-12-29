@@ -79,7 +79,7 @@ def setup(host: ModuleHost) -> None:
     @host.context
     def _forum_block(request: Any) -> dict[str, Any]:
         from nest_forum import service  # noqa: PLC0415
-        from nest_forum.web import closed  # noqa: PLC0415
+        from nest_forum.web import closed, moved  # noqa: PLC0415
 
         def forum_latest(n: Any = 5) -> list[Any]:
             """The newest public topics (the forum's block): [(topic, board)]."""
@@ -94,6 +94,7 @@ def setup(host: ModuleHost) -> None:
         t = translator(request)
         # a board's name or line in the page's language, where the site's catalog has it ("board@<as it is written>")
         return {"forum_latest": forum_latest, "board_says": lambda text: t.about("board", text, text),
+                "forum_moved": lambda: moved(request),  # the public boards' other site, where they have moved (web.moved)
                 "forum_faces": bool(host.state["smileys"])}  # (typed faces as emoji: a writing box has their button)
 
     def may_follow(request: Any, name: str) -> bool:
@@ -226,6 +227,9 @@ def setup(host: ModuleHost) -> None:
         signs=host.live("signs", str),
         signs_per_minute=host.live("signs_per_minute", int),
         answers=host.live("answers", bool),
+        moved=host.live("moved", str),
+        moved_to=host.live("moved_to", str),
+        moved_title=host.live("moved_title", str),
         smileys=host.live("smileys", bool),
         mentions=host.live("mentions", bool),
         realtime=host.realtime,
