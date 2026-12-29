@@ -131,7 +131,8 @@ sudo nest-site upgrade S
 4. **Restart.** `systemctl restart nest-site@S`. The image's entrypoint runs
    `nest db upgrade /src/app` (every module's pending migrations), then `nest serve`.
 5. **Wait.** It asks `http://127.0.0.1:<PORT>/healthz` every 3 seconds, for up to
-   `HEALTH_WAIT` seconds (180 by default). When the site answers, it prints the image and
+   `HEALTH_WAIT` seconds (180 by default; a world made by `nest-site create` has 600 in its
+   `.conf`), and gives up sooner on a container that keeps falling. When the site answers, it prints the image and
    `nest db status`, one line per module.
 6. **Roll back if needed.** If the site never answers, it prints the last 40 lines of the
    unit's log, runs `nest-site rollback S` and exits with status 1.

@@ -399,6 +399,24 @@ def test_model_base_keeps_tables_in_their_module():
             id: Mapped[int] = mapped_column(primary_key=True)
 
 
+def test_production_restores_whatever_the_tables_there_are(tmp_path, monkeypatch):
+    """The archive of a database on a server goes back into an empty one, and over the tables of another release: production, which
+    does not serve while migrations are pending, is not asked for them first."""
+    from nest import ops
+    from nest.cli import main
+
+    root = notes_app(tmp_path / "app", SQLITE)
+    for k, v in {"NEST_APP_WORKSPACE": str(tmp_path / "ws"), "NEST_ENV": "production", "NEST_SECRET_KEY": "s" * 48}.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.delenv("NEST_MIGRATE", raising=False)
+    with pytest.raises(Exception, match="migrations are not applied"):
+        create_app(root)
+    monkeypatch.setattr("nest.cli._holds_server_databases", lambda archive: True)
+    asked = []
+    monkeypatch.setattr(ops, "restore", lambda *a, urls, **k: asked.append(urls) or {"made": "today", "server_databases": ["db"]})
+    assert main(["restore", str(root), "an-archive", "--force"]) == 0 and asked == [{}]
+
+
 def test_a_sqlite_backup_restored_into_postgres_is_copied_in(tmp_path, monkeypatch):
     """A world made on SQLite moved onto a server bound to PostgreSQL: its archive restored there,
     its SQLite database copied into PostgreSQL (the schema by its migrations, every row, the id

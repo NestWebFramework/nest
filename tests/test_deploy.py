@@ -199,7 +199,7 @@ def test_nest_site_makes_an_instance_on_a_release_and_lists_it(tmp_path):
     assert made.returncode == 0, made.stderr
     conf = (tmp_path / "etc" / "alfa.conf").read_text()
     for line in ("KIND=world", "PULL=miraur/nest-sites", "TAG=voievodate-0.78.0", "PORT=8601",
-                 "RUN=docker", "LOCAL=1"):
+                 "RUN=docker", "LOCAL=1", "HEALTH_WAIT=600"):  # a large land takes minutes to be founded
         assert line in conf
     assert "NEST_SECRET_KEY=" in (tmp_path / "etc" / "alfa.env").read_text()
     assert (tmp_path / "data" / "alfa").is_dir()

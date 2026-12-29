@@ -36,7 +36,7 @@ elif args[:2] == ["image", "inspect"]:
 elif args[0] == "tag":
     state["images"][args[2]] = state["images"][args[1]]
 elif args[0] == "inspect":
-    print(state["running"])
+    print(state.get("fell", 0) if "{{.RestartCount}}" in args else state["running"])
 elif args[0] in ("stop", "rm"):
     state["running"] = ""
 elif args[0] == "run" and "-d" in args:
@@ -174,3 +174,27 @@ def test_nest_host_knows_a_nest_site_that_takes_them():
     helper = (SCRIPT.parent / "nest-host").read_text()
     [mark] = re.findall(r'^RETAG_TAKES = b"(.+?)"', helper, re.M)
     assert mark in SCRIPT.read_text()
+
+
+def test_the_data_go_back_whatever_the_tables_there_are(box):
+    """After a release that changed the database (or into an empty one) production would refuse to open it: not asked while an
+    archive is put back, neither by a rollback nor by a restore."""
+    (box / "data" / "backups").mkdir(parents=True)
+    archive = box / "data" / "backups" / "alfa-20270101-030000.tar.gz"
+    archive.touch()
+    assert run(box, "retag", "alfa", "game-1.2.0").returncode != 0  # does not hold: rolled back
+    assert run(box, "restore", "alfa", str(archive)).returncode == 0
+    said = [json.loads(line) for line in (box / "docker.log").read_text().splitlines()]
+    put = [a for a in said if "restore" in a]
+    assert len(put) == 2 and all(a[a.index("-e") + 1] == "NEST_MIGRATE=off" and "--env-file" in a for a in put)
+    assert not any("NEST_MIGRATE=off" in a for a in said if "-d" in a)  # what serves asks as ever
+
+
+def test_one_that_keeps_falling_is_not_waited_for(box):
+    conf = box / "etc" / "alfa.conf"
+    conf.write_text(conf.read_text().replace("HEALTH_WAIT=1\n", "HEALTH_WAIT=600\n"))
+    state = json.loads((box / "state.json").read_text())
+    (box / "state.json").write_text(json.dumps({**state, "fell": 5}))
+    done = run(box, "retag", "alfa", "game-1.2.0")
+    assert done.returncode != 0 and "nest-alfa fell 5 times" in done.stderr and "back on game-1.0.0" in done.stderr
+    assert starts(box)[-1]["image"] == "old"

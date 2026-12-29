@@ -603,10 +603,10 @@ def cmd_engine(args: argparse.Namespace) -> int:
     return 0
 
 
-def _open(app: str):
+def _open(app: str, **environ: str):
     from nest.host import create_app  # noqa: PLC0415
 
-    return create_app(Path(app).resolve(), environ={**os.environ}).state.nest
+    return create_app(Path(app).resolve(), environ={**os.environ, **environ}).state.nest
 
 
 def cmd_check(args: argparse.Namespace) -> int:
@@ -652,7 +652,8 @@ def cmd_restore(args: argparse.Namespace) -> int:
     if _holds_server_databases(Path(args.archive)):  # where they go: the application's binding now
         from nest.ops import server_urls  # noqa: PLC0415
 
-        urls = server_urls(_open(args.app))
+        # (off: its tables may be another release's, or none, and the archive's replace them)
+        urls = server_urls(_open(args.app, NEST_MIGRATE="off"))
     try:
         meta = restore(name, Path(args.archive), workspace, force=args.force, urls=urls)
     except RestoreError as e:
@@ -663,7 +664,7 @@ def cmd_restore(args: argparse.Namespace) -> int:
         print(f"  {db}: its database put back")
     main_db = workspace / "data" / "app.db"
     if main_db.is_file() and not meta.get("server_databases"):  # an archive of SQLite, an application on a server now
-        nest = _open(args.app)
+        nest = _open(args.app, NEST_MIGRATE="off")  # sqlite_into_server makes the tables itself
         if nest.bindings.get("nest.db").engine().url.get_backend_name() == "postgresql":
             from nest.ops import sqlite_into_server  # noqa: PLC0415
 

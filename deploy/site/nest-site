@@ -146,7 +146,7 @@ if [[ $CMD != create && $CMD != list && $CMD != releases ]]; then
   : "${PORT:?set PORT in $CONF}"     # the host port nginx (or a tunnel) reaches it at (127.0.0.1 only)
 fi
 : "${IMAGE:=nest-$SITE}"             # the image's name; :current and :previous are its tags
-: "${HEALTH_WAIT:=180}"
+: "${HEALTH_WAIT:=180}"               # seconds a start may take before it counts as failed (it goes on as soon as it answers)
 : "${APP:=}"                         # the application inside the image (empty: the image's NEST_APP)
 : "${PULL:=}"                        # a Docker Hub repository (miraur/nest-sites): pulled, not built
 : "${TAG:=latest}"                   # which of its tags (gari-latest, gari-0.1.0; latest)
@@ -191,6 +191,13 @@ trusted_proxies() {  # the proxy's hop as the container sees it: the loopback, a
   echo "127.0.0.1,::1,$subnets"
 }
 
+put_back() {  # ARCHIVE (as the container sees it): the data out of it, the site stopped
+  # NEST_MIGRATE=off: the tables there may be another release's, or none; those of the archive replace them, so what
+  # production asks before it serves (every migration applied) is not to be asked here
+  beside
+  docker run --rm "${ARGS[@]}" -e NEST_MIGRATE=off "$IMAGE:current" nest restore "$(app_dir)" "$1" --force
+}
+
 running() { docker ps --format '{{.Names}}' | grep -qx "$NAME"; }
 
 app_dir() {  # where the application is in the image: APP, else the image's NEST_APP
@@ -217,9 +224,12 @@ service() {  # start, stop, restart, status: the unit, or the plain container
 }
 
 healthy() {
-  local deadline=$((SECONDS + HEALTH_WAIT))
+  local deadline=$((SECONDS + HEALTH_WAIT)) fell
   while ((SECONDS < deadline)); do
     if curl -fsS -o /dev/null --max-time 4 "http://127.0.0.1:$PORT/healthz"; then return 0; fi
+    # one that keeps falling and being started again is not a slow one: not waited for to the end
+    fell=$([[ $RUN != docker ]] || docker inspect -f '{{.RestartCount}}' "$NAME" 2>/dev/null) || fell=""
+    if [[ $fell =~ ^[0-9]+$ ]] && ((fell >= 5)); then echo "nest-site: $NAME fell $fell times" >&2; return 1; fi
     sleep 3
   done
   return 1
@@ -362,6 +372,7 @@ case $CMD in
       elif [[ $kind == world ]]; then echo "MEMORY=2g"; fi  # a world holds its whole simulation in memory
       [[ -n ${cpus:-} ]] && echo "CPUS=$cpus"  # at most so many cores (several worlds on one server)
       echo "DATA=${data:-/srv/nest/$SITE}"  # nest-site@.service mounts it: always said
+      if [[ $kind == world ]]; then echo "HEALTH_WAIT=600"; fi  # one with a large land takes minutes to be founded
       [[ -n $local ]] && echo "LOCAL=1"
       [[ $db == postgres && -n ${NETWORK:-} ]] && echo "NETWORK=$NETWORK"
       [[ $db == postgres ]] && echo "DB=postgres"
@@ -666,8 +677,7 @@ case $CMD in
       say "$SITE has no data yet: nothing to keep before the restore"
     fi
     service stop || true
-    beside
-    docker run --rm "${ARGS[@]}" "$IMAGE:current" nest restore "$(app_dir)" "$inside" --force
+    put_back "$inside"
     service start
     healthy && say "restored from $(basename "$archive"), and serving" || die "restored, but it is not healthy: nest-site logs $SITE"
     ;;
@@ -678,9 +688,7 @@ case $CMD in
     docker tag "$IMAGE:current" "$IMAGE:failed" 2>/dev/null || true
     docker tag "$IMAGE:previous" "$IMAGE:current"
     if [[ -n $archive && -f $archive ]]; then  # the data as they were before its migrations
-      beside
-      docker run --rm "${ARGS[@]}" "$IMAGE:current" \
-        nest restore "$(app_dir)" "/data/${archive#"$DATA"/}" --force
+      put_back "/data/${archive#"$DATA"/}"
       say "data back from $(basename "$archive")"
     fi
     service start

@@ -9,6 +9,15 @@ Nest's version is nest-core's (written once, in `packages/nest-core/pyproject.to
 a version of its own, in its `module.yml` and its README; the reference pages show them.
 This documentation is for **Nest %NEST_VERSION%**.
 
+## 0.5.10
+
+- **A backup goes back whatever the database there holds (nest-core 0.5.10, deploy/site: nest-site).** On PostgreSQL, `nest restore` opened the
+  application first, and production refused while its migrations did not match: into an empty database, or by `nest-site rollback` after a
+  release that had changed the tables, the site was left stopped. That is no longer asked while an archive is put back.
+- **A new world has ten minutes to be founded (deploy/site: nest-site).** `nest-site create --kind world` writes `HEALTH_WAIT=600` in its
+  `.conf`: three minutes could pass on a slower server while a large land was still being made, and the keeper said it had failed. A
+  container that keeps falling (five times) is given up on at once, whatever the wait.
+
 ## 0.5.9
 
 - **An engine that needs longer to start (nest-core 0.5.9).** `nest serve` gave the engine process (the modules that keep their state in one process) 120 seconds to load
